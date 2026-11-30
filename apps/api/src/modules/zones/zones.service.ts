@@ -6,7 +6,7 @@ import { logger } from "../../lib/logger.js";
 import { recordAudit } from "../audit/audit.service.js";
 import { geocode } from "../geocoding/geocoding.service.js";
 
-const { serviceZones, auditLogs } = schema;
+const { serviceZones, auditLogs, teams } = schema;
 
 export type ZoneRow = typeof serviceZones.$inferSelect;
 
@@ -71,7 +71,17 @@ export function ensureDefaultZones(): Promise<void> {
     if (managed) return;
 
     await db.transaction(async (tx) => {
-      await tx.insert(serviceZones).values(DEFAULT_ZONES);
+      const teamsByArea = new Map((await tx.select({ id: teams.id, area: teams.area }).from(teams)
+        .where(eq(teams.isActive, true)).orderBy(asc(teams.sortOrder), asc(teams.id))).map((team) => [team.area, team.id]));
+      const areas = new Map([
+        ["Köln & Bonn", "Köln"],
+        ["Düsseldorf & Niederrhein", "Düsseldorf"],
+        ["Ruhrgebiet", "Ruhrgebiet"],
+        ["Aachen", "Aachen"],
+      ]);
+      await tx.insert(serviceZones).values(DEFAULT_ZONES.map((zone) => ({
+        ...zone, teamId: teamsByArea.get(areas.get(zone.name) ?? null) ?? null,
+      })));
       await recordAudit({ actor: { isSystem: true }, action: "zone.defaults_created", entityType: ZONE_ENTITY, changes: { count: DEFAULT_ZONES.length } }, tx);
     });
   })().catch((error: unknown) => {
@@ -153,37 +163,17 @@ export function postcodeIn(address: string): string | undefined {
   return address.match(/\b\d{5}\b/g)?.at(-1);
 }
 
-/**
- * The active zone a typed address lies in, or null outside every zone.
- *
- * The same answer `GET /api/zones/match` gives the booking form and the
- * postcode checker, from the same table the live map draws: by postcode
- * first, and — when the postcode matches no zone or there is none — by where
- * the geocoder puts the address on the map.
- *
- * An address the geocoder cannot find (it searches Germany only) is outside.
- * A geocoder that does not answer at all is NOT taken to mean outside: that
- * would turn an outage into "we don't serve you", so it is a 503 the customer
- * can retry.
- */
+/** Resolves a verified German address against the same published zones as the map. */
 export async function zoneForAddress(address: string): Promise<ZoneRow | null> {
-  const postcode = postcodeIn(address);
-  if (postcode) {
-    const byPostcode = await matchZone(postcode, undefined);
-    if (byPostcode) return byPostcode;
-  }
-
-  let point: [number, number];
+  if (!address.trim()) return null;
   try {
     const found = await geocode(address);
-    point = [found.latitude, found.longitude];
+    return matchZone(postcodeIn(found.displayName), [found.latitude, found.longitude]);
   } catch (error) {
     if (error instanceof AppError && error.statusCode === 422) return null;
     logger.warn({ err: error }, "Service-area check: the address could not be located");
     throw new AppError("SERVICE_UNAVAILABLE", 503, "We could not check the address right now. Please try again in a moment.");
   }
-
-  return matchZone(undefined, point);
 }
 
 /** The refusal every booking path gives for an address outside the service areas. */

@@ -11,7 +11,9 @@ import { asyncHandler } from "../../middleware/error-handler.js";
 import { requireAuth } from "../../middleware/require-auth.js";
 import { requirePermission } from "../../middleware/require-permission.js";
 import { validate, validatedParams, validatedQuery } from "../../middleware/validate.js";
-import { recordAudit } from "../audit/audit.service.js";
+import { diffFields, recordAudit } from "../audit/audit.service.js";
+import { notifyTeamOffer } from "../crew/team-offers.js";
+import { assertServedAddresses } from "../zones/zones.service.js";
 import { sendForTrigger } from "../messages/messages.service.js";
 import {
   QUOTE_SOURCES,
@@ -291,32 +293,24 @@ salesQuotesRouter.patch(
   asyncHandler(async (req, res) => {
     const { id } = validatedParams<IdParams>(req);
     const body = req.body as z.infer<typeof patchBody>;
-    const before = await rowFor(id);
-
     const patch = definedFields(body);
     if (body.source) patch.source = body.source;
     if (Object.keys(patch).length === 0) throw AppError.badRequest("Nothing to change.");
 
-    await db
-      .update(salesQuotes)
-      .set({ ...patch, updatedAt: new Date() })
-      .where(eq(salesQuotes.id, id));
-
-    await recordAudit({
-      actor: actorOf(req),
-      action: "sales_quote.updated",
-      entityType: "sales_quote",
-      entityId: id,
-      // Which fields, and the old and new value of the short ones; the lines
-      // and notes are long and are named only.
-      changes: Object.fromEntries(
-        Object.entries(patch).map(([key, to]) => [
-          key,
-          key === "lines" || key === "needs" ? true : { from: before[key as keyof SalesQuoteRow] ?? null, to },
-        ]),
-      ),
-      ipAddress: req.ip,
-      requestId: req.requestId,
+    await db.transaction(async (tx) => {
+      const [before] = await tx.select().from(salesQuotes).where(eq(salesQuotes.id, id)).for("update");
+      if (!before) throw AppError.notFound("Quote");
+      await tx.update(salesQuotes).set({ ...patch, updatedAt: new Date() }).where(eq(salesQuotes.id, id));
+      await recordAudit({
+        actor: actorOf(req),
+        action: "sales_quote.updated",
+        entityType: "sales_quote",
+        entityId: id,
+        entityLabel: before.number,
+        changes: diffFields(before, patch),
+        ipAddress: req.ip,
+        requestId: req.requestId,
+      }, tx);
     });
 
     res.json({ quote: await loadQuote(id) });
@@ -447,7 +441,13 @@ salesQuotesRouter.post(
   asyncHandler(async (req, res) => {
     const { id } = validatedParams<IdParams>(req);
 
-    const order = await db.transaction(async (tx) => {
+    const [initial] = await db.select({ address: salesQuotes.address, orderId: salesQuotes.orderId, status: salesQuotes.status })
+      .from(salesQuotes).where(eq(salesQuotes.id, id)).limit(1);
+    const [zone] = initial?.status === "sent" && !initial.orderId
+      ? await assertServedAddresses([initial.address?.trim() ?? ""])
+      : [];
+
+    const { order, offered } = await db.transaction(async (tx) => {
       const [quote] = await tx.select().from(salesQuotes).where(eq(salesQuotes.id, id)).for("update").limit(1);
       if (!quote) throw AppError.notFound("Quote");
       if (quote.status !== "sent") {
@@ -458,6 +458,7 @@ salesQuotesRouter.post(
         ? (await tx.select({ id: orders.id, reference: orders.reference }).from(orders).where(eq(orders.id, quote.orderId)).limit(1))[0]
         : undefined;
 
+      const creating = !booked;
       if (!booked) {
         if (quote.lines.length === 0) throw AppError.unprocessable("Add at least one line first.", { field: "lines" });
         if (!z.string().email().safeParse(quote.customerEmail?.trim() ?? "").success) {
@@ -466,7 +467,10 @@ salesQuotesRouter.post(
         const [lead] = quote.leadId
           ? await tx.select({ locale: leads.locale }).from(leads).where(eq(leads.id, quote.leadId)).limit(1)
           : [];
-        const created = await createOrderFromQuote(tx, quote, toLocale(lead?.locale ?? "de"));
+        if (!zone || quote.address !== initial?.address) {
+          throw AppError.conflict("CONFLICT", "The quote address changed. Review it and retry.");
+        }
+        const created = await createOrderFromQuote(tx, quote, toLocale(lead?.locale ?? "de"), zone);
         booked = { id: created.id, reference: created.reference };
 
         await recordAudit(
@@ -511,12 +515,13 @@ salesQuotesRouter.post(
         tx,
       );
 
-      return booked;
+      return { order: booked, offered: creating && !!zone?.teamId };
     });
 
     // After the commit, like every customer email: the booking is confirmed
     // whether or not the "Booking confirmed" message goes out.
     void sendForTrigger("booking_confirmed", order.id, { onlyOnce: true });
+    if (offered) void notifyTeamOffer(order.id);
 
     res.json({ quote: await loadQuote(id), order });
   }),

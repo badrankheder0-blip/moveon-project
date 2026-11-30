@@ -134,6 +134,14 @@ export interface OrderDetail {
 export interface OrderRouting {
   pickupArea: { id: string; name: string; colour: string } | null;
   destinationArea: { id: string; name: string; colour: string } | null;
+  offers: {
+    teamName: string;
+    areaName: string | null;
+    status: "pending" | "accepted" | "rejected" | "withdrawn";
+    createdAt: string;
+    decidedAt: string | null;
+    decidedByName: string | null;
+  }[];
   assignments: {
     at: string;
     /** Who assigned it, or null when it was routed automatically at booking. */

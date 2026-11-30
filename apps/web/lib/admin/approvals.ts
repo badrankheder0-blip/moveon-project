@@ -14,7 +14,7 @@ import { useApi } from "@/lib/api";
  * waiting, and download an approved export.
  */
 
-export type ApprovalKind = "invoice.create" | "invoice.status" | "payment.record" | "export.datev" | "export.data" | "import.invoices";
+export type ApprovalKind = "invoice.create" | "invoice.status" | "payment.record" | "export.datev" | "export.data" | "export.document" | "import.invoices";
 export type ApprovalStatus = "pending" | "approved" | "rejected" | "failed";
 
 export interface Approval {

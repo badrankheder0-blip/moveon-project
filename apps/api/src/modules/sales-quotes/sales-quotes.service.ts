@@ -7,7 +7,8 @@ import { db, schema } from "@mon/db";
 import type { QuoteLine } from "@mon/db/schema";
 import { and, eq, like, or, sql } from "drizzle-orm";
 
-import { listZones, pickZone, postcodeIn } from "../zones/zones.service.js";
+import { setTeamOffer } from "../crew/team-offers.js";
+import type { ZoneRow } from "../zones/zones.service.js";
 
 const { documentCounters, orders, priceSettings, salesQuotes, siteSettings, users } = schema;
 
@@ -179,7 +180,7 @@ async function nextOrderReference(tx: Tx): Promise<string> {
  * contact details and address are copied over. No date yet — the office
  * agrees it with the customer and sets it on the order.
  */
-export async function createOrderFromQuote(tx: Tx, quote: SalesQuoteRow, locale: string) {
+export async function createOrderFromQuote(tx: Tx, quote: SalesQuoteRow, locale: string, zone: ZoneRow) {
   const email = quote.customerEmail!.trim().toLowerCase();
   const userId = await customerFor(tx, quote, email, locale);
   const vat = Number.parseFloat(quote.vatRate) || 0;
@@ -214,12 +215,7 @@ export async function createOrderFromQuote(tx: Tx, quote: SalesQuoteRow, locale:
     ? (quote.service as OrderService)
     : "moving";
 
-  // Routed like a website booking: to the active team responsible for the
-  // service area the address lies in (by postcode — no outside lookup inside
-  // this transaction). Not refused when it lies outside every area: the office
-  // priced this job by hand, after a visit, and has already decided to take it.
-  const address = quote.address?.trim() ?? "";
-  const zone = address ? pickZone(await listZones(), postcodeIn(address), undefined) : null;
+  const address = quote.address!.trim();
   const [team] = zone?.teamId
     ? await tx
         .select({ id: schema.teams.id, name: schema.teams.name })
@@ -257,5 +253,6 @@ export async function createOrderFromQuote(tx: Tx, quote: SalesQuoteRow, locale:
     })
     .returning({ id: orders.id, reference: orders.reference });
 
-  return { ...order!, zone: zone?.name ?? null, team: team?.name ?? null, teamId: team?.id ?? null };
+  if (team) await setTeamOffer(tx, order!.id, team, zone.name);
+  return { ...order!, zone: zone.name, team: team?.name ?? null, teamId: team?.id ?? null };
 }

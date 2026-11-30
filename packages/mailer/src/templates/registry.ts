@@ -1,5 +1,7 @@
 import { toLocale, type Locale } from "@mon/core";
 
+import { teamOfferTemplate } from "./team-offer.js";
+
 import type { RenderedTemplate } from "../types.js";
 import { orderStatusTemplate, type OrderStage, type OrderStatusPayload } from "./order-status.js";
 import { jobApplicationTemplate, type JobApplicationPayload } from "./job-application.js";
@@ -30,6 +32,7 @@ const TEMPLATES = {
   "sales-quote": salesQuoteTemplate,
   "job-application": jobApplicationTemplate,
   "website-lead": websiteLeadTemplate,
+  "team-offer": teamOfferTemplate,
 } as const;
 
 export type TemplateKey = keyof typeof TEMPLATES;

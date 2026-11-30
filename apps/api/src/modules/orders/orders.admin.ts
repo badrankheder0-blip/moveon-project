@@ -4,11 +4,12 @@ import { and, asc, desc, eq, gte, inArray, lte, ne, notInArray, or, sql } from "
 
 import { AppError } from "../../lib/errors.js";
 import { recordAudit } from "../audit/audit.service.js";
+import { setTeamOffer, teamOfferHistory } from "../crew/team-offers.js";
 import { listZones, pickZone, postcodeIn, type ZoneRow } from "../zones/zones.service.js";
 import type { RequestContext } from "./orders.service.js";
 import { joinName, splitName } from "../../lib/names.js";
 
-const { orders, teams, vehicles, dateChangeRequests, catalogItems, discountCodes, auditLogs, users } = schema;
+const { orders, teams, vehicles, dateChangeRequests, catalogItems, discountCodes, auditLogs, users, orderTeamOffers } = schema;
 
 // ── Service areas and routing ─────────────────────────────────────────────
 
@@ -27,8 +28,9 @@ function areaOf(zones: readonly ZoneRow[], address: string | null | undefined) {
  * Read from the audit trail, which recorded each assignment as it happened.
  */
 async function orderRouting(order: Order) {
-  const [zones, entries] = await Promise.all([
+  const [zones, offers, entries] = await Promise.all([
     listZones(),
+    teamOfferHistory(order.id),
     db
       .select({
         action: auditLogs.action,
@@ -72,6 +74,7 @@ async function orderRouting(order: Order) {
     pickupArea: areaOf(zones, order.originAddress),
     destinationArea: areaOf(zones, order.destinationAddress),
     assignments,
+    offers,
   };
 }
 
@@ -520,9 +523,11 @@ export async function calendarJobs(from: string, to: string) {
       vehicleId: orders.vehicleId,
       teamName: teams.name,
       teamArea: teams.area,
+      offerStatus: orderTeamOffers.status,
     })
     .from(orders)
     .leftJoin(teams, eq(teams.id, orders.teamId))
+    .leftJoin(orderTeamOffers, and(eq(orderTeamOffers.orderId, orders.id), eq(orderTeamOffers.isCurrent, true)))
     .where(
       and(
         ne(orders.status, "cancelled"),
@@ -682,9 +687,10 @@ export async function updateOrder(orderId: string, input: OrderUpdate, context: 
       const money = await reprice(order, input.lines);
       Object.assign(patch, money);
       changes.price = { from: order.totalGross, to: money.totalGross, lines: input.lines.length };
+      changes.priceLines = { from: order.priceBreakdown.lines, to: money.priceBreakdown.lines };
     }
 
-    if (Object.keys(patch).length === 0) return { order, changed: false };
+    if (Object.keys(patch).length === 0) return { order, changed: false, teamChanged: false };
 
     const [updated] = await tx
       .update(orders)
@@ -706,7 +712,11 @@ export async function updateOrder(orderId: string, input: OrderUpdate, context: 
       tx,
     );
 
-    return { order: updated!, changed: true, dateMoved: "scheduledDate" in patch || "scheduledSecondDate" in patch };
+    if ("teamId" in patch) {
+      const next = changes.team as { to: string | null };
+      await setTeamOffer(tx, orderId, patch.teamId && next.to ? { id: patch.teamId, name: next.to } : null, null);
+    }
+    return { order: updated!, changed: true, teamChanged: "teamId" in patch, dateMoved: "scheduledDate" in patch || "scheduledSecondDate" in patch };
   });
 }
 

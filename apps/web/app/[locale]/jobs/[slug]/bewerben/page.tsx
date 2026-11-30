@@ -23,6 +23,12 @@ export default async function JobApplyPage({ params }: { params: { locale: Local
   const t = jobsText(params.locale);
   const href = (path: string) => siteHref(params.locale, path);
 
+  const details = [
+    { title: t.description, html: job.description },
+    { title: t.tasks, html: job.tasks },
+    { title: t.requirements, html: job.requirements },
+  ].filter((part) => part.html.trim());
+
   return (
     <>
       <PageHero
@@ -32,10 +38,22 @@ export default async function JobApplyPage({ params }: { params: { locale: Local
           { label: job.title, href: href(`/jobs/${job.slug}`) },
           { label: t.applyEyebrow.charAt(0) + t.applyEyebrow.slice(1).toLocaleLowerCase(params.locale), href: href(`/jobs/${job.slug}/bewerben`) },
         ]}
-        eyebrow={t.applyEyebrow}
+        eyebrow={[t.applyEyebrow, t[job.employmentType], job.location].filter(Boolean).join(" · ")}
         title={job.title}
-        sub={t.applySub}
+        sub={job.summary || t.applySub}
       />
+      {details.length ? (
+        <section className="mp-sec mp-job">
+          <div className="mp-job-body">
+            {details.map((part) => (
+                <div className="mp-job-part" key={part.title}>
+                  <h2>{part.title}</h2>
+                  <div className="mp-rich" dir="auto" dangerouslySetInnerHTML={{ __html: part.html }} />
+                </div>
+              ))}
+          </div>
+        </section>
+      ) : null}
       <JobApplicationForm
         slug={job.slug}
         locale={params.locale}

@@ -14,9 +14,11 @@ import type { Invoice, OrderDetail } from "@/app/components/admin/orders/types";
 import { SERVICE_COLOURS, SERVICE_TEXT, STATUS_TEXT, ORDER_STATUSES, dateTag, money, type OrderStatus } from "@/lib/admin/format";
 import { ADMIN_PATHS } from "@/lib/admin/nav";
 import { defineText, useText } from "@/lib/admin/text";
+import { useDocumentExport } from "@/lib/admin/document-export";
 import { ApiError, useApi } from "@/lib/api";
 import { LOCALE_META } from "@/lib/i18n/config";
 import { useI18n } from "@/lib/i18n/provider";
+import { useRealtimeEvent } from "@/lib/useRealtime";
 import { useSiteSettings } from "@/lib/site/useSiteSettings";
 
 /**
@@ -112,12 +114,11 @@ const TEXT = defineText({
   autoNone: { de: "Bei der Buchung kein Team gefunden (kein Team für dieses Gebiet)", en: "No team at booking (the area has no team)", ar: "لم يُعثر على فريق عند الحجز (لا يوجد فريق لهذه المنطقة)", tr: "Rezervasyonda ekip bulunamadı (bölgenin ekibi yok)" },
   byTo: { de: "{who} hat Team {team} zugewiesen", en: "{who} assigned team {team}", ar: "أسند {who} الطلب إلى الفريق {team}", tr: "{who}, {team} ekibini atadı" },
   byNone: { de: "{who} hat das Team entfernt", en: "{who} removed the team", ar: "أزال {who} الفريق", tr: "{who} ekibi kaldırdı" },
-  partnerNote: {
-    de: "Angenommen/abgelehnt durch Partnerfirmen wird hier erscheinen, sobald Partner Aufträge selbst annehmen können.",
-    en: "Accepted / rejected by partner companies will appear here once partners can respond to orders themselves.",
-    ar: "سيظهر هنا قبول الشركات الشريكة للطلب أو رفضها له، عندما يصبح بإمكان الشركاء الرد على الطلبات بأنفسهم.",
-    tr: "Partner firmaların kabul/ret yanıtları, partnerler siparişlere kendileri yanıt verebildiğinde burada görünecek.",
-  },
+  offerHistory: { de: "Antworten der Teams", en: "Team responses", ar: "ردود الفرق", tr: "Ekip yanıtları" },
+  offer_pending: { de: "Wartet", en: "Pending", ar: "بانتظار الرد", tr: "Bekliyor" },
+  offer_accepted: { de: "Angenommen", en: "Accepted", ar: "مقبول", tr: "Kabul edildi" },
+  offer_rejected: { de: "Abgelehnt", en: "Rejected", ar: "مرفوض", tr: "Reddedildi" },
+  offer_withdrawn: { de: "Zurückgezogen", en: "Withdrawn", ar: "أُلغي العرض", tr: "Geri çekildi" },
   invoicePending: {
     de: "Zur Freigabe an den Inhaber gesendet. Die Rechnung wird erst nach der Freigabe erstellt.",
     en: "Sent to the owner for approval. The invoice is only created once approved.",
@@ -156,6 +157,10 @@ export default function OrderDetailPage() {
   const params = useParams<{ id: string }>();
   const id = params.id;
   const { sdk } = useApi();
+  const cache = useQueryClient();
+  useRealtimeEvent<{ id: string }>("order.team_offer_decided", ({ payload }) => {
+    if (payload.id === id) void cache.invalidateQueries({ queryKey: ["admin", "orders", "detail", id] });
+  });
 
   const detail = useQuery({
     queryKey: ["admin", "orders", "detail", id],
@@ -178,6 +183,7 @@ function Detail({ id, detail }: { id: string; detail: UseQueryResult<OrderDetail
   const sx = useText(SERVICE_TEXT);
   const st = useText(STATUS_TEXT);
   const toast = useToast();
+  const documentExport = useDocumentExport();
   const router = useRouter();
   const queryClient = useQueryClient();
   const fleet = useFleet();
@@ -311,14 +317,19 @@ function Detail({ id, detail }: { id: string; detail: UseQueryResult<OrderDetail
     changeStatus.mutate(next);
   };
 
-  const printOrder = () => {
-    const vat = Number.parseFloat(order.vatRate) || 0;
-    const total = Number.parseFloat(order.totalGross) || 0;
-    const net = Number.parseFloat(order.netAmount) || total / (1 + vat / 100);
-    const time = order.scheduledTime?.slice(0, 5);
-    const ok = (() => {
-      const win = window.open("", "_blank");
-      if (!win) return false;
+  const printOrder = async () => {
+    const win = window.open("", "_blank");
+    if (!win) return toast(tx("popup"));
+    try {
+      if (!(await documentExport.authorize("order", order.id))) {
+        win.close();
+        toast(documentExport.text("pending"));
+        return;
+      }
+      const vat = Number.parseFloat(order.vatRate) || 0;
+      const total = Number.parseFloat(order.totalGross) || 0;
+      const net = Number.parseFloat(order.netAmount) || total / (1 + vat / 100);
+      const time = order.scheduledTime?.slice(0, 5);
       win.document.write(
         orderPrintHtml({
           dir: rtl ? "rtl" : "ltr",
@@ -346,9 +357,10 @@ function Detail({ id, detail }: { id: string; detail: UseQueryResult<OrderDetail
         }),
       );
       win.document.close();
-      return true;
-    })();
-    if (!ok) toast(tx("popup"));
+    } catch {
+      win.close();
+      toast(documentExport.text("failed"));
+    }
   };
 
   const invoice = invoices.data?.[0];
@@ -541,7 +553,17 @@ function Detail({ id, detail }: { id: string; detail: UseQueryResult<OrderDetail
                   ))}
                 </ol>
               )}
-              <small style={{ fontSize: 11, color: "#92958e", lineHeight: 1.4 }}>{tx("partnerNote")}</small>
+              <span style={{ fontSize: 11, fontWeight: 650, color: "#737870" }}>{tx("offerHistory")}</span>
+              {order.routing.offers?.length ? (
+                <ul style={{ listStyle: "none", margin: 0, padding: 0, fontSize: 12.5 }}>
+                  {order.routing.offers.map((offer) => (
+                    <li key={offer.createdAt + offer.teamName} style={{ marginBottom: 6 }}>
+                      <bdi>{[offer.teamName, tx(`offer_${offer.status}`), offer.areaName, offer.decidedByName].filter(Boolean).join(" · ")}</bdi>
+                      <small style={{ display: "block", color: "#737870" }}>{new Date(offer.decidedAt ?? offer.createdAt).toLocaleString(loc)}</small>
+                    </li>
+                  ))}
+                </ul>
+              ) : <small style={{ fontSize: 12, color: "#92958e" }}>{tx("noHistory")}</small>}
             </div>
           ) : null}
 

@@ -11,7 +11,7 @@ import { requireAuth } from "../../middleware/require-auth.js";
 import { requirePermission } from "../../middleware/require-permission.js";
 import { validate, validatedParams, validatedQuery } from "../../middleware/validate.js";
 import { joinName, splitName } from "../../lib/names.js";
-import { recordAudit } from "../audit/audit.service.js";
+import { diffFields, recordAudit } from "../audit/audit.service.js";
 import { revokeAllSessions } from "../auth/auth.service.js";
 import { companyNameSchema, profileAddressSchema, taxNumberSchema } from "../users/profile-fields.js";
 
@@ -377,8 +377,7 @@ customersRouter.patch(
       entityType: "user",
       entityId: id,
       changes: {
-        ...(body.email !== before.email ? { email: { from: before.email, to: body.email } } : {}),
-        ...(body.status && body.status !== before.status ? { status: { from: before.status, to: body.status } } : {}),
+        ...diffFields(before, { ...values, ...(body.status ? { status: body.status } : {}) }),
         // That it happened, never what it was.
         ...(body.password ? { password: "reset" } : {}),
       },

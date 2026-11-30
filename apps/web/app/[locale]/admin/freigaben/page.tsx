@@ -91,6 +91,7 @@ const TEXT = defineText({
   k_invoice_status: { de: "Rechnung ändern", en: "Change an invoice", ar: "تعديل فاتورة", tr: "Fatura değişikliği" },
   k_payment_record: { de: "Zahlung erfassen", en: "Record a payment", ar: "تسجيل دفعة", tr: "Ödeme kaydı" },
   k_export_datev: { de: "DATEV-Export (Steuerberater)", en: "DATEV export (accountant)", ar: "تصدير DATEV (للمحاسب)", tr: "DATEV dışa aktarımı (muhasebeci)" },
+  k_export_document: { de: "PDF-Export", en: "PDF export", ar: "تصدير PDF", tr: "PDF dışa aktarma" },
   k_export_data: { de: "Datenexport", en: "Data export", ar: "تصدير بيانات", tr: "Veri dışa aktarma" },
   k_import_invoices: { de: "Rechnungsimport (CSV)", en: "Invoice import (CSV)", ar: "استيراد فواتير (CSV)", tr: "Fatura içe aktarma (CSV)" },
 
@@ -390,6 +391,10 @@ function factsOf(item: Approval, tx: Tx, locale: string): { label: string; value
   if (text(s.days)) facts.push({ label: tx("period"), value: tx("days", { n: text(s.days) }) });
 
   // A data export: which page, which format, which filters.
+  if (item.kind === "export.document") {
+    if (text(s.reference)) facts.push({ label: tx("page"), value: text(s.reference) });
+    facts.push({ label: tx("format"), value: "PDF" });
+  }
   if (item.kind === "export.data") {
     const dataset = text(item.payload.dataset);
     facts.push({ label: tx("page"), value: pageName(dataset, tx), ...(pageHref(dataset, locale) ? { href: pageHref(dataset, locale)! } : {}) });

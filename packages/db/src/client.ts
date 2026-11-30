@@ -32,6 +32,10 @@ export const db = drizzle(queryClient, { schema, logger: !isProduction });
 
 export type Database = typeof db;
 
+export function listenForAudit(callback: () => void) {
+  return queryClient.listen("mon_audit_changed", callback);
+}
+
 /** Closes the pool. Call from the API's graceful-shutdown handler. */
 export async function closeDatabase(): Promise<void> {
   await queryClient.end({ timeout: 5 });

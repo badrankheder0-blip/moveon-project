@@ -126,6 +126,7 @@ auditRouter.get(
           ilike(auditLogs.entityId, term),
           ilike(auditLogs.entityLabel, term),
           ilike(auditLogs.actorEmail, term),
+          ilike(auditLogs.actorName, term),
           ilike(users.fullName, term),
         )!,
       );
@@ -151,10 +152,7 @@ auditRouter.get(
         actorId: auditLogs.actorId,
         actorEmail: auditLogs.actorEmail,
         actorIsSystem: auditLogs.actorIsSystem,
-        // The name is read live from the account; the email was captured at
-        // the time, so an entry still says who acted after the account is
-        // renamed or deleted.
-        actorName: users.fullName,
+        actorName: sql<string | null>`coalesce(${auditLogs.actorName}, ${users.fullName})`,
         ipAddress: auditLogs.ipAddress,
         requestId: auditLogs.requestId,
       })

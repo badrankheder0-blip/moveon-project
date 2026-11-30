@@ -1,7 +1,7 @@
 "use client";
 
 import { AUDIT_KINDS, auditKindOf, type AuditKind } from "@mon/core";
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 
@@ -12,6 +12,7 @@ import { STATUS_TEXT, dateTag, money } from "@/lib/admin/format";
 import { ADMIN_PATHS } from "@/lib/admin/nav";
 import { defineText, useText, type TextFn } from "@/lib/admin/text";
 import { useApi } from "@/lib/api";
+import { useRealtimeEvent } from "@/lib/useRealtime";
 import { useI18n } from "@/lib/i18n/provider";
 
 /**
@@ -158,6 +159,7 @@ const TEXT = defineText({
   k_invoice_status: { de: "Rechnung ändern", en: "change an invoice", ar: "تعديل فاتورة", tr: "fatura değişikliği" },
   k_payment_record: { de: "Zahlung erfassen", en: "record a payment", ar: "تسجيل دفعة", tr: "ödeme kaydı" },
   k_export_datev: { de: "DATEV-Export", en: "DATEV export", ar: "تصدير DATEV", tr: "DATEV dışa aktarımı" },
+  k_export_document: { de: "PDF-Export", en: "PDF export", ar: "تصدير PDF", tr: "PDF dışa aktarma" },
   k_export_data: { de: "Export", en: "export", ar: "تصدير بيانات", tr: "dışa aktarma" },
   k_import_invoices: { de: "Rechnungsimport", en: "invoice import", ar: "استيراد فواتير", tr: "fatura içe aktarma" },
   s_import: {
@@ -237,6 +239,8 @@ const EMPTY: Filters = { kind: "", actorId: "", range: { from: "", to: "" }, sea
 
 export default function AuditLogPage() {
   const { sdk, user, loading: authLoading } = useApi();
+  const cache = useQueryClient();
+  useRealtimeEvent("audit.changed", () => { void cache.invalidateQueries({ queryKey: ["admin", "audit"] }); });
   const { locale } = useI18n();
   const tx = useText(TEXT);
 
@@ -532,7 +536,9 @@ function linkOf(item: AuditItem, locale: string): string | null {
     case "approval":
       return `${base}${ADMIN_PATHS.approvals}`;
     case "sales_quote":
-      return `${base}${ADMIN_PATHS.quotes}`;
+      return `${base}${ADMIN_PATHS.quotes}?id=${encodeURIComponent(item.entityId)}`;
+    case "job":
+      return `${base}${ADMIN_PATHS.jobs}?job=${encodeURIComponent(item.entityId)}`;
     case "service_zone":
       return `${base}${ADMIN_PATHS.zones}`;
     case "day":

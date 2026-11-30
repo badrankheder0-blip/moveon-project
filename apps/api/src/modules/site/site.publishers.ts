@@ -27,17 +27,7 @@ registerPublisher("content", {
   permission: "content.write",
   schema: z.string().max(10_000),
   apply: async (tx, rows, actor) => {
-    const touched = await applyContentDrafts(tx, rows, actor.id);
-
-    await recordAudit(
-      {
-        actor,
-        action: "site.content_published",
-        entityType: "content_block",
-        changes: { count: touched.length, slots: touched.slice(0, 100) },
-      },
-      tx,
-    );
+    await applyContentDrafts(tx, rows, actor);
   },
   afterPublish: invalidateSiteCache,
 });
@@ -49,7 +39,6 @@ registerPublisher("settings", {
     const keys = rows.map((row) => row.ref);
     const kinds = await settingKinds(keys, tx);
     const now = new Date();
-    const changes: Record<string, { from: string | null; to: string }> = {};
 
     for (const row of rows) {
       const key = row.ref;
@@ -78,7 +67,16 @@ registerPublisher("settings", {
           updatedBy: actor.id,
         });
       }
-      changes[key] = { from: before?.value ?? null, to: value };
+      if (before?.value !== value) {
+        await recordAudit({
+          actor,
+          action: before ? "site.setting_updated" : "site.setting_created",
+          entityType: "site_setting",
+          entityId: key,
+          entityLabel: key,
+          changes: { value: { from: before?.value ?? null, to: value } },
+        }, tx);
+      }
 
       // The header, the contact page and the footer read `contact.*`; the
       // company's details are the same facts, so they move together. An
@@ -87,11 +85,18 @@ registerPublisher("settings", {
       // exception: emptying it is how the office takes the button down.
       const mirror = CONTACT_MIRROR[key];
       if (mirror && (value.trim() || key === "company.whatsapp")) {
-        await tx.update(siteSettings).set({ value, updatedAt: now, updatedBy: actor.id }).where(eq(siteSettings.key, mirror));
+        const [previous] = await tx.select({ value: siteSettings.value }).from(siteSettings)
+          .where(eq(siteSettings.key, mirror)).for("update");
+        if (previous && previous.value !== value) {
+          await tx.update(siteSettings).set({ value, updatedAt: now, updatedBy: actor.id }).where(eq(siteSettings.key, mirror));
+          await recordAudit({
+            actor, action: "site.setting_updated", entityType: "site_setting", entityId: mirror, entityLabel: mirror,
+            changes: { value: { from: previous.value, to: value } },
+          }, tx);
+        }
       }
     }
 
-    await recordAudit({ actor, action: "site.settings_published", entityType: "site_setting", changes }, tx);
   },
   afterPublish: invalidateSiteCache,
 });

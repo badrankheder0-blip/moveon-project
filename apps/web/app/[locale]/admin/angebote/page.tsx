@@ -9,6 +9,7 @@ import { ExportButton } from "@/app/components/admin/ExportButton";
 import { SERVICE_TEXT, dateTag, dayKey, euroDe, money } from "@/lib/admin/format";
 import { ADMIN_PATHS } from "@/lib/admin/nav";
 import { defineText, useText } from "@/lib/admin/text";
+import { useDocumentExport } from "@/lib/admin/document-export";
 import { ApiError, useApi } from "@/lib/api";
 import { LOCALE_META } from "@/lib/i18n/config";
 import { useI18n } from "@/lib/i18n/provider";
@@ -495,6 +496,7 @@ function Detail({
   onDeleted: () => void;
 }) {
   const { sdk } = useApi();
+  const documentExport = useDocumentExport();
   const { locale } = useI18n();
   const tx = useText(TEXT);
   const toast = useToast();
@@ -602,6 +604,11 @@ function Detail({
     if (!w) return toast(tx("popup"));
     try {
       await chain.current;
+      if (!(await documentExport.authorize("quote", quote.id))) {
+        w.close();
+        toast(documentExport.text("pending"));
+        return;
+      }
       const { company } = await sdk.http.get<{ company: Company }>("/api/sales-quotes/company");
       // A blob page rather than document.write into the blank window: it is a
       // real document of its own, so the logo loads before the print dialog.

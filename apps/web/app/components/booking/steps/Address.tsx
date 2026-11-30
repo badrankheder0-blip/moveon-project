@@ -263,12 +263,24 @@ function keyFor(plan: Plan, address: PlanAddress): string | null {
  */
 export function AreaError({ addressKey }: { addressKey: string }) {
   const { t, locale } = useI18n();
-  const { errors, plan } = usePlanner();
+  const { dispatch, errors, plan } = usePlanner();
   const { serviceAreas, onlyInsideAreas } = useSiteSettings();
   // Said as soon as the check comes back, not only on "Continue".
   const message =
     errors[`area.${addressKey}`] ?? (onlyInsideAreas && plan.addresses[addressKey]?.area === "outside" ? "plan.error.outsideArea" : undefined);
 
+  const address = plan.addresses[addressKey];
+  if (address?.area === "error") {
+    return (
+      <div role="alert">
+        <ErrorText>{t("plan.error.areaUnavailable")}</ErrorText>
+        <button type="button" className="text-caption underline" onClick={() => {
+          const { area: _area, ...pending } = address;
+          dispatch({ type: "patch", patch: (current) => ({ addresses: { ...current.addresses, [addressKey]: pending } }) });
+        }}>{t("plan.area.retry")}</button>
+      </div>
+    );
+  }
   if (!message) return null;
   if (message !== "plan.error.outsideArea") return <ErrorText>{t(message)}</ErrorText>;
 

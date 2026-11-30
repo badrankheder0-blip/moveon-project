@@ -8,7 +8,7 @@ import { asyncHandler } from "../../middleware/error-handler.js";
 import { optionalAuth, requireAuth } from "../../middleware/require-auth.js";
 import { hasPermission, requirePermission } from "../../middleware/require-permission.js";
 import { validate, validatedParams, validatedQuery } from "../../middleware/validate.js";
-import { recordAudit } from "../audit/audit.service.js";
+import { diffFields, recordAudit } from "../audit/audit.service.js";
 
 const { catalogItems } = schema;
 export const catalogRouter: Router = Router();
@@ -150,21 +150,20 @@ catalogRouter.patch(
   asyncHandler(async (req, res) => {
     const id = validatedParams<{ id: string }>(req).id;
 
-    const [updated] = await db
-      .update(catalogItems)
-      .set({ ...req.body, updatedAt: new Date() })
-      .where(eq(catalogItems.id, id))
-      .returning();
-
-    if (!updated) throw AppError.notFound("Catalog item");
-
-    await recordAudit({
-      actor: { id: req.user!.id, email: req.user!.email },
-      action: "catalog.updated",
-      entityType: "catalog_item",
-      entityId: id,
-      changes: req.body,
-      requestId: req.requestId,
+    const updated = await db.transaction(async (tx) => {
+      const [before] = await tx.select().from(catalogItems).where(eq(catalogItems.id, id)).for("update");
+      if (!before) throw AppError.notFound("Catalog item");
+      const [saved] = await tx.update(catalogItems).set({ ...req.body, updatedAt: new Date() }).where(eq(catalogItems.id, id)).returning();
+      await recordAudit({
+        actor: { id: req.user!.id, email: req.user!.email },
+        action: "catalog.updated",
+        entityType: "catalog_item",
+        entityId: id,
+        entityLabel: saved!.name,
+        changes: diffFields(before, req.body as Partial<typeof before>),
+        requestId: req.requestId,
+      }, tx);
+      return saved;
     });
 
     res.json(updated);

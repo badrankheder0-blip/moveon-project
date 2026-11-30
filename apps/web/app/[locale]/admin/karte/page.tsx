@@ -1,6 +1,6 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -14,6 +14,7 @@ import { ADMIN_PATHS } from "@/lib/admin/nav";
 import { defineText, useText } from "@/lib/admin/text";
 import { useApi } from "@/lib/api";
 import { LOCALE_META } from "@/lib/i18n/config";
+import { useRealtimeEvent } from "@/lib/useRealtime";
 import { useI18n } from "@/lib/i18n/provider";
 
 /**
@@ -230,6 +231,9 @@ export default function LiveMapPage() {
     queryFn: () => sdk.http.get<{ jobs: DispatchJob[]; vehicles: Vehicle[] }>("/api/orders/dispatch"),
     refetchInterval: 60_000,
   });
+  const cache = useQueryClient();
+  useRealtimeEvent("zone.changed", () => { void cache.invalidateQueries({ queryKey: ["admin", "zones", "map"] }); });
+
   const zones = useQuery({
     queryKey: ["admin", "zones", "map"],
     queryFn: () =>

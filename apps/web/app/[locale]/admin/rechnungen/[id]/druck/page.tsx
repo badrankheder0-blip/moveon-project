@@ -2,10 +2,11 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { useParams, useRouter } from "next/navigation";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { euroDe } from "@/lib/admin/format";
 import { defineText, useText } from "@/lib/admin/text";
+import { useDocumentExport } from "@/lib/admin/document-export";
 import { useApi } from "@/lib/api";
 import { LOCALE_META } from "@/lib/i18n/config";
 import { useI18n } from "@/lib/i18n/provider";
@@ -81,6 +82,7 @@ const CSS = `
 .rx .spacer { flex: 1; min-height: 40px; }
 @page { size: A4; margin: 0; }
 @media print {
+  .rx-page:not([data-approved-print]) { display: none; }
   html, body { background: #ffffff !important; }
   .rx-page { padding: 0; background: #ffffff; }
   .rx-bar, .rx-note { display: none !important; }
@@ -96,7 +98,11 @@ export default function InvoicePrintPage() {
   const site = useSiteSettings();
   const params = useParams<{ id: string }>();
   const id = params?.id ?? "";
-  const printed = useRef(false);
+  const autoRequested = useRef(false);
+  const printPage = useRef<HTMLDivElement>(null);
+  const printBusy = useRef(false);
+  const [printMessage, setPrintMessage] = useState("");
+  const documentExport = useDocumentExport();
 
   useEffect(() => {
     if (!loading && !user) router.replace(`/${locale}/login?next=${encodeURIComponent(window.location.pathname)}`);
@@ -113,14 +119,33 @@ export default function InvoicePrintPage() {
     if (invoice) document.title = `Rechnung ${invoice.number}`;
   }, [invoice]);
 
-  // Opened from the list with ?print=1: print once the page (and its logo) has painted.
+  const requestPrint = async () => {
+    if (!isStaff || printBusy.current) return;
+    printBusy.current = true;
+    setPrintMessage("");
+    try {
+      if (!(await documentExport.authorize("invoice", id))) {
+        setPrintMessage(documentExport.text("pending"));
+        return;
+      }
+      const page = printPage.current;
+      if (!page) return;
+      page.setAttribute("data-approved-print", "");
+      window.addEventListener("afterprint", () => page.removeAttribute("data-approved-print"), { once: true });
+      window.print();
+    } catch {
+      setPrintMessage(documentExport.text("failed"));
+    } finally {
+      printBusy.current = false;
+    }
+  };
+
   useEffect(() => {
-    if (!invoice || printed.current) return;
+    if (!invoice || !isStaff || autoRequested.current) return;
     if (new URLSearchParams(window.location.search).get("print") !== "1") return;
-    printed.current = true;
-    const timer = setTimeout(() => window.print(), 600);
-    return () => clearTimeout(timer);
-  }, [invoice]);
+    autoRequested.current = true;
+    void requestPrint();
+  }, [invoice, isStaff, requestPrint]);
 
   if (!invoice) {
     return (
@@ -142,7 +167,7 @@ export default function InvoicePrintPage() {
   const sellerName = seller.name || site.legalName;
 
   return (
-    <div className="rx-page" dir="ltr" lang="de">
+    <div className="rx-page" dir="ltr" lang="de" ref={printPage}>
       <style dangerouslySetInnerHTML={{ __html: CSS }} />
 
       {/* The tools around the sheet speak the dashboard's language; the sheet is German. */}
@@ -150,10 +175,11 @@ export default function InvoicePrintPage() {
         <button type="button" onClick={() => window.close()} style={{ border: "1px solid #cfd3cb", background: "#ffffff", color: "#252b28" }}>
           {tx("close")}
         </button>
-        <button type="button" onClick={() => window.print()} style={{ border: "1px solid #d71635", background: "#d71635", color: "#ffffff" }}>
+        <button type="button" onClick={() => void requestPrint()} style={{ border: "1px solid #d71635", background: "#d71635", color: "#ffffff" }}>
           {tx("print")}
         </button>
       </div>
+      {printMessage ? <p className="rx-note" role="status" dir={LOCALE_META[locale].dir}>{printMessage}</p> : null}
       {/* A note for the office; the customer prints the same page from their account. */}
       {isStaff && !seller.vatId && !seller.taxNumber ? (
         <div className="rx-note" dir={LOCALE_META[locale].dir} lang={locale}>

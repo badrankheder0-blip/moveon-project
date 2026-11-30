@@ -5,7 +5,7 @@ import { asyncHandler } from "../../middleware/error-handler.js";
 import { requireAuth } from "../../middleware/require-auth.js";
 import { requireAnyPermission } from "../../middleware/require-permission.js";
 import { validate, validatedQuery } from "../../middleware/validate.js";
-import { listZones, matchZone, zoneDto } from "./zones.service.js";
+import { listZones, matchZone, zoneDto, zoneForAddress } from "./zones.service.js";
 import "./zones.publisher.js";
 
 /**
@@ -18,12 +18,13 @@ export const zonesRouter: Router = Router();
 
 const matchQuery = z
   .object({
+    address: z.string().trim().min(2).max(300).optional(),
     postcode: z.string().trim().max(10).optional(),
     lat: z.coerce.number().min(-90).max(90).optional(),
     lng: z.coerce.number().min(-180).max(180).optional(),
   })
-  .refine((query) => Boolean(query.postcode) || (query.lat !== undefined && query.lng !== undefined), {
-    message: "Send a postcode, or lat and lng.",
+  .refine((query) => Boolean(query.address || query.postcode) || (query.lat !== undefined && query.lng !== undefined), {
+    message: "Send an address, postcode, or lat and lng.",
   });
 
 /**
@@ -35,8 +36,11 @@ zonesRouter.get(
   "/match",
   validate({ query: matchQuery }),
   asyncHandler(async (req, res) => {
-    const { postcode, lat, lng } = validatedQuery<z.infer<typeof matchQuery>>(req);
-    const zone = await matchZone(postcode, lat !== undefined && lng !== undefined ? [lat, lng] : undefined);
+    const { address, postcode, lat, lng } = validatedQuery<z.infer<typeof matchQuery>>(req);
+    const point = lat !== undefined && lng !== undefined ? [lat, lng] as [number, number] : undefined;
+    const zone = address
+      ? await zoneForAddress(address)
+      : (await matchZone(postcode, point)) ?? (postcode && /^\d{5}$/.test(postcode) ? await zoneForAddress(postcode) : null);
     res.json({
       zone: zone ? { id: zone.id, name: zone.name, colour: zone.colour, surcharge: zone.surcharge } : null,
     });

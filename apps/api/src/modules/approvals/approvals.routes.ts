@@ -9,10 +9,10 @@ import { requestCan } from "../../middleware/require-permission.js";
 import { validate, validatedParams, validatedQuery } from "../../middleware/validate.js";
 import { DATASETS, DATASET_KEYS, type DatasetKey } from "../exports/datasets.js";
 import { exportPayload, filtersFrom } from "../exports/exports.routes.js";
+import { documentParams, resolveExportDocument } from "../exports/documents.js";
 import {
-  approvalRequired,
   decide,
-  exportApprovalRequired,
+  ownerApprovalRequired,
   isOwner,
   listApprovals,
   presentApproval,
@@ -47,12 +47,8 @@ export const requesterOf = (req: Request): Requester => ({
 approvalsRouter.get(
   "/policy",
   asyncHandler(async (req, res) => {
-    const [owner, invoices, exports] = await Promise.all([
-      isOwner(req.user!.id),
-      approvalRequired(req.user!.id, "invoices"),
-      exportApprovalRequired(req.user!.id),
-    ]);
-    res.json({ owner, invoices, exports });
+    const owner = await isOwner(req.user!.id);
+    res.json({ owner, invoices: !owner, exports: !owner });
   }),
 );
 
@@ -116,6 +112,7 @@ export function datevPayload(params: z.infer<typeof datevParams>): Record<string
 
 const exportBody = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("export.datev"), params: datevParams }),
+  z.object({ kind: z.literal("export.document"), params: documentParams }),
   z.object({
     kind: z.literal("export.data"),
     params: z.object({
@@ -140,7 +137,7 @@ approvalsRouter.post(
 
     if (body.kind === "export.datev") {
       if (!(await requestCan(req, "payments.read"))) throw AppError.insufficientRole("payments.read");
-      if (!(await exportApprovalRequired(req.user!.id))) {
+      if (!(await ownerApprovalRequired(req.user!.id))) {
         res.json({ required: false });
         return;
       }
@@ -153,12 +150,28 @@ approvalsRouter.post(
       return;
     }
 
+    if (body.kind === "export.document") {
+      const document = await resolveExportDocument(req, body.params);
+      if (!(await ownerApprovalRequired(req.user!.id))) {
+        res.json({ required: false });
+        return;
+      }
+      const approval = await requestApproval(requesterOf(req), "export.document", document.payload, {
+        page: document.page,
+        reference: document.reference,
+        format: "PDF",
+        filters: { id: body.params.id },
+      });
+      res.status(202).json({ required: true, approval: presentApproval(approval) });
+      return;
+    }
+
     const { dataset, format } = body.params;
     const definition = DATASETS[dataset];
     if (!(await requestCan(req, definition.permission))) throw AppError.insufficientRole(definition.permission);
     const filters = filtersFrom(dataset, body.params.filters);
 
-    if (!(await exportApprovalRequired(req.user!.id))) {
+    if (!(await ownerApprovalRequired(req.user!.id))) {
       res.json({ required: false });
       return;
     }

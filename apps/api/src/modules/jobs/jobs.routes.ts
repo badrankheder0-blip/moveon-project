@@ -13,7 +13,7 @@ import { jobApplicationRateLimit } from "../../middleware/rate-limit.js";
 import { requireAuth } from "../../middleware/require-auth.js";
 import { requirePermission } from "../../middleware/require-permission.js";
 import { validate, validatedParams } from "../../middleware/validate.js";
-import { recordAudit } from "../audit/audit.service.js";
+import { diffFields, recordAudit } from "../audit/audit.service.js";
 
 import {
   cleanFileName,
@@ -372,26 +372,24 @@ admin.patch(
     const { id } = validatedParams<{ id: string }>(req);
     const body = req.body as Partial<JobBody> & { sortOrder?: number };
 
-    const [current] = await db.select().from(jobs).where(and(eq(jobs.id, id), isNull(jobs.deletedAt))).limit(1);
-    if (!current) throw AppError.notFound("Job");
+    const updated = await db.transaction(async (tx) => {
+      const [current] = await tx.select().from(jobs).where(and(eq(jobs.id, id), isNull(jobs.deletedAt))).for("update");
+      if (!current) throw AppError.notFound("Job");
 
-    // A renamed posting gets the new title's address.
-    const slug = body.title && body.title !== current.title ? await freeSlug(body.title, id) : current.slug;
-
-    const [updated] = await db
-      .update(jobs)
-      .set({ ...cleanJob(body), slug, updatedAt: new Date() })
-      .where(eq(jobs.id, id))
-      .returning();
-
-    await recordAudit({
-      actor: { id: req.user!.id, email: req.user!.email },
-      action: "job.updated",
-      entityType: "job",
-      entityId: id,
-      changes: { fields: Object.keys(body) },
-      ipAddress: req.ip,
-      requestId: req.requestId,
+      const slug = body.title && body.title !== current.title ? await freeSlug(body.title, id) : current.slug;
+      const values = { ...cleanJob(body), slug };
+      const [saved] = await tx.update(jobs).set({ ...values, updatedAt: new Date() }).where(eq(jobs.id, id)).returning();
+      await recordAudit({
+        actor: { id: req.user!.id, email: req.user!.email },
+        action: "job.updated",
+        entityType: "job",
+        entityId: id,
+        entityLabel: saved!.title,
+        changes: diffFields(current, values),
+        ipAddress: req.ip,
+        requestId: req.requestId,
+      }, tx);
+      return saved;
     });
 
     res.json({ job: updated });

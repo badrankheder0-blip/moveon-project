@@ -1,6 +1,7 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { holidayLabel } from "./holiday-label";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 
@@ -11,6 +12,7 @@ import { ADMIN_PATHS } from "@/lib/admin/nav";
 import { defineText, useText } from "@/lib/admin/text";
 import { useApi } from "@/lib/api";
 import { LOCALE_META } from "@/lib/i18n/config";
+import { useRealtimeEvent } from "@/lib/useRealtime";
 import { useI18n } from "@/lib/i18n/provider";
 
 import { DayDialog, availabilityKey, type AdminDay, type AdminRange } from "./DayDialog";
@@ -51,6 +53,11 @@ const TEXT = defineText({
   openDay: { de: "Tag öffnen: {d}", en: "Open day: {d}", ar: "عرض يوم {d}", tr: "Günü aç: {d}" },
   pickDay: { de: "Tag wählen", en: "Pick a day", ar: "اختر يوماً", tr: "Gün seç" },
   area: { de: "Servicegebiet", en: "Service area", ar: "منطقة الخدمة", tr: "Hizmet bölgesi" },
+  teamResponse: { de: "Teamantwort", en: "Team response", ar: "رد الفريق", tr: "Ekip yanıtı" },
+  allResponses: { de: "Alle Antworten", en: "All responses", ar: "كل الردود", tr: "Tüm yanıtlar" },
+  pending: { de: "Wartet", en: "Pending", ar: "بانتظار الرد", tr: "Bekliyor" },
+  accepted: { de: "Angenommen", en: "Accepted", ar: "مقبول", tr: "Kabul edildi" },
+  rejected: { de: "Abgelehnt", en: "Rejected", ar: "مرفوض", tr: "Reddedildi" },
   allAreas: { de: "Alle Gebiete", en: "All areas", ar: "كل المناطق", tr: "Tüm bölgeler" },
 });
 
@@ -72,6 +79,7 @@ interface Job {
   teamId: string | null;
   teamName: string | null;
   teamArea: string | null;
+  offerStatus: "pending" | "accepted" | "rejected" | null;
   /** The service area the pickup address lies in. */
   areaId: string | null;
   areaName: string | null;
@@ -100,6 +108,7 @@ export default function CalendarPage() {
   const [openDay, setOpenDay] = useState<string | null>(null);
   /** The service area the jobs are narrowed to, or "" for all. */
   const [area, setArea] = useState("");
+  const [response, setResponse] = useState("");
   const sx = useText(SERVICE_TEXT);
   const router = useRouter();
   const rtl = LOCALE_META[locale].dir === "rtl";
@@ -119,6 +128,9 @@ export default function CalendarPage() {
 
   const from = dayKey(grid[0]!);
   const to = dayKey(grid[grid.length - 1]!);
+  const cache = useQueryClient();
+  useRealtimeEvent("order.team_offer_decided", () => { void cache.invalidateQueries({ queryKey: ["admin", "orders", "calendar"] }); });
+  useRealtimeEvent("zone.changed", () => { void cache.invalidateQueries({ queryKey: ["admin", "orders", "calendar"] }); });
   const jobs = useQuery({
     queryKey: ["admin", "orders", "calendar", from, to],
     queryFn: () => sdk.http.get<{ jobs: Job[]; areas?: Area[] }>("/api/orders/calendar", { from, to }),
@@ -134,21 +146,21 @@ export default function CalendarPage() {
 
   /** Why a day is shut, in a few words, or null when it is open. */
   const shutLabel = (info: AdminDay | undefined): string | null =>
-    !info ? null : info.holiday ? info.holiday : info.closed ? tx("sunday") : info.blocked ? (info.blocked.reason === "Gesperrt" ? tx("blocked") : `${tx("blocked")} · ${info.blocked.reason}`) : null;
+    !info ? null : info.holiday ? holidayLabel(info.holiday, locale) : info.closed ? tx("sunday") : info.blocked ? (info.blocked.reason === "Gesperrt" ? tx("blocked") : `${tx("blocked")} · ${info.blocked.reason}`) : null;
 
   const serviceName = (key: string) => (key in SERVICE_TEXT ? sx(key as keyof typeof SERVICE_TEXT) : key);
   const areas = jobs.data?.areas ?? [];
   const byDate = useMemo(() => {
     const out: Record<string, { job: Job; time: string; second: boolean }[]> = {};
     for (const job of jobs.data?.jobs ?? []) {
-      if (job.status === "cancelled") continue;
+      if (job.status === "cancelled" || (response && job.offerStatus !== response)) continue;
       if (area === NO_AREA ? job.areaId !== null : area !== "" && job.areaId !== area) continue;
       if (job.scheduledDate) (out[job.scheduledDate] ??= []).push({ job, time: job.scheduledTime?.slice(0, 5) ?? "", second: false });
       if (job.scheduledSecondDate) (out[job.scheduledSecondDate] ??= []).push({ job, time: "", second: true });
     }
     for (const list of Object.values(out)) list.sort((a, b) => a.time.localeCompare(b.time));
     return out;
-  }, [jobs.data, area]);
+  }, [jobs.data, area, response]);
 
   const todayKey = dayKey(now);
   const monthTitle = new Date(cal.y, cal.m, 1).toLocaleDateString(loc, { month: "long", year: "numeric" });
@@ -200,6 +212,14 @@ export default function CalendarPage() {
                   </option>
                 ))}
                 <option value={NO_AREA}>{tx("noArea")}</option>
+              </select>
+            </label>
+            <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, fontWeight: 600, color: "#4a514d" }}>
+              {tx("teamResponse")}
+              <select value={response} onChange={(event) => setResponse(event.target.value)}
+                style={{ height: 38, padding: "0 10px", border: "1px solid #e3e5de", borderRadius: 6, background: "#ffffff", fontSize: 12.5 }}>
+                <option value="">{tx("allResponses")}</option>
+                {(["pending", "accepted", "rejected"] as const).map((status) => <option key={status} value={status}>{tx(status)}</option>)}
               </select>
             </label>
             <div style={{ display: "flex", gap: 6 }}>

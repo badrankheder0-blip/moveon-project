@@ -3,7 +3,7 @@ import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
 import { AppError } from "../../lib/errors.js";
-import { recordAudit } from "../audit/audit.service.js";
+import { diffFields, recordAudit } from "../audit/audit.service.js";
 import { registerPublisher } from "../config/publish-registry.js";
 import { QUESTION_TYPES, SERVICE_ICONS, isBuiltinService } from "./services.defaults.js";
 
@@ -198,6 +198,7 @@ registerPublisher("services", {
         continue;
       }
 
+      const [before] = await tx.select().from(services).where(eq(services.key, key)).for("update");
       const builtin = isBuiltinService(key);
       const values = {
         isBuiltin: builtin,
@@ -211,25 +212,20 @@ registerPublisher("services", {
         pricingModel: builtin ? "builtin" : "quote",
         flow: parsed.flow as schema.FlowStep[],
         sortOrder: parsed.sortOrder,
-        updatedAt: new Date(),
       };
 
       await tx
         .insert(services)
         .values({ key, ...values })
-        .onConflictDoUpdate({ target: services.key, set: values });
+        .onConflictDoUpdate({ target: services.key, set: { ...values, updatedAt: new Date() } });
 
       await recordAudit(
         {
           actor,
-          action: "service.published",
+          action: before ? "service.updated" : "service.created",
           entityType: "service",
           entityId: key,
-          changes: {
-            isActive: parsed.isActive,
-            name: parsed.name,
-            questions: parsed.flow.reduce((sum, s) => sum + (s.questions?.length ?? 0), 0),
-          },
+          changes: before ? diffFields(before, values) : values,
         },
         tx,
       );

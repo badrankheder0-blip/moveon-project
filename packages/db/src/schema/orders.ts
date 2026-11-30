@@ -15,7 +15,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
-import { teams, vehicles } from "./crew.js";
+import { employees, teams, vehicles } from "./crew.js";
 import { users } from "./identity.js";
 import {
   calculationMethodEnum,
@@ -184,6 +184,28 @@ export const orders = pgTable(
     index("orders_user_idx").on(table.userId),
     check("orders_paid_not_negative", sql`${table.paidAmount} >= 0`),
     check("orders_capacity_positive", sql`${table.capacityUnits} > 0`),
+  ],
+);
+
+export const orderTeamOffers = pgTable(
+  "order_team_offers",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orderId: uuid("order_id").notNull().references(() => orders.id, { onDelete: "cascade" }),
+    teamId: uuid("team_id").references(() => teams.id, { onDelete: "set null" }),
+    teamName: text("team_name").notNull(),
+    areaName: text("area_name"),
+    status: text("status").$type<"pending" | "accepted" | "rejected" | "withdrawn">().notNull().default("pending"),
+    isCurrent: boolean("is_current").notNull().default(true),
+    decidedBy: uuid("decided_by").references(() => employees.id, { onDelete: "set null" }),
+    decidedByName: text("decided_by_name"),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("order_team_offers_order_idx").on(table.orderId, table.createdAt),
+    uniqueIndex("order_team_offers_current_idx").on(table.orderId).where(sql`${table.isCurrent}`),
+    check("order_team_offers_status_check", sql`${table.status} in ('pending', 'accepted', 'rejected', 'withdrawn')`),
   ],
 );
 

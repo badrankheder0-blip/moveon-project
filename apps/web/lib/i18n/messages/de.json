@@ -1545,6 +1545,8 @@
   "plan.error.answer": "Bitte beantworte diese Frage.",
   "plan.error.number": "Gib eine Zahl ein.",
   "plan.error.customLocation": "Wähle die Adresse für diese Leistung.",
+  "plan.error.areaUnavailable": "Das Servicegebiet konnte nicht geprüft werden. Bitte versuche es erneut.",
+  "plan.area.retry": "Erneut prüfen",
   "plan.error.areaPending": "Wir prüfen noch, ob wir diese Adresse anfahren – einen Moment.",
   "plan.error.outsideArea": "Entschuldigung, in dieser Gegend sind wir noch nicht im Einsatz.",
   "plan.error.areaPostcode": "Gib die Adresse mit Postleitzahl ein, damit wir das Einsatzgebiet prüfen können.",

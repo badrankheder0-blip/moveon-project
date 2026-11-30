@@ -1,12 +1,12 @@
-import { exportNeedsApproval, needsApproval, type ApprovalPage } from "@mon/core";
+import { exportNeedsApproval } from "@mon/core";
 import { db, schema } from "@mon/db";
-import { and, desc, eq, isNull, type SQL } from "drizzle-orm";
+import { and, desc, eq, isNull, sql, type SQL } from "drizzle-orm";
 
 import { AppError } from "../../lib/errors.js";
 import { logger } from "../../lib/logger.js";
 import { feedRoom, publishToMany } from "../../realtime/gateway.js";
 import { recordAudit } from "../audit/audit.service.js";
-import { runInvoiceImport, type ImportRow } from "../invoices/invoice-import.js";
+import { runInvoiceImport, type ImportApprovalRow, type ImportRow } from "../invoices/invoice-import.js";
 import { changeInvoiceStatus, issueInvoice, type ActorContext, type InvoiceStatusChange } from "../invoices/invoices.service.js";
 import { sendPaymentReceiptMail } from "../orders/order-mail.js";
 import { recordPayment, type PaymentInput } from "../payments/payments.service.js";
@@ -16,9 +16,8 @@ const { approvalRequests, users } = schema;
 /**
  * Super-admin approval for sensitive money actions.
  *
- * Who waits: every account except the owner, on the approval pages the owner
- * left ticked for them (`users.approval_pages`, both by default) — see
- * `needsApproval` in @mon/core. The owner acting himself never waits.
+ * The Super Admin can act directly. Everyone else must request approval for
+ * manual invoice or payment changes, and for each import or export.
  *
  * What waits:
  *   - issuing an invoice by hand                     ("invoice.create")
@@ -37,12 +36,12 @@ const { approvalRequests, users } = schema;
  * export, once approved, is a one-time permission the employee then uses.
  */
 
-export const APPROVAL_KINDS = ["invoice.create", "invoice.status", "payment.record", "export.datev", "export.data", "import.invoices"] as const;
+export const APPROVAL_KINDS = ["invoice.create", "invoice.status", "payment.record", "export.datev", "export.data", "export.document", "import.invoices"] as const;
 
 export type ApprovalKind = (typeof APPROVAL_KINDS)[number];
 
 /** The kinds that are a one-time permission to download, used up by the download. */
-export type ExportKind = Extract<ApprovalKind, "export.datev" | "export.data">;
+export type ExportKind = Extract<ApprovalKind, "export.datev" | "export.data" | "export.document">;
 
 export type ApprovalRow = typeof approvalRequests.$inferSelect;
 
@@ -56,24 +55,8 @@ export interface Requester {
   requestId?: string | undefined;
 }
 
-/** Whether this account's action on `page` must wait for the owner. Read fresh, never from the token. */
-export async function approvalRequired(userId: string, page: ApprovalPage): Promise<boolean> {
-  const [row] = await db
-    .select({ role: users.role, approvalPages: users.approvalPages })
-    .from(users)
-    .where(eq(users.id, userId))
-    .limit(1);
-  // Authentication has already found the account; a row gone since is
-  // treated as needing approval, never as being exempt.
-  if (!row) return true;
-  return needsApproval(row.role, row.approvalPages, page);
-}
-
-/**
- * Whether this account's export or import must wait for the owner: always,
- * unless it is the owner's own (`exportNeedsApproval`). Read fresh.
- */
-export async function exportApprovalRequired(userId: string): Promise<boolean> {
+/** The account must wait unless it is an active Super Admin. */
+export async function ownerApprovalRequired(userId: string): Promise<boolean> {
   const [row] = await db.select({ role: users.role, status: users.status }).from(users).where(eq(users.id, userId)).limit(1);
   if (!row || row.status !== "active") return true;
   return exportNeedsApproval(row.role);
@@ -114,18 +97,6 @@ async function announce(row: ApprovalRow): Promise<void> {
 }
 
 /** The key that makes two requests "the same", so a double click files one. */
-function sameRequest(kind: ApprovalKind, payload: Record<string, unknown>): SQL | undefined {
-  switch (kind) {
-    case "invoice.create":
-      return eq(approvalRequests.payload, { orderId: payload.orderId });
-    case "invoice.status":
-    case "payment.record":
-    case "export.datev":
-    case "export.data":
-    case "import.invoices":
-      return eq(approvalRequests.payload, payload);
-  }
-}
 
 /**
  * Files a request for the owner. Nothing else happens.
@@ -140,6 +111,9 @@ export async function requestApproval(
   summary: Record<string, unknown>,
 ): Promise<ApprovalRow> {
   const row = await db.transaction(async (tx) => {
+    if (kind === "invoice.create") {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${String(payload.orderId)}, 31))`);
+    }
     const [existing] = await tx
       .select()
       .from(approvalRequests)
@@ -148,7 +122,7 @@ export async function requestApproval(
           eq(approvalRequests.kind, kind),
           eq(approvalRequests.status, "pending"),
           eq(approvalRequests.requestedBy, requester.id),
-          sameRequest(kind, payload),
+          eq(approvalRequests.payload, payload),
         ),
       )
       .limit(1);
@@ -159,7 +133,7 @@ export async function requestApproval(
       const [other] = await tx
         .select({ id: approvalRequests.id })
         .from(approvalRequests)
-        .where(and(eq(approvalRequests.kind, kind), eq(approvalRequests.status, "pending"), sameRequest(kind, payload)))
+        .where(and(eq(approvalRequests.kind, kind), eq(approvalRequests.status, "pending"), sql`${approvalRequests.payload}->>'orderId' = ${String(payload.orderId)}`, sql`coalesce(${approvalRequests.payload}->>'amount', ${approvalRequests.summary}->>'amount') = ${String(payload.amount)}`))
         .limit(1);
       if (other) {
         throw AppError.conflict("CONFLICT", "An invoice for this order is already waiting for the owner's approval.");
@@ -220,7 +194,14 @@ async function carryOut(tx: Tx, row: ApprovalRow, context: ActorContext): Promis
 
   switch (row.kind as ApprovalKind) {
     case "invoice.create": {
-      const invoice = await issueInvoice(String(payload.orderId), requesterId, context, tx);
+      const orderId = String(payload.orderId);
+      const [current] = await tx.select({ amount: schema.orders.totalGross }).from(schema.orders)
+        .where(eq(schema.orders.id, orderId)).for("update");
+      const requestedAmount = payload.amount ?? (row.summary as Record<string, unknown>).amount;
+      if (!current || current.amount !== requestedAmount) {
+        throw AppError.unprocessable("The order total changed after this request. Ask for a new approval.");
+      }
+      const invoice = await issueInvoice(orderId, requesterId, context, tx);
       return { result: { invoiceId: invoice.id, invoiceNumber: invoice.number, totalGross: invoice.totalGross } };
     }
     case "invoice.status": {
@@ -239,13 +220,16 @@ async function carryOut(tx: Tx, row: ApprovalRow, context: ActorContext): Promis
     }
     case "export.datev":
     case "export.data":
+    case "export.document":
       // An export runs when the employee downloads it; approving grants that once.
       return { result: { exportAllowed: true } };
     case "import.invoices": {
       // Checked again now: the orders may have changed while the file waited.
       // Any row that no longer works fails the whole import — none of it is kept.
       const rows = (payload.rows ?? []) as ImportRow[];
-      const outcome = await runInvoiceImport(tx, rows, requesterId, context);
+      const expected = Array.isArray(payload.expected) ? payload.expected as ImportApprovalRow[] : undefined;
+      if (!expected) throw AppError.unprocessable("The import must be reviewed again before approval.");
+      const outcome = await runInvoiceImport(tx, rows, requesterId, context, expected);
       await recordAudit(
         {
           actor: context.actor,
@@ -368,8 +352,9 @@ export async function consumeExportApproval(
   userId: string,
   kind: ExportKind,
   payload: Record<string, unknown>,
+  executor: Tx | typeof db = db,
 ): Promise<ApprovalRow> {
-  const [used] = await db
+  const [used] = await executor
     .update(approvalRequests)
     .set({ consumedAt: new Date() })
     .where(
@@ -392,7 +377,7 @@ export async function consumeExportApproval(
     );
   }
 
-  await announce(used);
+  if (executor === db) await announce(used);
   return used;
 }
 

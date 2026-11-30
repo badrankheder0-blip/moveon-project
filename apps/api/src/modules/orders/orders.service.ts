@@ -10,6 +10,7 @@ import { db, schema } from "@mon/db";
 import { and, asc, desc, eq, gte, ilike, inArray, lte, or, sql, type SQL } from "drizzle-orm";
 
 import { AppError } from "../../lib/errors.js";
+import { setTeamOffer } from "../crew/team-offers.js";
 import { recordAudit, type AuditActor } from "../audit/audit.service.js";
 import { assertDaysOpen } from "../availability/availability.service.js";
 import { assertDiscountAudience } from "../discounts/discounts.service.js";
@@ -198,6 +199,7 @@ export async function createOrder(
     }
 
     await consumeQuote(tx, quote.id, userId);
+    if (team) await setTeamOffer(tx, created.id, team, pickupZone?.name ?? null);
 
     if (quoteInput.discountCode) {
       await incrementDiscountUse(tx, quoteInput.discountCode);

@@ -1,20 +1,22 @@
-import { randomInt } from "node:crypto";
+import { createHash, randomBytes, randomInt } from "node:crypto";
 
 import { hashPassword, verifyPassword } from "@mon/auth";
 import { db, schema } from "@mon/db";
-import { and, asc, desc, eq, gte, isNotNull, lte, ne, notInArray, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, isNotNull, isNull, lte, ne, notInArray, or, sql } from "drizzle-orm";
 import { Router } from "express";
 import { z } from "zod";
 
 import { AppError } from "../../lib/errors.js";
+import { redis } from "../../lib/redis.js";
 import { asyncHandler } from "../../middleware/error-handler.js";
 import { authRateLimit } from "../../middleware/rate-limit.js";
 import { requireAuth } from "../../middleware/require-auth.js";
 import { requirePermission } from "../../middleware/require-permission.js";
+import { feedRoom, publish } from "../../realtime/gateway.js";
 import { validate, validatedParams } from "../../middleware/validate.js";
 import { diffFields, recordAudit } from "../audit/audit.service.js";
 
-const { employees, teams, orders } = schema;
+const { employees, teams, orders, orderTeamOffers } = schema;
 
 /**
  * Employees (the crew), and the crew page's PIN sign-in.
@@ -392,85 +394,147 @@ crewRouter.use("/employees", office);
 
 // ── The crew page ─────────────────────────────────────────────────────────
 
-/**
- * The crew page's sign-in: a PIN, and back come the person and their team's
- * upcoming jobs. Minimal on purpose — the crew page itself is still to be
- * built, and this is the contract it will sign in against.
- *
- * Rate limited as strictly as the password login: a PIN is a short secret,
- * and the limiter is what keeps guessing one from being practical. No session
- * is issued yet; the page holds nothing it could not fetch again with the PIN.
- */
+const CREW_SESSION_SECONDS = 2 * 60 * 60;
+const crewKey = (token: string) => "crew:session:" + createHash("sha256").update(token).digest("hex");
+
+async function crewPerson(id: string) {
+  const [person] = await db.select({
+    id: employees.id,
+    fullName: employees.fullName,
+    email: employees.email,
+    role: employees.role,
+    status: employees.status,
+    teamId: teams.id,
+    teamName: teams.name,
+    teamArea: teams.area,
+  }).from(employees)
+    .leftJoin(teams, and(eq(teams.id, employees.teamId), eq(teams.isActive, true)))
+    .where(and(eq(employees.id, id), eq(employees.isActive, true)))
+    .limit(1);
+
+  if (!person) throw AppError.unauthenticated("The crew session expired. Sign in again.");
+  return person;
+}
+
+type CrewPerson = Awaited<ReturnType<typeof crewPerson>>;
+
+async function crewIdentity(authorization: string | undefined) {
+  const token = /^Bearer ([a-f0-9]{64})$/i.exec(authorization ?? "")?.[1];
+  const id = token ? await redis.get(crewKey(token)) : null;
+  if (!token || !id) throw AppError.unauthenticated("The crew session expired. Sign in again.");
+  return { token, person: await crewPerson(id) };
+}
+
+async function crewJobs(person: CrewPerson) {
+  const today = dayKey(new Date());
+  const jobs = person.teamId
+    ? await db.select({
+        id: orders.id,
+        reference: orders.reference,
+        serviceType: orders.serviceType,
+        status: orders.status,
+        scheduledDate: orders.scheduledDate,
+        scheduledTime: orders.scheduledTime,
+        scheduledSecondDate: orders.scheduledSecondDate,
+        estimatedHours: orders.estimatedHours,
+        contactName: orders.contactName,
+        contactPhone: orders.contactPhone,
+        originAddress: orders.originAddress,
+        destinationAddress: orders.destinationAddress,
+        originFloor: orders.originFloor,
+        destinationFloor: orders.destinationFloor,
+        vehicleId: orders.vehicleId,
+        notes: orders.notes,
+        offer: orderTeamOffers.status,
+        area: orderTeamOffers.areaName,
+      }).from(orders)
+      .leftJoin(orderTeamOffers, and(eq(orderTeamOffers.orderId, orders.id), eq(orderTeamOffers.teamId, orders.teamId), eq(orderTeamOffers.isCurrent, true)))
+      .where(and(
+        eq(orders.teamId, person.teamId),
+        notInArray(orders.status, ["cancelled", "completed"]),
+        or(gte(orders.scheduledDate, today), gte(orders.scheduledSecondDate, today), eq(orderTeamOffers.status, "pending"),
+          and(isNull(orders.scheduledDate), eq(orderTeamOffers.status, "accepted"))),
+      ))
+      .orderBy(asc(orders.scheduledDate), asc(orders.scheduledTime), desc(orders.createdAt))
+      .limit(50)
+    : [];
+
+  return {
+    employee: {
+      id: person.id,
+      fullName: person.fullName,
+      role: person.role,
+      status: person.status,
+      team: person.teamId ? { id: person.teamId, name: person.teamName, area: person.teamArea } : null,
+    },
+    jobs,
+  };
+}
+
+// A crew token is valid only on these routes, separate from dashboard and customer authentication.
 crewRouter.post(
   "/login",
   authRateLimit,
   validate({ body: z.object({ pin: pinShape }) }),
   asyncHandler(async (req, res) => {
-    const { pin } = req.body as { pin: string };
-
-    const id = await employeeWithPin(pin);
+    const id = await employeeWithPin(String(req.body.pin));
     if (!id) throw AppError.unauthenticated("This PIN is not valid.");
+    const person = await crewPerson(id);
+    const crewToken = randomBytes(32).toString("hex");
+    await redis.set(crewKey(crewToken), id, "EX", CREW_SESSION_SECONDS);
+    res.set("Cache-Control", "no-store").json({ ...await crewJobs(person), crewToken });
+  }),
+);
 
-    const [person] = await db
-      .select({
-        id: employees.id,
-        fullName: employees.fullName,
-        role: employees.role,
-        status: employees.status,
-        teamId: employees.teamId,
-        teamName: teams.name,
-        teamArea: teams.area,
-      })
-      .from(employees)
-      .leftJoin(teams, eq(teams.id, employees.teamId))
-      .where(eq(employees.id, id))
-      .limit(1);
+crewRouter.get("/jobs", asyncHandler(async (req, res) => {
+  const { person } = await crewIdentity(req.get("Authorization"));
+  res.set("Cache-Control", "no-store").json(await crewJobs(person));
+}));
 
-    if (!person) throw AppError.unauthenticated("This PIN is not valid.");
+crewRouter.delete("/session", asyncHandler(async (req, res) => {
+  const { token } = await crewIdentity(req.get("Authorization"));
+  await redis.del(crewKey(token));
+  res.status(204).end();
+}));
 
-    const today = dayKey(new Date());
+crewRouter.post(
+  "/jobs/:id/decision",
+  validate({ params: idParams, body: z.object({ decision: z.enum(["accepted", "rejected"]) }) }),
+  asyncHandler(async (req, res) => {
+    const { person } = await crewIdentity(req.get("Authorization"));
+    const { id } = validatedParams<{ id: string }>(req);
+    const { decision } = req.body as { decision: "accepted" | "rejected" };
+    const teamId = person.teamId;
+    if (!teamId) throw AppError.notFound("Offer");
 
-    const jobs = person.teamId
-      ? await db
-          .select({
-            id: orders.id,
-            reference: orders.reference,
-            serviceType: orders.serviceType,
-            status: orders.status,
-            scheduledDate: orders.scheduledDate,
-            scheduledTime: orders.scheduledTime,
-            scheduledSecondDate: orders.scheduledSecondDate,
-            estimatedHours: orders.estimatedHours,
-            contactName: orders.contactName,
-            contactPhone: orders.contactPhone,
-            originAddress: orders.originAddress,
-            destinationAddress: orders.destinationAddress,
-            originFloor: orders.originFloor,
-            destinationFloor: orders.destinationFloor,
-            vehicleId: orders.vehicleId,
-            notes: orders.notes,
-          })
-          .from(orders)
-          .where(
-            and(
-              eq(orders.teamId, person.teamId),
-              notInArray(orders.status, ["cancelled", "completed"]),
-              or(gte(orders.scheduledDate, today), gte(orders.scheduledSecondDate, today)),
-            ),
-          )
-          .orderBy(asc(orders.scheduledDate), asc(orders.scheduledTime), desc(orders.createdAt))
-          .limit(50)
-      : [];
+    await db.transaction(async (tx) => {
+      const [order] = await tx.select({ reference: orders.reference }).from(orders).where(and(
+        eq(orders.id, id), eq(orders.teamId, teamId), notInArray(orders.status, ["completed", "cancelled"]),
+      )).for("update");
+      if (!order) throw AppError.notFound("Offer");
+      const [offer] = await tx.update(orderTeamOffers).set({
+        status: decision,
+        decidedBy: person.id,
+        decidedByName: person.fullName,
+        decidedAt: new Date(),
+      }).where(and(
+        eq(orderTeamOffers.orderId, id), eq(orderTeamOffers.teamId, teamId),
+        eq(orderTeamOffers.isCurrent, true), eq(orderTeamOffers.status, "pending"),
+      )).returning({ id: orderTeamOffers.id, teamName: orderTeamOffers.teamName, areaName: orderTeamOffers.areaName });
 
-    res.json({
-      employee: {
-        id: person.id,
-        fullName: person.fullName,
-        role: person.role,
-        status: person.status,
-        team: person.teamId ? { id: person.teamId, name: person.teamName, area: person.teamArea } : null,
-      },
-      jobs,
+      if (!offer) throw AppError.conflict("INVALID_STATE_TRANSITION", "This offer was already decided or withdrawn.");
+      await recordAudit({
+        actor: { name: person.fullName, email: person.email ?? undefined },
+        action: `order.offer_${decision}`,
+        entityType: "order",
+        entityId: id,
+        entityLabel: order.reference,
+        changes: { status: { from: "pending", to: decision }, team: offer.teamName, area: offer.areaName },
+        requestId: req.requestId,
+      }, tx);
     });
+
+    await publish(feedRoom("orders.read"), "order.team_offer_decided", { id, decision });
+    res.json({ decision });
   }),
 );

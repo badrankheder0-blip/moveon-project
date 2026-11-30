@@ -1545,6 +1545,8 @@
   "plan.error.answer": "Lütfen bu soruyu yanıtlayın.",
   "plan.error.number": "Bir sayı girin.",
   "plan.error.customLocation": "Bu hizmet için adresi seçin.",
+  "plan.error.areaUnavailable": "Hizmet bölgesi şu anda kontrol edilemedi. Lütfen tekrar deneyin.",
+  "plan.area.retry": "Tekrar kontrol et",
   "plan.error.areaPending": "Bu adrese hizmet verip vermediğimizi kontrol ediyoruz — bir dakika.",
   "plan.error.outsideArea": "Üzgünüz, bu bölgede henüz hizmet vermiyoruz.",
   "plan.error.areaPostcode": "Hizmet bölgesini kontrol edebilmemiz için adrese posta kodunu ekleyin.",

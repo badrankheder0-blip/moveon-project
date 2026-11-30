@@ -1,5 +1,5 @@
 import { db, schema } from "@mon/db";
-import { and, inArray, ne } from "drizzle-orm";
+import { and, asc, inArray, ne } from "drizzle-orm";
 
 import { AppError } from "../../lib/errors.js";
 import { businessToday, changeInvoiceStatus, issueInvoice, type ActorContext, type Tx } from "./invoices.service.js";
@@ -208,14 +208,35 @@ export async function planInvoiceImport(rows: readonly ImportRow[], executor: Tx
   return { plan, problems };
 }
 
+export type ImportApprovalRow = Pick<PlannedRow, "reference" | "orderId" | "invoiceId" | "amount" | "action" | "paidAt">;
+
+export function importApprovalRows(plan: readonly PlannedRow[]): ImportApprovalRow[] {
+  return plan.map(({ reference, orderId, invoiceId, amount, action, paidAt }) => ({ reference, orderId, invoiceId, amount, action, paidAt }));
+}
+
 /**
  * Carries an import out inside the caller's transaction. Plans again first;
  * the first problem stops everything (the caller's transaction rolls back).
  */
-export async function runInvoiceImport(tx: Tx, rows: readonly ImportRow[], userId: string, context: ActorContext) {
+export async function runInvoiceImport(tx: Tx, rows: readonly ImportRow[], userId: string, context: ActorContext, expected?: readonly ImportApprovalRow[]) {
+  if (expected?.length) {
+    await tx.select({ id: orders.id }).from(orders).where(inArray(orders.id, expected.map((row) => row.orderId))).orderBy(asc(orders.id)).for("update");
+  }
   const { plan, problems } = await planInvoiceImport(rows, tx);
   if (problems.length > 0) {
     throw AppError.unprocessable(`Line ${problems[0]!.line}: ${problems[0]!.message}`, { problems });
+  }
+
+  if (expected) {
+    const approved = new Map(expected.map((row) => [row.reference, row]));
+    const changed = importApprovalRows(plan).some((row) => {
+      const previous = approved.get(row.reference);
+      return !previous || previous.orderId !== row.orderId || previous.invoiceId !== row.invoiceId ||
+        previous.amount !== row.amount || previous.action !== row.action || previous.paidAt !== row.paidAt;
+    });
+    if (expected.length !== plan.length || changed) {
+      throw AppError.unprocessable("The import changed after it was requested. Review the file and ask for a new approval.");
+    }
   }
 
   const done: { reference: string; invoiceNumber: string; action: PlannedRow["action"] }[] = [];

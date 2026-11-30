@@ -122,22 +122,20 @@ discountsRouter.patch(
   asyncHandler(async (req, res) => {
     const code = validatedParams<{ code: string }>(req).code.toUpperCase();
 
-    const [updated] = await db
-      .update(discountCodes)
-      .set({ isActive: req.body.isActive })
-      .where(eq(discountCodes.code, code))
-      .returning();
+    const updated = await db.transaction(async (tx) => {
+      const [before] = await tx.select().from(discountCodes).where(eq(discountCodes.code, code)).for("update");
+      if (!before) throw AppError.notFound("Discount code");
+      const [saved] = await tx.update(discountCodes).set({ isActive: req.body.isActive }).where(eq(discountCodes.code, code)).returning();
 
-    if (!updated) {
-      throw AppError.notFound("Discount code");
-    }
-
-    await recordAudit({
-      actor: { id: req.user!.id, email: req.user!.email },
-      action: req.body.isActive ? "discount.enabled" : "discount.disabled",
-      entityType: "discount_code",
-      entityId: code,
-      requestId: req.requestId,
+      await recordAudit({
+        actor: { id: req.user!.id, email: req.user!.email },
+        action: saved!.isActive ? "discount.enabled" : "discount.disabled",
+        entityType: "discount_code",
+        entityId: code,
+        changes: { isActive: { from: before.isActive, to: saved!.isActive } },
+        requestId: req.requestId,
+      }, tx);
+      return saved;
     });
 
     res.json(updated);

@@ -1,4 +1,7 @@
+import { isDeepStrictEqual } from "node:util";
+
 import { db, schema } from "@mon/db";
+import { sql } from "drizzle-orm";
 
 import { logger } from "../../lib/logger.js";
 
@@ -22,6 +25,7 @@ const { auditLogs } = schema;
 export interface AuditActor {
   id?: string | undefined;
   email?: string | undefined;
+  name?: string | undefined;
   isSystem?: boolean;
 }
 
@@ -52,6 +56,9 @@ export async function recordAudit(entry: AuditEntry, tx?: Executor): Promise<voi
     await executor.insert(auditLogs).values({
       actorId: entry.actor.id ?? null,
       actorEmail: entry.actor.email ?? null,
+      actorName: entry.actor.name ?? (entry.actor.id
+        ? sql`(select ${schema.users.fullName} from ${schema.users} where ${schema.users.id} = ${entry.actor.id})`
+        : null),
       actorIsSystem: entry.actor.isSystem ?? false,
       action: entry.action,
       entityType: entry.entityType,
@@ -80,7 +87,7 @@ export function diffFields<T extends Record<string, unknown>>(
   const changes: Record<string, { from: unknown; to: unknown }> = {};
 
   for (const [key, nextValue] of Object.entries(after)) {
-    if (nextValue !== undefined && before[key] !== nextValue) {
+    if (nextValue !== undefined && !isDeepStrictEqual(before[key], nextValue)) {
       changes[key] = { from: before[key], to: nextValue };
     }
   }

@@ -169,6 +169,13 @@
       "when": 1796059267981,
       "tag": "0023_message_categories",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796069331529,
+      "tag": "0024_team_offers_and_audit",
+      "breakpoints": true
     }
   ]
 }

@@ -10,7 +10,7 @@ import { requireAuth } from "../../middleware/require-auth.js";
 import { hasPermission, requirePermission } from "../../middleware/require-permission.js";
 import { validate, validatedParams } from "../../middleware/validate.js";
 import { requesterOf } from "../approvals/approvals.routes.js";
-import { approvalRequired, presentApproval, requestApproval } from "../approvals/approvals.service.js";
+import { ownerApprovalRequired, presentApproval, requestApproval } from "../approvals/approvals.service.js";
 import { sendPaymentReceiptMail } from "../orders/order-mail.js";
 import { recordPayment } from "./payments.service.js";
 
@@ -86,7 +86,7 @@ paymentsRouter.post(
     const orderId = validatedParams<{ orderId: string }>(req).orderId;
     const body = req.body as z.infer<typeof recordBody>;
 
-    if (await approvalRequired(req.user!.id, "invoices")) {
+    if (await ownerApprovalRequired(req.user!.id)) {
       const [order] = await db
         .select({ id: orders.id, reference: orders.reference, contactName: orders.contactName, totalGross: orders.totalGross })
         .from(orders)

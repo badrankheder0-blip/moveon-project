@@ -82,6 +82,7 @@ export const FEED_PERMISSIONS = [
   "messages.read",
   // The owner's feed: approval requests waiting for a decision.
   "audit.read",
+  "settings.write",
 ] as const;
 
 export type FeedPermission = (typeof FEED_PERMISSIONS)[number];
@@ -121,7 +122,10 @@ export type RealtimeEvent =
   | "catalog.updated"
   // An approval request was made or decided: the owner's list and badge, and
   // the requester's own view, refresh.
-  | "approval.changed";
+  | "approval.changed"
+  | "audit.changed"
+  | "zone.changed"
+  | "order.team_offer_decided";
 
 export interface EventEnvelope<T = unknown> {
   event: RealtimeEvent;

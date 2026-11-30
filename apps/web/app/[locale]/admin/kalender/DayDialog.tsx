@@ -1,5 +1,6 @@
 "use client";
 
+import { holidayLabel } from "./holiday-label";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 
@@ -153,7 +154,7 @@ export function DayDialog({ date, canEdit, onClose }: { date: string; canEdit: b
               {day.holiday ? (
                 <div className="a-note is-warn">
                   <span>
-                    <b>{day.holiday}</b> · {tx("holiday")}
+                    <b>{holidayLabel(day.holiday, locale)}</b> · {tx("holiday")}
                   </span>
                 </div>
               ) : day.closed ? (

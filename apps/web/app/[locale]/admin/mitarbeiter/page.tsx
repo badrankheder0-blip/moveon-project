@@ -7,6 +7,7 @@ import { AdminShell, useToast } from "@/app/components/admin/AdminShell";
 import { ExportButton } from "@/app/components/admin/ExportButton";
 import { defineText, useText, type TextFn } from "@/lib/admin/text";
 import { ApiError, useApi } from "@/lib/api";
+import { useI18n } from "@/lib/i18n/provider";
 
 import styles from "./page.module.css";
 
@@ -108,9 +109,6 @@ const STATUS_PILL: Record<EmployeeStatus, [string, string]> = {
 /** The day chips run Monday to Sunday; the stored days use 0 = Sunday. */
 const CHIP_DAYS = [1, 2, 3, 4, 5, 6, 0];
 
-/** Where crews sign in. The page itself is still to be built. */
-const CREW_PAGE = "/crew";
-
 interface Employee {
   id: string;
   fullName: string;
@@ -148,6 +146,7 @@ const asStatus = (value: string): EmployeeStatus => ((STATUSES as readonly strin
 const teamLabel = (team: Team) => (team.area ? `${team.name} · ${team.area}` : team.name);
 
 export default function EmployeesPage() {
+  const { locale } = useI18n();
   const { sdk } = useApi();
   const tx = useText(TEXT);
   const toast = useToast();
@@ -271,7 +270,7 @@ export default function EmployeesPage() {
               <small style={{ fontSize: 12, color: "#4a514d", lineHeight: 1.45, textWrap: "pretty" } as CSSProperties}>{tx("appSub")}</small>
             </div>
             <a
-              href={CREW_PAGE}
+              href={`/${locale}/crew`}
               target="_blank"
               rel="noopener"
               className={styles.tint}

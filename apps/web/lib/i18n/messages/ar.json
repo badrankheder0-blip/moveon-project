@@ -1593,6 +1593,8 @@
   "plan.error.answer": "يرجى الإجابة عن هذا السؤال.",
   "plan.error.number": "أدخل رقماً.",
   "plan.error.customLocation": "اختر العنوان لهذه الخدمة.",
+  "plan.error.areaUnavailable": "تعذّر التحقق من التغطية الآن. يُرجى المحاولة مجدداً.",
+  "plan.area.retry": "إعادة التحقق",
   "plan.error.areaPending": "ما زلنا نتحقق من أننا نخدم هذا العنوان — لحظة من فضلك.",
   "plan.error.outsideArea": "عذراً، لا نقدّم خدماتنا في هذه المنطقة حالياً.",
   "plan.error.areaPostcode": "أضف الرمز البريدي إلى العنوان لنتحقق من أننا نخدمه.",

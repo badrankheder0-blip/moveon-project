@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { useSdk } from "@/lib/api";
+import { useI18n } from "@/lib/i18n/provider";
 
 import { Icon } from "../Icons";
 import { PIN } from "./kit";
@@ -13,9 +14,7 @@ import { PIN } from "./kit";
  * prototype's `isCities`).
  *
  * A five-digit postcode is looked up in the service zones the office draws
- * in the dashboard (`GET /api/zones/match`); a match names its zone. Outside
- * every zone, a postcode starting with one of the NRW prefixes still counts
- * as covered, as in the prototype; anything else is "outside NRW".
+ * in the dashboard (`GET /api/zones/match`); a match names its zone.
  */
 
 export interface PlzCopy {
@@ -35,13 +34,14 @@ export interface PlzCopy {
   prefixes: string;
 }
 
-type Result = { kind: "yes"; zone: string } | { kind: "no" } | { kind: "bad" } | null;
+type Result = { kind: "yes"; zone: string } | { kind: "no" } | { kind: "bad" } | { kind: "error" } | null;
 
 const CHECK = "M5 12l5 5L20 7";
 const BANG = "M12 7.5v5.5M12 16.5h.01";
 
 export function CitiesBlock({ plz, citiesTitle, cities, note }: { plz: PlzCopy; citiesTitle: string; cities: string[]; note: string }) {
   const sdk = useSdk();
+  const { t } = useI18n();
   const [code, setCode] = useState("");
   const [result, setResult] = useState<Result>(null);
 
@@ -50,15 +50,12 @@ export function CitiesBlock({ plz, citiesTitle, cities, note }: { plz: PlzCopy; 
       setResult({ kind: "bad" });
       return;
     }
-    let zone = "";
     try {
       const found = await sdk.http.get<{ zone: { name: string } | null }>("/api/zones/match", { postcode: code });
-      zone = found.zone?.name ?? "";
+      setResult(found.zone ? { kind: "yes", zone: found.zone.name } : { kind: "no" });
     } catch {
-      // Without the zones, the NRW prefixes still answer.
+      setResult({ kind: "error" });
     }
-    const prefixes = plz.prefixes.split(/[\s,;]+/).filter(Boolean);
-    setResult(zone || prefixes.includes(code.slice(0, 2)) ? { kind: "yes", zone } : { kind: "no" });
   };
 
   const tone = result?.kind === "yes" ? "#3f705a" : result?.kind === "no" ? "#a0661c" : "#d71635";
@@ -96,9 +93,9 @@ export function CitiesBlock({ plz, citiesTitle, cities, note }: { plz: PlzCopy; 
                 <Icon d={result.kind === "yes" ? CHECK : BANG} size={14} width={2.6} />
               </span>
               <span>
-                <b>{result.kind === "yes" ? `${plz.yes}${result.zone ? ` · ${result.zone}` : ""}` : result.kind === "no" ? plz.no : plz.bad}</b>
-                {result.kind !== "bad" ? <span>{result.kind === "yes" ? plz.yesText : plz.noText}</span> : null}
-                {result.kind !== "bad" ? (
+                <b>{result.kind === "yes" ? `${plz.yes}${result.zone ? ` · ${result.zone}` : ""}` : result.kind === "no" ? plz.no : result.kind === "error" ? t("plan.error.areaUnavailable") : plz.bad}</b>
+                {(result.kind === "yes" || result.kind === "no") ? <span>{result.kind === "yes" ? plz.yesText : plz.noText}</span> : null}
+                {(result.kind === "yes" || result.kind === "no") ? (
                   <Link href={result.kind === "yes" ? plz.yesHref : plz.noHref}>{result.kind === "yes" ? plz.yesLink : plz.noLink}</Link>
                 ) : null}
               </span>

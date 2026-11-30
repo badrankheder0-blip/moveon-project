@@ -11,13 +11,12 @@ import { requestCan, requireAnyPermission, requirePermission } from "../../middl
 import { validate, validatedParams, validatedQuery } from "../../middleware/validate.js";
 import { datevParams, datevPayload, requesterOf } from "../approvals/approvals.routes.js";
 import {
-  approvalRequired,
   consumeExportApproval,
-  exportApprovalRequired,
+  ownerApprovalRequired,
   presentApproval,
   requestApproval,
 } from "../approvals/approvals.service.js";
-import { parseInvoiceCsv, planInvoiceImport, runInvoiceImport, storedRows } from "./invoice-import.js";
+import { importApprovalRows, parseInvoiceCsv, planInvoiceImport, runInvoiceImport, storedRows } from "./invoice-import.js";
 import { recordAudit } from "../audit/audit.service.js";
 import { buildDatev, toWindows1252 } from "./datev.js";
 import { INVOICE_SETTING_KEYS, loadCompany } from "./invoice-company.js";
@@ -157,13 +156,9 @@ invoicesRouter.get(
   asyncHandler(async (req, res) => {
     const { approvalId, ...query } = validatedQuery<z.infer<typeof datevQuery>>(req);
 
-    // Every export waits for the owner (unless it is the owner's): an approved
-    // request for exactly this month and these numbers is used up by this download.
-    if (await exportApprovalRequired(req.user!.id)) {
-      if (!approvalId) {
-        throw new AppError("APPROVAL_REQUIRED", 403, "This export needs the owner's approval. Ask for it first.");
-      }
-      await consumeExportApproval(approvalId, req.user!.id, "export.datev", datevPayload(query));
+    const needsApproval = await ownerApprovalRequired(req.user!.id);
+    if (needsApproval && !approvalId) {
+      throw new AppError("APPROVAL_REQUIRED", 403, "This export needs the owner's approval. Ask for it first.");
     }
     const [year, month] = query.month.split("-").map(Number) as [number, number];
     const first = `${query.month}-01`;
@@ -187,7 +182,11 @@ invoicesRouter.get(
       client: query.client,
     });
 
-    await recordAudit({
+    await db.transaction(async (tx) => {
+      if (needsApproval && approvalId) {
+        await consumeExportApproval(approvalId, req.user!.id, "export.datev", datevPayload(query), tx);
+      }
+      await recordAudit({
       actor: { id: req.user!.id, email: req.user!.email },
       action: "invoice.datev_exported",
       entityType: "invoice_list",
@@ -201,8 +200,10 @@ invoicesRouter.get(
       },
       ipAddress: req.ip,
       requestId: req.requestId,
+      }, tx);
     });
 
+    res.setHeader("Cache-Control", "no-store");
     res.setHeader("Content-Type", "text/csv; charset=windows-1252");
     res.setHeader("Content-Disposition", `attachment; filename="EXTF_Buchungsstapel_${query.month}.csv"`);
     res.send(toWindows1252(csv));
@@ -280,7 +281,7 @@ invoicesRouter.post(
   asyncHandler(async (req, res) => {
     const orderId = req.body.orderId as string;
 
-    if (await approvalRequired(req.user!.id, "invoices")) {
+    if (await ownerApprovalRequired(req.user!.id)) {
       const [order] = await db
         .select({
           id: orders.id,
@@ -302,7 +303,7 @@ invoicesRouter.post(
         .limit(1);
       if (live) throw AppError.conflict("CONFLICT", `This order already has invoice ${live.number}.`);
 
-      const approval = await requestApproval(requesterOf(req), "invoice.create", { orderId }, {
+      const approval = await requestApproval(requesterOf(req), "invoice.create", { orderId, amount: order.totalGross }, {
         action: "create",
         orderId,
         orderReference: order.reference,
@@ -364,7 +365,7 @@ invoicesRouter.patch(
     const { id } = validatedParams<{ id: string }>(req);
     const body = req.body as z.infer<typeof patchBody>;
 
-    if (await approvalRequired(req.user!.id, "invoices")) {
+    if (await ownerApprovalRequired(req.user!.id)) {
       const [found] = await db
         .select({ invoice: invoices, reference: orders.reference })
         .from(invoices)
@@ -430,12 +431,12 @@ invoicesRouter.post(
 
     const total = planned.plan.reduce((sum, row) => sum + Math.round(Number(row.amount) * 100), 0) / 100;
     if (body.preview) {
-      res.json({ plan: planned.plan, total: total.toFixed(2), needsApproval: await exportApprovalRequired(req.user!.id) });
+      res.json({ plan: planned.plan, total: total.toFixed(2), needsApproval: await ownerApprovalRequired(req.user!.id) });
       return;
     }
 
-    if (await exportApprovalRequired(req.user!.id)) {
-      const approval = await requestApproval(requesterOf(req), "import.invoices", { fileName: body.fileName, rows: storedRows(parsed.rows) }, {
+    if (await ownerApprovalRequired(req.user!.id)) {
+      const approval = await requestApproval(requesterOf(req), "import.invoices", { fileName: body.fileName, rows: storedRows(parsed.rows), expected: importApprovalRows(planned.plan) }, {
         page: "invoices",
         format: "CSV",
         fileName: body.fileName,

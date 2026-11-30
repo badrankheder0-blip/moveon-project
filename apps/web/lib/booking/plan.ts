@@ -1063,6 +1063,8 @@ export function areaProblem(address: PlanAddress | undefined, onlyInsideAreas: b
       return "plan.error.outsideArea";
     case "nopostcode":
       return "plan.error.areaPostcode";
+    case "error":
+      return "plan.error.areaUnavailable";
     default:
       return null;
   }

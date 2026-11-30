@@ -3,6 +3,7 @@ import { db, schema } from "@mon/db";
 import { eq, inArray } from "drizzle-orm";
 
 import { AppError } from "../../lib/errors.js";
+import { recordAudit, type AuditActor } from "../audit/audit.service.js";
 import type { Tx } from "../config/publish-registry.js";
 import { PLANNER_CONTENT } from "./planner-content.js";
 
@@ -116,18 +117,17 @@ export async function checkContentDrafts(drafts: { ref: ContentRef; value: strin
  * transaction. `*` drafts go first so a language-specific draft of the same
  * slot, should both exist, has the last word for its language.
  */
-export async function applyContentDrafts(tx: Tx, drafts: { ref: string; value: unknown }[], actorId: string): Promise<string[]> {
+export async function applyContentDrafts(tx: Tx, drafts: { ref: string; value: unknown }[], actor: AuditActor & { id: string }) {
   const parsed = drafts
     .map((draft) => ({ ref: parseContentRef(draft.ref), value: typeof draft.value === "string" ? draft.value : String(draft.value ?? "") }))
     .filter((draft): draft is { ref: ContentRef; value: string } => draft.ref !== null)
     .sort((a, b) => Number(b.ref.locale === "*") - Number(a.ref.locale === "*"));
 
   const sections = [...new Set(parsed.map((draft) => draft.ref.section))];
-  if (!sections.length) return [];
+  if (!sections.length) return;
 
   const rows = await tx.select().from(contentBlocks).where(inArray(contentBlocks.section, sections));
   const now = new Date();
-  const touched: string[] = [];
 
   for (const { ref, value } of parsed) {
     const sectionRows = rows.filter((row) => row.section === ref.section);
@@ -144,34 +144,34 @@ export async function applyContentDrafts(tx: Tx, drafts: { ref: string; value: u
     for (const locale of locales) {
       const existing = sectionRows.find((row) => row.slot === ref.slot && row.locale === locale);
 
+      const label = `${ref.section}.${ref.slot}@${locale}`;
       if (existing) {
         if (existing.value === value) continue;
-        await tx.update(contentBlocks).set({ value, updatedAt: now, updatedBy: actorId }).where(eq(contentBlocks.id, existing.id));
+        await tx.update(contentBlocks).set({ value, updatedAt: now, updatedBy: actor.id }).where(eq(contentBlocks.id, existing.id));
+        await recordAudit({
+          actor, action: "site.content_updated", entityType: "content_block", entityId: existing.id,
+          entityLabel: label, changes: { value: { from: existing.value, to: value } },
+        }, tx);
         existing.value = value;
       } else {
         const [created] = await tx
           .insert(contentBlocks)
           .values({
-            section: ref.section,
-            slot: ref.slot,
-            locale,
-            value,
-            kind: template.kind,
-            label: template.label,
-            sortOrder: template.sortOrder,
-            isPublished: true,
-            updatedAt: now,
-            updatedBy: actorId,
+            section: ref.section, slot: ref.slot, locale, value, kind: template.kind, label: template.label,
+            sortOrder: template.sortOrder, isPublished: true, updatedAt: now, updatedBy: actor.id,
           })
           .returning();
-        if (created) rows.push(created);
+        if (created) {
+          rows.push(created);
+          await recordAudit({
+            actor, action: "site.content_created", entityType: "content_block",
+            entityId: created.id, entityLabel: label, changes: { value },
+          }, tx);
+        }
       }
     }
-
-    touched.push(`${ref.section}.${ref.slot}${media || ref.locale === "*" ? "" : `@${ref.locale}`}`);
   }
 
-  return touched;
 }
 
 let plannerReady: Promise<void> | null = null;

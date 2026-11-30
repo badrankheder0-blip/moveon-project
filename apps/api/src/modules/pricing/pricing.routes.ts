@@ -74,37 +74,24 @@ pricingRouter.patch(
   asyncHandler(async (req, res) => {
     const key = validatedParams<{ key: string }>(req).key;
 
-    const [before] = await db
-      .select()
-      .from(priceSettings)
-      .where(eq(priceSettings.key, key))
-      .limit(1);
+    const updated = await db.transaction(async (tx) => {
+      const [before] = await tx.select().from(priceSettings).where(eq(priceSettings.key, key)).for("update");
+      if (!before) throw AppError.notFound("Rate");
+      const [saved] = await tx.update(priceSettings).set({ value: req.body.value, updatedAt: new Date(), updatedBy: req.user!.id })
+        .where(eq(priceSettings.key, key)).returning();
 
-    if (!before) {
-      throw AppError.notFound("Rate");
-    }
-
-    const [updated] = await db
-      .update(priceSettings)
-      .set({ value: req.body.value, updatedAt: new Date(), updatedBy: req.user!.id })
-      .where(eq(priceSettings.key, key))
-      .returning();
-
-    // Invalidate immediately so the next quote uses the new rate rather than
-    // waiting out the cache TTL.
-    await invalidateRateCardCache();
-
-    // A price change is exactly what a later billing dispute turns on, so the
-    // before and after values are recorded, not merely the fact of an edit.
-    await recordAudit({
-      actor: { id: req.user!.id, email: req.user!.email },
-      action: "pricing.updated",
-      entityType: "price_setting",
-      entityId: key,
-      changes: { value: { from: before.value, to: req.body.value } },
-      ipAddress: req.ip,
-      requestId: req.requestId,
+      await recordAudit({
+        actor: { id: req.user!.id, email: req.user!.email },
+        action: "pricing.updated",
+        entityType: "price_setting",
+        entityId: key,
+        changes: { value: { from: before.value, to: saved!.value } },
+        ipAddress: req.ip,
+        requestId: req.requestId,
+      }, tx);
+      return saved;
     });
+    await invalidateRateCardCache();
 
     res.json(updated);
   }),

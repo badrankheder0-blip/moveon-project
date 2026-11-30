@@ -1,13 +1,13 @@
 import { createServer as createHttpServer } from "node:http";
 
 import { env } from "@mon/config";
-import { closeDatabase } from "@mon/db";
+import { closeDatabase, listenForAudit } from "@mon/db";
 
 import { startScheduledMessages, stopScheduledMessages } from "./jobs/scheduled-messages.js";
 import { closeRedis } from "./lib/redis.js";
 import { logger } from "./lib/logger.js";
 import { mailer, verifyMailer } from "./lib/mailer.js";
-import { closeRealtimeGateway, createRealtimeGateway } from "./realtime/gateway.js";
+import { closeRealtimeGateway, createRealtimeGateway, feedRoom, publish } from "./realtime/gateway.js";
 import { createServer } from "./server.js";
 
 /**
@@ -24,6 +24,9 @@ const httpServer = createHttpServer(app);
 
 // The gateway shares the HTTP server, so REST and WebSocket use one port.
 createRealtimeGateway(httpServer);
+
+void listenForAudit(() => { void publish(feedRoom("audit.read"), "audit.changed", {}); })
+  .catch((error: unknown) => logger.warn({ err: error }, "Could not subscribe to audit updates"));
 
 httpServer.listen(env.API_PORT, () => {
   logger.info(

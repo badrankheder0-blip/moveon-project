@@ -1545,6 +1545,8 @@
   "plan.error.answer": "Please answer this question.",
   "plan.error.number": "Enter a number.",
   "plan.error.customLocation": "Choose the address for this service.",
+  "plan.error.areaUnavailable": "We could not check coverage right now. Please try again.",
+  "plan.area.retry": "Check again",
   "plan.error.areaPending": "We’re still checking that we serve this address — one moment.",
   "plan.error.outsideArea": "Sorry, we don't serve this area yet.",
   "plan.error.areaPostcode": "Add the postcode to the address so we can check we serve it.",

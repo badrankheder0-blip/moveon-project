@@ -2,8 +2,9 @@ import { schema } from "@mon/db";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 
-import { recordAudit } from "../audit/audit.service.js";
+import { diffFields, recordAudit } from "../audit/audit.service.js";
 import { registerPublisher } from "../config/publish-registry.js";
+import { feedRoom, publishToMany } from "../../realtime/gateway.js";
 import { ZONE_ENTITY } from "./zones.service.js";
 
 const { serviceZones, teams } = schema;
@@ -60,13 +61,12 @@ registerPublisher("zones", {
       // A team deleted since the draft was saved is dropped rather than
       // failing the whole publish on its foreign key.
       let teamId: string | null | undefined = parsed.teamId;
-      let teamName: string | null = null;
       if (teamId) {
         const [team] = await tx.select({ id: teams.id, name: teams.name }).from(teams).where(eq(teams.id, teamId)).limit(1);
         teamId = team ? team.id : null;
-        teamName = team?.name ?? null;
       }
 
+      const [before] = await tx.select().from(serviceZones).where(eq(serviceZones.id, id)).for("update");
       const values = {
         name: parsed.name,
         colour: parsed.colour.toLowerCase(),
@@ -76,32 +76,25 @@ registerPublisher("zones", {
         ...(teamId !== undefined ? { teamId } : {}),
         isActive: parsed.isActive,
         sortOrder: parsed.sortOrder,
-        updatedAt: new Date(),
       };
 
       await tx
         .insert(serviceZones)
         .values({ id, ...values })
-        .onConflictDoUpdate({ target: serviceZones.id, set: values });
+        .onConflictDoUpdate({ target: serviceZones.id, set: { ...values, updatedAt: new Date() } });
 
       await recordAudit(
         {
           actor,
-          action: "zone.published",
+          action: before ? "zone.updated" : "zone.created",
           entityType: ZONE_ENTITY,
           entityId: id,
           entityLabel: values.name,
-          changes: {
-            name: values.name,
-            surcharge: values.surcharge,
-            postcodes: values.postcodePrefixes,
-            ...(teamId !== undefined ? { team: teamName } : {}),
-            isActive: values.isActive,
-            corners: values.polygon.length,
-          },
+          changes: before ? diffFields(before, values) : values,
         },
         tx,
       );
     }
   },
+  afterPublish: () => publishToMany([feedRoom("orders.read"), feedRoom("settings.write")], "zone.changed", {}),
 });

@@ -748,10 +748,10 @@ const audit: Dataset = {
     if (query.to) conditions.push(lt(a.createdAt, new Date(query.to)));
     if (query.search) {
       const term = like(query.search);
-      conditions.push(or(ilike(a.action, term), ilike(a.entityType, term), ilike(a.entityId, term), ilike(a.entityLabel, term), ilike(a.actorEmail, term), ilike(schema.users.fullName, term))!);
+      conditions.push(or(ilike(a.action, term), ilike(a.entityType, term), ilike(a.entityId, term), ilike(a.entityLabel, term), ilike(a.actorEmail, term), ilike(a.actorName, term), ilike(schema.users.fullName, term))!);
     }
     const rows = await db
-      .select({ entry: a, name: schema.users.fullName })
+      .select({ entry: a, name: sql<string | null>`coalesce(${a.actorName}, ${schema.users.fullName})` })
       .from(a)
       .leftJoin(schema.users, eq(schema.users.id, a.actorId))
       .where(and(...conditions))

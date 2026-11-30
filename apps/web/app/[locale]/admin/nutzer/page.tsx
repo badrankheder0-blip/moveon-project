@@ -832,20 +832,18 @@ function AccountDialog({
             </div>
           ) : null}
 
-          {/* The owner decides whose money actions wait for him: only on the
-              important pages (Invoices, Reports), never on the others. */}
           {showAccess && amOwner && approvalPagesShown(draft).length > 0 ? (
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               <span style={eyebrow}>{tx("approvalTitle")}</span>
               {approvalPagesShown(draft).map((page) => {
-                const on = draft.approvals.includes(page);
+                const on = true;
                 return (
                   <button
                     key={page}
                     type="button"
                     role="checkbox"
                     aria-checked={on}
-                    onClick={() => onChange({ approvals: on ? draft.approvals.filter((p) => p !== page) : [...draft.approvals, page] })}
+                    disabled
                     style={{ display: "flex", alignItems: "flex-start", gap: 10, padding: "11px 13px", border: `1px solid ${on ? "#d71635" : "#e3e5de"}`, borderRadius: 9, background: on ? "#fff6f6" : "#ffffff", color: "#252b28", textAlign: "start" }}
                   >
                     <span style={{ width: 16, height: 16, marginTop: 1, borderRadius: 4, border: `1.5px solid ${on ? "#d71635" : "#cfd3cb"}`, background: on ? "#d71635" : "#ffffff", display: "grid", placeItems: "center", flex: "none", color: "#ffffff" }}>

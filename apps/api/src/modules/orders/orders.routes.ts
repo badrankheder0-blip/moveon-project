@@ -8,6 +8,7 @@ import { hasPermission, requirePermission } from "../../middleware/require-permi
 import { validate, validatedParams, validatedQuery } from "../../middleware/validate.js";
 import { eventsFor } from "./orders.state-machine.js";
 import { feedRoom, publishToMany } from "../../realtime/gateway.js";
+import { notifyTeamOffer } from "../crew/team-offers.js";
 import { sendOrderStageMail, sendQuoteMail, stageForStatus } from "./order-mail.js";
 import * as ordersAdmin from "./orders.admin.js";
 import * as ordersService from "./orders.service.js";
@@ -61,6 +62,7 @@ ordersRouter.post(
     // rejection, and non-fatal: the booking is already saved.
     await sendOrderStageMail(order, "submitted");
 
+    if (order.teamId) void notifyTeamOffer(order.id);
     res.status(201).json(order);
   }),
 );
@@ -171,6 +173,8 @@ ordersRouter.patch(
     }
 
     const result = await ordersAdmin.updateOrder(validatedParams<{ id: string }>(req).id, body, contextOf(req));
+
+    if (result.teamChanged && result.order.teamId) void notifyTeamOffer(result.order.id);
 
     // A moved date frees one day and fills another.
     if (result.dateMoved) {

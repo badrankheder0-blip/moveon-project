@@ -2,7 +2,7 @@ import { schema } from "@mon/db";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 
-import { recordAudit } from "../audit/audit.service.js";
+import { diffFields, recordAudit } from "../audit/audit.service.js";
 import { registerPublisher } from "../config/publish-registry.js";
 import { codeWasUsed, endOfDay, normaliseAudience } from "./discounts.service.js";
 
@@ -56,6 +56,7 @@ registerPublisher("discounts", {
         continue;
       }
 
+      const [before] = await tx.select().from(discountCodes).where(eq(discountCodes.code, code)).for("update");
       const values = {
         kind: parsed.kind,
         value: parsed.value,
@@ -72,10 +73,10 @@ registerPublisher("discounts", {
       await recordAudit(
         {
           actor,
-          action: "discount.published",
+          action: before ? "discount.updated" : "discount.created",
           entityType: "discount_code",
           entityId: code,
-          changes: { kind: values.kind, value: values.value, isActive: values.isActive, validUntil: parsed.validUntil, audience: values.audience.length },
+          changes: before ? diffFields(before, values) : values,
         },
         tx,
       );

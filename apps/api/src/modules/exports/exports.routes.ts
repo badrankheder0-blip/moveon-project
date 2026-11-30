@@ -1,3 +1,4 @@
+import { db } from "@mon/db";
 import { Router } from "express";
 import { z } from "zod";
 
@@ -6,8 +7,9 @@ import { asyncHandler } from "../../middleware/error-handler.js";
 import { requireAuth } from "../../middleware/require-auth.js";
 import { requestCan } from "../../middleware/require-permission.js";
 import { validate, validatedParams, validatedQuery } from "../../middleware/validate.js";
-import { consumeExportApproval, exportApprovalRequired } from "../approvals/approvals.service.js";
+import { consumeExportApproval, ownerApprovalRequired } from "../approvals/approvals.service.js";
 import { recordAudit } from "../audit/audit.service.js";
+import { documentParams, resolveExportDocument } from "./documents.js";
 import { DATASETS, DATASET_KEYS, EXPORT_MAX_ROWS, isDatasetKey, normaliseFilters, type DatasetKey, type Lang } from "./datasets.js";
 
 /**
@@ -58,6 +60,37 @@ export function exportPayload(dataset: DatasetKey, format: "excel" | "pdf", filt
 }
 
 exportsRouter.get(
+  "/documents/:document/:id",
+  validate({ params: documentParams, query: z.object({ approvalId: z.string().uuid().optional() }) }),
+  asyncHandler(async (req, res) => {
+    const params = validatedParams<z.infer<typeof documentParams>>(req);
+    const { approvalId } = validatedQuery<{ approvalId?: string }>(req);
+    const document = await resolveExportDocument(req, params);
+
+    const needsApproval = await ownerApprovalRequired(req.user!.id);
+    if (needsApproval && !approvalId) throw new AppError("APPROVAL_REQUIRED", 403, "Ask the owner to approve this PDF first.");
+
+    await db.transaction(async (tx) => {
+      if (needsApproval && approvalId) {
+        await consumeExportApproval(approvalId, req.user!.id, "export.document", document.payload, tx);
+      }
+      await recordAudit({
+        actor: { id: req.user!.id, email: req.user!.email },
+        action: "document.exported",
+        entityType: document.entityType,
+        entityId: params.id,
+        entityLabel: document.reference,
+        changes: { page: document.page, format: "PDF", filters: { id: params.id }, ...(approvalId ? { approvalId } : {}) },
+        ipAddress: req.ip,
+        requestId: req.requestId,
+      }, tx);
+    });
+
+    res.set("Cache-Control", "no-store").json({ allowed: true });
+  }),
+);
+
+exportsRouter.get(
   "/:dataset",
   validate({ params, query }),
   asyncHandler(async (req, res) => {
@@ -70,16 +103,18 @@ exportsRouter.get(
 
     const filters = filtersFrom(dataset, rawFilters);
 
-    if (await exportApprovalRequired(req.user!.id)) {
-      if (!approvalId) throw new AppError("APPROVAL_REQUIRED", 403, "This export needs the owner's approval. Ask for it first.");
-      await consumeExportApproval(approvalId, req.user!.id, "export.data", exportPayload(dataset, format, filters));
-    }
+    const needsApproval = await ownerApprovalRequired(req.user!.id);
+    if (needsApproval && !approvalId) throw new AppError("APPROVAL_REQUIRED", 403, "This export needs the owner's approval. Ask for it first.");
 
     const all = await definition.rows(filters, lang as Lang);
     const truncated = all.length > EXPORT_MAX_ROWS;
     const rows = truncated ? all.slice(0, EXPORT_MAX_ROWS) : all;
 
-    await recordAudit({
+    await db.transaction(async (tx) => {
+      if (needsApproval && approvalId) {
+        await consumeExportApproval(approvalId, req.user!.id, "export.data", exportPayload(dataset, format, filters), tx);
+      }
+      await recordAudit({
       actor: { id: req.user!.id, email: req.user!.email },
       action: "data.exported",
       entityType: "export",
@@ -94,9 +129,10 @@ exportsRouter.get(
       },
       ipAddress: req.ip,
       requestId: req.requestId,
+      }, tx);
     });
 
-    res.json({
+    res.set("Cache-Control", "no-store").json({
       dataset,
       page: definition.page,
       columns: definition.columns.map((column) => ({ key: column.key, label: column.label[lang as Lang], type: column.type ?? "text" })),

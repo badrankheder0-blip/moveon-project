@@ -190,6 +190,7 @@ export const auditLogs = pgTable(
     // Nullable: system actions (cron, webhooks) have no user.
     actorId: uuid("actor_id").references(() => users.id, { onDelete: "set null" }),
     actorEmail: text("actor_email"),
+    actorName: text("actor_name"),
     actorIsSystem: boolean("actor_is_system").notNull().default(false),
 
     action: text("action").notNull(), // e.g. "order.status_changed"
