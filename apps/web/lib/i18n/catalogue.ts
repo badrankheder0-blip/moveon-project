@@ -6790,6 +6790,18 @@ export const MESSAGES = {
     ar: "اختر العنوان لهذه الخدمة.",
     tr: "Bu hizmet için adresi seçin.",
   },
+  "plan.error.areaUnavailable": {
+    de: "Das Servicegebiet konnte nicht geprüft werden. Bitte versuche es erneut.",
+    en: "We could not check coverage right now. Please try again.",
+    ar: "تعذّر التحقق من التغطية الآن. يُرجى المحاولة مجدداً.",
+    tr: "Hizmet bölgesi şu anda kontrol edilemedi. Lütfen tekrar deneyin.",
+  },
+  "plan.area.retry": {
+    de: "Erneut prüfen",
+    en: "Check again",
+    ar: "إعادة التحقق",
+    tr: "Tekrar kontrol et",
+  },
   "plan.error.areaPending": {
     de: "Wir prüfen noch, ob wir diese Adresse anfahren – einen Moment.",
     en: "We’re still checking that we serve this address — one moment.",
