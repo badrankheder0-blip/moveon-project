@@ -14,11 +14,11 @@ import {
   type DayAvailability,
 } from "@mon/core";
 import { db, schema } from "@mon/db";
-import { and, between, eq, ne, sql } from "drizzle-orm";
+import { and, between, eq, sql } from "drizzle-orm";
 
 import { AppError } from "../../lib/errors.js";
 
-const { orders, blockedDays, capacityConfig } = schema;
+const { blockedDays, capacityConfig } = schema;
 
 /**
  * Availability: which days can be booked.
@@ -148,8 +148,6 @@ export async function setDayBlocked(
 /** One day as the admin calendar shows it. */
 export interface AdminDay {
   date: CalendarDate;
-  /** How many jobs fall on the day (cancelled orders left out; a second day counts too). For information only. */
-  jobs: number;
   /** Closed in the admin calendar, with the reason given. */
   blocked: { reason: string } | null;
   /** The public holiday on this day, by its German name. */
@@ -167,32 +165,15 @@ export async function getAdminRange(
   from: CalendarDate,
   to: CalendarDate,
 ): Promise<{ closedWeekday: number; days: AdminDay[] }> {
-  const [rules, snapshot, manual, primary, secondary] = await Promise.all([
+  const [rules, snapshot, manual] = await Promise.all([
     getRules(),
     loadSnapshot(from, to),
     db
       .select({ day: blockedDays.day, reason: blockedDays.reason })
       .from(blockedDays)
       .where(and(between(blockedDays.day, from, to), eq(blockedDays.isPublicHoliday, false))),
-    db
-      .select({ day: orders.scheduledDate, n: sql<number>`count(*)::int` })
-      .from(orders)
-      .where(and(between(orders.scheduledDate, from, to), ne(orders.status, "cancelled")))
-      .groupBy(orders.scheduledDate),
-    db
-      .select({ day: orders.scheduledSecondDate, n: sql<number>`count(*)::int` })
-      .from(orders)
-      .where(and(between(orders.scheduledSecondDate, from, to), ne(orders.status, "cancelled")))
-      .groupBy(orders.scheduledSecondDate),
   ]);
   const manualByDay = new Map(manual.map((row) => [toCalendarDate(row.day), row.reason]));
-
-  const jobs = new Map<CalendarDate, number>();
-  for (const row of [...primary, ...secondary]) {
-    if (!row.day) continue;
-    const day = toCalendarDate(row.day);
-    jobs.set(day, (jobs.get(day) ?? 0) + Number(row.n ?? 0));
-  }
 
   const days: AdminDay[] = [];
   for (let cursor = from; compare(cursor, to) <= 0; cursor = addDays(cursor, 1)) {
@@ -200,7 +181,6 @@ export async function getAdminRange(
     const reason = manualByDay.get(cursor);
     days.push({
       date: cursor,
-      jobs: jobs.get(cursor) ?? 0,
       blocked: reason !== undefined ? { reason } : null,
       holiday: entry?.isPublicHoliday ? entry.reason : null,
       closed: weekday(cursor) === rules.closedWeekday,

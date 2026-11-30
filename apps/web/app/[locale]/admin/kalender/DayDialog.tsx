@@ -10,18 +10,18 @@ import { useApi } from "@/lib/api";
 import { useI18n } from "@/lib/i18n/provider";
 
 /**
- * The small window a day opens in the admin calendar: how many jobs it has,
- * and — with `availability.write` — closing it for bookings with a reason
- * (company holiday, say), or opening it again.
+ * The small window a day opens in the admin calendar: only closing it for
+ * bookings with a reason (company holiday, say), or opening it again — with
+ * `availability.write`.
  *
- * There is no daily limit: m.on works with many partner companies, so a day
- * that is open takes every booking. Public holidays and Sundays are closed
+ * There is no daily limit and no count of customers per day: m.on works with
+ * many partner companies, so a day that is open takes every booking. Public
+ * holidays and Sundays are closed
  * automatically: the window says so and offers nothing to change. Closing a
  * day does not touch the jobs already on it; it stops new bookings.
  */
 
 const TEXT = defineText({
-  jobs: { de: "Einsätze an diesem Tag", en: "Jobs on this day", ar: "مهام هذا اليوم", tr: "Bu gündeki işler" },
   holiday: {
     de: "Gesetzlicher Feiertag · automatisch geschlossen",
     en: "Public holiday · closed automatically",
@@ -49,8 +49,6 @@ const TEXT = defineText({
 /** One day as GET /api/availability/admin returns it. */
 export interface AdminDay {
   date: string;
-  /** How many jobs fall on the day. Information only: there is no limit. */
-  jobs: number;
   blocked: { reason: string } | null;
   holiday: string | null;
   closed: boolean;
@@ -152,11 +150,6 @@ export function DayDialog({ date, canEdit, onClose }: { date: string; canEdit: b
 
           {day ? (
             <>
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, padding: "10px 12px", borderRadius: 10, background: "#fafaf7", border: "1px solid #eef0ea" }}>
-                <span style={{ fontSize: 12.5, color: "#4a514d", fontWeight: 600 }}>{tx("jobs")}</span>
-                <b style={{ fontSize: 13.5, fontWeight: 700, color: "#252b28", fontVariantNumeric: "tabular-nums" }}>{day.jobs}</b>
-              </div>
-
               {day.holiday ? (
                 <div className="a-note is-warn">
                   <span>
