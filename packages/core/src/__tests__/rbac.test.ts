@@ -6,6 +6,7 @@ import {
   ROLE_PERMISSIONS,
   canManageAccount,
   effectivePermissions,
+  exportNeedsApproval,
   isAdminPage,
   needsApproval,
 } from "../rbac.js";
@@ -54,18 +55,27 @@ describe("the audit trail", () => {
 
 describe("needsApproval", () => {
   it("never holds the owner", () => {
-    expect(needsApproval("super_admin", ["invoices", "reports"], "invoices")).toBe(false);
+    expect(needsApproval("super_admin", ["invoices"], "invoices")).toBe(false);
   });
 
   it("holds everyone else on an approval page by default", () => {
     expect(needsApproval("admin", null, "invoices")).toBe(true);
-    expect(needsApproval("operator", undefined, "reports")).toBe(true);
+    expect(needsApproval("operator", undefined, "invoices")).toBe(true);
   });
 
   it("follows the account's own list once the owner has set one", () => {
     expect(needsApproval("admin", ["reports"], "invoices")).toBe(false);
-    expect(needsApproval("admin", ["reports"], "reports")).toBe(true);
+    expect(needsApproval("admin", ["invoices"], "invoices")).toBe(true);
     expect(needsApproval("operator", [], "invoices")).toBe(false);
+  });
+});
+
+describe("exportNeedsApproval", () => {
+  it("holds every export and import except the owner's", () => {
+    expect(exportNeedsApproval("super_admin")).toBe(false);
+    expect(exportNeedsApproval("admin")).toBe(true);
+    expect(exportNeedsApproval("operator")).toBe(true);
+    expect(exportNeedsApproval("customer_service")).toBe(true);
   });
 });
 

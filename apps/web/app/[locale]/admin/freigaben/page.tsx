@@ -7,7 +7,7 @@ import { useState } from "react";
 import { AdminShell, useToast } from "@/app/components/admin/AdminShell";
 import { approvalsKey, downloadFrom, type Approval, type ApprovalStatus } from "@/lib/admin/approvals";
 import { dateTag, money } from "@/lib/admin/format";
-import { ADMIN_PATHS } from "@/lib/admin/nav";
+import { ADMIN_PATHS, type AdminView } from "@/lib/admin/nav";
 import { defineText, useText, type TextFn } from "@/lib/admin/text";
 import { ApiError, useApi } from "@/lib/api";
 import { useI18n } from "@/lib/i18n/provider";
@@ -55,7 +55,32 @@ const TEXT = defineText({
   failed: { de: "Das hat nicht geklappt. Bitte erneut versuchen.", en: "That didn't work. Please try again.", ar: "لم تنجح العملية. حاول مرة أخرى.", tr: "Bu işe yaramadı. Lütfen tekrar deneyin." },
   download: { de: "Herunterladen", en: "Download", ar: "تنزيل", tr: "İndir" },
   downloaded: { de: "Heruntergeladen", en: "Downloaded", ar: "تم التنزيل", tr: "İndirildi" },
-  reportHint: { de: "Starten Sie den Export auf der Seite „Berichte“ erneut.", en: "Start the export again on the Reports page.", ar: "أعد تشغيل التصدير من صفحة «التقارير».", tr: "Dışa aktarmayı Raporlar sayfasında yeniden başlatın." },
+  exportHint: {
+    de: "Freigegeben: Laden Sie den Export über die Schaltfläche „Freigegebenen Export herunterladen“ auf der Seite herunter.",
+    en: "Approved: download it with “Download approved export” on its page.",
+    ar: "تمت الموافقة: نزّل الملف بزر «تنزيل التصدير الموافق عليه» في صفحته.",
+    tr: "Onaylandı: sayfasındaki “Onaylanan dışa aktarmayı indir” düğmesiyle indirin.",
+  },
+  page: { de: "Seite", en: "Page", ar: "الصفحة", tr: "Sayfa" },
+  format: { de: "Format", en: "Format", ar: "الصيغة", tr: "Biçim" },
+  file: { de: "Datei", en: "File", ar: "الملف", tr: "Dosya" },
+  rows: { de: "Zeilen", en: "Rows", ar: "عدد الصفوف", tr: "Satır" },
+  filters: { de: "Filter", en: "Filters", ar: "الفلاتر", tr: "Filtreler" },
+  noFilters: { de: "keine (alles)", en: "none (everything)", ar: "بدون فلاتر (كل البيانات)", tr: "yok (tümü)" },
+  pg_orders: { de: "Aufträge", en: "Orders", ar: "الطلبات", tr: "Siparişler" },
+  pg_reports: { de: "Berichte", en: "Reports", ar: "التقارير", tr: "Raporlar" },
+  pg_customers: { de: "Kunden", en: "Customers", ar: "الزبائن", tr: "Müşteriler" },
+  pg_quotes: { de: "Angebote", en: "Quotes", ar: "عروض الأسعار", tr: "Teklifler" },
+  pg_inbox: { de: "Website-Posteingang", en: "Website inbox", ar: "وارد الموقع", tr: "Web sitesi gelen kutusu" },
+  pg_invoices: { de: "Rechnungen", en: "Invoices", ar: "الفواتير", tr: "Faturalar" },
+  pg_claims: { de: "Schadensfälle", en: "Damage cases", ar: "حالات الأضرار", tr: "Hasar dosyaları" },
+  pg_reviews: { de: "Bewertungen", en: "Reviews", ar: "التقييمات", tr: "Değerlendirmeler" },
+  pg_staff: { de: "Mitarbeiter", en: "Employees", ar: "الموظفون", tr: "Çalışanlar" },
+  pg_users: { de: "Admin-Benutzer", en: "Admin users", ar: "مستخدمو لوحة الإدارة", tr: "Yönetici kullanıcılar" },
+  pg_discounts: { de: "Rabattcodes", en: "Discount codes", ar: "أكواد الخصم", tr: "İndirim kodları" },
+  pg_catalog: { de: "Katalog", en: "Catalogue", ar: "الكتالوج", tr: "Katalog" },
+  pg_applications: { de: "Bewerbungen", en: "Job applications", ar: "طلبات التوظيف", tr: "İş başvuruları" },
+  pg_audit: { de: "Protokoll", en: "Audit log", ar: "سجل العمليات", tr: "İşlem kaydı" },
 
   st_pending: { de: "Wartet", en: "Waiting", ar: "بانتظار القرار", tr: "Bekliyor" },
   st_approved: { de: "Freigegeben", en: "Approved", ar: "تمت الموافقة", tr: "Onaylandı" },
@@ -66,7 +91,8 @@ const TEXT = defineText({
   k_invoice_status: { de: "Rechnung ändern", en: "Change an invoice", ar: "تعديل فاتورة", tr: "Fatura değişikliği" },
   k_payment_record: { de: "Zahlung erfassen", en: "Record a payment", ar: "تسجيل دفعة", tr: "Ödeme kaydı" },
   k_export_datev: { de: "DATEV-Export (Steuerberater)", en: "DATEV export (accountant)", ar: "تصدير DATEV (للمحاسب)", tr: "DATEV dışa aktarımı (muhasebeci)" },
-  k_export_reports: { de: "Berichtsexport (CSV)", en: "Report export (CSV)", ar: "تصدير التقرير (CSV)", tr: "Rapor dışa aktarımı (CSV)" },
+  k_export_data: { de: "Datenexport", en: "Data export", ar: "تصدير بيانات", tr: "Veri dışa aktarma" },
+  k_import_invoices: { de: "Rechnungsimport (CSV)", en: "Invoice import (CSV)", ar: "استيراد فواتير (CSV)", tr: "Fatura içe aktarma (CSV)" },
 
   a_paid: { de: "als bezahlt markieren (Zahlung bestätigen)", en: "mark as paid (confirm the payment)", ar: "تسجيلها كمدفوعة (تأكيد الدفع)", tr: "ödendi olarak işaretle (ödemeyi onayla)" },
   a_unpaid: { de: "Zahlung zurücknehmen", en: "undo the payment", ar: "إلغاء تسجيل الدفع", tr: "ödemeyi geri al" },
@@ -263,13 +289,19 @@ function Approvals() {
                   </button>
                 )
               ) : null}
-              {!owner && item.status === "approved" && item.kind === "export.reports" && !item.consumedAt ? (
-                <small style={{ fontSize: 12, color: "#3f705a" }}>
-                  {tx("reportHint")}{" "}
-                  <Link href={`/${locale}${ADMIN_PATHS.reports}`} style={{ color: "#d71635", fontWeight: 600 }}>
-                    →
-                  </Link>
-                </small>
+              {!owner && item.status === "approved" && item.kind === "export.data" ? (
+                item.consumedAt ? (
+                  <small style={{ fontSize: 12, color: "#3f705a" }}>{tx("downloaded")} · {when(item.consumedAt)}</small>
+                ) : (
+                  <small style={{ fontSize: 12, color: "#3f705a" }}>
+                    {tx("exportHint")}{" "}
+                    {pageHref(String(item.payload.dataset ?? ""), locale) ? (
+                      <Link href={pageHref(String(item.payload.dataset ?? ""), locale)!} style={{ color: "#d71635", fontWeight: 600 }}>
+                        {pageName(String(item.payload.dataset ?? ""), tx)} →
+                      </Link>
+                    ) : null}
+                  </small>
+                )
               ) : null}
             </article>
           );
@@ -294,6 +326,34 @@ function Fact({ label, value, href }: { label: string; value: string; href?: str
       </dd>
     </div>
   );
+}
+
+/** The dashboard page an export's table is on. */
+const DATASET_VIEW: Record<string, AdminView> = {
+  orders: "orders",
+  reports: "reports",
+  customers: "customers",
+  quotes: "quotes",
+  inbox: "inbox",
+  invoices: "invoices",
+  claims: "claims",
+  reviews: "reviews",
+  staff: "staff",
+  users: "users",
+  discounts: "discounts",
+  catalog: "catalog",
+  applications: "jobs",
+  audit: "logs",
+};
+
+function pageHref(dataset: string, locale: string): string | null {
+  const view = DATASET_VIEW[dataset];
+  return view ? `/${locale}${ADMIN_PATHS[view]}` : null;
+}
+
+function pageName(dataset: string, tx: Tx): string {
+  const key = `pg_${dataset}`;
+  return key in TEXT ? tx(key as keyof typeof TEXT) : dataset;
 }
 
 function kindLabel(item: Approval, tx: Tx): string {
@@ -328,6 +388,26 @@ function factsOf(item: Approval, tx: Tx, locale: string): { label: string; value
   if (text(item.result?.invoiceNumber) && !text(s.invoiceNumber)) facts.push({ label: tx("result"), value: text(item.result?.invoiceNumber) });
   if (text(s.month)) facts.push({ label: tx("month"), value: text(s.month) });
   if (text(s.days)) facts.push({ label: tx("period"), value: tx("days", { n: text(s.days) }) });
+
+  // A data export: which page, which format, which filters.
+  if (item.kind === "export.data") {
+    const dataset = text(item.payload.dataset);
+    facts.push({ label: tx("page"), value: pageName(dataset, tx), ...(pageHref(dataset, locale) ? { href: pageHref(dataset, locale)! } : {}) });
+    facts.push({ label: tx("format"), value: item.payload.format === "pdf" ? "PDF" : "Excel (CSV)" });
+    const filters = (item.payload.filters ?? {}) as Record<string, unknown>;
+    const shown = Object.entries(filters)
+      .filter(([, value]) => value !== undefined && value !== null && value !== "")
+      .map(([key, value]) => `${key}: ${String(value)}`)
+      .join(" · ");
+    facts.push({ label: tx("filters"), value: shown || tx("noFilters") });
+  }
+  // An invoice import: the file and what is in it.
+  if (item.kind === "import.invoices") {
+    if (text(s.fileName)) facts.push({ label: tx("file"), value: text(s.fileName) });
+    if (text(s.rows)) facts.push({ label: tx("rows"), value: text(s.rows) });
+    if (Array.isArray(s.orders) && s.orders.length) facts.push({ label: tx("order"), value: (s.orders as string[]).join(", ") + (Number(s.rows) > s.orders.length ? " …" : "") });
+  }
+  if (item.kind === "export.datev" && text(s.format)) facts.push({ label: tx("format"), value: text(s.format) });
 
   return facts;
 }

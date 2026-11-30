@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type CSSProperties } from "react";
 
 import { AdminShell, useToast } from "@/app/components/admin/AdminShell";
+import { ExportButton } from "@/app/components/admin/ExportButton";
 import { dateTag } from "@/lib/admin/format";
 import { defineText, useText, type TextFn } from "@/lib/admin/text";
 import { useApi } from "@/lib/api";
@@ -519,6 +520,12 @@ function Applications({
     <div className="a-card" id="applications">
       <div className="a-card-head">
         <h2>{selected ? tx("appsFor", { title: selected.title || "…" }) : tx("colApps")}</h2>
+        <ExportButton
+          dataset="applications"
+          filters={selected ? { jobId: selected.id } : {}}
+          title={selected ? tx("appsFor", { title: selected.title || "…" }) : tx("colApps")}
+          fileName="applications"
+        />
       </div>
       {!selected ? (
         <p className="a-empty">{tx("appsPick")}</p>

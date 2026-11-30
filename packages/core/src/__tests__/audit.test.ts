@@ -23,6 +23,11 @@ describe("auditKindOf", () => {
     expect(auditKindOf("report.exported")).toBe("export");
   });
 
+  it("puts imports under import", () => {
+    expect(auditKindOf("invoice.imported")).toBe("import");
+    expect(auditKindOf("data.exported")).toBe("export");
+  });
+
   it("keeps the owner's decisions apart", () => {
     expect(auditKindOf("approval.requested")).toBe("approval");
     expect(auditKindOf("approval.approved")).toBe("approval");

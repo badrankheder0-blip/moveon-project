@@ -55,14 +55,6 @@ export const listOrdersSchema = z
   })
   .refine(rangeInOrder, { message: "`from` must not be after `to`.", path: ["to"] });
 
-/** The Excel / PDF download: the list's filters, and which file is being made (for the audit trail). */
-export const exportOrdersSchema = z
-  .object({
-    ...orderFilters,
-    sort: z.enum(["newest", "oldest"]).default("newest"),
-    format: z.enum(["excel", "pdf"]),
-  })
-  .refine(rangeInOrder, { message: "`from` must not be after `to`.", path: ["to"] });
 
 /** One priced line as the office edits it: a gross amount, VAT included. */
 const priceLineSchema = z.object({

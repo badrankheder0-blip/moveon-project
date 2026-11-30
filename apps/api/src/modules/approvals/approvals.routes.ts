@@ -1,14 +1,18 @@
+import { isStaffRole } from "@mon/core";
 import { Router, type Request } from "express";
 import { z } from "zod";
 
 import { AppError } from "../../lib/errors.js";
 import { asyncHandler } from "../../middleware/error-handler.js";
 import { requireAuth } from "../../middleware/require-auth.js";
-import { requireAnyPermission, requirePermission } from "../../middleware/require-permission.js";
+import { requestCan } from "../../middleware/require-permission.js";
 import { validate, validatedParams, validatedQuery } from "../../middleware/validate.js";
+import { DATASETS, DATASET_KEYS, type DatasetKey } from "../exports/datasets.js";
+import { exportPayload, filtersFrom } from "../exports/exports.routes.js";
 import {
   approvalRequired,
   decide,
+  exportApprovalRequired,
   isOwner,
   listApprovals,
   presentApproval,
@@ -26,7 +30,11 @@ import {
  */
 export const approvalsRouter: Router = Router();
 
-approvalsRouter.use(requireAuth, requireAnyPermission("payments.read", "payments.write", "audit.read"));
+// Every staff account may ask (every export and import waits for the owner,
+// whatever the page) and see its own requests; customers may not.
+approvalsRouter.use(requireAuth, (req, _res, next) => {
+  next(req.verifiedRole && isStaffRole(req.verifiedRole) ? undefined : AppError.forbidden());
+});
 
 export const requesterOf = (req: Request): Requester => ({
   id: req.user!.id,
@@ -39,12 +47,12 @@ export const requesterOf = (req: Request): Requester => ({
 approvalsRouter.get(
   "/policy",
   asyncHandler(async (req, res) => {
-    const [owner, invoices, reports] = await Promise.all([
+    const [owner, invoices, exports] = await Promise.all([
       isOwner(req.user!.id),
       approvalRequired(req.user!.id, "invoices"),
-      approvalRequired(req.user!.id, "reports"),
+      exportApprovalRequired(req.user!.id),
     ]);
-    res.json({ owner, invoices, reports });
+    res.json({ owner, invoices, exports });
   }),
 );
 
@@ -106,45 +114,61 @@ export function datevPayload(params: z.infer<typeof datevParams>): Record<string
   return Object.fromEntries(Object.entries(params).filter(([, value]) => value !== undefined)) as Record<string, string>;
 }
 
-export const reportParams = z.object({ days: z.coerce.number().int().min(7).max(400) });
-
 const exportBody = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("export.datev"), params: datevParams }),
-  z.object({ kind: z.literal("export.reports"), params: reportParams }),
+  z.object({
+    kind: z.literal("export.data"),
+    params: z.object({
+      dataset: z.enum(DATASET_KEYS as [DatasetKey, ...DatasetKey[]]),
+      format: z.enum(["excel", "pdf"]),
+      filters: z.record(z.unknown()).default({}),
+    }),
+  }),
 ]);
 
 /**
- * Asks the owner for one export. Answers 200 `{ required: false }` when the
- * caller may export without asking (the owner, or an account the owner
- * exempted), else files the request and answers 202 with it.
+ * Asks the owner for one export. Answers 200 `{ required: false }` for the
+ * owner, who exports without asking; for anyone else files the request and
+ * answers 202 with it — every export waits for the owner. The caller must be
+ * allowed to see the table in the first place.
  */
 approvalsRouter.post(
   "/exports",
-  requirePermission("payments.read"),
   validate({ body: exportBody }),
   asyncHandler(async (req, res) => {
     const body = req.body as z.infer<typeof exportBody>;
-    const page = body.kind === "export.datev" ? "invoices" : "reports";
 
-    if (!(await approvalRequired(req.user!.id, page))) {
+    if (body.kind === "export.datev") {
+      if (!(await requestCan(req, "payments.read"))) throw AppError.insufficientRole("payments.read");
+      if (!(await exportApprovalRequired(req.user!.id))) {
+        res.json({ required: false });
+        return;
+      }
+      const approval = await requestApproval(requesterOf(req), "export.datev", datevPayload(body.params), {
+        month: body.params.month,
+        page: "invoices",
+        format: "DATEV (CSV)",
+      });
+      res.status(202).json({ required: true, approval: presentApproval(approval) });
+      return;
+    }
+
+    const { dataset, format } = body.params;
+    const definition = DATASETS[dataset];
+    if (!(await requestCan(req, definition.permission))) throw AppError.insufficientRole(definition.permission);
+    const filters = filtersFrom(dataset, body.params.filters);
+
+    if (!(await exportApprovalRequired(req.user!.id))) {
       res.json({ required: false });
       return;
     }
 
-    const approval =
-      body.kind === "export.datev"
-        ? await requestApproval(requesterOf(req), "export.datev", datevPayload(body.params), {
-            month: body.params.month,
-            page: "invoices",
-            format: "DATEV (CSV)",
-          })
-        : await requestApproval(requesterOf(req), "export.reports", { days: body.params.days }, {
-            period: `${body.params.days}d`,
-            days: body.params.days,
-            page: "reports",
-            format: "CSV",
-          });
-
+    const approval = await requestApproval(requesterOf(req), "export.data", exportPayload(dataset, format, filters), {
+      page: definition.page,
+      dataset,
+      format: format === "excel" ? "Excel (CSV)" : "PDF",
+      filters,
+    });
     res.status(202).json({ required: true, approval: presentApproval(approval) });
   }),
 );

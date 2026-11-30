@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type CSSProperties } from "react";
 
 import { AdminShell, useToast } from "@/app/components/admin/AdminShell";
+import { ExportButton } from "@/app/components/admin/ExportButton";
 import { defineText, useText, type TextFn } from "@/lib/admin/text";
 import { ApiError, useApi } from "@/lib/api";
 
@@ -226,18 +227,21 @@ export default function EmployeesPage() {
             <h1 style={{ fontSize: 30, fontWeight: 600, letterSpacing: "var(--a-ls-h1)", lineHeight: 1.2 }}>{tx("title")}</h1>
             <p style={{ color: "#737870", fontSize: 13, marginTop: 6, textWrap: "pretty" } as CSSProperties}>{tx("sub")}</p>
           </div>
-          <button
-            type="button"
-            className={styles.red}
-            disabled={add.isPending}
-            onClick={() => add.mutate()}
-            style={{ display: "inline-flex", alignItems: "center", gap: 8, flex: "none", whiteSpace: "nowrap", minHeight: 40, padding: "0 16px", border: "1px solid #d71635", borderRadius: 6, background: "#d71635", color: "#ffffff", fontSize: 12, fontWeight: 600 }}
-          >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
-              <path d="M12 5v14M5 12h14" />
-            </svg>
-            {tx("add")}
-          </button>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            <ExportButton dataset="staff" title={tx("title")} fileName="employees" />
+            <button
+              type="button"
+              className={styles.red}
+              disabled={add.isPending}
+              onClick={() => add.mutate()}
+              style={{ display: "inline-flex", alignItems: "center", gap: 8, flex: "none", whiteSpace: "nowrap", minHeight: 40, padding: "0 16px", border: "1px solid #d71635", borderRadius: 6, background: "#d71635", color: "#ffffff", fontSize: 12, fontWeight: 600 }}
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+              {tx("add")}
+            </button>
+          </div>
         </div>
 
         {data.isError ? <div className="a-note is-error">{tx("loadFailed")}</div> : null}

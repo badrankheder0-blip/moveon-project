@@ -15,6 +15,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 
 import { AdminShell, useToast } from "@/app/components/admin/AdminShell";
+import { ExportButton } from "@/app/components/admin/ExportButton";
 import { permissionFor } from "@/lib/access/staff-routes";
 import { dateTag } from "@/lib/admin/format";
 import { ADMIN_ICONS, ADMIN_PATHS, NAV_TEXT } from "@/lib/admin/nav";
@@ -162,22 +163,16 @@ const TEXT = defineText({
   },
   approvalTitle: { de: "FREIGABE DURCH DEN INHABER", en: "OWNER APPROVAL", ar: "موافقة المالك", tr: "SAHİP ONAYI" },
   approvalNeeded: {
-    de: "Import/Export braucht Freigabe des Inhabers",
-    en: "Requires Super Admin approval for import/export",
-    ar: "الاستيراد والتصدير يحتاجان موافقة المالك",
-    tr: "İçe/dışa aktarma sahibin onayını gerektirir",
+    de: "Braucht Freigabe des Inhabers",
+    en: "Requires Super Admin approval",
+    ar: "يحتاج موافقة المالك",
+    tr: "Sahibin onayını gerektirir",
   },
   approvalInvoices: {
-    de: "Rechnungen ausstellen oder ändern, Barzahlungen bestätigen und der DATEV-Export werden erst nach Ihrer Freigabe wirksam.",
-    en: "Issuing or changing invoices, confirming cash payments and the DATEV export take effect only after your approval.",
-    ar: "إصدار الفواتير أو تعديلها، وتأكيد الدفعات النقدية، وتصدير DATEV لا تُنفَّذ إلا بعد موافقتك.",
-    tr: "Fatura kesme veya değiştirme, nakit ödemeyi onaylama ve DATEV dışa aktarımı ancak onayınızdan sonra geçerli olur.",
-  },
-  approvalReports: {
-    de: "Der CSV-Export der Berichte wird erst nach Ihrer Freigabe möglich.",
-    en: "Exporting reports as CSV is possible only after your approval.",
-    ar: "تصدير التقارير بصيغة CSV لا يتم إلا بعد موافقتك.",
-    tr: "Raporların CSV olarak dışa aktarılması ancak onayınızdan sonra mümkün olur.",
+    de: "Rechnungen ausstellen oder ändern und Barzahlungen bestätigen werden erst nach Ihrer Freigabe wirksam. Exporte und Importe brauchen Ihre Freigabe immer, auf jeder Seite.",
+    en: "Issuing or changing invoices and confirming cash payments take effect only after your approval. Exports and imports always need your approval, on every page.",
+    ar: "إصدار الفواتير أو تعديلها وتأكيد الدفعات النقدية لا تُنفَّذ إلا بعد موافقتك. أما التصدير والاستيراد فيحتاجان موافقتك دائماً، في كل الصفحات.",
+    tr: "Fatura kesme veya değiştirme ve nakit ödemeyi onaylama ancak onayınızdan sonra geçerli olur. Dışa ve içe aktarmalar her sayfada her zaman onayınızı gerektirir.",
   },
 });
 
@@ -414,6 +409,8 @@ export default function UsersPage() {
             <h1 style={{ fontSize: 30, fontWeight: 600, letterSpacing: "var(--a-ls-h1)", lineHeight: 1.2 }}>{tx("title")}</h1>
             <p style={{ color: "#737870", fontSize: 13, marginTop: 6, maxWidth: 560 }}>{tx("sub")}</p>
           </div>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+          <ExportButton dataset="users" title={tx("title")} fileName="admin-users" />
           {mayWrite ? (
             <button
               type="button"
@@ -427,6 +424,7 @@ export default function UsersPage() {
               {tx("newAcc")}
             </button>
           ) : null}
+          </div>
         </div>
 
         {done ? (
@@ -859,7 +857,7 @@ function AccountDialog({
                       <b style={{ fontSize: 12.5, fontWeight: 650 }}>
                         {nx(page)} · {tx("approvalNeeded")}
                       </b>
-                      <small style={{ fontSize: 11.5, color: "#737870", lineHeight: 1.4 }}>{tx(page === "invoices" ? "approvalInvoices" : "approvalReports")}</small>
+                      <small style={{ fontSize: 11.5, color: "#737870", lineHeight: 1.4 }}>{tx("approvalInvoices")}</small>
                     </span>
                   </button>
                 );

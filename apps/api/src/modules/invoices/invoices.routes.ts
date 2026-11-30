@@ -9,7 +9,14 @@ import { requireAuth } from "../../middleware/require-auth.js";
 import { requestCan, requireAnyPermission, requirePermission } from "../../middleware/require-permission.js";
 import { validate, validatedParams, validatedQuery } from "../../middleware/validate.js";
 import { datevParams, datevPayload, requesterOf } from "../approvals/approvals.routes.js";
-import { approvalRequired, consumeExportApproval, presentApproval, requestApproval } from "../approvals/approvals.service.js";
+import {
+  approvalRequired,
+  consumeExportApproval,
+  exportApprovalRequired,
+  presentApproval,
+  requestApproval,
+} from "../approvals/approvals.service.js";
+import { parseInvoiceCsv, planInvoiceImport, runInvoiceImport, storedRows } from "./invoice-import.js";
 import { recordAudit } from "../audit/audit.service.js";
 import { buildDatev, toWindows1252 } from "./datev.js";
 import { INVOICE_SETTING_KEYS, loadCompany } from "./invoice-company.js";
@@ -148,9 +155,9 @@ invoicesRouter.get(
   asyncHandler(async (req, res) => {
     const { approvalId, ...query } = validatedQuery<z.infer<typeof datevQuery>>(req);
 
-    // Exporting financial data waits for the owner: an approved request for
-    // exactly this month and these numbers is used up by this download.
-    if (await approvalRequired(req.user!.id, "invoices")) {
+    // Every export waits for the owner (unless it is the owner's): an approved
+    // request for exactly this month and these numbers is used up by this download.
+    if (await exportApprovalRequired(req.user!.id)) {
       if (!approvalId) {
         throw new AppError("APPROVAL_REQUIRED", 403, "This export needs the owner's approval. Ask for it first.");
       }
@@ -384,6 +391,83 @@ invoicesRouter.patch(
     const updated = await db.transaction((tx) => changeInvoiceStatus(tx, id, body, req.user!.id, actorOf(req)));
 
     res.json({ invoice: present(updated) });
+  }),
+);
+
+const importBody = z.object({
+  fileName: z.string().trim().min(1).max(200),
+  /** The CSV file's text (UTF-8). The JSON body limit (1 MB) bounds it. */
+  csv: z.string().min(1).max(900_000),
+  /** Only check the file and say what it would do; change nothing, file nothing. */
+  preview: z.boolean().default(false),
+});
+
+/**
+ * Importing invoices from a CSV file (see invoice-import.ts for the format).
+ *
+ * The file is checked completely first; a file with any wrong line is refused
+ * with every problem listed (422), and nothing happens. A good file is, for
+ * the owner, carried out at once in one transaction; for anyone else it waits
+ * for the owner's approval (202) — imports are never optional.
+ */
+invoicesRouter.post(
+  "/import",
+  requirePermission("payments.write"),
+  validate({ body: importBody }),
+  asyncHandler(async (req, res) => {
+    const body = req.body as z.infer<typeof importBody>;
+    const parsed = parseInvoiceCsv(body.csv);
+    // Every problem of the file at once — the lines that don't read and the
+    // orders that can't be invoiced — so it is fixed in one go.
+    const planned = await planInvoiceImport(parsed.rows);
+    const problems = [...parsed.problems, ...planned.problems].sort((a, b) => a.line - b.line);
+
+    if (problems.length > 0) {
+      throw AppError.unprocessable(`The file has ${problems.length} problem(s); nothing was imported.`, { problems });
+    }
+
+    const total = planned.plan.reduce((sum, row) => sum + Math.round(Number(row.amount) * 100), 0) / 100;
+    if (body.preview) {
+      res.json({ plan: planned.plan, total: total.toFixed(2), needsApproval: await exportApprovalRequired(req.user!.id) });
+      return;
+    }
+
+    if (await exportApprovalRequired(req.user!.id)) {
+      const approval = await requestApproval(requesterOf(req), "import.invoices", { fileName: body.fileName, rows: storedRows(parsed.rows) }, {
+        page: "invoices",
+        format: "CSV",
+        fileName: body.fileName,
+        rows: planned.plan.length,
+        amount: total.toFixed(2),
+        orders: planned.plan.slice(0, 20).map((row) => row.reference),
+      });
+      res.status(202).json({ approval: presentApproval(approval) });
+      return;
+    }
+
+    const outcome = await db.transaction(async (tx) => {
+      const context = actorOf(req);
+      const result = await runInvoiceImport(tx, parsed.rows, req.user!.id, context);
+      await recordAudit(
+        {
+          ...context,
+          action: "invoice.imported",
+          entityType: "invoice_list",
+          entityLabel: body.fileName,
+          changes: {
+            page: "invoices",
+            format: "CSV",
+            fileName: body.fileName,
+            rows: parsed.rows.length,
+            invoices: result.done.map((item) => `${item.invoiceNumber} (${item.action})`),
+          },
+        },
+        tx,
+      );
+      return result;
+    });
+
+    res.status(201).json({ imported: outcome.done.length, invoices: outcome.done });
   }),
 );
 

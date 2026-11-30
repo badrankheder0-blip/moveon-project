@@ -38,14 +38,15 @@ auditRouter.use(requireAuth, requirePermission("audit.read"));
 const KIND_MATCH: Record<Exclude<AuditKind, "update">, SQL> = {
   approval: sql`${auditLogs.action} like 'approval.%'`,
   export: sql`${auditLogs.action} like '%export%'`,
+  import: sql`${auditLogs.action} like '%import%'`,
   payment: or(sql`${auditLogs.action} like 'payment.%'`, inArray(auditLogs.action, [...PAYMENT_ACTIONS]))!,
   delete: sql`${auditLogs.action} like '%.deleted'`,
   create: sql`${auditLogs.action} like '%.created'`,
 };
 
-const KIND_ORDER = ["approval", "export", "payment", "delete", "create"] as const;
+const KIND_ORDER = ["approval", "export", "import", "payment", "delete", "create"] as const;
 
-function kindCondition(kind: AuditKind): SQL {
+export function kindCondition(kind: AuditKind): SQL {
   if (kind === "update") return and(...KIND_ORDER.map((earlier) => not(KIND_MATCH[earlier])))!;
   const earlier = KIND_ORDER.slice(0, KIND_ORDER.indexOf(kind));
   return and(KIND_MATCH[kind], ...earlier.map((other) => not(KIND_MATCH[other])))!;
@@ -58,7 +59,7 @@ function kindCondition(kind: AuditKind): SQL {
  * anyone can tell, and hiding it would hide exactly what an investigation
  * needs.
  */
-const BY_STAFF = and(eq(auditLogs.actorIsSystem, false), or(sql`${users.role} is null`, ne(users.role, "customer")))!;
+export const BY_STAFF = and(eq(auditLogs.actorIsSystem, false), or(sql`${users.role} is null`, ne(users.role, "customer")))!;
 
 /**
  * Keyset cursor: the last row's timestamp and id.

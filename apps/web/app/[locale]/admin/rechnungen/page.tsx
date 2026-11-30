@@ -5,6 +5,9 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState, type CSSProperties } from "react";
 
 import { AdminShell, useToast } from "@/app/components/admin/AdminShell";
+import { ExportButton } from "@/app/components/admin/ExportButton";
+
+import { InvoiceImport } from "./InvoiceImport";
 import { downloadFrom, useMyApprovals, type ApprovalAnswer } from "@/lib/admin/approvals";
 import { STATUS_TEXT, dateTag, dayKey, formatDate, money, type OrderStatus } from "@/lib/admin/format";
 import { ADMIN_PATHS } from "@/lib/admin/nav";
@@ -393,7 +396,9 @@ function Invoices() {
           <h1 style={{ fontSize: 30, fontWeight: 600, letterSpacing: "var(--a-ls-h1)", lineHeight: 1.2 }}>{tx("title")}</h1>
           <p style={{ color: "#737870", fontSize: 13, marginTop: 6 }}>{tx("sub")}</p>
         </div>
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+          {canWrite ? <InvoiceImport onImported={() => void refresh()} /> : null}
+          <ExportButton dataset="invoices" filters={filter === "all" ? {} : { status: filter }} title={filter === "all" ? tx("title") : `${tx("title")} · ${tx(`st_${filter}`)}`} fileName="invoices" />
           <select aria-label={tx("datevMonth")} value={month} onChange={(event) => setMonth(event.target.value)} className={styles.outline} style={{ ...outlineBtn, padding: "0 10px" }}>
             {months.map((m) => (
               <option key={m.key} value={m.key}>

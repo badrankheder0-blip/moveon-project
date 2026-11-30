@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 
 import { AdminShell, useToast } from "@/app/components/admin/AdminShell";
+import { ExportButton } from "@/app/components/admin/ExportButton";
 import { SERVICE_TEXT, dateTag } from "@/lib/admin/format";
 import { useDrafts } from "@/lib/admin/drafts";
 import { defineText, useText, type TextFn } from "@/lib/admin/text";
@@ -147,9 +148,12 @@ export default function ReviewsPage() {
   return (
     <AdminShell view="reviews">
       <section style={{ display: "flex", flexDirection: "column", gap: 18 }}>
-        <div style={{ maxWidth: 640 }}>
-          <h1 style={{ fontSize: 30, fontWeight: 600, letterSpacing: rtl ? 0 : "-0.9px", lineHeight: 1.2 }}>{tx("title")}</h1>
-          <p style={{ color: "#737870", fontSize: 13, marginTop: 6, textWrap: "pretty" } as CSSProperties}>{tx("sub")}</p>
+        <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
+          <div style={{ maxWidth: 640 }}>
+            <h1 style={{ fontSize: 30, fontWeight: 600, letterSpacing: rtl ? 0 : "-0.9px", lineHeight: 1.2 }}>{tx("title")}</h1>
+            <p style={{ color: "#737870", fontSize: 13, marginTop: 6, textWrap: "pretty" } as CSSProperties}>{tx("sub")}</p>
+          </div>
+          <ExportButton dataset="reviews" filters={filter === "all" ? {} : { state: filter }} title={tx("title")} fileName="reviews" />
         </div>
 
         {reviews.isError ? <div className="a-note is-error">{tx("loadFailed")}</div> : null}

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 
 import { AdminShell, useToast } from "@/app/components/admin/AdminShell";
+import { ExportButton } from "@/app/components/admin/ExportButton";
 import { dateTag } from "@/lib/admin/format";
 import { ADMIN_PATHS } from "@/lib/admin/nav";
 import { defineText, useText } from "@/lib/admin/text";
@@ -228,6 +229,9 @@ function Inbox() {
   const isOpen = (lead: Lead) => lead.status !== "closed";
   const inTab = (lead: Lead, key: Tab) => (key === "all" ? isOpen(lead) : key === "closed" ? !isOpen(lead) : lead.kind === key && isOpen(lead));
   const rows = all.filter((lead) => inTab(lead, tab));
+  // The export's filters for the tab, so it exports what the tab shows:
+  // "Closed" is a status; "All" and the kind tabs leave closed messages out.
+  const exportFilters = tab === "all" ? { open: true } : tab === "closed" ? { status: "closed" } : { kind: tab, open: true };
   const sel = all.find((lead) => lead.id === selId) ?? null;
 
   const week = Date.now() - 7 * 864e5;
@@ -252,9 +256,12 @@ function Inbox() {
 
   return (
     <section data-screen-label="Website inbox" style={{ display: "flex", flexDirection: "column", gap: 18 }}>
-      <div style={{ maxWidth: 640 }}>
-        <h1 style={{ fontSize: 30, fontWeight: 600, letterSpacing: "var(--a-ls-h1)", lineHeight: 1.2 }}>{tx("title")}</h1>
-        <p style={{ color: "#737870", fontSize: 13, marginTop: 6, textWrap: "pretty" }}>{tx("sub")}</p>
+      <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
+        <div style={{ maxWidth: 640 }}>
+          <h1 style={{ fontSize: 30, fontWeight: 600, letterSpacing: "var(--a-ls-h1)", lineHeight: 1.2 }}>{tx("title")}</h1>
+          <p style={{ color: "#737870", fontSize: 13, marginTop: 6, textWrap: "pretty" }}>{tx("sub")}</p>
+        </div>
+        <ExportButton dataset="inbox" filters={exportFilters} title={tx("title")} fileName="inbox" />
       </div>
 
       {list.isError ? <div className="a-note is-error">{tx("loadFailed")}</div> : null}

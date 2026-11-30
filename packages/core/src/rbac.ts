@@ -281,13 +281,15 @@ export function isAdminPage(value: unknown): value is AdminPage {
 // ── Super-admin approval ──────────────────────────────────────────────────
 
 /**
- * The pages whose sensitive money actions can be held for the owner's
- * approval: issuing or changing an invoice, confirming a payment by hand and
- * exporting financial data (Invoices), and exporting reports (Reports).
+ * The pages whose sensitive money actions the owner can choose to hold for
+ * approval, per account: issuing or changing an invoice and confirming a
+ * payment by hand (Invoices).
  *
- * Deliberately only these two. Every other page works as it always did.
+ * Exports and imports are not in this list because they are never optional:
+ * every export and import by anyone but the owner waits for the owner
+ * (`exportNeedsApproval`).
  */
-export const APPROVAL_PAGES = ["invoices", "reports"] as const;
+export const APPROVAL_PAGES = ["invoices"] as const;
 
 export type ApprovalPage = (typeof APPROVAL_PAGES)[number];
 
@@ -307,6 +309,11 @@ export function needsApproval(role: Role, approvalPages: readonly string[] | nul
   if (role === "super_admin") return false;
   if (!Array.isArray(approvalPages)) return true;
   return approvalPages.includes(page);
+}
+
+/** Every export and every import by anyone but the owner waits for the owner. */
+export function exportNeedsApproval(role: Role): boolean {
+  return role !== "super_admin";
 }
 
 /**

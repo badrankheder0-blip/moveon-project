@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState, type CSSProperties } from "react";
 
 import { AdminShell, useToast } from "@/app/components/admin/AdminShell";
+import { ExportButton } from "@/app/components/admin/ExportButton";
 import { defineText, useText } from "@/lib/admin/text";
 import { ApiError, useApi } from "@/lib/api";
 
@@ -234,9 +235,12 @@ export default function CatalogPage() {
   return (
     <AdminShell view="catalog">
       <section data-screen-label="Catalogue" style={{ display: "flex", flexDirection: "column", gap: 18 }}>
-        <div>
-          <h1 style={{ fontSize: 30, fontWeight: 600, letterSpacing: "var(--a-ls-h1)", lineHeight: 1.2 }}>{tx("title")}</h1>
-          <p style={{ color: "#737870", fontSize: 13, marginTop: 6 }}>{kind === "special" ? tx("specialSub") : tx("sub")}</p>
+        <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
+          <div>
+            <h1 style={{ fontSize: 30, fontWeight: 600, letterSpacing: "var(--a-ls-h1)", lineHeight: 1.2 }}>{tx("title")}</h1>
+            <p style={{ color: "#737870", fontSize: 13, marginTop: 6 }}>{kind === "special" ? tx("specialSub") : tx("sub")}</p>
+          </div>
+          <ExportButton dataset="catalog" filters={{ kind }} title={tx("title")} fileName={`catalogue-${kind}`} />
         </div>
 
         <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>

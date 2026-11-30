@@ -3,13 +3,10 @@ import { and, asc, desc, eq, gte, lte, or } from "drizzle-orm";
 import { Router } from "express";
 import { z } from "zod";
 
-import { AppError } from "../../lib/errors.js";
 import { asyncHandler } from "../../middleware/error-handler.js";
 import { requireAuth } from "../../middleware/require-auth.js";
 import { requirePermission } from "../../middleware/require-permission.js";
 import { validate, validatedQuery } from "../../middleware/validate.js";
-import { approvalRequired, consumeExportApproval } from "../approvals/approvals.service.js";
-import { recordAudit } from "../audit/audit.service.js";
 
 const { orders, teams, vehicles } = schema;
 
@@ -43,52 +40,8 @@ reportsRouter.get(
   }),
 );
 
-const exportQuery = z.object({
-  days: z.coerce.number().int().min(7).max(400),
-  /** The owner's approval for this export, when the caller's account needs one. */
-  approvalId: z.string().uuid().optional(),
-});
-
-/**
- * The report's CSV download: the same orders as the screen, in one request
- * the server logs (page, period, format) — and, for an account whose reports
- * wait for the owner, only with an approved, unused request for this period.
- */
-reportsRouter.get(
-  "/export",
-  requirePermission("payments.read"),
-  validate({ query: exportQuery }),
-  asyncHandler(async (req, res) => {
-    const { days, approvalId } = validatedQuery<z.infer<typeof exportQuery>>(req);
-
-    if (await approvalRequired(req.user!.id, "reports")) {
-      if (!approvalId) {
-        throw new AppError("APPROVAL_REQUIRED", 403, "This export needs the owner's approval. Ask for it first.");
-      }
-      await consumeExportApproval(approvalId, req.user!.id, "export.reports", { days });
-    }
-
-    const data = await reportData(days);
-
-    await recordAudit({
-      actor: { id: req.user!.id, email: req.user!.email },
-      action: "report.exported",
-      entityType: "report",
-      entityLabel: `${days}d`,
-      changes: {
-        page: "reports",
-        format: "CSV",
-        filters: { days },
-        rows: data.orders.length,
-        ...(approvalId ? { approvalId } : {}),
-      },
-      ipAddress: req.ip,
-      requestId: req.requestId,
-    });
-
-    res.json(data);
-  }),
-);
+// The report's CSV/PDF download is the "reports" table of /api/exports, which
+// asks the owner's approval and writes the audit entry like every export.
 
 /** The orders, teams and vehicles a report of the last `days` days is computed from. */
 async function reportData(days: number) {

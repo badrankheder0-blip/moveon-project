@@ -168,7 +168,20 @@ Base URL `http://localhost:4000`. All errors share one shape:
 | `GET /policy` | money pages | Whether the caller's invoice / report actions wait for the owner. |
 | `GET /?scope=mine\|all` | money pages | The caller's own requests; `all` is the owner's alone. |
 | `POST /:id/approve`, `POST /:id/reject` | owner | Decide. Approving runs the stored request; rejecting (optional `note`) changes nothing. |
-| `POST /exports` | `payments.read` | Ask for a DATEV or report export. `200 { required: false }` when no approval is needed. |
+| `POST /exports` | the table's capability | Ask for an export (`export.data`: any dashboard table; `export.datev`). `200 { required: false }` for the owner; `202` with the request for everyone else. |
+
+### Exports — `/api/exports`
+
+| Endpoint | Auth | Description |
+| --- | --- | --- |
+| `GET /:dataset?format=excel\|pdf&filters=<JSON>&lang=&approvalId=` | the table's capability | The rows of one dashboard table (orders, reports, customers, quotes, inbox, invoices, claims, reviews, staff, users, discounts, catalog, applications, audit) behind the page's filters. Anyone but the owner needs an approved, unused request for exactly this table, filters and format. Every export is logged (`data.exported`). |
+
+### Invoice import — `POST /api/invoices/import`
+
+CSV with the column `Auftrag` (order number) and optionally `Bezahlt am`.
+`preview: true` checks the whole file and lists every problem (422) or what
+each row will do. For anyone but the owner the import waits for approval (202);
+it is all or nothing, checked again when approved, and logged (`invoice.imported`).
 
 ### Health
 
@@ -721,11 +734,12 @@ its pickup's zone (longest matching postcode prefix first, then the first zone
 change, and the database refuses any UPDATE, DELETE or TRUNCATE of
 `audit_logs` (migration 0022).
 
-**Sensitive money actions wait for the owner.** Issuing or changing an invoice,
-recording a payment by hand and exporting financial data (DATEV, reports)
-answer `202` with an approval request for every account the owner has not
-exempted (`users.approval_pages`). Approving runs the stored request exactly;
-rejecting changes nothing. See `apps/api/src/modules/approvals`.
+**Sensitive actions wait for the owner.** Every export and every import by
+anyone but the owner answers `202` with an approval request — always. Issuing
+or changing an invoice and recording a payment by hand do the same for every
+account the owner has not exempted (`users.approval_pages`). Approving runs the
+stored request exactly; rejecting changes nothing. See
+`apps/api/src/modules/approvals` and `apps/api/src/modules/exports`.
 
 **Money is integer cents.** `numeric(10,2)` in Postgres, integer arithmetic in
 the engine, formatted once at the edge.

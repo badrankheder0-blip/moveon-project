@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 
 import { AdminShell, useToast } from "@/app/components/admin/AdminShell";
+import { ExportButton } from "@/app/components/admin/ExportButton";
 import { dateTag, money } from "@/lib/admin/format";
 import { ADMIN_PATHS } from "@/lib/admin/nav";
 import { defineText, useText, type TextFn } from "@/lib/admin/text";
@@ -218,22 +219,25 @@ export default function DamageCasesPage() {
             <h1 style={{ fontSize: 30, fontWeight: 600, letterSpacing: rtl ? 0 : "-0.9px", lineHeight: 1.2 }}>{tx("title")}</h1>
             <p style={{ color: "#737870", fontSize: 13, marginTop: 6, textWrap: "pretty" } as CSSProperties}>{tx("sub")}</p>
           </div>
-          {canWrite ? (
-            <button
-              type="button"
-              className="a-btn"
-              style={{ flex: "none", borderRadius: 6, fontSize: 12 }}
-              onClick={() => {
-                setCreating(true);
-                setSelected(null);
-              }}
-            >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
-                <path d="M12 5v14M5 12h14" />
-              </svg>
-              {tx("newCase")}
-            </button>
-          ) : null}
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            <ExportButton dataset="claims" filters={filter === "all" ? {} : { status: filter }} title={tx("title")} fileName="claims" />
+            {canWrite ? (
+              <button
+                type="button"
+                className="a-btn"
+                style={{ flex: "none", borderRadius: 6, fontSize: 12 }}
+                onClick={() => {
+                  setCreating(true);
+                  setSelected(null);
+                }}
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
+                  <path d="M12 5v14M5 12h14" />
+                </svg>
+                {tx("newCase")}
+              </button>
+            ) : null}
+          </div>
         </div>
 
         {claims.isError ? <div className="a-note is-error">{tx("loadFailed")}</div> : null}

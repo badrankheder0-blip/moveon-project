@@ -431,6 +431,8 @@ export async function changeInvoiceStatus(
   body: InvoiceStatusChange,
   userId: string,
   context: ActorContext,
+  /** When the payment was received, if not now (an imported payment carries its own date). */
+  paidAt?: Date,
 ): Promise<InvoiceRow> {
   const wantsPaid = body.paid === true || body.status === "paid";
 
@@ -444,7 +446,7 @@ export async function changeInvoiceStatus(
   if (wantsPaid) {
     if (invoice.status === "cancelled") throw AppError.unprocessable("A cancelled invoice cannot be paid.");
     if (invoice.status !== "paid") {
-      patch = { status: "paid", paidAt: now };
+      patch = { status: "paid", paidAt: paidAt ?? now };
       action = "invoice.paid";
     }
   } else if (body.paid === false) {

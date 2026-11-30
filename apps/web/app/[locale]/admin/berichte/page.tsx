@@ -3,8 +3,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState, type CSSProperties } from "react";
 
-import { AdminShell, useToast } from "@/app/components/admin/AdminShell";
-import { useMyApprovals, type ApprovalAnswer } from "@/lib/admin/approvals";
+import { AdminShell } from "@/app/components/admin/AdminShell";
+import { ExportButton } from "@/app/components/admin/ExportButton";
 import { SERVICE_TEXT, STATUS_TEXT, cityOf, dateTag, dayKey, money, type OrderStatus } from "@/lib/admin/format";
 import { defineText, useText } from "@/lib/admin/text";
 import { useApi } from "@/lib/api";
@@ -95,7 +95,6 @@ const DAY_HOURS = 8;
 const DEFAULT_HOURS: Record<string, number> = { moving: 6, cleaning: 4, disposal: 2, renovation: 6 };
 const SERVICE_CHART: Record<string, string> = { moving: "#d71635", renovation: "#c28a00", cleaning: "#3f705a", disposal: "#4a514d" };
 const STATUS_CHART: Record<OrderStatus, string> = { quoted: "#c28a00", confirmed: "#3f705a", completed: "#4a514d", cancelled: "#d71635" };
-const DOWNLOAD = "M12 3v12M7 10l5 5 5-5M5 21h14";
 
 const card: CSSProperties = { background: "#ffffff", border: "1px solid #e3e5de", borderRadius: 10, padding: "16px 18px", display: "flex", flexDirection: "column", boxShadow: "0 12px 36px #202a2308" };
 const eyebrow: CSSProperties = { fontSize: 10.5, fontWeight: 650, letterSpacing: "var(--a-ls-eye)", color: "#737870" };
@@ -121,19 +120,13 @@ function Reports() {
   const sx = useText(SERVICE_TEXT);
   const st = useText(STATUS_TEXT);
   const loc = dateTag(locale);
-  const toast = useToast();
   const [period, setPeriod] = useState<Period>(90);
-  const [exporting, setExporting] = useState(false);
-  // The caller's own approval requests: a report export the owner already approved.
-  const mine = useMyApprovals();
 
   const data = useQuery({
     queryKey: ["admin", "reports", period],
     queryFn: () => sdk.http.get<Report>(`/api/admin/reports?days=${period}`),
     refetchInterval: 60_000,
   });
-
-  const serviceName = (key: string) => (key in SERVICE_TEXT ? sx(key as keyof typeof SERVICE_TEXT) : key);
 
   const view = useMemo(() => {
     const serviceName = (key: string) => (key in SERVICE_TEXT ? sx(key as keyof typeof SERVICE_TEXT) : key);
@@ -223,58 +216,6 @@ function Reports() {
     return { kpis, months, bySvc, byCity, util, veh, status, inP };
   }, [data.data, period, loc, tx, sx, st]);
 
-  /**
-   * The period's orders as CSV. The rows come from the server's export route,
-   * which logs the export (page, period, format) — and, for an account whose
-   * reports wait for the owner, needs an approved request for this period.
-   */
-  const exportCsv = async () => {
-    setExporting(true);
-    try {
-      const approved = (mine.data?.items ?? []).find(
-        (item) => item.kind === "export.reports" && item.status === "approved" && !item.consumedAt && Number(item.payload.days) === period,
-      );
-      if (!approved) {
-        const asked = await sdk.http.post<{ required: boolean } & ApprovalAnswer>("/api/approvals/exports", { kind: "export.reports", params: { days: period } });
-        if (asked.required) {
-          void mine.refetch();
-          toast(tx("exportPending"));
-          return;
-        }
-      }
-      const report = await sdk.http.get<Report>("/api/admin/reports/export", { days: period, ...(approved ? { approvalId: approved.id } : {}) });
-      if (approved) void mine.refetch();
-      writeCsv(report);
-    } catch {
-      toast(tx("exportFailed"));
-    } finally {
-      setExporting(false);
-    }
-  };
-
-  const writeCsv = (report: Report) => {
-    const now = Date.now();
-    const inPeriod = report.orders
-      .map((o) => ({ ...o, total: Number.parseFloat(o.totalGross) || 0, created: new Date(o.createdAt).getTime() }))
-      .filter((o) => now - o.created <= period * DAY);
-    const q = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-    const head = [tx("csvRef"), tx("csvCreated"), tx("csvCustomer"), tx("csvCompany"), tx("csvServices"), tx("csvStatus"), tx("csvTotal")].map(q).join(";");
-    const rows = inPeriod.map((o) =>
-      [o.reference, dayKey(new Date(o.created)), o.contactName, o.company ?? "", serviceName(o.serviceType), st(o.status), o.total.toFixed(2).replace(".", ",")].map(q).join(";"),
-    );
-    const blob = new Blob([`﻿${[head, ...rows].join("\r\n")}`], { type: "text/csv;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `mon-report-${period}d-${dayKey(new Date())}.csv`;
-    document.body.appendChild(link);
-    link.click();
-    setTimeout(() => {
-      URL.revokeObjectURL(url);
-      link.remove();
-    }, 500);
-  };
-
   const meter = (row: { id: string; label: string; h: string; p: string; w: string; colour: string }) => (
     <div key={row.id} style={{ display: "flex", flexDirection: "column", gap: 5 }}>
       <div style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 12.5 }}>
@@ -310,17 +251,8 @@ function Reports() {
               </button>
             ))}
           </div>
-          <button
-            type="button"
-            onClick={() => void exportCsv()}
-            disabled={!data.data || exporting}
-            style={{ display: "inline-flex", alignItems: "center", gap: 7, minHeight: 40, padding: "0 14px", border: "1px solid #cfd3cb", borderRadius: 6, background: "#ffffff", color: "#252b28", fontSize: 12, fontWeight: 600 }}
-          >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d={DOWNLOAD} />
-            </svg>
-            {tx("export")}
-          </button>
+          {/* The period's orders; every export waits for the owner's approval (except the owner's). */}
+          <ExportButton dataset="reports" filters={{ days: period }} title={`${tx("title")} · ${tx(`p${period}`)}`} fileName={`report-${period}d`} disabled={!data.data} />
         </div>
       </div>
 

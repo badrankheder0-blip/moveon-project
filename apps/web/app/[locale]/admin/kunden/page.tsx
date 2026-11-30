@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { AdminShell } from "@/app/components/admin/AdminShell";
+import { ExportButton } from "@/app/components/admin/ExportButton";
 import { formatDate, money } from "@/lib/admin/format";
 import { ADMIN_PATHS } from "@/lib/admin/nav";
 import { defineText, useText } from "@/lib/admin/text";
@@ -150,6 +151,7 @@ export default function CustomersPage() {
                 style={{ flex: 1, minWidth: 0, border: 0, outline: "none", background: "transparent", fontSize: 13, boxShadow: "none" }}
               />
             </label>
+            <ExportButton dataset="customers" filters={term ? { search: term } : {}} title={tx("title")} fileName="customers" />
             {canWrite ? (
               <button
                 type="button"

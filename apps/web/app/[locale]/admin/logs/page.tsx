@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { AdminShell } from "@/app/components/admin/AdminShell";
 import { DateRangePicker, type DayRange } from "@/app/components/admin/DateRange";
+import { ExportButton } from "@/app/components/admin/ExportButton";
 import { STATUS_TEXT, dateTag, money } from "@/lib/admin/format";
 import { ADMIN_PATHS } from "@/lib/admin/nav";
 import { defineText, useText, type TextFn } from "@/lib/admin/text";
@@ -69,6 +70,7 @@ const TEXT = defineText({
   kind_payment: { de: "Zahlung", en: "Payment", ar: "دفعة", tr: "Ödeme" },
   kind_export: { de: "Export", en: "Export", ar: "تصدير", tr: "Dışa aktarma" },
   kind_approval: { de: "Freigabe", en: "Approval", ar: "موافقة", tr: "Onay" },
+  kind_import: { de: "Import", en: "Import", ar: "استيراد", tr: "İçe aktarma" },
   search: { de: "Suchen: Auftrag, Rechnung, E-Mail …", en: "Search: order, invoice, email …", ar: "ابحث: رقم الطلب، الفاتورة، البريد…", tr: "Ara: sipariş, fatura, e-posta …" },
   clear: { de: "Filter zurücksetzen", en: "Clear filters", ar: "مسح الفلاتر", tr: "Filtreleri temizle" },
   empty: { de: "Keine Einträge für diese Filter.", en: "No entries for these filters.", ar: "لا توجد سجلات تطابق هذه الفلاتر.", tr: "Bu filtrelere uyan kayıt yok." },
@@ -154,12 +156,31 @@ const TEXT = defineText({
   k_invoice_status: { de: "Rechnung ändern", en: "change an invoice", ar: "تعديل فاتورة", tr: "fatura değişikliği" },
   k_payment_record: { de: "Zahlung erfassen", en: "record a payment", ar: "تسجيل دفعة", tr: "ödeme kaydı" },
   k_export_datev: { de: "DATEV-Export", en: "DATEV export", ar: "تصدير DATEV", tr: "DATEV dışa aktarımı" },
-  k_export_reports: { de: "Berichtsexport", en: "report export", ar: "تصدير التقرير", tr: "rapor dışa aktarımı" },
+  k_export_data: { de: "Export", en: "export", ar: "تصدير بيانات", tr: "dışa aktarma" },
+  k_import_invoices: { de: "Rechnungsimport", en: "invoice import", ar: "استيراد فواتير", tr: "fatura içe aktarma" },
+  s_import: {
+    de: "{who} hat Rechnungen aus {file} importiert ({rows} Zeilen)",
+    en: "{who} imported invoices from {file} ({rows} rows)",
+    ar: "استورد {who} فواتير من الملف {file} ({rows} صفاً)",
+    tr: "{who}, {file} dosyasından fatura içe aktardı ({rows} satır)",
+  },
+  exportTitle: { de: "Protokoll", en: "Audit log", ar: "سجل العمليات", tr: "İşlem kaydı" },
 
   // Pages an export came from.
   p_orders: { de: "Aufträge", en: "Orders", ar: "الطلبات", tr: "Siparişler" },
   p_invoices: { de: "Rechnungen", en: "Invoices", ar: "الفواتير", tr: "Faturalar" },
   p_reports: { de: "Berichte", en: "Reports", ar: "التقارير", tr: "Raporlar" },
+  p_customers: { de: "Kunden", en: "Customers", ar: "الزبائن", tr: "Müşteriler" },
+  p_quotes: { de: "Angebote", en: "Quotes", ar: "عروض الأسعار", tr: "Teklifler" },
+  p_inbox: { de: "Website-Posteingang", en: "Website inbox", ar: "وارد الموقع", tr: "Web sitesi gelen kutusu" },
+  p_claims: { de: "Schadensfälle", en: "Damage cases", ar: "حالات الأضرار", tr: "Hasar dosyaları" },
+  p_reviews: { de: "Bewertungen", en: "Reviews", ar: "التقييمات", tr: "Değerlendirmeler" },
+  p_staff: { de: "Mitarbeiter", en: "Employees", ar: "الموظفون", tr: "Çalışanlar" },
+  p_users: { de: "Admin-Benutzer", en: "Admin users", ar: "مستخدمو لوحة الإدارة", tr: "Yönetici kullanıcılar" },
+  p_discounts: { de: "Rabattcodes", en: "Discount codes", ar: "أكواد الخصم", tr: "İndirim kodları" },
+  p_catalog: { de: "Katalog", en: "Catalogue", ar: "الكتالوج", tr: "Katalog" },
+  p_jobs: { de: "Bewerbungen", en: "Job applications", ar: "طلبات التوظيف", tr: "İş başvuruları" },
+  p_logs: { de: "Protokoll", en: "Audit log", ar: "سجل العمليات", tr: "İşlem kaydı" },
 
   // Field names in the details.
   f_price: { de: "Preis", en: "Price", ar: "السعر", tr: "Fiyat" },
@@ -198,6 +219,7 @@ const KIND_COLOUR: Record<AuditKind, string> = {
   payment: "#a0661c",
   export: "#7a3e8f",
   approval: "#d71635",
+  import: "#2f7d6d",
 };
 
 const PAGE_SIZE = 50;
@@ -226,6 +248,12 @@ export default function AuditLogPage() {
   }, [filters.search]);
 
   const query = useMemo(() => buildQuery({ ...filters, search }), [filters, search]);
+  // The export takes the same filters as the list, without the page size.
+  const exportFilters = useMemo(() => {
+    const { limit: _limit, ...rest } = query;
+    void _limit;
+    return rest;
+  }, [query]);
   const ready = !authLoading && Boolean(user);
 
   const facets = useQuery({
@@ -283,6 +311,7 @@ export default function AuditLogPage() {
             onChange={(event) => setFilters((f) => ({ ...f, search: event.target.value }))}
             style={{ ...control, flex: "1 1 220px", minWidth: 0 }}
           />
+          <ExportButton dataset="audit" filters={exportFilters} title={tx("exportTitle")} fileName="audit-log" />
           {hasFilters ? (
             <button type="button" onClick={() => setFilters(EMPTY)} style={{ ...control, fontWeight: 600, cursor: "pointer" }}>
               {tx("clear")}
@@ -451,6 +480,8 @@ function describe(item: AuditItem, tx: Tx, locale: string): string {
       return tx("s_approvalRejected", { who, kind: `${approvalKind(changes.kind)}${item.entityLabel ? ` · ${item.entityLabel}` : ""}` });
     case "approval.failed":
       return tx("s_approvalFailed", { who, kind: `${approvalKind(changes.kind)}${item.entityLabel ? ` · ${item.entityLabel}` : ""}` });
+    case "invoice.imported":
+      return tx("s_import", { who, file: String(changes.fileName ?? item.entityLabel ?? "—"), rows: String(changes.rows ?? "—") });
     default:
       break;
   }

@@ -1,4 +1,4 @@
-import { needsApproval, type ApprovalPage } from "@mon/core";
+import { exportNeedsApproval, needsApproval, type ApprovalPage } from "@mon/core";
 import { db, schema } from "@mon/db";
 import { and, desc, eq, isNull, type SQL } from "drizzle-orm";
 
@@ -6,6 +6,7 @@ import { AppError } from "../../lib/errors.js";
 import { logger } from "../../lib/logger.js";
 import { feedRoom, publishToMany } from "../../realtime/gateway.js";
 import { recordAudit } from "../audit/audit.service.js";
+import { runInvoiceImport, type ImportRow } from "../invoices/invoice-import.js";
 import { changeInvoiceStatus, issueInvoice, type ActorContext, type InvoiceStatusChange } from "../invoices/invoices.service.js";
 import { sendPaymentReceiptMail } from "../orders/order-mail.js";
 import { recordPayment, type PaymentInput } from "../payments/payments.service.js";
@@ -36,18 +37,12 @@ const { approvalRequests, users } = schema;
  * export, once approved, is a one-time permission the employee then uses.
  */
 
-export const APPROVAL_KINDS = ["invoice.create", "invoice.status", "payment.record", "export.datev", "export.reports"] as const;
+export const APPROVAL_KINDS = ["invoice.create", "invoice.status", "payment.record", "export.datev", "export.data", "import.invoices"] as const;
 
 export type ApprovalKind = (typeof APPROVAL_KINDS)[number];
 
-/** The approval page each kind belongs to. */
-export const PAGE_OF: Record<ApprovalKind, ApprovalPage> = {
-  "invoice.create": "invoices",
-  "invoice.status": "invoices",
-  "payment.record": "invoices",
-  "export.datev": "invoices",
-  "export.reports": "reports",
-};
+/** The kinds that are a one-time permission to download, used up by the download. */
+export type ExportKind = Extract<ApprovalKind, "export.datev" | "export.data">;
 
 export type ApprovalRow = typeof approvalRequests.$inferSelect;
 
@@ -72,6 +67,16 @@ export async function approvalRequired(userId: string, page: ApprovalPage): Prom
   // treated as needing approval, never as being exempt.
   if (!row) return true;
   return needsApproval(row.role, row.approvalPages, page);
+}
+
+/**
+ * Whether this account's export or import must wait for the owner: always,
+ * unless it is the owner's own (`exportNeedsApproval`). Read fresh.
+ */
+export async function exportApprovalRequired(userId: string): Promise<boolean> {
+  const [row] = await db.select({ role: users.role, status: users.status }).from(users).where(eq(users.id, userId)).limit(1);
+  if (!row || row.status !== "active") return true;
+  return exportNeedsApproval(row.role);
 }
 
 /** Whether the caller is the owner. Read fresh, never from the token. */
@@ -116,7 +121,8 @@ function sameRequest(kind: ApprovalKind, payload: Record<string, unknown>): SQL 
     case "invoice.status":
     case "payment.record":
     case "export.datev":
-    case "export.reports":
+    case "export.data":
+    case "import.invoices":
       return eq(approvalRequests.payload, payload);
   }
 }
@@ -200,7 +206,7 @@ export async function requestApproval(
 function labelOf(row: ApprovalRow): string | null {
   const summary = row.summary as Record<string, unknown>;
   const pick = (key: string) => (typeof summary[key] === "string" && summary[key] ? (summary[key] as string) : null);
-  return pick("invoiceNumber") ?? pick("orderReference") ?? pick("month") ?? pick("period") ?? null;
+  return pick("invoiceNumber") ?? pick("orderReference") ?? pick("fileName") ?? pick("month") ?? pick("page") ?? pick("period") ?? null;
 }
 
 /** What approving one request does, inside the approval's transaction. */
@@ -232,9 +238,36 @@ async function carryOut(tx: Tx, row: ApprovalRow, context: ActorContext): Promis
       };
     }
     case "export.datev":
-    case "export.reports":
+    case "export.data":
       // An export runs when the employee downloads it; approving grants that once.
       return { result: { exportAllowed: true } };
+    case "import.invoices": {
+      // Checked again now: the orders may have changed while the file waited.
+      // Any row that no longer works fails the whole import — none of it is kept.
+      const rows = (payload.rows ?? []) as ImportRow[];
+      const outcome = await runInvoiceImport(tx, rows, requesterId, context);
+      await recordAudit(
+        {
+          actor: context.actor,
+          action: "invoice.imported",
+          entityType: "invoice_list",
+          entityLabel: String(payload.fileName ?? ""),
+          changes: {
+            page: "invoices",
+            format: "CSV",
+            fileName: payload.fileName ?? null,
+            rows: rows.length,
+            invoices: outcome.done.map((item) => `${item.invoiceNumber} (${item.action})`),
+            approvalId: context.approvalId ?? null,
+            approvedBy: context.approvedBy ?? null,
+          },
+          ipAddress: context.ipAddress,
+          requestId: context.requestId,
+        },
+        tx,
+      );
+      return { result: { imported: outcome.done.length, invoices: outcome.done.map((item) => item.invoiceNumber) } };
+    }
   }
 
   throw AppError.unprocessable(`Unknown request kind "${row.kind}".`);
@@ -333,7 +366,7 @@ export async function decide(
 export async function consumeExportApproval(
   approvalId: string,
   userId: string,
-  kind: Extract<ApprovalKind, "export.datev" | "export.reports">,
+  kind: ExportKind,
   payload: Record<string, unknown>,
 ): Promise<ApprovalRow> {
   const [used] = await db

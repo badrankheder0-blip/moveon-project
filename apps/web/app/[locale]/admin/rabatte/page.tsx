@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 
 import { AdminShell, useToast } from "@/app/components/admin/AdminShell";
+import { ExportButton } from "@/app/components/admin/ExportButton";
 import { useDrafts } from "@/lib/admin/drafts";
 import { dayKey } from "@/lib/admin/format";
 import { defineText, useText } from "@/lib/admin/text";
@@ -237,9 +238,12 @@ export default function DiscountsPage() {
   return (
     <AdminShell view="discounts">
       <section data-screen-label="Discounts" style={{ display: "flex", flexDirection: "column", gap: 18 }}>
-        <div>
-          <h1 style={{ fontSize: 30, fontWeight: 600, letterSpacing: "var(--a-ls-h1)", lineHeight: 1.2 }}>{tx("discTitle")}</h1>
-          <p style={{ color: "#737870", fontSize: 13, marginTop: 6 }}>{tx("discSub")}</p>
+        <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
+          <div>
+            <h1 style={{ fontSize: 30, fontWeight: 600, letterSpacing: "var(--a-ls-h1)", lineHeight: 1.2 }}>{tx("discTitle")}</h1>
+            <p style={{ color: "#737870", fontSize: 13, marginTop: 6 }}>{tx("discSub")}</p>
+          </div>
+          <ExportButton dataset="discounts" title={tx("discTitle")} fileName="discount-codes" />
         </div>
 
         <div style={{ ...card, padding: "18px 20px", display: "flex", flexDirection: "column", gap: 10 }}>
