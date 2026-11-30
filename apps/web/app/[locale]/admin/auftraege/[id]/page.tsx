@@ -29,18 +29,18 @@ import { useSiteSettings } from "@/lib/site/useSiteSettings";
 
 const TEXT = defineText({
   backOrders: { de: "Alle Aufträge", en: "All orders", ar: "كل الطلبات", tr: "Tüm siparişler" },
-  order: { de: "AUFTRAG", en: "ORDER", ar: "طلب", tr: "SİPARİŞ" },
+  order: { de: "AUFTRAG", en: "ORDER", ar: "الطلب", tr: "SİPARİŞ" },
   private: { de: "Privatkunde", en: "Private customer", ar: "زبون فرد", tr: "Bireysel müşteri" },
   business: { de: "Geschäftskunde", en: "Business", ar: "شركة", tr: "Kurumsal" },
   status: { de: "Status", en: "Status", ar: "الحالة", tr: "Durum" },
-  pdf: { de: "PDF herunterladen", en: "Download PDF", ar: "تحميل PDF", tr: "PDF indir" },
-  sendQuote: { de: "Angebot senden", en: "Send quote", ar: "إرسال العرض", tr: "Teklif gönder" },
+  pdf: { de: "PDF herunterladen", en: "Download PDF", ar: "تنزيل PDF", tr: "PDF indir" },
+  sendQuote: { de: "Angebot senden", en: "Send quote", ar: "إرسال عرض السعر", tr: "Teklif gönder" },
   assign: { de: "Team & Fahrzeug", en: "Team & vehicle", ar: "الفريق والسيارة", tr: "Ekip ve araç" },
   team: { de: "Team", en: "Team", ar: "الفريق", tr: "Ekip" },
   vehicle: { de: "Fahrzeug", en: "Vehicle", ar: "السيارة", tr: "Araç" },
   unassigned: { de: "Nicht zugewiesen", en: "Not assigned", ar: "غير معيّن", tr: "Atanmadı" },
   notes: { de: "Interne Notizen", en: "Internal notes", ar: "ملاحظات داخلية", tr: "Dahili notlar" },
-  notesPh: { de: "Nur Ihr Team sieht diese Notizen.", en: "Only your team sees these notes.", ar: "تظهر لفريقك فقط.", tr: "Bu notları yalnızca ekibiniz görür." },
+  notesPh: { de: "Nur Ihr Team sieht diese Notizen.", en: "Only your team sees these notes.", ar: "لا يرى هذه الملاحظات إلا فريقك.", tr: "Bu notları yalnızca ekibiniz görür." },
   rqTitle: { de: "Der Kunde wünscht einen neuen Termin", en: "The customer asked for a new date", ar: "طلب الزبون موعداً جديداً", tr: "Müşteri yeni bir tarih istedi" },
   rqText: { de: "Neuer Termin: {d}", en: "New date: {d}", ar: "الموعد الجديد: {d}", tr: "Yeni tarih: {d}" },
   rqOk: { de: "Annehmen", en: "Approve", ar: "موافقة", tr: "Onayla" },
@@ -58,8 +58,8 @@ const TEXT = defineText({
     ar: "تم رفض الطلب، والزبون يرى ذلك في حسابه.",
     tr: "Talep reddedildi. Müşteri bunu hesabında görür.",
   },
-  quoteToast: { de: "Das Angebot wurde an den Kunden gesendet.", en: "The quote was emailed to the customer.", ar: "أُرسل العرض إلى الزبون بالبريد.", tr: "Teklif müşteriye e-postayla gönderildi." },
-  quoteFailed: { de: "Das Angebot konnte nicht gesendet werden.", en: "The quote could not be sent.", ar: "تعذّر إرسال العرض.", tr: "Teklif gönderilemedi." },
+  quoteToast: { de: "Das Angebot wurde an den Kunden gesendet.", en: "The quote was emailed to the customer.", ar: "أُرسل عرض السعر إلى الزبون بالبريد الإلكتروني.", tr: "Teklif müşteriye e-postayla gönderildi." },
+  quoteFailed: { de: "Das Angebot konnte nicht gesendet werden.", en: "The quote could not be sent.", ar: "تعذّر إرسال عرض السعر.", tr: "Teklif gönderilemedi." },
   statusToast: {
     de: "Status geändert. Der Kunde sieht ihn in seinem Konto.",
     en: "Status changed. The customer sees it in their account.",
@@ -69,14 +69,14 @@ const TEXT = defineText({
   cancelAsk: {
     de: "Diesen Auftrag stornieren? Der Kunde wird per E-Mail informiert.",
     en: "Cancel this order? The customer is told by email.",
-    ar: "إلغاء هذا الطلب؟ سيتم إبلاغ الزبون بالبريد.",
+    ar: "هل تريد إلغاء هذا الطلب؟ سيُبلَّغ الزبون بالبريد الإلكتروني.",
     tr: "Bu sipariş iptal edilsin mi? Müşteriye e-postayla bildirilir.",
   },
   saveFailed: { de: "Speichern fehlgeschlagen. Bitte erneut versuchen.", en: "Could not save. Please try again.", ar: "تعذّر الحفظ. حاول مرة أخرى.", tr: "Kaydedilemedi. Lütfen tekrar deneyin." },
   popup: {
     de: "Erlauben Sie Pop-ups, um das PDF herunterzuladen.",
     en: "Allow pop-ups to download the PDF.",
-    ar: "اسمح بالنوافذ المنبثقة لتحميل ملف PDF.",
+    ar: "اسمح بالنوافذ المنبثقة لتنزيل ملف PDF.",
     tr: "PDF'i indirmek için açılır pencerelere izin verin.",
   },
   notFound: { de: "Dieser Auftrag wurde nicht gefunden.", en: "This order could not be found.", ar: "لم يُعثر على هذا الطلب.", tr: "Bu sipariş bulunamadı." },
@@ -87,7 +87,7 @@ const TEXT = defineText({
   invoiceCreated: { de: "Rechnung {n} erstellt.", en: "Invoice {n} created.", ar: "تم إنشاء الفاتورة {n}.", tr: "{n} numaralı fatura oluşturuldu." },
   invoiceFailed: { de: "Die Rechnung konnte nicht erstellt werden.", en: "The invoice could not be created.", ar: "تعذّر إنشاء الفاتورة.", tr: "Fatura oluşturulamadı." },
   invoiceOpen: { de: "In Rechnungen öffnen", en: "Open in Invoices", ar: "فتح في الفواتير", tr: "Faturalarda aç" },
-  invoiceDue: { de: "fällig {d}", en: "due {d}", ar: "الاستحقاق {d}", tr: "vade {d}" },
+  invoiceDue: { de: "fällig {d}", en: "due {d}", ar: "تستحق في {d}", tr: "vade {d}" },
   iv_draft: { de: "Entwurf", en: "Draft", ar: "مسودة", tr: "Taslak" },
   iv_sent: { de: "Versendet", en: "Sent", ar: "مرسلة", tr: "Gönderildi" },
   iv_overdue: { de: "Überfällig", en: "Overdue", ar: "متأخرة", tr: "Gecikmiş" },
@@ -103,6 +103,27 @@ const TEXT = defineText({
   aTo: { de: "Einzug", en: "Delivery", ar: "عنوان التسليم", tr: "Teslim" },
   aService: { de: "Einsatzadresse", en: "Service address", ar: "عنوان الخدمة", tr: "Hizmet adresi" },
   secondDay: { de: "zweiter Tag", en: "second day", ar: "اليوم الثاني", tr: "ikinci gün" },
+  // Service area and routing
+  routing: { de: "Gebiet & Zuweisung", en: "Area & assignment", ar: "المنطقة والإسناد", tr: "Bölge ve atama" },
+  noArea: { de: "Außerhalb der Servicegebiete", en: "Outside the service zones", ar: "خارج مناطق الخدمة", tr: "Hizmet bölgeleri dışında" },
+  history: { de: "VERLAUF", en: "HISTORY", ar: "سجل الإسناد", tr: "GEÇMİŞ" },
+  noHistory: { de: "Noch keinem Team zugewiesen.", en: "Not assigned to a team yet.", ar: "لم يُسند إلى أي فريق بعد.", tr: "Henüz bir ekibe atanmadı." },
+  autoTo: { de: "Bei der Buchung automatisch an Team {team}", en: "Routed to team {team} automatically at booking", ar: "أُسند تلقائياً عند الحجز إلى الفريق {team}", tr: "Rezervasyonda otomatik olarak {team} ekibine atandı" },
+  autoNone: { de: "Bei der Buchung kein Team gefunden (kein Team für dieses Gebiet)", en: "No team at booking (the area has no team)", ar: "لم يُعثر على فريق عند الحجز (لا يوجد فريق لهذه المنطقة)", tr: "Rezervasyonda ekip bulunamadı (bölgenin ekibi yok)" },
+  byTo: { de: "{who} hat Team {team} zugewiesen", en: "{who} assigned team {team}", ar: "أسند {who} الطلب إلى الفريق {team}", tr: "{who}, {team} ekibini atadı" },
+  byNone: { de: "{who} hat das Team entfernt", en: "{who} removed the team", ar: "أزال {who} الفريق", tr: "{who} ekibi kaldırdı" },
+  partnerNote: {
+    de: "Angenommen/abgelehnt durch Partnerfirmen wird hier erscheinen, sobald Partner Aufträge selbst annehmen können.",
+    en: "Accepted / rejected by partner companies will appear here once partners can respond to orders themselves.",
+    ar: "سيظهر هنا قبول الشركات الشريكة للطلب أو رفضها له، عندما يصبح بإمكان الشركاء الرد على الطلبات بأنفسهم.",
+    tr: "Partner firmaların kabul/ret yanıtları, partnerler siparişlere kendileri yanıt verebildiğinde burada görünecek.",
+  },
+  invoicePending: {
+    de: "Zur Freigabe an den Inhaber gesendet. Die Rechnung wird erst nach der Freigabe erstellt.",
+    en: "Sent to the owner for approval. The invoice is only created once approved.",
+    ar: "أُرسل الطلب إلى المالك للموافقة. لن تُنشأ الفاتورة إلا بعد الموافقة.",
+    tr: "Onay için sahibine gönderildi. Fatura ancak onaylandıktan sonra oluşturulur.",
+  },
 });
 
 /** The status select's colours, per status (the prototype's `stv`). */
@@ -237,9 +258,10 @@ function Detail({ id, detail }: { id: string; detail: UseQueryResult<OrderDetail
     enabled: !!order,
   });
   const createInvoice = useMutation({
-    mutationFn: () => sdk.http.post<{ invoice: Invoice }>("/api/invoices", { orderId: id }),
+    // 201 with the invoice, or 202 with an approval request when the owner has to approve it first.
+    mutationFn: () => sdk.http.post<{ invoice?: Invoice; approval?: { id: string } }>("/api/invoices", { orderId: id }),
     onSuccess: (r) => {
-      toast(tx("invoiceCreated", { n: r.invoice?.number ?? "" }));
+      toast(r.invoice ? tx("invoiceCreated", { n: r.invoice.number }) : tx("invoicePending"));
       void invoices.refetch();
     },
     onError: (error) => toast(error instanceof ApiError && error.status < 500 && error.status !== 404 ? error.message : tx("invoiceFailed")),
@@ -475,6 +497,53 @@ function Detail({ id, detail }: { id: string; detail: UseQueryResult<OrderDetail
               </select>
             </label>
           </div>
+
+          {order.routing ? (
+            <div style={{ ...card, padding: "18px 20px", display: "flex", flexDirection: "column", gap: 10 }}>
+              <h3 style={{ fontSize: 13.5, fontWeight: 650 }}>{tx("routing")}</h3>
+              <dl style={{ margin: 0, display: "flex", flexDirection: "column", gap: 6, fontSize: 12.5 }}>
+                {[
+                  { label: order.destinationAddress ? tx("aFrom") : tx("aService"), area: order.routing.pickupArea },
+                  ...(order.destinationAddress ? [{ label: tx("aTo"), area: order.routing.destinationArea }] : []),
+                ].map((row) => (
+                  <div key={row.label} style={{ display: "flex", justifyContent: "space-between", gap: 10 }}>
+                    <dt style={{ color: "#737870" }}>{row.label}</dt>
+                    <dd style={{ margin: 0, display: "inline-flex", alignItems: "center", gap: 6, fontWeight: 600 }}>
+                      {row.area ? <i style={{ display: "block", width: 8, height: 8, borderRadius: "50%", background: row.area.colour }} /> : null}
+                      <bdi>{row.area ? row.area.name : tx("noArea")}</bdi>
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+              <span style={{ fontSize: 11, fontWeight: 650, color: "#737870", marginTop: 4 }}>{tx("history")}</span>
+              {order.routing.assignments.length === 0 ? (
+                <small style={{ fontSize: 12, color: "#92958e" }}>{tx("noHistory")}</small>
+              ) : (
+                <ol style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 6 }}>
+                  {order.routing.assignments.map((step, index) => (
+                    <li key={`${step.at}-${index}`} style={{ display: "flex", gap: 8, fontSize: 12, lineHeight: 1.45 }}>
+                      <i style={{ display: "block", width: 7, height: 7, marginTop: 5, borderRadius: "50%", background: step.to ? "#3f705a" : "#92958e", flex: "none" }} />
+                      <span>
+                        <bdi>
+                          {step.automatic
+                            ? step.to
+                              ? tx("autoTo", { team: step.to })
+                              : tx("autoNone")
+                            : step.to
+                              ? tx("byTo", { who: step.by ?? "—", team: step.to })
+                              : tx("byNone", { who: step.by ?? "—" })}
+                        </bdi>
+                        <small style={{ display: "block", color: "#92958e" }}>
+                          {new Date(step.at).toLocaleString(loc, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}
+                        </small>
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+              )}
+              <small style={{ fontSize: 11, color: "#92958e", lineHeight: 1.4 }}>{tx("partnerNote")}</small>
+            </div>
+          ) : null}
 
           <PricePanel order={order} editable={canWrite} onSave={saveLines} />
 

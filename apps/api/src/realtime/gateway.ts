@@ -77,7 +77,12 @@ declare module "socket.io" {
  * publishing to `feedRoom(...)`. There is deliberately no "all staff" room to
  * fall back on.
  */
-export const FEED_PERMISSIONS = ["orders.read", "messages.read"] as const;
+export const FEED_PERMISSIONS = [
+  "orders.read",
+  "messages.read",
+  // The owner's feed: approval requests waiting for a decision.
+  "audit.read",
+] as const;
 
 export type FeedPermission = (typeof FEED_PERMISSIONS)[number];
 
@@ -113,7 +118,10 @@ export type RealtimeEvent =
   | "chat.message"
   | "complaint.message"
   | "presence.viewing"
-  | "catalog.updated";
+  | "catalog.updated"
+  // An approval request was made or decided: the owner's list and badge, and
+  // the requester's own view, refresh.
+  | "approval.changed";
 
 export interface EventEnvelope<T = unknown> {
   event: RealtimeEvent;

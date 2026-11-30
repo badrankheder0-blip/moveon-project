@@ -7,20 +7,21 @@ import {
   type CalendarDate,
 } from "@mon/core";
 import { db, schema } from "@mon/db";
-import { and, asc, desc, eq, ilike, inArray, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gte, ilike, inArray, lte, or, sql, type SQL } from "drizzle-orm";
 
 import { AppError } from "../../lib/errors.js";
 import { recordAudit, type AuditActor } from "../audit/audit.service.js";
-import { assertCapacityAvailable } from "../availability/availability.service.js";
+import { assertDaysOpen } from "../availability/availability.service.js";
 import { assertDiscountAudience } from "../discounts/discounts.service.js";
 import {
   consumeQuote,
   incrementDiscountUse,
   loadUsableQuote,
 } from "../quotes/quotes.service.js";
+import { assertServedAddresses } from "../zones/zones.service.js";
 import { assertTransition, type OrderStatus } from "./orders.state-machine.js";
 
-const { orders } = schema;
+const { orders, quotes, teams } = schema;
 
 import { nameParts } from "../../lib/names.js";
 
@@ -33,10 +34,17 @@ function contactNameColumns(input: { contactName: string; contactFirstName?: str
 /**
  * Order booking and lifecycle.
  *
- * The booking path is one transaction that:
+ * Before anything is written, every address of the job — pickup and
+ * destination — must lie in one of the service areas (Dashboard → Service
+ * zones, the same table the website's postcode checker and the live map
+ * read). An address outside every area is refused with
+ * `OUTSIDE_SERVICE_AREA` and nothing is saved.
+ *
+ * The booking itself is one transaction that:
  *   1. locks and validates the quote,
- *   2. locks the requested day(s) and re-checks capacity,
- *   3. writes the order using the quote's stored price,
+ *   2. locks the requested day(s) and checks they are still open,
+ *   3. writes the order using the quote's stored price, assigned to the team
+ *      responsible for the pickup address's area,
  *   4. consumes the quote and increments any discount use,
  *   5. records the audit entry.
  *
@@ -77,11 +85,30 @@ export async function createOrder(
 ) {
   const scheduledDate = toCalendarDate(input.scheduledDate);
 
+  // The service-area check runs before the transaction: it may have to ask
+  // the geocoder, and no lock should be held while an outside service answers.
+  // The addresses come from the stored quote — the same row the transaction
+  // re-reads — never from the request. A missing quote is left for
+  // `loadUsableQuote` to refuse with its own error.
+  const [stored] = await db.select({ input: quotes.input }).from(quotes).where(eq(quotes.id, input.quoteId)).limit(1);
+  const addresses = stored
+    ? [stored.input.originAddress, stored.input.destinationAddress].filter((address): address is string => Boolean(address?.trim()))
+    : [];
+  const zones = await assertServedAddresses(addresses);
+  // The pickup decides: an order goes to the team responsible for the area it
+  // starts in (see the zones' `teamId`), and to no other team.
+  const pickupZone = zones[0] ?? null;
+
   return db.transaction(async (tx) => {
     const quote = await loadUsableQuote(tx, input.quoteId, userId);
     const quoteInput = quote.input;
 
-    const capacityUnits = quoteInput.secondVan ? 2 : 1;
+    // Guards against the quote having changed between the check and the lock.
+    // Quotes are never edited, so this only fires on a programming error.
+    if (quoteInput.originAddress !== addresses[0]) {
+      throw AppError.conflict("CONFLICT", "The quote changed while booking. Please try again.");
+    }
+
     const estimatedHours = quote.estimatedHours ? Number.parseFloat(quote.estimatedHours) : 0;
 
     // A job longer than a working day occupies the next day too.
@@ -90,9 +117,19 @@ export async function createOrder(
 
     const daysToReserve = secondDate ? [scheduledDate, secondDate] : [scheduledDate];
 
-    // Locks the day(s) and re-counts. Raises 409 SLOT_TAKEN if it filled up
-    // between the customer seeing the calendar and pressing book.
-    await assertCapacityAvailable(tx, daysToReserve, capacityUnits);
+    // There is no daily limit; this only refuses a day that is shut (Sunday,
+    // a public holiday, or closed by the office after the customer opened the
+    // calendar), as 409 SLOT_TAKEN with the reason.
+    await assertDaysOpen(tx, daysToReserve);
+
+    // The area's team, if it has one and it is still active.
+    const [team] = pickupZone?.teamId
+      ? await tx
+          .select({ id: teams.id, name: teams.name })
+          .from(teams)
+          .where(and(eq(teams.id, pickupZone.teamId), eq(teams.isActive, true)))
+          .limit(1)
+      : [];
 
     assertLeadTimeRespected(scheduledDate, input.scheduledTime);
 
@@ -134,8 +171,10 @@ export async function createOrder(
         scheduledDate,
         scheduledTime: input.scheduledTime,
         scheduledSecondDate: secondDate,
-        capacityUnits,
+        // Kept at 1: there is no daily limit any more, so nothing counts it.
+        capacityUnits: 1,
         crewSize: quoteInput.crewSize,
+        teamId: team?.id ?? null,
         estimatedHours: quote.estimatedHours,
 
         // Money comes from the quote row, never from the request body.
@@ -170,10 +209,16 @@ export async function createOrder(
         action: "order.created",
         entityType: "order",
         entityId: created.id,
+        entityLabel: created.reference,
         changes: {
           reference: created.reference,
           totalGross: created.totalGross,
           scheduledDate,
+          // Where it was routed, and why: the area of each address and the
+          // team the pickup's area handed it to.
+          zones: zones.map((zone) => zone.name),
+          team: team?.name ?? null,
+          teamId: team?.id ?? null,
         },
         ipAddress: context.ipAddress,
         requestId: context.requestId,
@@ -238,6 +283,7 @@ export async function changeStatus(
         action: "order.status_changed",
         entityType: "order",
         entityId: orderId,
+        entityLabel: order.reference,
         changes: { status: { from: order.status, to: nextStatus } },
         ipAddress: context.ipAddress,
         requestId: context.requestId,
@@ -263,6 +309,16 @@ export interface ListOrdersOptions {
    * behind each status tab. Never set for a customer.
    */
   staff?: boolean | undefined;
+  /**
+   * A day range, inclusive, by the booking date ("created": the day the order
+   * came in, in the business's time zone) or the execution date ("scheduled":
+   * either of the job's days).
+   */
+  dateField?: "created" | "scheduled" | undefined;
+  from?: string | undefined;
+  to?: string | undefined;
+  /** Leave out the status-tab counts (the export reads many pages and needs them once at most). */
+  withoutCounts?: boolean | undefined;
 }
 
 /** A `%term%` pattern with the LIKE wildcards in the term itself escaped. */
@@ -281,6 +337,24 @@ export async function listOrders(options: ListOrdersOptions) {
 
   if (options.status) conditions.push(eq(orders.status, options.status));
   if (options.userId) conditions.push(eq(orders.userId, options.userId));
+
+  if (options.from || options.to) {
+    const from = options.from ?? "0001-01-01";
+    const to = options.to ?? "9999-12-31";
+    if (options.dateField === "scheduled") {
+      conditions.push(
+        or(
+          and(gte(orders.scheduledDate, from), lte(orders.scheduledDate, to)),
+          and(gte(orders.scheduledSecondDate, from), lte(orders.scheduledSecondDate, to)),
+        )!,
+      );
+    } else {
+      // The calendar day the order came in where the business is, so an
+      // order placed at 00:30 in Köln counts for that day, not the one before.
+      const createdDay = sql`(${orders.createdAt} at time zone ${env.BUSINESS_TIMEZONE})::date`;
+      conditions.push(sql`${createdDay} between ${from}::date and ${to}::date`);
+    }
+  }
 
   if (options.search) {
     const term = likeTerm(options.search);
@@ -345,13 +419,37 @@ export async function listOrders(options: ListOrdersOptions) {
     return { items, nextCursor };
   }
 
-  const [extras, counts] = await Promise.all([staffColumns(items.map((row) => row.id)), statusCounts()]);
+  const [extras, counts] = await Promise.all([
+    staffColumns(items.map((row) => row.id)),
+    options.withoutCounts ? Promise.resolve(undefined) : statusCounts(),
+  ]);
 
   return {
     items: items.map((row) => ({ ...row, ...extras.get(row.id) })),
     nextCursor,
-    counts,
+    ...(counts ? { counts } : {}),
   };
+}
+
+/** The most rows one export carries; far above a year of bookings. */
+export const EXPORT_MAX_ROWS = 10_000;
+
+/**
+ * Every order behind the dashboard's current filters (status, date range,
+ * search), for the Excel and PDF downloads. Read here rather than page by page
+ * in the browser so the export is one request the server can log.
+ */
+export async function exportOrders(options: Omit<ListOrdersOptions, "limit" | "cursor" | "staff" | "userId" | "withoutCounts">) {
+  const rows: Awaited<ReturnType<typeof listOrders>>["items"] = [];
+  let cursor: string | undefined;
+
+  do {
+    const page = await listOrders({ ...options, staff: true, withoutCounts: true, limit: 100, cursor });
+    rows.push(...page.items);
+    cursor = page.nextCursor;
+  } while (cursor && rows.length < EXPORT_MAX_ROWS);
+
+  return { items: rows.slice(0, EXPORT_MAX_ROWS), truncated: Boolean(cursor) };
 }
 
 /**

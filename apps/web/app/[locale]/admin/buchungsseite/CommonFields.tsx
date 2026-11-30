@@ -31,12 +31,12 @@ import { DEFAULT_OPTIONS, FIELD_ICON, QUESTION_DEFAULTS, type MockType, type Que
  */
 
 const TEXT = defineText({
-  required: { de: "Pflicht", en: "Required", ar: "إجباري", tr: "Zorunlu" },
+  required: { de: "Pflicht", en: "Required", ar: "إلزامي", tr: "Zorunlu" },
   shown: { de: "Sichtbar", en: "Shown", ar: "ظاهر", tr: "Görünür" },
   locked: {
     de: "Die Buchungsseite braucht diese Angabe – sie ist immer Pflicht und sichtbar.",
     en: "The booking site needs this answer, so it is always required and shown.",
-    ar: "موقع الحجز يحتاج هذه الإجابة، لذا هي دائماً إجبارية وظاهرة.",
+    ar: "موقع الحجز يحتاج إلى هذه الإجابة، لذا فهي إلزامية وظاهرة دائماً.",
     tr: "Rezervasyon sitesi bu cevaba ihtiyaç duyar; her zaman zorunlu ve görünürdür.",
   },
   answered: {
@@ -66,8 +66,8 @@ const TEXT = defineText({
     tr: "Seçenekler · {lang}, virgülle ayrılmış",
   },
   addQuestion: { de: "Frage hinzufügen", en: "Add a question", ar: "إضافة سؤال", tr: "Soru ekle" },
-  moveUp: { de: "Nach oben", en: "Move up", ar: "للأعلى", tr: "Yukarı taşı" },
-  moveDown: { de: "Nach unten", en: "Move down", ar: "للأسفل", tr: "Aşağı taşı" },
+  moveUp: { de: "Nach oben", en: "Move up", ar: "تحريك للأعلى", tr: "Yukarı taşı" },
+  moveDown: { de: "Nach unten", en: "Move down", ar: "تحريك للأسفل", tr: "Aşağı taşı" },
   remove: { de: "Entfernen", en: "Remove", ar: "حذف", tr: "Kaldır" },
   addressNote: {
     de: "Die Adressfelder gehören zu jeder Leistung (Leistungen). Fragen hier werden jedem Kunden gestellt.",
@@ -76,17 +76,17 @@ const TEXT = defineText({
     tr: "Adres alanları her hizmete aittir (Hizmetler). Buraya eklenen sorular her müşteriye sorulur.",
   },
   saveFailed: { de: "Konnte nicht gespeichert werden.", en: "Could not be saved.", ar: "تعذّر الحفظ.", tr: "Kaydedilemedi." },
-  lang_de: { de: "Deutsch", en: "German", ar: "ألماني", tr: "Almanca" },
-  lang_en: { de: "Englisch", en: "English", ar: "إنجليزي", tr: "İngilizce" },
-  lang_tr: { de: "Türkisch", en: "Turkish", ar: "تركي", tr: "Türkçe" },
-  lang_ar: { de: "Arabisch", en: "Arabic", ar: "عربي", tr: "Arapça" },
+  lang_de: { de: "Deutsch", en: "German", ar: "الألمانية", tr: "Almanca" },
+  lang_en: { de: "Englisch", en: "English", ar: "الإنجليزية", tr: "İngilizce" },
+  lang_tr: { de: "Türkisch", en: "Turkish", ar: "التركية", tr: "Türkçe" },
+  lang_ar: { de: "Arabisch", en: "Arabic", ar: "العربية", tr: "Arapça" },
   ft_text: { de: "Text", en: "Text", ar: "نص", tr: "Metin" },
   ft_textarea: { de: "Text", en: "Text", ar: "نص", tr: "Metin" },
   ft_number: { de: "Zahl", en: "Number", ar: "رقم", tr: "Sayı" },
   ft_select: { de: "Auswahlliste", en: "Choice list", ar: "قائمة اختيار", tr: "Seçim listesi" },
   ft_multi: { de: "Auswahlliste", en: "Choice list", ar: "قائمة اختيار", tr: "Seçim listesi" },
   ft_yesno: { de: "Ja / Nein", en: "Yes / No", ar: "نعم / لا", tr: "Evet / Hayır" },
-  ft_counter: { de: "Anzahl − / +", en: "Quantity − / +", ar: "عدّاد − / +", tr: "Adet − / +" },
+  ft_counter: { de: "Anzahl − / +", en: "Quantity − / +", ar: "الكمية − / +", tr: "Adet − / +" },
   ft_address: { de: "Adresse", en: "Address", ar: "عنوان", tr: "Adres" },
   ft_photos: { de: "Foto-Upload", en: "Photo upload", ar: "رفع صور", tr: "Fotoğraf yükleme" },
   ft_area: { de: "Fläche m²", en: "Area m²", ar: "مساحة م²", tr: "Alan m²" },

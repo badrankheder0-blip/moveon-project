@@ -7,6 +7,7 @@ import {
   canManageAccount,
   effectivePermissions,
   isAdminPage,
+  needsApproval,
 } from "../rbac.js";
 
 describe("effectivePermissions", () => {
@@ -39,6 +40,32 @@ describe("effectivePermissions", () => {
     for (const permission of ["users.read", "users.write", "roles.write", "audit.read"] as const) {
       expect(everything).not.toContain(permission);
     }
+  });
+});
+
+describe("the audit trail", () => {
+  it("is readable by the owner only", () => {
+    expect(ROLE_PERMISSIONS.super_admin).toContain("audit.read");
+    expect(ROLE_PERMISSIONS.admin).not.toContain("audit.read");
+    expect(ROLE_PERMISSIONS.operator).not.toContain("audit.read");
+    expect(ROLE_PERMISSIONS.customer_service).not.toContain("audit.read");
+  });
+});
+
+describe("needsApproval", () => {
+  it("never holds the owner", () => {
+    expect(needsApproval("super_admin", ["invoices", "reports"], "invoices")).toBe(false);
+  });
+
+  it("holds everyone else on an approval page by default", () => {
+    expect(needsApproval("admin", null, "invoices")).toBe(true);
+    expect(needsApproval("operator", undefined, "reports")).toBe(true);
+  });
+
+  it("follows the account's own list once the owner has set one", () => {
+    expect(needsApproval("admin", ["reports"], "invoices")).toBe(false);
+    expect(needsApproval("admin", ["reports"], "reports")).toBe(true);
+    expect(needsApproval("operator", [], "invoices")).toBe(false);
   });
 });
 

@@ -48,7 +48,7 @@ const TEXT = defineText({
   },
   none: { de: "Hier gibt es keine Bewertungen.", en: "No reviews here.", ar: "لا توجد تقييمات هنا.", tr: "Burada değerlendirme yok." },
   edited: { de: "Noch nicht veröffentlicht", en: "Not published yet", ar: "لم يُنشر بعد", tr: "Henüz yayınlanmadı" },
-  noText: { de: "Ohne Text.", en: "No text.", ar: "بدون نص.", tr: "Metin yok." },
+  noText: { de: "Ohne Text.", en: "No text.", ar: "بدون تعليق.", tr: "Metin yok." },
   saveFailed: { de: "Das konnte nicht gespeichert werden.", en: "That could not be saved.", ar: "تعذّر الحفظ.", tr: "Kaydedilemedi." },
   loadFailed: { de: "Die Bewertungen konnten nicht geladen werden.", en: "The reviews could not be loaded.", ar: "تعذّر تحميل التقييمات.", tr: "Değerlendirmeler yüklenemedi." },
 });

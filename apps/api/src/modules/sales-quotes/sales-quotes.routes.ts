@@ -466,15 +466,24 @@ salesQuotesRouter.post(
         const [lead] = quote.leadId
           ? await tx.select({ locale: leads.locale }).from(leads).where(eq(leads.id, quote.leadId)).limit(1)
           : [];
-        booked = await createOrderFromQuote(tx, quote, toLocale(lead?.locale ?? "de"));
+        const created = await createOrderFromQuote(tx, quote, toLocale(lead?.locale ?? "de"));
+        booked = { id: created.id, reference: created.reference };
 
         await recordAudit(
           {
             actor: actorOf(req),
             action: "order.created",
             entityType: "order",
-            entityId: booked.id,
-            changes: { reference: booked.reference, fromQuote: quote.number },
+            entityId: created.id,
+            entityLabel: created.reference,
+            changes: {
+              reference: created.reference,
+              fromQuote: quote.number,
+              // Routed by the address's service area, as a website booking is.
+              zones: created.zone ? [created.zone] : [],
+              team: created.team,
+              teamId: created.teamId,
+            },
             ipAddress: req.ip,
             requestId: req.requestId,
           },
@@ -494,6 +503,7 @@ salesQuotesRouter.post(
           action: "sales_quote.accepted",
           entityType: "sales_quote",
           entityId: id,
+          entityLabel: quote.number,
           changes: { status: { from: quote.status, to: "accepted" }, orderId: booked.id },
           ipAddress: req.ip,
           requestId: req.requestId,

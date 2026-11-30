@@ -1,10 +1,10 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 
-import { AdminShell, useToast } from "@/app/components/admin/AdminShell";
+import { AdminShell } from "@/app/components/admin/AdminShell";
 import styles from "@/app/components/admin/orders/orders.module.css";
 import { SERVICE_TEXT, STATUS_DOT, dateTag, dayKey, type OrderStatus } from "@/lib/admin/format";
 import { ADMIN_PATHS } from "@/lib/admin/nav";
@@ -19,44 +19,46 @@ import { DayDialog, availabilityKey, type AdminDay, type AdminRange } from "./Da
  * Calendar: every scheduled job by date, as the admin prototype draws it —
  * a Monday-first month grid on wide screens, an agenda on phones. Each day of
  * an order is its own job (a long move fills two); cancelled orders are left
- * out. Clicking a job opens the order (its team, or "No team", is in the
- * chip's tooltip).
+ * out. Clicking a job opens the order (its team and service area are in the
+ * chip's tooltip), and the jobs can be narrowed to one service area.
  *
- * Each day also shows what it can still take (booked of its limit) and why
- * it is shut: a day blocked by the office, an NRW public holiday or Sunday —
- * the last two automatically. Clicking a day opens a small window to block
- * it or give it its own limit (DayDialog); the header sets the default.
+ * There is no daily limit — m.on works with many partner companies, so an
+ * open day takes every booking. A day shows why it is shut, when it is: a day
+ * the office closed (with its reason), a public holiday or Sunday — the last
+ * two automatically. Clicking a day opens a small window to close or reopen
+ * it (DayDialog).
  */
 
 const TEXT = defineText({
-  title: { de: "Kalender", en: "Calendar", ar: "تقويم الحجوزات", tr: "Takvim" },
+  title: { de: "Kalender", en: "Calendar", ar: "التقويم", tr: "Takvim" },
   sub: {
-    de: "Jeder geplante Einsatz nach Datum. Klicken Sie auf einen Einsatz, um den Auftrag zu öffnen.",
-    en: "Every scheduled job by date. Click a job to open the order.",
-    ar: "كل المواعيد حسب التاريخ. اضغط على أي موعد لفتح الطلب.",
-    tr: "Tarihe göre planlanmış her iş. Siparişi açmak için bir işe tıklayın.",
+    de: "Alle geplanten Einsätze nach Datum. Klicken Sie auf einen Einsatz, um den Auftrag zu öffnen, oder auf einen Tag, um ihn zu schließen.",
+    en: "Every scheduled job by date. Click a job to open the order, or a day to close it for bookings.",
+    ar: "كل المهام المجدولة حسب التاريخ. اضغط على مهمة لفتح طلبها، أو على يوم لإغلاقه أمام الحجوزات.",
+    tr: "Planlanan tüm işler tarihe göre. Siparişi açmak için bir işe, rezervasyona kapatmak için bir güne tıklayın.",
   },
   today: { de: "Heute", en: "Today", ar: "اليوم", tr: "Bugün" },
   prevMonth: { de: "Vorheriger Monat", en: "Previous month", ar: "الشهر السابق", tr: "Önceki ay" },
   nextMonth: { de: "Nächster Monat", en: "Next month", ar: "الشهر التالي", tr: "Sonraki ay" },
   more: { de: "+{n} weitere", en: "+{n} more", ar: "+{n} أخرى", tr: "+{n} daha" },
-  noJobs: { de: "Keine Einsätze in diesem Monat.", en: "No jobs this month.", ar: "لا توجد مواعيد هذا الشهر.", tr: "Bu ay iş yok." },
+  noJobs: { de: "Keine Einsätze in diesem Monat.", en: "No jobs this month.", ar: "لا توجد مهام في هذا الشهر.", tr: "Bu ay iş yok." },
   noTeam: { de: "Kein Team", en: "No team", ar: "بدون فريق", tr: "Ekip yok" },
-  secondDay: { de: "Tag 2", en: "Day 2", ar: "اليوم 2", tr: "2. gün" },
+  noArea: { de: "Außerhalb der Servicegebiete", en: "Outside the service zones", ar: "خارج مناطق الخدمة", tr: "Hizmet bölgeleri dışında" },
+  secondDay: { de: "Tag 2", en: "Day 2", ar: "اليوم الثاني", tr: "2. gün" },
   loadFailed: { de: "Der Kalender konnte nicht geladen werden.", en: "The calendar could not be loaded.", ar: "تعذّر تحميل التقويم.", tr: "Takvim yüklenemedi." },
-  blocked: { de: "Gesperrt", en: "Blocked", ar: "مغلق", tr: "Kapalı" },
-  sunday: { de: "Geschlossen", en: "Closed", ar: "مغلق", tr: "Kapalı" },
-  perDay: { de: "Kunden pro Tag", en: "Customers per day", ar: "زبائن في اليوم", tr: "Günlük müşteri" },
-  fewer: { de: "Weniger", en: "Fewer", ar: "أقل", tr: "Daha az" },
-  moreCap: { de: "Mehr", en: "More", ar: "أكثر", tr: "Daha fazla" },
-  openDay: { de: "Tag öffnen: {d}", en: "Open day: {d}", ar: "فتح اليوم: {d}", tr: "Günü aç: {d}" },
+  blocked: { de: "Geschlossen", en: "Closed", ar: "مغلق", tr: "Kapalı" },
+  sunday: { de: "Sonntag", en: "Sunday", ar: "عطلة الأحد", tr: "Pazar" },
+  openDay: { de: "Tag öffnen: {d}", en: "Open day: {d}", ar: "عرض يوم {d}", tr: "Günü aç: {d}" },
   pickDay: { de: "Tag wählen", en: "Pick a day", ar: "اختر يوماً", tr: "Gün seç" },
-  capSaved: { de: "Standard gespeichert.", en: "Default saved.", ar: "تم حفظ الافتراضي.", tr: "Varsayılan kaydedildi." },
-  capFailed: { de: "Speichern fehlgeschlagen.", en: "Saving failed.", ar: "تعذّر الحفظ.", tr: "Kaydedilemedi." },
+  area: { de: "Servicegebiet", en: "Service area", ar: "منطقة الخدمة", tr: "Hizmet bölgesi" },
+  allAreas: { de: "Alle Gebiete", en: "All areas", ar: "كل المناطق", tr: "Tüm bölgeler" },
 });
 
 /** A shut day's background: light diagonal stripes, so it reads as closed at a glance. */
 const SHUT_BG = "repeating-linear-gradient(135deg,#f6f6f2 0 6px,#efefe9 6px 12px)";
+
+/** The "Outside the service zones" choice of the area filter. */
+const NO_AREA = "__none";
 
 interface Job {
   id: string;
@@ -70,6 +72,15 @@ interface Job {
   teamId: string | null;
   teamName: string | null;
   teamArea: string | null;
+  /** The service area the pickup address lies in. */
+  areaId: string | null;
+  areaName: string | null;
+}
+
+interface Area {
+  id: string;
+  name: string;
+  colour: string;
 }
 
 /** The job chip colours: the status pill's background and text. */
@@ -84,11 +95,11 @@ export default function CalendarPage() {
   const { sdk, can } = useApi();
   const { locale } = useI18n();
   const tx = useText(TEXT);
-  const toast = useToast();
-  const queryClient = useQueryClient();
   const canEdit = can("availability.write");
   /** The day whose window is open. */
   const [openDay, setOpenDay] = useState<string | null>(null);
+  /** The service area the jobs are narrowed to, or "" for all. */
+  const [area, setArea] = useState("");
   const sx = useText(SERVICE_TEXT);
   const router = useRouter();
   const rtl = LOCALE_META[locale].dir === "rtl";
@@ -110,7 +121,7 @@ export default function CalendarPage() {
   const to = dayKey(grid[grid.length - 1]!);
   const jobs = useQuery({
     queryKey: ["admin", "orders", "calendar", from, to],
-    queryFn: () => sdk.http.get<{ jobs: Job[] }>("/api/orders/calendar", { from, to }),
+    queryFn: () => sdk.http.get<{ jobs: Job[]; areas?: Area[] }>("/api/orders/calendar", { from, to }),
     refetchInterval: 60_000,
   });
 
@@ -120,32 +131,24 @@ export default function CalendarPage() {
     refetchInterval: 60_000,
   });
   const dayInfo = useMemo(() => new Map<string, AdminDay>((availability.data?.days ?? []).map((d) => [d.date, d])), [availability.data]);
-  const defaultCapacity = availability.data?.defaultCapacity;
-
-  const setDefault = useMutation({
-    mutationFn: (maxCapacityPerDay: number) => sdk.http.patch<{ maxCapacityPerDay: number }>("/api/availability/config", { maxCapacityPerDay }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: availabilityKey });
-      toast(tx("capSaved"));
-    },
-    onError: () => toast(tx("capFailed")),
-  });
 
   /** Why a day is shut, in a few words, or null when it is open. */
   const shutLabel = (info: AdminDay | undefined): string | null =>
     !info ? null : info.holiday ? info.holiday : info.closed ? tx("sunday") : info.blocked ? (info.blocked.reason === "Gesperrt" ? tx("blocked") : `${tx("blocked")} · ${info.blocked.reason}`) : null;
 
   const serviceName = (key: string) => (key in SERVICE_TEXT ? sx(key as keyof typeof SERVICE_TEXT) : key);
+  const areas = jobs.data?.areas ?? [];
   const byDate = useMemo(() => {
     const out: Record<string, { job: Job; time: string; second: boolean }[]> = {};
     for (const job of jobs.data?.jobs ?? []) {
       if (job.status === "cancelled") continue;
+      if (area === NO_AREA ? job.areaId !== null : area !== "" && job.areaId !== area) continue;
       if (job.scheduledDate) (out[job.scheduledDate] ??= []).push({ job, time: job.scheduledTime?.slice(0, 5) ?? "", second: false });
       if (job.scheduledSecondDate) (out[job.scheduledSecondDate] ??= []).push({ job, time: "", second: true });
     }
     for (const list of Object.values(out)) list.sort((a, b) => a.time.localeCompare(b.time));
     return out;
-  }, [jobs.data]);
+  }, [jobs.data, area]);
 
   const todayKey = dayKey(now);
   const monthTitle = new Date(cal.y, cal.m, 1).toLocaleDateString(loc, { month: "long", year: "numeric" });
@@ -158,7 +161,7 @@ export default function CalendarPage() {
     const team = [entry.job.teamName, entry.job.teamArea].filter(Boolean).join(" · ");
     return {
       label: `${serviceName(entry.job.serviceType)} · ${entry.job.contactName.trim().split(/\s+/)[0] ?? ""}`,
-      title: [entry.job.reference, entry.second ? tx("secondDay") : entry.time, team || tx("noTeam")].filter(Boolean).join(" · "),
+      title: [entry.job.reference, entry.second ? tx("secondDay") : entry.time, team || tx("noTeam"), entry.job.areaName ?? tx("noArea")].filter(Boolean).join(" · "),
       bg: colours.bg,
       fg: colours.fg,
       dot: STATUS_DOT[entry.job.status],
@@ -171,7 +174,6 @@ export default function CalendarPage() {
     const info = dayInfo.get(dayKey(d));
     return inMonth(d) && ((byDate[dayKey(d)] ?? []).length > 0 || Boolean(info?.blocked || info?.holiday));
   });
-  const stepBtn = { width: 30, height: 30, display: "grid", placeItems: "center", border: "1px solid #e3e5de", borderRadius: 6, background: "#ffffff", color: "#252b28", padding: 0, fontSize: 16, fontWeight: 600, lineHeight: 1 } as const;
   const navBtn = { width: 38, height: 38, display: "grid", placeItems: "center", border: "1px solid #e3e5de", borderRadius: 6, background: "#ffffff", color: "#252b28", padding: 0 } as const;
 
   return (
@@ -184,33 +186,33 @@ export default function CalendarPage() {
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
           <h2 style={{ fontSize: 19, fontWeight: 600, letterSpacing: rtl ? 0 : "-0.3px" }}>{monthTitle}</h2>
           <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-          {defaultCapacity !== undefined ? (
-            <div style={{ display: "flex", alignItems: "center", gap: 8, minHeight: 38, padding: "0 6px 0 12px", border: "1px solid #e3e5de", borderRadius: 6, background: "#ffffff" }}>
-              <span style={{ fontSize: 12, fontWeight: 600, color: "#4a514d" }}>{tx("perDay")}</span>
-              {canEdit ? (
-                <button type="button" aria-label={tx("fewer")} title={tx("fewer")} disabled={setDefault.isPending || defaultCapacity <= 0} onClick={() => setDefault.mutate(defaultCapacity - 1)} style={stepBtn}>
-                  −
-                </button>
-              ) : null}
-              <b style={{ minWidth: 18, textAlign: "center", fontSize: 14, fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>{defaultCapacity}</b>
-              {canEdit ? (
-                <button type="button" aria-label={tx("moreCap")} title={tx("moreCap")} disabled={setDefault.isPending || defaultCapacity >= 50} onClick={() => setDefault.mutate(defaultCapacity + 1)} style={stepBtn}>
-                  +
-                </button>
-              ) : null}
+            <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, fontWeight: 600, color: "#4a514d" }}>
+              {tx("area")}
+              <select
+                value={area}
+                onChange={(event) => setArea(event.target.value)}
+                style={{ height: 38, padding: "0 10px", border: "1px solid #e3e5de", borderRadius: 6, background: "#ffffff", fontSize: 12.5, color: "#252b28" }}
+              >
+                <option value="">{tx("allAreas")}</option>
+                {areas.map((zone) => (
+                  <option key={zone.id} value={zone.id}>
+                    {zone.name}
+                  </option>
+                ))}
+                <option value={NO_AREA}>{tx("noArea")}</option>
+              </select>
+            </label>
+            <div style={{ display: "flex", gap: 6 }}>
+              <button type="button" className={styles.navBtn} aria-label={tx("prevMonth")} title={tx("prevMonth")} onClick={() => shift(-1)} style={navBtn}>
+                <Chevron d={rtl ? "M9 18l6-6-6-6" : "M15 18l-6-6 6-6"} />
+              </button>
+              <button type="button" className={styles.navBtn} onClick={() => setCal({ y: now.getFullYear(), m: now.getMonth() })} style={{ minHeight: 38, padding: "0 14px", border: "1px solid #e3e5de", borderRadius: 6, background: "#ffffff", color: "#252b28", fontSize: 12, fontWeight: 600 }}>
+                {tx("today")}
+              </button>
+              <button type="button" className={styles.navBtn} aria-label={tx("nextMonth")} title={tx("nextMonth")} onClick={() => shift(1)} style={navBtn}>
+                <Chevron d={rtl ? "M15 18l-6-6 6-6" : "M9 18l6-6-6-6"} />
+              </button>
             </div>
-          ) : null}
-          <div style={{ display: "flex", gap: 6 }}>
-            <button type="button" className={styles.navBtn} aria-label={tx("prevMonth")} title={tx("prevMonth")} onClick={() => shift(-1)} style={navBtn}>
-              <Chevron d={rtl ? "M9 18l6-6-6-6" : "M15 18l-6-6 6-6"} />
-            </button>
-            <button type="button" className={styles.navBtn} onClick={() => setCal({ y: now.getFullYear(), m: now.getMonth() })} style={{ minHeight: 38, padding: "0 14px", border: "1px solid #e3e5de", borderRadius: 6, background: "#ffffff", color: "#252b28", fontSize: 12, fontWeight: 600 }}>
-              {tx("today")}
-            </button>
-            <button type="button" className={styles.navBtn} aria-label={tx("nextMonth")} title={tx("nextMonth")} onClick={() => shift(1)} style={navBtn}>
-              <Chevron d={rtl ? "M15 18l-6-6 6-6" : "M9 18l6-6-6-6"} />
-            </button>
-          </div>
           </div>
         </div>
 
@@ -232,7 +234,6 @@ export default function CalendarPage() {
               const today = key === todayKey;
               const info = dayInfo.get(key);
               const shut = shutLabel(info);
-              const full = Boolean(info && !shut && info.used >= info.maxCapacity);
               const dateLabel = day.toLocaleDateString(loc, { weekday: "long", day: "numeric", month: "long" });
               return (
                 <div
@@ -255,14 +256,6 @@ export default function CalendarPage() {
                     <span style={{ width: 24, height: 24, display: "grid", placeItems: "center", borderRadius: "50%", background: today ? "#d71635" : "transparent", color: today ? "#ffffff" : month ? "#252b28" : "#c4c7bf", fontSize: 12, fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>
                       {day.getDate()}
                     </span>
-                    {info && month && !shut ? (
-                      <span
-                        title={`${info.used}/${info.maxCapacity}`}
-                        style={{ padding: "1px 6px", borderRadius: 999, background: full ? "#fff1f3" : info.ownLimit !== null ? "#eef3fb" : "#f5f5f0", color: full ? "#b7122b" : info.ownLimit !== null ? "#2d5a8c" : "#737870", fontSize: 10, fontWeight: 700, fontVariantNumeric: "tabular-nums" }}
-                      >
-                        {info.used}/{info.maxCapacity}
-                      </span>
-                    ) : null}
                   </span>
                   {shut ? (
                     <small style={{ fontSize: 10.5, fontWeight: 650, color: info?.blocked && !info.holiday && !info.closed ? "#b7122b" : "#737870", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={shut}>
@@ -329,9 +322,7 @@ export default function CalendarPage() {
                 style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, padding: 0, border: 0, background: "transparent", color: "#252b28", textAlign: "start" }}
               >
                 <b style={{ fontSize: 13, fontWeight: 650 }}>{day.toLocaleDateString(loc, { weekday: "long", day: "numeric", month: "long" })}</b>
-                <small style={{ fontSize: 11.5, fontWeight: 650, color: "#737870" }}>
-                  {shutLabel(dayInfo.get(dayKey(day))) ?? (dayInfo.get(dayKey(day)) ? `${dayInfo.get(dayKey(day))!.used}/${dayInfo.get(dayKey(day))!.maxCapacity}` : "")}
-                </small>
+                <small style={{ fontSize: 11.5, fontWeight: 650, color: "#737870" }}>{shutLabel(dayInfo.get(dayKey(day))) ?? ""}</small>
               </button>
               {(byDate[dayKey(day)] ?? []).map((entry, i) => {
                 const chip = chipOf(entry);
@@ -352,7 +343,6 @@ export default function CalendarPage() {
           ))}
           {agenda.length === 0 && !jobs.isLoading ? <p style={{ padding: "30px 10px", textAlign: "center", color: "#737870", fontSize: 13 }}>{tx("noJobs")}</p> : null}
         </div>
-
       </section>
       {openDay ? <DayDialog key={openDay} date={openDay} canEdit={canEdit} onClose={() => setOpenDay(null)} /> : null}
     </AdminShell>

@@ -89,7 +89,7 @@ export const STATUS_PILL: Record<OrderStatus, string> = {
 export const STATUS_TEXT = defineText({
   quoted: { de: "Neu", en: "New", ar: "جديد", tr: "Yeni" },
   confirmed: { de: "Bestätigt", en: "Confirmed", ar: "مؤكد", tr: "Onaylandı" },
-  completed: { de: "Erledigt", en: "Completed", ar: "منفّذ", tr: "Tamamlandı" },
+  completed: { de: "Erledigt", en: "Completed", ar: "مكتمل", tr: "Tamamlandı" },
   cancelled: { de: "Storniert", en: "Cancelled", ar: "ملغى", tr: "İptal edildi" },
 });
 

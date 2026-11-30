@@ -16,6 +16,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
+import { teams } from "./crew.js";
 import { users } from "./identity.js";
 import { orders } from "./orders.js";
 
@@ -335,12 +336,62 @@ export const serviceZones = pgTable(
     postcodePrefixes: jsonb("postcode_prefixes").$type<string[]>().notNull().default([]),
     /** Travel surcharge added as a price line, in euros. */
     surcharge: money("surcharge").notNull().default("0"),
+    /**
+     * The team responsible for this area. A new order whose pickup address
+     * lies in the area is assigned to this team, and only this team sees it.
+     */
+    teamId: uuid("team_id").references(() => teams.id, { onDelete: "set null" }),
     isActive: boolean("is_active").notNull().default(true),
     sortOrder: integer("sort_order").notNull().default(0),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [check("service_zones_surcharge_non_negative", sql`${table.surcharge} >= 0`)],
+);
+
+// ── Super-admin approvals ─────────────────────────────────────────────────
+
+/**
+ * A sensitive money action held for the owner: issuing or changing an
+ * invoice, confirming a payment by hand, exporting financial data.
+ *
+ * Nothing happens when the request is made. `payload` is exactly what the
+ * employee asked for; approving runs it (as the employee, with the approval
+ * recorded beside it), rejecting leaves everything as it was. An approved
+ * export is a one-time permission the employee then uses (`consumedAt`).
+ *
+ * pending → approved · rejected · failed (approved, but the action could no
+ * longer be carried out — the order was cancelled in the meantime, say).
+ */
+export const approvalRequests = pgTable(
+  "approval_requests",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** "invoice.create" | "invoice.status" | "payment.record" | "export.datev" | "export.reports" */
+    kind: text("kind").notNull(),
+    status: text("status").notNull().default("pending"),
+    requestedBy: uuid("requested_by").references(() => users.id, { onDelete: "set null" }),
+    /** Captured at the time, so the request still says who asked after the account goes. */
+    requesterEmail: text("requester_email").notNull(),
+    requesterName: text("requester_name"),
+    /** What was asked for, exactly as the API would have run it. */
+    payload: jsonb("payload").$type<Record<string, unknown>>().notNull(),
+    /** What the owner reads before deciding: amount, customer, order, invoice, month. */
+    summary: jsonb("summary").$type<Record<string, unknown>>().notNull().default({}),
+    decidedBy: uuid("decided_by").references(() => users.id, { onDelete: "set null" }),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    /** The owner's reason for a rejection (optional), or why carrying it out failed. */
+    decisionNote: text("decision_note"),
+    /** What approving produced, e.g. the new invoice's id and number. */
+    result: jsonb("result").$type<Record<string, unknown>>(),
+    /** When an approved export was downloaded; it can be used once. */
+    consumedAt: timestamp("consumed_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("approval_requests_status_idx").on(table.status, table.createdAt),
+    index("approval_requests_requester_idx").on(table.requestedBy, table.createdAt),
+  ],
 );
 
 // ── Service catalogue ─────────────────────────────────────────────────────

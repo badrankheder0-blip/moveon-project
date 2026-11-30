@@ -37,10 +37,10 @@ const stamp = Date.now();
 /**
  * A booking date this run owns.
  *
- * Capacity is two jobs a day, so a hardcoded date eventually collides with
- * demo data or an earlier run and the booking fails with SLOT_TAKEN — which
- * is the guard working, not a regression. Spreading runs across a year of
- * far-future days keeps the test independent of what else is in the database.
+ * There is no daily limit any more, but a hardcoded date can still land on a
+ * Sunday, a public holiday or a day the office closed (SLOT_TAKEN). Spreading
+ * runs across a year of far-future days keeps the test independent of what
+ * else is in the database.
  */
 const TEST_DATE = (() => {
   const base = new Date();
@@ -121,7 +121,8 @@ console.log("── Users ──────────────────
 await call("GET", "/api/users/me", { token: customerToken });
 await call("PATCH", "/api/users/me", { token: customerToken, body: { phone: "+4917611111" } });
 await call("GET", "/api/users?limit=5", { token: adminToken });
-await call("GET", "/api/users/audit/log?limit=5", { token: adminToken });
+// The audit trail is the owner's (super_admin) alone; the seeded full admin is refused.
+await call("GET", "/api/users/audit/log?limit=5", { token: adminToken, expect: [403] });
 
 console.log("── Admin ─────────────────────────────────────────────");
 await call("GET", "/api/pricing", { token: adminToken });
@@ -129,9 +130,11 @@ await call("GET", "/api/discounts", { token: adminToken });
 
 console.log("── Payments ──────────────────────────────────────────");
 if (orderId) {
+  // 202 when the account's money actions wait for the owner's approval (the
+  // default for every account but the owner's); 201 when recorded directly.
   await call("POST", `/api/payments/${orderId}`, {
     token: adminToken, body: { amount: "50.00", kind: "deposit", method: "bank_transfer" },
-    expect: [201],
+    expect: [201, 202],
   });
   await call("GET", `/api/payments/${orderId}`, { token: customerToken });
 }

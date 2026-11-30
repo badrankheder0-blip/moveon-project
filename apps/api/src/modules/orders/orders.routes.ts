@@ -8,6 +8,7 @@ import { hasPermission, requirePermission } from "../../middleware/require-permi
 import { validate, validatedParams, validatedQuery } from "../../middleware/validate.js";
 import { eventsFor } from "./orders.state-machine.js";
 import { feedRoom, publishToMany } from "../../realtime/gateway.js";
+import { recordAudit } from "../audit/audit.service.js";
 import { sendOrderStageMail, sendQuoteMail, stageForStatus } from "./order-mail.js";
 import * as ordersAdmin from "./orders.admin.js";
 import * as ordersService from "./orders.service.js";
@@ -17,6 +18,7 @@ import {
   createOrderSchema,
   dateChangeSchema,
   decideDateChangeSchema,
+  exportOrdersSchema,
   listOrdersSchema,
   updateOrderSchema,
 } from "./orders.schema.js";
@@ -83,6 +85,46 @@ ordersRouter.get(
       ...query,
       userId: seesEveryOrder ? undefined : req.user!.id,
       staff: seesEveryOrder,
+    });
+
+    res.json(result);
+  }),
+);
+
+/**
+ * The Orders page's Excel and PDF downloads: every order behind its current
+ * filters (status, date range, search), in one request — so the export is
+ * logged in the audit trail with the page, the filters and the format, at the
+ * moment it happens. The file itself is drawn in the browser from these rows.
+ */
+ordersRouter.get(
+  "/export",
+  requirePermission("orders.read"),
+  validate({ query: exportOrdersSchema }),
+  asyncHandler(async (req, res) => {
+    const { format, ...filters } = validatedQuery<z.infer<typeof exportOrdersSchema>>(req);
+    const result = await ordersService.exportOrders(filters);
+
+    await recordAudit({
+      actor: { id: req.user!.id, email: req.user!.email },
+      action: "order.exported",
+      entityType: "order_list",
+      entityLabel: "Aufträge",
+      changes: {
+        page: "orders",
+        format,
+        filters: {
+          status: filters.status ?? "all",
+          dateField: filters.dateField,
+          from: filters.from ?? null,
+          to: filters.to ?? null,
+          search: filters.search || null,
+        },
+        rows: result.items.length,
+        ...(result.truncated ? { truncated: true } : {}),
+      },
+      ipAddress: req.ip,
+      requestId: req.requestId,
     });
 
     res.json(result);

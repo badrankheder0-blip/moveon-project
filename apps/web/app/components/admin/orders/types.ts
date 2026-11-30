@@ -127,6 +127,21 @@ export interface OrderDetail {
   quoteSentAt: string | null;
   items: { id: string; name: string; category: string | null; count: number; volumeM3: string | null }[];
   price: PriceView;
+  /** The office's view only: the service areas of the addresses, and every team assignment so far. */
+  routing?: OrderRouting | null;
+}
+
+export interface OrderRouting {
+  pickupArea: { id: string; name: string; colour: string } | null;
+  destinationArea: { id: string; name: string; colour: string } | null;
+  assignments: {
+    at: string;
+    /** Who assigned it, or null when it was routed automatically at booking. */
+    by: string | null;
+    automatic: boolean;
+    from: string | null;
+    to: string | null;
+  }[];
 }
 
 export interface Team {

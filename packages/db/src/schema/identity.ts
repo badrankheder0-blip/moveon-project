@@ -77,6 +77,11 @@ export const users = pgTable(
     // keys). Null means the role decides on its own: owners and full admins
     // open everything.
     pagePermissions: jsonb("page_permissions").$type<string[]>(),
+    // The approval pages (APPROVAL_PAGES in @mon/core: "invoices", "reports")
+    // on which this account's sensitive money actions wait for the owner's
+    // approval. Only the owner changes it; every account starts with both,
+    // and it means nothing on the owner's own account.
+    approvalPages: jsonb("approval_pages").$type<string[]>().notNull().default(["invoices", "reports"]),
 
     emailVerifiedAt: timestamp("email_verified_at", { withTimezone: true }),
     lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
@@ -190,6 +195,9 @@ export const auditLogs = pgTable(
     action: text("action").notNull(), // e.g. "order.status_changed"
     entityType: text("entity_type").notNull(), // e.g. "order"
     entityId: text("entity_id"),
+    // What a person calls the thing ("UP-2026-000001", "RE-2026-0004", an
+    // email), captured at the time so the entry still reads after a rename.
+    entityLabel: text("entity_label"),
 
     // Before/after snapshots of the changed fields only.
     changes: text("changes"),

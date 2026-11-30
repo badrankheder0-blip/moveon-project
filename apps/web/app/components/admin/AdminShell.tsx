@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { permissionFor } from "@/lib/access/staff-routes";
 import { useDraftSummary, usePublishing } from "@/lib/admin/drafts";
@@ -14,6 +14,7 @@ import { pagePermissionsOf, useApi } from "@/lib/api";
 import { LOCALE_META, LOCALES, type Locale } from "@/lib/i18n/config";
 import { useI18n } from "@/lib/i18n/provider";
 import { useSiteSettings } from "@/lib/site/useSiteSettings";
+import { useRealtimeEvent } from "@/lib/useRealtime";
 
 /**
  * The admin dashboard's frame, as the admin prototype draws it: a floating
@@ -44,21 +45,32 @@ export function useToast() {
   return useContext(ToastContext);
 }
 
-/** The badges: new orders and unread website messages. */
+/** The badges: new orders, unread website messages and (for the owner) requests waiting for approval. */
 interface AdminCounts {
   newOrders: number;
   unreadInbox: number;
+  pendingApprovals?: number;
 }
 
 function useAdminCounts(enabled: boolean) {
   const { sdk } = useApi();
-  return useQuery({
+  const queryClient = useQueryClient();
+  const query = useQuery({
     queryKey: ["admin", "counts"],
     queryFn: () => sdk.http.get<AdminCounts>("/api/admin/counts"),
     enabled,
     refetchInterval: 30_000,
     staleTime: 15_000,
   });
+
+  // An approval request made or decided anywhere: the owner's badge and every
+  // open approvals list refresh at once rather than on the next poll.
+  useRealtimeEvent("approval.changed", () => {
+    void queryClient.invalidateQueries({ queryKey: ["admin", "counts"] });
+    void queryClient.invalidateQueries({ queryKey: ["admin", "approvals"] });
+  });
+
+  return query;
 }
 
 /** The key of the Homepage editor's entry, shown only to those who may open it. */
@@ -197,7 +209,14 @@ export function AdminShell({
   const pages = pagePermissionsOf(user);
   const allowed = (key: AdminView) =>
     can(permissionFor(ADMIN_PATHS[key])) &&
-    (pages === null || pages.includes(key) || (key === "home" && pages.includes("pages")) || (key === "pages" && pages.includes("home")));
+    // The audit log is the owner's alone, whatever pages someone was given.
+    (key !== "logs" || can("audit.read")) &&
+    (pages === null ||
+      pages.includes(key) ||
+      (key === "home" && pages.includes("pages")) ||
+      (key === "pages" && pages.includes("home")) ||
+      // Their own approval requests come with the money pages that make them.
+      (key === "approvals" && (pages.includes("invoices") || pages.includes("reports"))));
   const userKids = (["customers", "users"] as const).filter(allowed);
   const inUsers = userKids.some((key) => key === view);
   const usersExpanded = usersOpen ?? inUsers;
@@ -207,7 +226,8 @@ export function AdminShell({
     items: group.items.filter((item) => (item === "usermgmt" ? userKids.length > 0 : allowed(item))),
   })).filter((group) => group.items.length > 0);
 
-  const badge = (key: AdminView) => (key === "orders" ? counts?.newOrders : key === "inbox" ? counts?.unreadInbox : 0) ?? 0;
+  const badge = (key: AdminView) =>
+    (key === "orders" ? counts?.newOrders : key === "inbox" ? counts?.unreadInbox : key === "approvals" ? counts?.pendingApprovals : 0) ?? 0;
 
   const role = user?.role === "super_admin" ? tx("roleOwner") : user?.role === "admin" ? tx("roleAdmin") : tx("roleMember");
   const name = user?.fullName?.trim() || user?.email || "";

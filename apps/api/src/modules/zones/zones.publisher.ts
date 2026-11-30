@@ -6,7 +6,7 @@ import { recordAudit } from "../audit/audit.service.js";
 import { registerPublisher } from "../config/publish-registry.js";
 import { ZONE_ENTITY } from "./zones.service.js";
 
-const { serviceZones } = schema;
+const { serviceZones, teams } = schema;
 
 /**
  * Zones are drafted whole. Draft ref = the zone's id, or "new:<uuid>" for a
@@ -25,6 +25,12 @@ export const zoneValue = z.object({
   polygon: z.array(corner).max(200),
   postcodePrefixes: z.array(z.string().regex(/^\d{1,5}$/)).max(60),
   surcharge: z.string().regex(/^\d{1,6}(\.\d{1,2})?$/, "Expected a decimal amount."),
+  /**
+   * The team responsible for the area: new orders inside it go to this team
+   * only. Null for none. Absent in drafts saved before teams were linked, which
+   * keeps whatever team the zone already has.
+   */
+  teamId: z.string().uuid().nullable().optional(),
   isActive: z.boolean(),
   sortOrder: z.number().int().min(0).max(10_000),
 });
@@ -51,12 +57,23 @@ registerPublisher("zones", {
         continue;
       }
 
+      // A team deleted since the draft was saved is dropped rather than
+      // failing the whole publish on its foreign key.
+      let teamId: string | null | undefined = parsed.teamId;
+      let teamName: string | null = null;
+      if (teamId) {
+        const [team] = await tx.select({ id: teams.id, name: teams.name }).from(teams).where(eq(teams.id, teamId)).limit(1);
+        teamId = team ? team.id : null;
+        teamName = team?.name ?? null;
+      }
+
       const values = {
         name: parsed.name,
         colour: parsed.colour.toLowerCase(),
         polygon: parsed.polygon as [number, number][],
         postcodePrefixes: [...new Set(parsed.postcodePrefixes)],
         surcharge: parsed.surcharge,
+        ...(teamId !== undefined ? { teamId } : {}),
         isActive: parsed.isActive,
         sortOrder: parsed.sortOrder,
         updatedAt: new Date(),
@@ -73,7 +90,15 @@ registerPublisher("zones", {
           action: "zone.published",
           entityType: ZONE_ENTITY,
           entityId: id,
-          changes: { name: values.name, surcharge: values.surcharge, postcodes: values.postcodePrefixes, isActive: values.isActive, corners: values.polygon.length },
+          entityLabel: values.name,
+          changes: {
+            name: values.name,
+            surcharge: values.surcharge,
+            postcodes: values.postcodePrefixes,
+            ...(teamId !== undefined ? { team: teamName } : {}),
+            isActive: values.isActive,
+            corners: values.polygon.length,
+          },
         },
         tx,
       );

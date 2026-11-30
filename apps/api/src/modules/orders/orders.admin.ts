@@ -4,10 +4,76 @@ import { and, asc, desc, eq, gte, inArray, lte, ne, notInArray, or, sql } from "
 
 import { AppError } from "../../lib/errors.js";
 import { recordAudit } from "../audit/audit.service.js";
+import { listZones, pickZone, postcodeIn, type ZoneRow } from "../zones/zones.service.js";
 import type { RequestContext } from "./orders.service.js";
 import { joinName, splitName } from "../../lib/names.js";
 
-const { orders, teams, vehicles, dateChangeRequests, catalogItems, discountCodes, auditLogs } = schema;
+const { orders, teams, vehicles, dateChangeRequests, catalogItems, discountCodes, auditLogs, users } = schema;
+
+// ── Service areas and routing ─────────────────────────────────────────────
+
+/** The service area an address lies in, by its postcode, for display. */
+function areaOf(zones: readonly ZoneRow[], address: string | null | undefined) {
+  if (!address) return null;
+  const zone = pickZone(zones, postcodeIn(address), undefined);
+  return zone ? { id: zone.id, name: zone.name, colour: zone.colour } : null;
+}
+
+/**
+ * Where an order belongs and who it was given to: the service area of its
+ * pickup and destination, and every time a team was assigned or changed —
+ * automatically when it was booked, or by someone in the office afterwards.
+ *
+ * Read from the audit trail, which recorded each assignment as it happened.
+ */
+async function orderRouting(order: Order) {
+  const [zones, entries] = await Promise.all([
+    listZones(),
+    db
+      .select({
+        action: auditLogs.action,
+        changes: auditLogs.changes,
+        createdAt: auditLogs.createdAt,
+        actorEmail: auditLogs.actorEmail,
+        actorName: users.fullName,
+      })
+      .from(auditLogs)
+      .leftJoin(users, eq(users.id, auditLogs.actorId))
+      .where(and(eq(auditLogs.entityType, "order"), eq(auditLogs.entityId, order.id), inArray(auditLogs.action, ["order.created", "order.updated"])))
+      .orderBy(asc(auditLogs.createdAt))
+      .limit(200),
+  ]);
+
+  const assignments: { at: string; by: string | null; automatic: boolean; from: string | null; to: string | null }[] = [];
+
+  for (const entry of entries) {
+    let changes: Record<string, unknown> = {};
+    try {
+      changes = entry.changes ? (JSON.parse(entry.changes) as Record<string, unknown>) : {};
+    } catch {
+      continue;
+    }
+
+    if (entry.action === "order.created" && "team" in changes) {
+      assignments.push({ at: entry.createdAt.toISOString(), by: null, automatic: true, from: null, to: (changes.team as string | null) ?? null });
+    } else if (entry.action === "order.updated" && changes.team && typeof changes.team === "object") {
+      const team = changes.team as { from?: string | null; to?: string | null };
+      assignments.push({
+        at: entry.createdAt.toISOString(),
+        by: entry.actorName ?? entry.actorEmail ?? null,
+        automatic: false,
+        from: team.from ?? null,
+        to: team.to ?? null,
+      });
+    }
+  }
+
+  return {
+    pickupArea: areaOf(zones, order.originAddress),
+    destinationArea: areaOf(zones, order.destinationAddress),
+    assignments,
+  };
+}
 
 type Order = typeof orders.$inferSelect;
 type Answers = NonNullable<Order["answers"]>;
@@ -371,7 +437,7 @@ async function resolveItems(selected: Record<string, number> | null) {
  * view minus what belongs to the office: the internal notes never leave it.
  */
 export async function orderDetail(order: Order, staff: boolean) {
-  const [team, vehicle, requests, sentAt, items] = await Promise.all([
+  const [team, vehicle, requests, sentAt, items, routing] = await Promise.all([
     order.teamId
       ? db.select({ id: teams.id, name: teams.name, area: teams.area, colour: teams.colour }).from(teams).where(eq(teams.id, order.teamId)).limit(1)
       : Promise.resolve([]),
@@ -398,13 +464,15 @@ export async function orderDetail(order: Order, staff: boolean) {
     // The customer's account shows it too, on its tracker ("Quote sent").
     quoteSentAt(order.id),
     resolveItems(order.selectedItems),
+    // The office's view only: areas and the assignment history.
+    staff ? orderRouting(order) : Promise.resolve(null),
   ]);
 
   const { internalNotes, ...rest } = order;
 
   return {
     ...rest,
-    ...(staff ? { internalNotes } : {}),
+    ...(staff ? { internalNotes, routing } : {}),
     team: team[0] ?? null,
     vehicle: vehicle[0] ?? null,
     dateRequests: requests,
@@ -431,8 +499,12 @@ export async function fleetOptions() {
   return { teams: teamRows, vehicles: vehicleRows };
 }
 
-/** Every job scheduled in a range (either of its days), for the calendar. */
+/**
+ * Every job scheduled in a range (either of its days), for the calendar, with
+ * the service area its pickup lies in — the calendar filters by it.
+ */
 export async function calendarJobs(from: string, to: string) {
+  const zones = await listZones();
   const rows = await db
     .select({
       id: orders.id,
@@ -440,6 +512,7 @@ export async function calendarJobs(from: string, to: string) {
       status: orders.status,
       serviceType: orders.serviceType,
       contactName: orders.contactName,
+      originAddress: orders.originAddress,
       scheduledDate: orders.scheduledDate,
       scheduledTime: orders.scheduledTime,
       scheduledSecondDate: orders.scheduledSecondDate,
@@ -462,7 +535,13 @@ export async function calendarJobs(from: string, to: string) {
     .orderBy(asc(orders.scheduledDate), asc(orders.scheduledTime))
     .limit(2000);
 
-  return { jobs: rows };
+  return {
+    jobs: rows.map(({ originAddress, ...row }) => {
+      const area = areaOf(zones, originAddress);
+      return { ...row, areaId: area?.id ?? null, areaName: area?.name ?? null };
+    }),
+    areas: zones.filter((zone) => zone.isActive).map((zone) => ({ id: zone.id, name: zone.name, colour: zone.colour })),
+  };
 }
 
 /**
@@ -543,29 +622,42 @@ export async function updateOrder(orderId: string, input: OrderUpdate, context: 
     const changes: Record<string, unknown> = {};
 
     if (input.teamId !== undefined && input.teamId !== order.teamId) {
+      let nextName: string | null = null;
       if (input.teamId) {
-        const [team] = await tx.select({ id: teams.id }).from(teams).where(eq(teams.id, input.teamId)).limit(1);
+        const [team] = await tx.select({ id: teams.id, name: teams.name }).from(teams).where(eq(teams.id, input.teamId)).limit(1);
         if (!team) throw AppError.unprocessable("That team does not exist.");
+        nextName = team.name;
       }
+      const [previous] = order.teamId
+        ? await tx.select({ name: teams.name }).from(teams).where(eq(teams.id, order.teamId)).limit(1)
+        : [];
       patch.teamId = input.teamId;
       changes.teamId = { from: order.teamId, to: input.teamId };
+      // The names as they were at the time, so the trail reads "Team A → Team B".
+      changes.team = { from: previous?.name ?? null, to: nextName };
     }
 
     if (input.vehicleId !== undefined && input.vehicleId !== order.vehicleId) {
+      let nextName: string | null = null;
       if (input.vehicleId) {
-        const [vehicle] = await tx.select({ id: vehicles.id }).from(vehicles).where(eq(vehicles.id, input.vehicleId)).limit(1);
+        const [vehicle] = await tx.select({ id: vehicles.id, name: vehicles.name }).from(vehicles).where(eq(vehicles.id, input.vehicleId)).limit(1);
         if (!vehicle) throw AppError.unprocessable("That vehicle does not exist.");
+        nextName = vehicle.name;
       }
+      const [previous] = order.vehicleId
+        ? await tx.select({ name: vehicles.name }).from(vehicles).where(eq(vehicles.id, order.vehicleId)).limit(1)
+        : [];
       patch.vehicleId = input.vehicleId;
       changes.vehicleId = { from: order.vehicleId, to: input.vehicleId };
+      changes.vehicle = { from: previous?.name ?? null, to: nextName };
     }
 
     if (input.internalNotes !== undefined) {
       const notes = input.internalNotes?.trim() ? input.internalNotes : null;
       if (notes !== order.internalNotes) {
         patch.internalNotes = notes;
-        // The notes themselves stay out of the audit trail; that they changed is enough.
-        changes.internalNotes = { changed: true };
+        // Old and new, like every other field: the trail is read by the owner only.
+        changes.internalNotes = { from: order.internalNotes, to: notes };
       }
     }
 
@@ -606,6 +698,7 @@ export async function updateOrder(orderId: string, input: OrderUpdate, context: 
         action: "order.updated",
         entityType: "order",
         entityId: orderId,
+        entityLabel: order.reference,
         changes,
         ipAddress: context.ipAddress,
         requestId: context.requestId,
@@ -624,6 +717,7 @@ export async function markQuoteSent(order: Order, context: RequestContext) {
     action: "order.quote_sent",
     entityType: "order",
     entityId: order.id,
+    entityLabel: order.reference,
     changes: { totalGross: order.totalGross, to: order.contactEmail },
     ipAddress: context.ipAddress,
     requestId: context.requestId,
@@ -671,6 +765,7 @@ export async function requestDateChange(
         action: "order.date_change_requested",
         entityType: "order",
         entityId: order.id,
+        entityLabel: order.reference,
         changes: { requestId: row!.id, from: order.scheduledDate, to: input.date, time: values.requestedTime },
         ipAddress: context.ipAddress,
         requestId: context.requestId,
@@ -744,6 +839,7 @@ export async function decideDateChange(
         action: approve ? "order.date_change_approved" : "order.date_change_declined",
         entityType: "order",
         entityId: orderId,
+        entityLabel: order.reference,
         changes: {
           requestId,
           date: approve ? { from: order.scheduledDate, to: request.requestedDate } : request.requestedDate,

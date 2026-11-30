@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState, type CSSProperties } from "react";
 
 import { AdminShell, useToast } from "@/app/components/admin/AdminShell";
+import { downloadFrom, useMyApprovals, type ApprovalAnswer } from "@/lib/admin/approvals";
 import { STATUS_TEXT, dateTag, dayKey, formatDate, money, type OrderStatus } from "@/lib/admin/format";
 import { ADMIN_PATHS } from "@/lib/admin/nav";
 import { defineText, useText } from "@/lib/admin/text";
@@ -55,14 +56,14 @@ const TEXT = defineText({
   send: { de: "Senden", en: "Send", ar: "إرسال", tr: "Gönder" },
   remind: { de: "Erinnerung", en: "Reminder", ar: "تذكير", tr: "Hatırlatma" },
   markPaid: { de: "Als bezahlt markieren", en: "Mark as paid", ar: "تسجيل كمدفوعة", tr: "Ödendi olarak işaretle" },
-  unpay: { de: "Zahlung zurücknehmen", en: "Undo payment", ar: "إلغاء الدفع", tr: "Ödemeyi geri al" },
-  reminders: { de: "{n} Erinnerung(en)", en: "{n} reminder(s)", ar: "{n} تذكير", tr: "{n} hatırlatma" },
+  unpay: { de: "Zahlung zurücknehmen", en: "Undo payment", ar: "إلغاء تسجيل الدفع", tr: "Ödemeyi geri al" },
+  reminders: { de: "{n} Erinnerung(en)", en: "{n} reminder(s)", ar: "التذكيرات: {n}", tr: "{n} hatırlatma" },
   none: { de: "Keine Rechnungen in dieser Ansicht.", en: "No invoices in this view.", ar: "لا توجد فواتير هنا.", tr: "Bu görünümde fatura yok." },
   readyTitle: { de: "BEREIT ZUR ABRECHNUNG", en: "READY TO INVOICE", ar: "جاهزة للفوترة", tr: "FATURALANMAYA HAZIR" },
   readySub: {
     de: "Erledigte oder bestätigte Aufträge ohne Rechnung.",
     en: "Completed or confirmed orders without an invoice.",
-    ar: "طلبات منجزة أو مؤكدة بدون فاتورة.",
+    ar: "طلبات منجزة أو مؤكدة لم تصدر لها فاتورة بعد.",
     tr: "Faturası olmayan tamamlanmış veya onaylanmış siparişler.",
   },
   create: { de: "Rechnung erstellen", en: "Create invoice", ar: "إنشاء فاتورة", tr: "Fatura oluştur" },
@@ -74,7 +75,7 @@ const TEXT = defineText({
   fromSettings: {
     de: "Diese Angaben werden unter Einstellungen angelegt. Felder, die dort noch fehlen, können hier nicht gespeichert werden.",
     en: "These details are set up in Settings. A field Settings does not have yet cannot be saved here.",
-    ar: "تُضبط هذه البيانات من الإعدادات. لا يمكن حفظ حقل غير موجود في الإعدادات بعد.",
+    ar: "تُضبط هذه البيانات في الإعدادات. الحقول غير الموجودة هناك بعد لا يمكن حفظها هنا.",
     tr: "Bu bilgiler Ayarlar'da tanımlanır. Ayarlar'da henüz olmayan bir alan burada kaydedilemez.",
   },
   needTax: {
@@ -95,13 +96,27 @@ const TEXT = defineText({
     tr: "Test modu: {email} adresine e-posta giden kutusunda, teslim edilmedi.",
   },
   paidToast: { de: "Als bezahlt markiert", en: "Marked as paid", ar: "تم تسجيل الدفع", tr: "Ödendi olarak işaretlendi" },
-  unpaidToast: { de: "Zahlung zurückgenommen", en: "Payment undone", ar: "تم إلغاء الدفع", tr: "Ödeme geri alındı" },
+  unpaidToast: { de: "Zahlung zurückgenommen", en: "Payment undone", ar: "تم إلغاء تسجيل الدفع", tr: "Ödeme geri alındı" },
   exists: { de: "Für diesen Auftrag gibt es schon eine Rechnung.", en: "This order already has an invoice.", ar: "يوجد لهذا الطلب فاتورة بالفعل.", tr: "Bu siparişin zaten bir faturası var." },
   cantCreate: { de: "Für diesen Auftrag kann keine Rechnung erstellt werden.", en: "This order cannot be invoiced.", ar: "لا يمكن إصدار فاتورة لهذا الطلب.", tr: "Bu sipariş faturalanamaz." },
   mailFailed: { de: "Die E-Mail konnte nicht gesendet werden. Bitte später erneut versuchen.", en: "The email could not be sent. Please try again later.", ar: "تعذّر إرسال الرسالة. حاول لاحقاً.", tr: "E-posta gönderilemedi. Lütfen daha sonra tekrar deneyin." },
   failed: { de: "Das hat nicht geklappt. Bitte erneut versuchen.", en: "That didn’t work. Please try again.", ar: "لم تنجح العملية. حاول مرة أخرى.", tr: "Bu işe yaramadı. Lütfen tekrar deneyin." },
   loadFailed: { de: "Die Rechnungen konnten nicht geladen werden.", en: "The invoices could not be loaded.", ar: "تعذّر تحميل الفواتير.", tr: "Faturalar yüklenemedi." },
   popup: { de: "Bitte Pop-ups für diese Seite erlauben.", en: "Please allow pop-ups for this site.", ar: "يرجى السماح بالنوافذ المنبثقة لهذا الموقع.", tr: "Lütfen bu site için açılır pencerelere izin verin." },
+  // Waiting for the owner
+  pendingSent: {
+    de: "Zur Freigabe an den Inhaber gesendet. Erst nach der Freigabe wird es wirksam.",
+    en: "Sent to the owner for approval. It takes effect only once approved.",
+    ar: "أُرسل إلى المالك للموافقة. لن يُنفَّذ إلا بعد موافقته.",
+    tr: "Onay için sahibine gönderildi. Ancak onaylandıktan sonra geçerli olur.",
+  },
+  pending: { de: "Wartet auf Freigabe", en: "Waiting for approval", ar: "بانتظار الموافقة", tr: "Onay bekliyor" },
+  exportPending: {
+    de: "Der DATEV-Export für {month} wartet auf die Freigabe des Inhabers. Danach können Sie ihn unter „Freigaben“ herunterladen.",
+    en: "The DATEV export for {month} is waiting for the owner's approval. Once approved, download it from Approvals.",
+    ar: "تصدير DATEV لشهر {month} بانتظار موافقة المالك. بعد الموافقة يمكنك تنزيله من صفحة «طلبات الموافقة».",
+    tr: "{month} için DATEV dışa aktarımı sahibin onayını bekliyor. Onaylandıktan sonra Onaylar sayfasından indirin.",
+  },
 });
 
 interface ReadyOrder {
@@ -127,8 +142,17 @@ type Filter = "all" | "draft" | "sent" | "overdue" | "paid";
 /** A failure whose message is already the words to show. */
 class Notice extends Error {}
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
 const DOWNLOAD = "M12 3v12M7 10l5 5 5-5M5 21h14";
+
+/** "Waiting for approval": an invoice or an order whose request is with the owner. */
+function PendingChip({ label }: { label: string }) {
+  return (
+    <span style={{ display: "inline-flex", alignItems: "center", gap: 5, padding: "3px 8px", borderRadius: 999, background: "#fbf4e4", color: "#5c4a00", fontSize: 10.5, fontWeight: 650, whiteSpace: "nowrap" }}>
+      <i style={{ display: "block", width: 6, height: 6, borderRadius: "50%", background: "#ffcb08" }} />
+      {label}
+    </span>
+  );
+}
 
 const card: CSSProperties = { background: "#ffffff", border: "1px solid #e3e5de", borderRadius: 10, boxShadow: "0 12px 36px #202a2308" };
 const eyebrow: CSSProperties = { fontSize: 10.5, fontWeight: 650, letterSpacing: "var(--a-ls-eye)", color: "#737870" };
@@ -180,6 +204,8 @@ function Invoices() {
     queryKey: ["invoices", "settings"],
     queryFn: () => sdk.http.get<InvoiceSettings>("/api/invoices/settings"),
   });
+  // The caller's own approval requests: what is waiting, and exports already approved.
+  const mine = useMyApprovals();
 
   const refresh = () => client.invalidateQueries({ queryKey: ["invoices"] });
 
@@ -221,8 +247,10 @@ function Invoices() {
       id: orderId,
       run: async () => {
         try {
-          const { invoice } = await sdk.http.post<{ invoice: Invoice }>("/api/invoices", { orderId });
-          return tx("created", { number: invoice.number });
+          // 201 with the invoice, or 202 with a request the owner has to approve first.
+          const answer = await sdk.http.post<{ invoice?: Invoice } & ApprovalAnswer>("/api/invoices", { orderId });
+          void mine.refetch();
+          return answer.invoice ? tx("created", { number: answer.invoice.number }) : tx("pendingSent");
         } catch (error) {
           if (error instanceof ApiError && error.code === "UNPROCESSABLE") throw new Notice(tx("cantCreate"));
           throw error;
@@ -237,8 +265,9 @@ function Invoices() {
     act.mutate({
       id: inv.id,
       run: async () => {
-        await sdk.http.patch(`/api/invoices/${inv.id}`, { paid });
-        return tx(paid ? "paidToast" : "unpaidToast");
+        const answer = await sdk.http.patch<{ invoice?: Invoice } & ApprovalAnswer>(`/api/invoices/${inv.id}`, { paid });
+        void mine.refetch();
+        return answer.approval ? tx("pendingSent") : tx(paid ? "paidToast" : "unpaidToast");
       },
     });
 
@@ -248,32 +277,53 @@ function Invoices() {
   };
   const openOrder = (orderId: string) => router.push(`/${locale}${ADMIN_PATHS.orders}/${orderId}`);
 
+  /**
+   * The DATEV export. Exporting financial data waits for the owner when the
+   * account says so: an export already approved for this month is downloaded
+   * with its approval (once); otherwise the request is filed and the file is
+   * downloaded from Approvals after the owner says yes.
+   */
   const exportDatev = async () => {
+    const monthLabel = months.find((m) => m.key === month)?.label ?? month;
+    const filename = `EXTF_Buchungsstapel_${month}.csv`;
     try {
-      const path = `/api/invoices/export/datev?month=${month}`;
-      const get = (token: string) =>
-        fetch(`${API_URL}${path}`, { headers: token ? { Authorization: `Bearer ${token}` } : {}, credentials: "include" });
-      let response = await get(sdk.http.getAccessToken());
-      if (response.status === 401) {
-        const renewed = await sdk.http.renewAccessToken();
-        if (renewed) response = await get(renewed);
+      const approved = (mine.data?.items ?? []).find(
+        (item) => item.kind === "export.datev" && item.status === "approved" && !item.consumedAt && item.payload.month === month,
+      );
+      if (approved) {
+        const done = await downloadFrom(sdk, `/api/invoices/export/datev?month=${month}&approvalId=${approved.id}`, filename);
+        void mine.refetch();
+        if (!done.ok) throw new Error(String(done.status));
+        toast(tx("exported", { month: monthLabel }));
+        return;
       }
-      if (!response.ok) throw new Error(String(response.status));
-      const url = URL.createObjectURL(await response.blob());
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `EXTF_Buchungsstapel_${month}.csv`;
-      document.body.appendChild(link);
-      link.click();
-      setTimeout(() => {
-        URL.revokeObjectURL(url);
-        link.remove();
-      }, 500);
-      toast(tx("exported", { month: months.find((m) => m.key === month)?.label ?? month }));
+
+      const asked = await sdk.http.post<{ required: boolean } & ApprovalAnswer>("/api/approvals/exports", { kind: "export.datev", params: { month } });
+      if (asked.required) {
+        void mine.refetch();
+        toast(tx("exportPending", { month: monthLabel }));
+        return;
+      }
+
+      const done = await downloadFrom(sdk, `/api/invoices/export/datev?month=${month}`, filename);
+      if (!done.ok) throw new Error(String(done.status));
+      toast(tx("exported", { month: monthLabel }));
     } catch {
       toast(tx("exportFailed"));
     }
   };
+
+  /** What of this screen is waiting for the owner: invoices to issue (by order) and changes (by invoice). */
+  const waiting = useMemo(() => {
+    const orders = new Set<string>();
+    const invoices = new Set<string>();
+    for (const item of mine.data?.items ?? []) {
+      if (item.status !== "pending") continue;
+      if (item.kind === "invoice.create" && typeof item.payload.orderId === "string") orders.add(item.payload.orderId);
+      if (item.kind === "invoice.status" && typeof item.payload.invoiceId === "string") invoices.add(item.payload.invoiceId);
+    }
+    return { orders, invoices };
+  }, [mine.data]);
 
   const view = useMemo(() => {
     const all = list.data?.invoices ?? [];
@@ -412,7 +462,8 @@ function Invoices() {
 
           {view.rows.map((inv) => {
             const [bg, fg] = INVOICE_COLOURS[inv.status];
-            const disabled = busy === inv.id || !canWrite;
+            const held = waiting.invoices.has(inv.id);
+            const disabled = busy === inv.id || !canWrite || held;
             return (
               <div key={inv.id} className={styles.row} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "10px 14px", padding: "12px 20px", borderBottom: "1px solid #eef0ea" }}>
                 <b dir="ltr" style={{ flex: "0 0 120px", fontSize: 12.5, fontWeight: 650, fontVariantNumeric: "tabular-nums", textAlign: "start", textDecoration: inv.status === "cancelled" ? "line-through" : undefined }}>
@@ -433,8 +484,9 @@ function Invoices() {
                 <span style={{ flex: "0 0 100px", textAlign: "end", fontSize: 13, fontWeight: 650, fontVariantNumeric: "tabular-nums" }}>
                   <span dir="ltr">{money(inv.totalGross)}</span>
                 </span>
-                <span style={{ flex: "0 0 140px" }}>
+                <span style={{ flex: "0 0 140px", display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 4 }}>
                   <span style={{ display: "inline-block", padding: "4px 9px", borderRadius: 999, background: bg, color: fg, fontSize: 11, fontWeight: 650, whiteSpace: "nowrap" }}>{statusLabel(inv)}</span>
+                  {held ? <PendingChip label={tx("pending")} /> : null}
                 </span>
                 <span style={{ flex: "1 1 220px", display: "flex", gap: 6, justifyContent: "flex-end", flexWrap: "wrap" }}>
                   <button type="button" onClick={() => openPdf(inv)} style={rowBtn}>
@@ -485,7 +537,9 @@ function Invoices() {
                 <b style={{ fontSize: 13, fontWeight: 650, fontVariantNumeric: "tabular-nums" }}>
                   <span dir="ltr">{money(order.totalGross)}</span>
                 </b>
-                {canWrite ? (
+                {waiting.orders.has(order.id) ? (
+                  <PendingChip label={tx("pending")} />
+                ) : canWrite ? (
                   <button
                     type="button"
                     disabled={busy === order.id}

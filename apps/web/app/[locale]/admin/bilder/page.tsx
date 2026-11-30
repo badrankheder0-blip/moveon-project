@@ -23,7 +23,7 @@ const TEXT = defineText({
   title: { de: "Inhalte & Bilder", en: "Content & images", ar: "المحتوى والصور", tr: "İçerik ve görseller" },
   sub: { de: "Ändern Sie jeden Text und jedes Bild der Website.", en: "Change any text or image on the booking site.", ar: "غيّر أي نص أو صورة في موقع الحجز.", tr: "Sitedeki herhangi bir metni veya görseli değiştirin." },
   images: { de: "Bilder", en: "Images", ar: "الصور", tr: "Görseller" },
-  bgImage: { de: "Hintergrundmuster", en: "Background pattern", ar: "خلفية الشبكة", tr: "Arka plan deseni" },
+  bgImage: { de: "Hintergrundmuster", en: "Background pattern", ar: "نمط الخلفية", tr: "Arka plan deseni" },
   bgSub: { de: "Dezent hinter jeder Seite.", en: "Shown faintly behind every page.", ar: "تظهر بشكل خفيف خلف كل الصفحات.", tr: "Her sayfanın arkasında soluk görünür." },
   imgHint: {
     de: "JPG, PNG, WebP oder AVIF · oder eine Bildadresse",
@@ -36,7 +36,7 @@ const TEXT = defineText({
   textsSub: {
     de: "Schreiben Sie den neuen Wortlaut neben das Original. Leer lassen, um das Original zu behalten.",
     en: "Write the new wording next to the original. Leave it empty to keep the original.",
-    ar: "اكتب النص الجديد بجانب الأصلي. اتركه فارغاً للإبقاء على الأصلي.",
+    ar: "اكتب النص الجديد بجانب الأصلي، أو اتركه فارغاً للإبقاء على النص الأصلي.",
     tr: "Yeni ifadeyi orijinalin yanına yazın. Orijinali korumak için boş bırakın.",
   },
   search: { de: "Texte suchen", en: "Search texts", ar: "ابحث في النصوص", tr: "Metinlerde ara" },
@@ -48,7 +48,7 @@ const TEXT = defineText({
   textPh: { de: "Den genauen Text von der Website einfügen", en: "Paste the exact text from the site", ar: "الصق النص كما هو من الموقع", tr: "Siteden metnin tam halini yapıştırın" },
   notFound: { de: "Dieser Text kommt auf der Website nicht vor.", en: "This text is not on the site.", ar: "هذا النص غير موجود في الموقع.", tr: "Bu metin sitede yok." },
   more: { de: "{n} weitere anzeigen", en: "Show {n} more", ar: "عرض {n} أخرى", tr: "{n} tane daha göster" },
-  none: { de: "Keine Texte gefunden.", en: "No texts found.", ar: "لا توجد نصوص.", tr: "Metin bulunamadı." },
+  none: { de: "Keine Texte gefunden.", en: "No texts found.", ar: "لم يُعثر على نصوص.", tr: "Metin bulunamadı." },
 });
 
 const PAGE_SIZE = 40;

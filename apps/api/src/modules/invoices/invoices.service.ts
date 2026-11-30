@@ -1,13 +1,13 @@
 import { env } from "@mon/config";
 import { db, schema } from "@mon/db";
 import type { InvoiceLine, InvoiceParty } from "@mon/db/schema";
-import { and, eq, ne, sql } from "drizzle-orm";
+import { and, eq, inArray, ne, sql } from "drizzle-orm";
 
 import { AppError } from "../../lib/errors.js";
 import { recordAudit, type AuditActor } from "../audit/audit.service.js";
 import { loadCompany } from "./invoice-company.js";
 
-const { invoices, documentCounters, orders } = schema;
+const { invoices, documentCounters, orders, payments } = schema;
 
 /**
  * Issuing invoices and reading them back.
@@ -236,6 +236,9 @@ export interface ActorContext {
   actor: AuditActor;
   ipAddress?: string | undefined;
   requestId?: string | undefined;
+  /** Set when the action runs because the owner approved it: the request, and who approved. */
+  approvalId?: string | undefined;
+  approvedBy?: string | undefined;
 }
 
 /** Takes the next number for the year, inside the caller's transaction. */
@@ -255,8 +258,17 @@ async function nextNumber(tx: Tx, year: number): Promise<string> {
 /** The orders that may be invoiced: work that was agreed, at a price. */
 const INVOICEABLE = new Set(["confirmed", "completed"]);
 
-export async function issueInvoice(orderId: string, userId: string, context: ActorContext): Promise<InvoiceRow> {
-  return db.transaction(async (tx) => {
+/**
+ * Issues the invoice for an order, in its own transaction or — when the
+ * owner approves an employee's request — inside the approval's.
+ */
+export async function issueInvoice(orderId: string, userId: string, context: ActorContext, inTx?: Tx): Promise<InvoiceRow> {
+  if (inTx) return issueInvoiceIn(inTx, orderId, userId, context);
+  return db.transaction((tx) => issueInvoiceIn(tx, orderId, userId, context));
+}
+
+async function issueInvoiceIn(tx: Tx, orderId: string, userId: string, context: ActorContext): Promise<InvoiceRow> {
+  {
     // Locked so a second "Create" for the same order waits here and then sees
     // the first invoice, rather than both passing the check below.
     const [order] = await tx.select().from(orders).where(eq(orders.id, orderId)).for("update").limit(1);
@@ -333,7 +345,15 @@ export async function issueInvoice(orderId: string, userId: string, context: Act
         action: "invoice.created",
         entityType: "invoice",
         entityId: created!.id,
-        changes: { number, orderId: order.id, reference: order.reference, totalGross: created!.totalGross },
+        entityLabel: number,
+        changes: {
+          number,
+          orderId: order.id,
+          reference: order.reference,
+          totalGross: created!.totalGross,
+          customer: order.contactName,
+          ...(context.approvalId ? { approvalId: context.approvalId, approvedBy: context.approvedBy ?? null } : {}),
+        },
         ipAddress: context.ipAddress,
         requestId: context.requestId,
       },
@@ -341,5 +361,141 @@ export async function issueInvoice(orderId: string, userId: string, context: Act
     );
 
     return created!;
-  });
+  }
+}
+
+// ── Status changes and payment ────────────────────────────────────────────
+
+/**
+ * Keeps the order's payment ledger in step with the invoice: marking it paid
+ * books whatever was still open as a balance payment referenced by the
+ * invoice number, and undoing the payment takes exactly that entry back out.
+ * Without this the order still showed money owing after the invoice was paid.
+ */
+async function bookInvoicePayment(tx: Tx, invoice: InvoiceRow, paid: boolean, userId: string): Promise<void> {
+  const [order] = await tx
+    .select({ id: orders.id, totalGross: orders.totalGross, paidAmount: orders.paidAmount })
+    .from(orders)
+    .where(eq(orders.id, invoice.orderId))
+    .for("update")
+    .limit(1);
+  if (!order) return;
+
+  if (paid) {
+    const open = Math.min(cents(invoice.totalGross), cents(order.totalGross)) - cents(order.paidAmount);
+    if (open <= 0) return;
+    await tx.insert(payments).values({
+      orderId: order.id,
+      amount: (open / 100).toFixed(2),
+      kind: "balance",
+      method: "bank_transfer",
+      reference: invoice.number,
+      note: "Invoice marked paid",
+      recordedBy: userId,
+    });
+    await tx
+      .update(orders)
+      .set({ paidAmount: ((cents(order.paidAmount) + open) / 100).toFixed(2), updatedAt: new Date() })
+      .where(eq(orders.id, order.id));
+    return;
+  }
+
+  const booked = await tx
+    .select({ id: payments.id, amount: payments.amount })
+    .from(payments)
+    .where(and(eq(payments.orderId, order.id), eq(payments.reference, invoice.number), eq(payments.kind, "balance")));
+  if (!booked.length) return;
+  const total = booked.reduce((sum, row) => sum + cents(row.amount), 0);
+  await tx.delete(payments).where(inArray(payments.id, booked.map((row) => row.id)));
+  await tx
+    .update(orders)
+    .set({ paidAmount: (Math.max(0, cents(order.paidAmount) - total) / 100).toFixed(2), updatedAt: new Date() })
+    .where(eq(orders.id, order.id));
+}
+
+/** What the office asks of an invoice by hand: pay or un-pay it, mark it sent, cancel it. */
+export interface InvoiceStatusChange {
+  /** Mark as paid, or undo the payment. */
+  paid?: boolean | undefined;
+  /** "sent": handed over some other way than by email; "cancelled": voided. */
+  status?: "sent" | "paid" | "cancelled" | undefined;
+}
+
+/**
+ * Applies a hand-made status change inside the caller's transaction, and
+ * returns the invoice as it now is (unchanged when there was nothing to do).
+ */
+export async function changeInvoiceStatus(
+  tx: Tx,
+  id: string,
+  body: InvoiceStatusChange,
+  userId: string,
+  context: ActorContext,
+): Promise<InvoiceRow> {
+  const wantsPaid = body.paid === true || body.status === "paid";
+
+  const [invoice] = await tx.select().from(invoices).where(eq(invoices.id, id)).for("update").limit(1);
+  if (!invoice) throw AppError.notFound("Invoice");
+
+  const now = new Date();
+  let patch: Partial<InvoiceRow> | null = null;
+  let action = "";
+
+  if (wantsPaid) {
+    if (invoice.status === "cancelled") throw AppError.unprocessable("A cancelled invoice cannot be paid.");
+    if (invoice.status !== "paid") {
+      patch = { status: "paid", paidAt: now };
+      action = "invoice.paid";
+    }
+  } else if (body.paid === false) {
+    if (invoice.status === "paid") {
+      patch = { status: invoice.sentAt ? "sent" : "draft", paidAt: null };
+      action = "invoice.payment_undone";
+    }
+  } else if (body.status === "sent") {
+    if (invoice.status === "cancelled") throw AppError.unprocessable("A cancelled invoice cannot be sent.");
+    if (invoice.status === "draft") {
+      patch = { status: "sent", sentAt: now };
+      action = "invoice.marked_sent";
+    }
+  } else if (body.status === "cancelled") {
+    if (invoice.status === "paid") throw AppError.unprocessable("Undo the payment before cancelling the invoice.");
+    if (invoice.status !== "cancelled") {
+      patch = { status: "cancelled" };
+      action = "invoice.cancelled";
+    }
+  }
+
+  if (!patch) return invoice;
+
+  const [row] = await tx
+    .update(invoices)
+    .set({ ...patch, updatedAt: now })
+    .where(eq(invoices.id, id))
+    .returning();
+
+  if (action === "invoice.paid" || action === "invoice.payment_undone") {
+    await bookInvoicePayment(tx, invoice, action === "invoice.paid", userId);
+  }
+
+  await recordAudit(
+    {
+      actor: context.actor,
+      action,
+      entityType: "invoice",
+      entityId: id,
+      entityLabel: invoice.number,
+      changes: {
+        number: invoice.number,
+        status: { from: invoice.status, to: row!.status },
+        totalGross: invoice.totalGross,
+        ...(context.approvalId ? { approvalId: context.approvalId, approvedBy: context.approvedBy ?? null } : {}),
+      },
+      ipAddress: context.ipAddress,
+      requestId: context.requestId,
+    },
+    tx,
+  );
+
+  return row!;
 }

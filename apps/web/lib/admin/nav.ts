@@ -10,10 +10,10 @@ import { defineText } from "./text";
 
 export type AdminView =
   | "overview" | "customers" | "users" | "orders" | "quotes" | "inbox" | "calendar" | "map" | "staff"
-  | "invoices" | "reports" | "claims" | "reviews" | "messages" | "notify"
+  | "invoices" | "approvals" | "reports" | "claims" | "reviews" | "messages" | "notify"
   | "services" | "catalog" | "pricing" | "zones" | "discounts"
   | "pages" | "home" | "site" | "faq" | "jobs" | "content"
-  | "settings";
+  | "settings" | "logs";
 
 export const ADMIN_PATHS: Record<AdminView, StaffRoutePath> = {
   overview: "/admin",
@@ -26,6 +26,7 @@ export const ADMIN_PATHS: Record<AdminView, StaffRoutePath> = {
   map: "/admin/karte",
   staff: "/admin/mitarbeiter",
   invoices: "/admin/rechnungen",
+  approvals: "/admin/freigaben",
   reports: "/admin/berichte",
   claims: "/admin/schaeden",
   reviews: "/admin/bewertungen",
@@ -43,6 +44,7 @@ export const ADMIN_PATHS: Record<AdminView, StaffRoutePath> = {
   jobs: "/admin/stellen",
   content: "/admin/bilder",
   settings: "/admin/einstellungen",
+  logs: "/admin/logs",
 };
 
 /** The prototype's 24px stroke icons, one path each. */
@@ -60,6 +62,8 @@ export const ADMIN_ICONS: Record<AdminView | "usermgmt", string> = {
   map: "M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14",
   staff: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM19 8v6M22 11h-6",
   invoices: "M6 2h9l5 5v15H6zM14 2v6h6M9 13h7M9 17h5",
+  approvals: "M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9",
+  logs: "M12 8v4l3 2M3.05 11a9 9 0 1 1 .5 4M3 4v5h5",
   reports: "M4 20V11M10 20V5M16 20v-6M21 20H3",
   claims: "M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6zM12 8v5M12 16h.01",
   reviews: "M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z",
@@ -82,10 +86,11 @@ export const ADMIN_ICONS: Record<AdminView | "usermgmt", string> = {
 /** The sidebar, in order. `usermgmt` is the parent of Customers and Admin users. */
 export const ADMIN_GROUPS: { key: "grpOps" | "grpBiz" | "grpCat" | "grpSite" | "grpSys"; items: (AdminView | "usermgmt")[] }[] = [
   { key: "grpOps", items: ["overview", "usermgmt", "orders", "quotes", "inbox", "calendar", "map", "staff"] },
-  { key: "grpBiz", items: ["invoices", "reports", "claims", "reviews", "messages", "notify"] },
+  { key: "grpBiz", items: ["invoices", "approvals", "reports", "claims", "reviews", "messages", "notify"] },
   { key: "grpCat", items: ["services", "catalog", "pricing", "zones", "discounts"] },
   { key: "grpSite", items: ["pages", "faq", "jobs", "site", "content"] },
-  { key: "grpSys", items: ["settings"] },
+  // The audit log opens for the owner only (`audit.read`).
+  { key: "grpSys", items: ["settings", "logs"] },
 ];
 
 export const NAV_TEXT = defineText({
@@ -99,17 +104,17 @@ export const NAV_TEXT = defineText({
   customers: { de: "Kunden", en: "Customers", ar: "الزبائن", tr: "Müşteriler" },
   users: { de: "Admin-Benutzer", en: "Admin users", ar: "مستخدمو الإدارة", tr: "Yönetici kullanıcılar" },
   orders: { de: "Aufträge", en: "Orders", ar: "الطلبات", tr: "Siparişler" },
-  quotes: { de: "Angebote & Besichtigungen", en: "Quotes & visits", ar: "العروض والمعاينات", tr: "Teklifler ve keşifler" },
-  inbox: { de: "Website-Posteingang", en: "Website inbox", ar: "صندوق الوارد", tr: "Web sitesi gelen kutusu" },
+  quotes: { de: "Angebote & Besichtigungen", en: "Quotes & visits", ar: "عروض الأسعار والمعاينات", tr: "Teklifler ve keşifler" },
+  inbox: { de: "Website-Posteingang", en: "Website inbox", ar: "وارد الموقع", tr: "Web sitesi gelen kutusu" },
   calendar: { de: "Kalender", en: "Calendar", ar: "التقويم", tr: "Takvim" },
   map: { de: "Live-Karte", en: "Live map", ar: "الخريطة المباشرة", tr: "Canlı harita" },
   staff: { de: "Mitarbeiter", en: "Employees", ar: "الموظفون", tr: "Çalışanlar" },
   invoices: { de: "Rechnungen", en: "Invoices", ar: "الفواتير", tr: "Faturalar" },
   reports: { de: "Berichte", en: "Reports", ar: "التقارير", tr: "Raporlar" },
-  claims: { de: "Schadensfälle", en: "Damage cases", ar: "ملفات الأضرار", tr: "Hasar dosyaları" },
+  claims: { de: "Schadensfälle", en: "Damage cases", ar: "حالات الأضرار", tr: "Hasar dosyaları" },
   reviews: { de: "Bewertungen", en: "Reviews", ar: "التقييمات", tr: "Değerlendirmeler" },
   messages: { de: "Kundennachrichten", en: "Customer messages", ar: "رسائل الزبائن", tr: "Müşteri mesajları" },
-  notify: { de: "Benachrichtigungen", en: "Notifications", ar: "مركز الإشعارات", tr: "Bildirimler" },
+  notify: { de: "Benachrichtigungen", en: "Notifications", ar: "الإشعارات", tr: "Bildirimler" },
   services: { de: "Leistungen", en: "Services", ar: "الخدمات", tr: "Hizmetler" },
   catalog: { de: "Katalog", en: "Catalogue", ar: "الكتالوج", tr: "Katalog" },
   pricing: { de: "Preise", en: "Pricing", ar: "الأسعار", tr: "Fiyatlandırma" },
@@ -119,9 +124,11 @@ export const NAV_TEXT = defineText({
   home: { de: "Startseite", en: "Homepage", ar: "الصفحة الرئيسية", tr: "Ana sayfa" },
   site: { de: "Buchungsseite", en: "Booking site", ar: "موقع الحجز", tr: "Rezervasyon sitesi" },
   faq: { de: "FAQ", en: "FAQ", ar: "الأسئلة الشائعة", tr: "SSS" },
-  jobs: { de: "Stellen & Bewerbungen", en: "Jobs & applications", ar: "الوظائف والطلبات", tr: "İlanlar ve başvurular" },
+  jobs: { de: "Stellen & Bewerbungen", en: "Jobs & applications", ar: "الوظائف وطلبات التوظيف", tr: "İlanlar ve başvurular" },
   content: { de: "Inhalte & Bilder", en: "Content & images", ar: "المحتوى والصور", tr: "İçerik ve görseller" },
   settings: { de: "Einstellungen", en: "Settings", ar: "الإعدادات", tr: "Ayarlar" },
+  approvals: { de: "Freigaben", en: "Approvals", ar: "طلبات الموافقة", tr: "Onaylar" },
+  logs: { de: "Protokoll", en: "Audit log", ar: "سجل العمليات", tr: "İşlem kaydı" },
   brand: { de: "Admin", en: "Admin", ar: "لوحة الإدارة", tr: "Yönetim" },
   searchAll: { de: "Aufträge und Kunden suchen", en: "Search orders and customers", ar: "ابحث في الطلبات والزبائن", tr: "Sipariş ve müşteri ara" },
   roleOwner: { de: "Inhaber", en: "Owner", ar: "المالك", tr: "Sahip" },

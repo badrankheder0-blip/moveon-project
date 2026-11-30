@@ -23,7 +23,7 @@ import { ErrorText, Field, Icon, Note, describedBy, focusRing, inputClass } from
  *
  * A job the planner books (a move, a priced cleaning) is offered only the days
  * `GET /api/availability` calls free — lead time, the closed weekday, holidays
- * and capacity, the rules the order is checked against again when it is
+ * and days the office closed, the rules the order is checked against again when it is
  * placed. A site visit or a job the team prices is a preferred date the office
  * confirms, so any future working day is offered, as the prototype says:
  * "Preferred dates · subject to confirmation".
@@ -44,7 +44,6 @@ export function ScheduleStep() {
     task.service === "moving" ||
     (task.service === "cleaning" && jobsFor(plan, "cleaning").some((job) => job.id === task.id && cleaningPriceable(job.details)));
 
-  const capacity = active.service === "moving" && plan.moving.secondVan ? 2 : 1;
   const where = (task: ScheduleTask) => plan.addresses[task.addressKey]?.text ?? "—";
   const taskName = (task: ScheduleTask) =>
     task.service === "custom"
@@ -106,7 +105,7 @@ export function ScheduleStep() {
         <div className="flex flex-col gap-3">
           <h2 className="text-body font-bold text-text-heading">{t("plan.schedule.chooseDate")}</h2>
           {booked(active) ? (
-            <AvailabilityMonth value={active.slot.date} capacity={capacity} onChange={(date) => set({ date })} />
+            <AvailabilityMonth value={active.slot.date} onChange={(date) => set({ date })} />
           ) : (
             <PreferredMonth value={active.slot.date} onChange={(date) => set({ date })} />
           )}
@@ -270,13 +269,18 @@ function shiftCursor(current: { year: number; month: number }, by: number) {
   return { year: next.getUTCFullYear(), month: next.getUTCMonth() + 1 };
 }
 
-function AvailabilityMonth({ value, capacity, onChange }: { value: string; capacity: number; onChange: (iso: string) => void }) {
+/**
+ * The days a booked job can be placed on: open working days after the lead
+ * time — no Sundays, no public holidays, no days the office closed. There is
+ * no daily limit, so every open day is simply free.
+ */
+function AvailabilityMonth({ value, onChange }: { value: string; onChange: (iso: string) => void }) {
   const { t } = useI18n();
   const [cursor, setCursor] = useMonthCursor(value);
-  const { data, isLoading, isError } = useLiveAvailability(cursor.year, cursor.month, capacity);
+  const { data, isLoading, isError } = useLiveAvailability(cursor.year, cursor.month);
 
   const days = useMemo(() => {
-    const map = new Map<string, { status: string; remainingCapacity: number }>();
+    const map = new Map<string, { status: string }>();
     for (const day of data?.days ?? []) map.set(String(day.date), day);
     return map;
   }, [data]);
@@ -289,7 +293,7 @@ function AvailabilityMonth({ value, capacity, onChange }: { value: string; capac
         value={value}
         busy={isLoading}
         open={(iso) => days.get(iso)?.status === "free"}
-        marker={(iso) => ((days.get(iso)?.remainingCapacity ?? 0) <= 1 ? "limited" : "free")}
+        marker={(iso) => (days.get(iso)?.status === "free" ? "free" : null)}
         onShift={(by) => setCursor((current) => shiftCursor(current, by))}
         onChange={onChange}
       />

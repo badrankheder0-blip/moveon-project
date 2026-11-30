@@ -1,10 +1,13 @@
 import {
   ADMIN_PAGES,
+  APPROVAL_PAGES,
   checkMediaUpload,
   ROLES,
   canManageAccount,
+  isApprovalPage,
   usesPagePermissions,
   type AdminPage,
+  type ApprovalPage,
   type Role,
 } from "@mon/core";
 import {
@@ -233,6 +236,7 @@ const managedColumns = {
   role: users.role,
   status: users.status,
   pagePermissions: users.pagePermissions,
+  approvalPages: users.approvalPages,
   lastLoginAt: users.lastLoginAt,
   createdAt: users.createdAt,
 };
@@ -267,11 +271,24 @@ usersRouter.get(
   }),
 );
 
-type ManagedRow = { role: Role; pagePermissions: unknown } & Record<string, unknown>;
+type ManagedRow = { role: Role; pagePermissions: unknown; approvalPages: unknown } & Record<string, unknown>;
 
-/** The stored page list as it applies to the account's role. */
-function present<T extends ManagedRow>(row: T): T & { pagePermissions: AdminPage[] | null } {
-  return { ...row, pagePermissions: pagesFor(row.role, row.pagePermissions) };
+/**
+ * The stored page list as it applies to the account's role, and the approval
+ * pages (known keys only; the owner's own list is empty because the owner
+ * never waits for anyone).
+ */
+function present<T extends ManagedRow>(row: T): T & { pagePermissions: AdminPage[] | null; approvalPages: ApprovalPage[] } {
+  const approvalPages = row.role === "super_admin" || !Array.isArray(row.approvalPages) ? [] : row.approvalPages.filter(isApprovalPage);
+  return { ...row, pagePermissions: pagesFor(row.role, row.pagePermissions), approvalPages };
+}
+
+/** Which of the approval pages wait for the owner: set by the owner alone. */
+const approvalList = z.array(z.enum(APPROVAL_PAGES)).max(APPROVAL_PAGES.length);
+
+/** Removes duplicates and keeps a fixed order, so equal lists compare equal. */
+function normaliseApprovals(pages: readonly ApprovalPage[]): ApprovalPage[] {
+  return APPROVAL_PAGES.filter((page) => pages.includes(page));
 }
 
 /**
@@ -314,6 +331,8 @@ const createUserBody = z.object({
   password: z.string().min(PASSWORD_MIN_LENGTH).max(PASSWORD_MAX_LENGTH).optional(),
   /** For a "Selected pages" member: the pages they may open. */
   pagePermissions: pageList.nullable().optional(),
+  /** Owner only: which approval pages wait for the owner. Absent = both, the safe default. */
+  approvalPages: approvalList.optional(),
 });
 
 usersRouter.post(
@@ -343,6 +362,13 @@ usersRouter.post(
     const pagePermissions =
       usesPagePermissions(body.role) && body.pagePermissions ? normalisePages(body.pagePermissions) : null;
 
+    // Whether this person's money actions wait for approval is the owner's
+    // call: anyone else creating an account gets the safe default, both pages.
+    if (body.approvalPages !== undefined && actorRole !== "super_admin") {
+      throw AppError.forbidden("Only the owner decides which actions need approval.");
+    }
+    const approvalPages = normaliseApprovals(body.approvalPages ?? [...APPROVAL_PAGES]);
+
     const generated = body.password === undefined;
     const password = body.password ?? generateTemporaryPassword();
 
@@ -355,6 +381,7 @@ usersRouter.post(
         phone: body.phone ?? null,
         role: body.role,
         pagePermissions,
+        approvalPages,
         locale: body.locale,
         // Somebody with `users.write` vouched for this address by typing it.
         // Mailing a confirmation link to prove an address an administrator
@@ -376,9 +403,11 @@ usersRouter.post(
       // The role and pages are the part worth being able to answer questions
       // about later — "who gave this person the pricing page, and when". The
       // password is not recorded in any form.
+      entityLabel: created.email,
       changes: {
         role: { from: null, to: created.role },
         ...(pagePermissions ? { pagePermissions: { from: null, to: pagePermissions } } : {}),
+        approvalPages: { from: null, to: approvalPages },
         email: created.email,
       },
       ipAddress: req.ip,
@@ -420,6 +449,8 @@ const updateUserBody = z
     role: z.enum(ROLES).optional(),
     status: z.enum(["active", "blocked"]).optional(),
     pagePermissions: pageList.nullable().optional(),
+    /** Owner only. */
+    approvalPages: approvalList.optional(),
     password: z.string().min(PASSWORD_MIN_LENGTH).max(PASSWORD_MAX_LENGTH).optional(),
   })
   .refine((body) => Object.values(body).some((value) => value !== undefined), "Nothing to change.");
@@ -438,9 +469,13 @@ usersRouter.patch(
 
     if (
       self &&
-      (body.role !== undefined || body.status !== undefined || body.pagePermissions !== undefined)
+      (body.role !== undefined || body.status !== undefined || body.pagePermissions !== undefined || body.approvalPages !== undefined)
     ) {
       throw AppError.unprocessable("You cannot change your own access or switch yourself off.");
+    }
+
+    if (body.approvalPages !== undefined && actorRole !== "super_admin") {
+      throw AppError.forbidden("Only the owner decides which actions need approval.");
     }
 
     if (self && body.password !== undefined) {
@@ -488,6 +523,7 @@ usersRouter.patch(
         ...(body.role !== undefined ? { role: body.role } : {}),
         ...(body.status !== undefined ? { status: body.status } : {}),
         ...(body.password !== undefined ? { passwordHash: await hashPassword(body.password) } : {}),
+        ...(body.approvalPages !== undefined ? { approvalPages: normaliseApprovals(body.approvalPages) } : {}),
         pagePermissions,
         updatedAt: new Date(),
       })
@@ -508,14 +544,19 @@ usersRouter.patch(
 
     const pagesBefore = pagesFor(before.role, before.pagePermissions);
     const pagesChanged = JSON.stringify(pagesBefore) !== JSON.stringify(pagePermissions);
+    const approvalsBefore = normaliseApprovals((Array.isArray(before.approvalPages) ? before.approvalPages : []).filter(isApprovalPage));
+    const approvalsAfter = body.approvalPages !== undefined ? normaliseApprovals(body.approvalPages) : approvalsBefore;
+    const approvalsChanged = JSON.stringify(approvalsBefore) !== JSON.stringify(approvalsAfter);
 
     await recordAudit({
       actor: { id: req.user!.id, email: req.user!.email },
       action: "user.updated",
       entityType: "user",
       entityId: id,
+      entityLabel: updated.email,
       changes: {
         ...(body.role !== undefined && body.role !== before.role ? { role: { from: before.role, to: body.role } } : {}),
+        ...(approvalsChanged ? { approvalPages: { from: approvalsBefore, to: approvalsAfter } } : {}),
         ...(body.status !== undefined && body.status !== before.status
           ? { status: { from: before.status, to: body.status } }
           : {}),
@@ -588,6 +629,7 @@ usersRouter.delete(
       action: "user.deleted",
       entityType: "user",
       entityId: id,
+      entityLabel: before.email,
       changes: { email: before.email, role: before.role },
       ipAddress: req.ip,
       requestId: req.requestId,

@@ -14,6 +14,7 @@ import { optionalAuth } from "../../middleware/require-auth.js";
 import { validate } from "../../middleware/validate.js";
 import { recordAudit } from "../audit/audit.service.js";
 import { businessDay, defaultVatRate, guessService, nextQuoteNumber } from "../sales-quotes/sales-quotes.service.js";
+import { assertServedAddresses } from "../zones/zones.service.js";
 import { nameParts } from "../../lib/names.js";
 
 /**
@@ -110,6 +111,11 @@ requestsRouter.post(
   validate({ body: requestBody }),
   asyncHandler(async (req, res) => {
     const body = req.body as RequestBody;
+
+    // Every address must lie in a service area, as for a booking: a request
+    // from somewhere no team serves is refused (OUTSIDE_SERVICE_AREA) and
+    // nothing is filed.
+    await assertServedAddresses([...new Set(body.jobs.map((job) => job.address))]);
 
     const [office] = await db
       .select({ value: schema.siteSettings.value })

@@ -374,6 +374,9 @@ export function Planner({
     switch (caught.code) {
       case "SLOT_TAKEN":
         return t("plan.submit.slotTaken");
+      // The server's own service-area check: an address outside every zone.
+      case "OUTSIDE_SERVICE_AREA":
+        return t("plan.error.outsideArea");
       case "QUOTE_EXPIRED":
       case "QUOTE_ALREADY_USED":
         return t("plan.submit.quoteStale");

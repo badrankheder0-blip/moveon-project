@@ -3,10 +3,12 @@
 import {
   ADMIN_PAGE_GROUPS,
   ADMIN_PAGES,
+  APPROVAL_PAGES,
   PASSWORD_MIN_LENGTH,
   can as roleCan,
   canManageAccount,
   type AdminPage,
+  type ApprovalPage,
   type Role,
 } from "@mon/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -89,7 +91,7 @@ const TEXT = defineText({
   allPages: { de: "Alle Seiten", en: "All pages", ar: "كل الصفحات", tr: "Tüm sayfalar" },
   active: { de: "AKTIV", en: "ACTIVE", ar: "مفعّل", tr: "AKTİF" },
   last: { de: "LETZTE ANMELDUNG", en: "LAST SIGN-IN", ar: "آخر دخول", tr: "SON GİRİŞ" },
-  never: { de: "Nie", en: "Never", ar: "أبداً", tr: "Hiç" },
+  never: { de: "Nie", en: "Never", ar: "لم يدخل بعد", tr: "Hiç" },
   you: { de: "Sie", en: "You", ar: "أنت", tr: "Siz" },
   save: { de: "Konto speichern", en: "Save account", ar: "حفظ الحساب", tr: "Hesabı kaydet" },
   create: { de: "Konto anlegen", en: "Create account", ar: "إنشاء الحساب", tr: "Hesap oluştur" },
@@ -101,24 +103,24 @@ const TEXT = defineText({
   switchedOff: {
     de: "Konto ausgeschaltet. Die Person kann sich nicht mehr anmelden.",
     en: "Account switched off. The person can no longer sign in.",
-    ar: "تم إيقاف الحساب. لن يتمكن الشخص من الدخول.",
+    ar: "تم تعطيل الحساب، ولن يتمكن صاحبه من تسجيل الدخول.",
     tr: "Hesap kapatıldı. Kişi artık giriş yapamaz.",
   },
   deleted: { de: "Konto gelöscht.", en: "Account deleted.", ar: "تم حذف الحساب.", tr: "Hesap silindi." },
   done: {
     de: "Konto bereit. Geben Sie diese Anmeldedaten weiter. Das Passwort wird nur jetzt angezeigt.",
     en: "Account ready. Share these sign-in details. The password is shown only now.",
-    ar: "الحساب جاهز. أرسل بيانات الدخول هذه. كلمة المرور تظهر الآن فقط.",
+    ar: "الحساب جاهز. شارك بيانات الدخول هذه، فكلمة المرور لن تظهر مرة أخرى.",
     tr: "Hesap hazır. Bu giriş bilgilerini paylaşın. Şifre yalnızca şimdi gösteriliyor.",
   },
   copy: { de: "Daten kopieren", en: "Copy details", ar: "نسخ البيانات", tr: "Bilgileri kopyala" },
   copied: { de: "Kopiert", en: "Copied", ar: "تم النسخ", tr: "Kopyalandı" },
   errName: { de: "Geben Sie einen Namen ein.", en: "Enter a name.", ar: "أدخل الاسم.", tr: "Bir ad girin." },
-  errEmail: { de: "Geben Sie eine gültige E-Mail ein.", en: "Enter a valid email.", ar: "أدخل بريداً صحيحاً.", tr: "Geçerli bir e-posta girin." },
+  errEmail: { de: "Geben Sie eine gültige E-Mail ein.", en: "Enter a valid email.", ar: "أدخل بريداً إلكترونياً صحيحاً.", tr: "Geçerli bir e-posta girin." },
   errDup: {
     de: "Ein Konto mit dieser E-Mail gibt es bereits.",
     en: "An account with this email already exists.",
-    ar: "يوجد حساب بهذا البريد.",
+    ar: "يوجد حساب بهذا البريد الإلكتروني مسبقاً.",
     tr: "Bu e-postayla bir hesap zaten var.",
   },
   errPass: {
@@ -137,19 +139,19 @@ const TEXT = defineText({
   errDel: {
     de: "Dieses Konto hat Aufträge. Schalten Sie es stattdessen aus.",
     en: "This account has orders attached. Switch it off instead.",
-    ar: "لهذا الحساب طلبات مرتبطة. أوقفه بدلاً من حذفه.",
+    ar: "هذا الحساب مرتبط بطلبات. عطّله بدلاً من حذفه.",
     tr: "Bu hesaba bağlı siparişler var. Bunun yerine kapatın.",
   },
   confirmDel: {
     de: "Dieses Konto löschen? Die Person kann sich danach nicht mehr anmelden.",
     en: "Delete this account? The person will no longer be able to sign in.",
-    ar: "حذف هذا الحساب؟ لن يتمكن الشخص من الدخول بعد الآن.",
+    ar: "هل تريد حذف هذا الحساب؟ لن يتمكن صاحبه من تسجيل الدخول بعد الآن.",
     tr: "Bu hesap silinsin mi? Kişi artık giriş yapamayacak.",
   },
   note: {
     de: "Ausgeschaltete Konten können sich erst wieder anmelden, wenn sie eingeschaltet werden. Ein Passwort wird nur einmal angezeigt, wenn es gesetzt wird.",
     en: "Switched-off accounts cannot sign in until they are switched on again. A password is shown once, when it is set.",
-    ar: "الحسابات الموقوفة لا تستطيع الدخول حتى يُعاد تفعيلها. كلمة المرور تظهر مرة واحدة فقط عند تعيينها.",
+    ar: "الحسابات المعطّلة لا يمكنها تسجيل الدخول حتى يُعاد تفعيلها. تظهر كلمة المرور مرة واحدة فقط عند تعيينها.",
     tr: "Kapatılan hesaplar yeniden açılana kadar giriş yapamaz. Şifre yalnızca belirlendiğinde bir kez gösterilir.",
   },
   loadFailed: {
@@ -157,6 +159,25 @@ const TEXT = defineText({
     en: "The accounts could not be loaded.",
     ar: "تعذّر تحميل الحسابات.",
     tr: "Hesaplar yüklenemedi.",
+  },
+  approvalTitle: { de: "FREIGABE DURCH DEN INHABER", en: "OWNER APPROVAL", ar: "موافقة المالك", tr: "SAHİP ONAYI" },
+  approvalNeeded: {
+    de: "Import/Export braucht Freigabe des Inhabers",
+    en: "Requires Super Admin approval for import/export",
+    ar: "الاستيراد والتصدير يحتاجان موافقة المالك",
+    tr: "İçe/dışa aktarma sahibin onayını gerektirir",
+  },
+  approvalInvoices: {
+    de: "Rechnungen ausstellen oder ändern, Barzahlungen bestätigen und der DATEV-Export werden erst nach Ihrer Freigabe wirksam.",
+    en: "Issuing or changing invoices, confirming cash payments and the DATEV export take effect only after your approval.",
+    ar: "إصدار الفواتير أو تعديلها، وتأكيد الدفعات النقدية، وتصدير DATEV لا تُنفَّذ إلا بعد موافقتك.",
+    tr: "Fatura kesme veya değiştirme, nakit ödemeyi onaylama ve DATEV dışa aktarımı ancak onayınızdan sonra geçerli olur.",
+  },
+  approvalReports: {
+    de: "Der CSV-Export der Berichte wird erst nach Ihrer Freigabe möglich.",
+    en: "Exporting reports as CSV is possible only after your approval.",
+    ar: "تصدير التقارير بصيغة CSV لا يتم إلا بعد موافقتك.",
+    tr: "Raporların CSV olarak dışa aktarılması ancak onayınızdan sonra mümkün olur.",
   },
 });
 
@@ -178,6 +199,7 @@ interface Account {
   role: Role;
   status: "active" | "blocked";
   pagePermissions: AdminPage[] | null;
+  approvalPages?: ApprovalPage[];
   lastLoginAt: string | null;
   createdAt: string;
 }
@@ -188,9 +210,22 @@ interface Draft {
   email: string;
   access: Access;
   pages: AdminPage[];
+  /** Which of Invoices / Reports wait for the owner's approval (the owner sets it). */
+  approvals: ApprovalPage[];
   pass: string;
   show: boolean;
 }
+
+/**
+ * The approval pages this account can actually use: both for full access, the
+ * ticked ones for a member. Approval only means something on a page someone
+ * can open.
+ */
+function approvalPagesShown(draft: Pick<Draft, "access" | "pages">): ApprovalPage[] {
+  return APPROVAL_PAGES.filter((page) => draft.access === "admin" || draft.pages.includes(page));
+}
+
+const sameList = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((item) => b.includes(item));
 
 interface Done {
   name: string;
@@ -271,6 +306,9 @@ export default function UsersPage() {
           role: member ? "operator" : "admin",
           locale,
           ...(member ? { pagePermissions: d.pages } : {}),
+          // Only the owner may say which actions wait for approval; anyone else's
+          // new account gets the safe default (both) from the API.
+          ...(amOwner ? { approvalPages: d.approvals } : {}),
           ...(d.pass ? { password: d.pass } : {}),
         });
         return { pass: d.pass || result.temporaryPassword || "" };
@@ -287,6 +325,7 @@ export default function UsersPage() {
         // A member keeps whichever member role they had; full access steps down to operator.
         if (member && !wasMember) body.role = "operator";
         if (member) body.pagePermissions = d.pages;
+        if (amOwner && !sameList(d.approvals, before.approvalPages ?? [...APPROVAL_PAGES])) body.approvalPages = d.approvals;
       }
       if (d.pass && !self) body.password = d.pass;
 
@@ -333,10 +372,11 @@ export default function UsersPage() {
             email: account.email,
             access: accessOf(account.role),
             pages: pagesOf(account),
+            approvals: account.approvalPages ?? [...APPROVAL_PAGES],
             pass: "",
             show: false,
           }
-        : { id: null, name: "", email: "", access: "member", pages: ["overview", "orders", "calendar"], pass: generatePassword(), show: true },
+        : { id: null, name: "", email: "", access: "member", pages: ["overview", "orders", "calendar"], approvals: [...APPROVAL_PAGES], pass: generatePassword(), show: true },
     );
   };
 
@@ -791,6 +831,39 @@ function AccountDialog({
                   </div>
                 </div>
               ))}
+            </div>
+          ) : null}
+
+          {/* The owner decides whose money actions wait for him: only on the
+              important pages (Invoices, Reports), never on the others. */}
+          {showAccess && amOwner && approvalPagesShown(draft).length > 0 ? (
+            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              <span style={eyebrow}>{tx("approvalTitle")}</span>
+              {approvalPagesShown(draft).map((page) => {
+                const on = draft.approvals.includes(page);
+                return (
+                  <button
+                    key={page}
+                    type="button"
+                    role="checkbox"
+                    aria-checked={on}
+                    onClick={() => onChange({ approvals: on ? draft.approvals.filter((p) => p !== page) : [...draft.approvals, page] })}
+                    style={{ display: "flex", alignItems: "flex-start", gap: 10, padding: "11px 13px", border: `1px solid ${on ? "#d71635" : "#e3e5de"}`, borderRadius: 9, background: on ? "#fff6f6" : "#ffffff", color: "#252b28", textAlign: "start" }}
+                  >
+                    <span style={{ width: 16, height: 16, marginTop: 1, borderRadius: 4, border: `1.5px solid ${on ? "#d71635" : "#cfd3cb"}`, background: on ? "#d71635" : "#ffffff", display: "grid", placeItems: "center", flex: "none", color: "#ffffff" }}>
+                      <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d="M5 12l5 5L20 7" />
+                      </svg>
+                    </span>
+                    <span style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+                      <b style={{ fontSize: 12.5, fontWeight: 650 }}>
+                        {nx(page)} · {tx("approvalNeeded")}
+                      </b>
+                      <small style={{ fontSize: 11.5, color: "#737870", lineHeight: 1.4 }}>{tx(page === "invoices" ? "approvalInvoices" : "approvalReports")}</small>
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           ) : null}
         </div>

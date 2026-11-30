@@ -140,7 +140,8 @@ const ADMIN: readonly Permission[] = [
   "users.read",
   "users.write",
   "settings.write",
-  "audit.read",
+  // `audit.read` is deliberately NOT here: the audit trail is the owner's
+  // record of what everyone else did, so only the super admin may read it.
 ];
 
 /**
@@ -275,6 +276,37 @@ export const PAGE_CAPABILITIES: Record<AdminPage, readonly Permission[]> = {
 /** Type guard for page keys arriving from the database or a request. */
 export function isAdminPage(value: unknown): value is AdminPage {
   return typeof value === "string" && (ADMIN_PAGES as readonly string[]).includes(value);
+}
+
+// ── Super-admin approval ──────────────────────────────────────────────────
+
+/**
+ * The pages whose sensitive money actions can be held for the owner's
+ * approval: issuing or changing an invoice, confirming a payment by hand and
+ * exporting financial data (Invoices), and exporting reports (Reports).
+ *
+ * Deliberately only these two. Every other page works as it always did.
+ */
+export const APPROVAL_PAGES = ["invoices", "reports"] as const;
+
+export type ApprovalPage = (typeof APPROVAL_PAGES)[number];
+
+/** Type guard for approval page keys arriving from the database or a request. */
+export function isApprovalPage(value: unknown): value is ApprovalPage {
+  return typeof value === "string" && (APPROVAL_PAGES as readonly string[]).includes(value);
+}
+
+/**
+ * Whether an account's action on `page` must wait for the owner.
+ *
+ * The owner never waits. Everyone else waits when the page is in their
+ * approval list — which, for an account nobody has configured yet, is every
+ * approval page (the safe default the database column carries).
+ */
+export function needsApproval(role: Role, approvalPages: readonly string[] | null | undefined, page: ApprovalPage): boolean {
+  if (role === "super_admin") return false;
+  if (!Array.isArray(approvalPages)) return true;
+  return approvalPages.includes(page);
 }
 
 /**
