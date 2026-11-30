@@ -25,14 +25,23 @@ export interface FlowQuestion {
   options?: L4[];
 }
 
+/** The planner's own blocks a custom service's step can show before its questions. */
+export type StepBlock = "address" | "access";
+
 export interface FlowStepConfig {
-  /** A planner step id ("home", "schedule"…), or "questions" for a custom service's own step. */
+  /**
+   * A planner step id ("home", "schedule"…) for a built-in service. For a
+   * custom service, one of its own steps: "questions" (its first step, as
+   * every service published before steps existed has it) or `s<random>`.
+   */
   id: string;
   title?: L4;
   hint?: L4;
   /** The step's built-in answers the office needs (Services → Booking flow). */
   required?: string[];
   questions?: FlowQuestion[];
+  /** A custom service's step only: where the service happens, and how to reach it. */
+  blocks?: StepBlock[];
 }
 
 export interface CatalogService {
@@ -171,8 +180,59 @@ export const textAny = (text: L4 | undefined, locale: Locale): string =>
 /** How a chosen option is stored: its German wording (the office's language), or any. */
 export const optionValue = (option: L4): string => textAny(option, "de");
 
-export const customStepId = (key: string): StepId => `svc-${key}`;
-export const customKeyOf = (step: string): string | null => (step.startsWith("svc-") ? step.slice(4) : null);
+/**
+ * A custom service's first step, as every service published before steps
+ * existed has it. Its planner step stays `svc-<key>`, so a plan saved then and
+ * a `?step=svc-<key>` link still land on it.
+ */
+const FIRST_ENTRY = "questions";
+
+/**
+ * The planner step of a custom service's flow entry: `svc-<key>` for the
+ * "questions" entry, `svc-<key>.<entry id>` for any other. A service key never
+ * holds a ".", so the key is always what comes before the first one.
+ */
+export const customStepId = (key: string, entryId: string = FIRST_ENTRY): StepId =>
+  entryId === FIRST_ENTRY ? `svc-${key}` : `svc-${key}.${entryId}`;
+export const customKeyOf = (step: string): string | null => (step.startsWith("svc-") ? step.slice(4).split(".")[0]! : null);
+/** The flow entry a custom service's planner step shows. */
+export const customEntryOf = (step: string): string => {
+  const dot = step.indexOf(".");
+  return dot < 0 ? FIRST_ENTRY : step.slice(dot + 1);
+};
+
+/** A custom service's steps in the office's order; one published with none still gets its first. */
+export function customEntries(service: CatalogService | undefined): FlowStepConfig[] {
+  return service && service.flow.length > 0 ? service.flow : [{ id: FIRST_ENTRY }];
+}
+
+export const hasBlock = (entry: FlowStepConfig | undefined, block: StepBlock): boolean => entry?.blocks?.includes(block) ?? false;
+
+/** The planner step of a custom service that holds this block, or null when none does. */
+export function customBlockStep(catalog: BookingCatalog, key: string, block: StepBlock): StepId | null {
+  const entry = customEntries(findService(catalog, key)).find((item) => hasBlock(item, block));
+  return entry ? customStepId(key, entry.id) : null;
+}
+
+export interface CustomStepInfo {
+  key: string;
+  service: CatalogService | undefined;
+  entry: FlowStepConfig;
+  /** Its position among the service's steps, from 0. */
+  index: number;
+  count: number;
+}
+
+/** What a custom service's planner step shows, or null for a step that is not one. */
+export function customStepInfo(catalog: BookingCatalog, step: string): CustomStepInfo | null {
+  const key = customKeyOf(step);
+  if (!key) return null;
+  const service = findService(catalog, key);
+  const entries = customEntries(service);
+  const entryId = customEntryOf(step);
+  const index = Math.max(0, entries.findIndex((entry) => entry.id === entryId));
+  return { key, service, entry: entries[index] ?? { id: entryId }, index, count: entries.length };
+}
 
 /** The answer key a question is stored and sent under. */
 export const answerKey = (flowStepId: string, questionId: string) => `extra.${flowStepId}.${questionId}`;
@@ -198,9 +258,9 @@ export function selectedCatalogServices(plan: Plan, catalog: BookingCatalog): Ca
   return [...builtins, ...custom];
 }
 
-/** The planner step a flow entry belongs to. */
+/** The planner step a flow entry belongs to: a custom service's are all its own. */
 function plannerStep(service: CatalogService, entryId: string): string {
-  return !service.isBuiltin && entryId === "questions" ? customStepId(service.key) : entryId;
+  return service.isBuiltin ? entryId : customStepId(service.key, entryId);
 }
 
 /** The selected services' flow entries for one planner step. */

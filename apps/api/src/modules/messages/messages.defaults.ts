@@ -1,10 +1,11 @@
 import type { Localized } from "@mon/db/schema";
 
 /**
- * The six automatic customer messages, as the admin prototype ships them:
+ * The six built-in customer messages, as the admin prototype ships them:
  * when each goes out, the channels it starts with and its words in the four
  * site languages. Written to `message_templates` the first time the screen is
- * opened; from then on the office's edits are what is sent.
+ * opened; from then on the office's edits are what is sent. Messages the
+ * office writes itself live only in the table ("custom:<uuid>").
  */
 
 export const TEMPLATE_KEYS = [
@@ -18,21 +19,69 @@ export const TEMPLATE_KEYS = [
 
 export type TemplateKey = (typeof TEMPLATE_KEYS)[number];
 
+export const isTemplateKey = (key: string): key is TemplateKey => (TEMPLATE_KEYS as readonly string[]).includes(key);
+
+/** A message the office wrote itself is stored as "custom:<uuid>". */
+export const CUSTOM_PREFIX = "custom:";
+
 export const CHANNELS = ["email", "sms", "whatsapp"] as const;
 export type Channel = (typeof CHANNELS)[number];
 
+/**
+ * When a message goes out. Every message, built-in or written by the office,
+ * has one; everything enabled on a trigger is sent when it fires.
+ *
+ *  - booking_confirmed: an order is confirmed, or a quote is accepted;
+ *  - day_before: from 18:00 Berlin time the day before a confirmed job;
+ *  - crew_on_way: no event fires it yet (the crew app has no "set off" step);
+ *  - invoice_sent: the Invoices screen's "Send";
+ *  - invoice_overdue: seven days after an unpaid invoice fell due;
+ *  - after_service: a day after the job was completed, without a review yet.
+ */
+export const TRIGGERS = ["booking_confirmed", "day_before", "crew_on_way", "invoice_sent", "invoice_overdue", "after_service"] as const;
+export type Trigger = (typeof TRIGGERS)[number];
+
+export const isTrigger = (value: string): value is Trigger => (TRIGGERS as readonly string[]).includes(value);
+
 /** The variables a template may use, in the order the editor offers them. */
 export const VARIABLES = ["name", "ref", "service", "date", "time", "total", "invoice", "due", "link"] as const;
+
+/**
+ * The four built-in categories, seeded by migration 0023 with these ids. They
+ * can be renamed, never deleted.
+ */
+export const SYSTEM_CATEGORY_IDS = {
+  booking: "a1c0f5e2-6b1d-4c7e-9a10-000000000001",
+  dayOfService: "a1c0f5e2-6b1d-4c7e-9a10-000000000002",
+  invoices: "a1c0f5e2-6b1d-4c7e-9a10-000000000003",
+  afterService: "a1c0f5e2-6b1d-4c7e-9a10-000000000004",
+} as const;
+
+export const SYSTEM_CATEGORY_DEFAULTS: { id: string; name: Required<Localized>; sortOrder: number }[] = [
+  { id: SYSTEM_CATEGORY_IDS.booking, name: { de: "Buchung", en: "Booking", ar: "الحجز", tr: "Rezervasyon" }, sortOrder: 1 },
+  { id: SYSTEM_CATEGORY_IDS.dayOfService, name: { de: "Am Tag des Einsatzes", en: "Day of service", ar: "يوم الخدمة", tr: "Hizmet günü" }, sortOrder: 2 },
+  { id: SYSTEM_CATEGORY_IDS.invoices, name: { de: "Rechnungen & Zahlungen", en: "Invoices & payments", ar: "الفواتير والدفعات", tr: "Faturalar ve ödemeler" }, sortOrder: 3 },
+  { id: SYSTEM_CATEGORY_IDS.afterService, name: { de: "Nach dem Einsatz", en: "After the service", ar: "بعد الخدمة", tr: "Hizmetten sonra" }, sortOrder: 4 },
+];
 
 export interface TemplateDefault {
   isEnabled: boolean;
   channels: Channel[];
   subject: Required<Localized>;
   body: Required<Localized>;
+  categoryId: string;
+  /** Fixed for a built-in message. */
+  trigger: Trigger;
+  isSystem: true;
+  sortOrder: number;
 }
 
 export const TEMPLATE_DEFAULTS: Record<TemplateKey, TemplateDefault> = {
   booking_confirmed: {
+    categoryId: SYSTEM_CATEGORY_IDS.booking,
+    trigger: "booking_confirmed",
+    isSystem: true,
+    sortOrder: 1,
     isEnabled: true,
     channels: ["email", "whatsapp"],
     subject: {
@@ -49,6 +98,10 @@ export const TEMPLATE_DEFAULTS: Record<TemplateKey, TemplateDefault> = {
     },
   },
   reminder: {
+    categoryId: SYSTEM_CATEGORY_IDS.dayOfService,
+    trigger: "day_before",
+    isSystem: true,
+    sortOrder: 2,
     isEnabled: true,
     channels: ["sms", "whatsapp"],
     subject: {
@@ -65,6 +118,10 @@ export const TEMPLATE_DEFAULTS: Record<TemplateKey, TemplateDefault> = {
     },
   },
   crew_on_way: {
+    categoryId: SYSTEM_CATEGORY_IDS.dayOfService,
+    trigger: "crew_on_way",
+    isSystem: true,
+    sortOrder: 3,
     isEnabled: true,
     channels: ["sms", "whatsapp"],
     subject: {
@@ -81,6 +138,10 @@ export const TEMPLATE_DEFAULTS: Record<TemplateKey, TemplateDefault> = {
     },
   },
   invoice_sent: {
+    categoryId: SYSTEM_CATEGORY_IDS.invoices,
+    trigger: "invoice_sent",
+    isSystem: true,
+    sortOrder: 4,
     isEnabled: true,
     channels: ["email"],
     subject: {
@@ -97,6 +158,10 @@ export const TEMPLATE_DEFAULTS: Record<TemplateKey, TemplateDefault> = {
     },
   },
   payment_reminder: {
+    categoryId: SYSTEM_CATEGORY_IDS.invoices,
+    trigger: "invoice_overdue",
+    isSystem: true,
+    sortOrder: 5,
     isEnabled: false,
     channels: ["email"],
     subject: {
@@ -113,6 +178,10 @@ export const TEMPLATE_DEFAULTS: Record<TemplateKey, TemplateDefault> = {
     },
   },
   review_request: {
+    categoryId: SYSTEM_CATEGORY_IDS.afterService,
+    trigger: "after_service",
+    isSystem: true,
+    sortOrder: 6,
     isEnabled: true,
     channels: ["email", "whatsapp"],
     subject: {

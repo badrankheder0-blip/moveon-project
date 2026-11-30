@@ -216,7 +216,9 @@ export function isRole(value: unknown): value is Role {
  * page you can be handed, only something that comes with full access.
  */
 export const ADMIN_PAGE_GROUPS = [
-  { key: "grpOps", pages: ["overview", "orders", "quotes", "inbox", "calendar", "map", "staff", "customers"] },
+  // The old "overview" page is gone (its figures live in Reports/Statistics);
+  // a stored "overview" key is ignored like any other unknown key.
+  { key: "grpOps", pages: ["orders", "quotes", "inbox", "calendar", "map", "staff", "customers"] },
   { key: "grpBiz", pages: ["invoices", "reports", "claims", "reviews", "messages", "notify"] },
   { key: "grpCat", pages: ["services", "pricing", "zones", "discounts"] },
   { key: "grpSite", pages: ["pages", "home", "site", "faq", "jobs", "content"] },
@@ -240,7 +242,6 @@ export const ADMIN_PAGES: readonly AdminPage[] = ADMIN_PAGE_GROUPS.flatMap((grou
  * would be a promise the server could not keep.
  */
 export const PAGE_CAPABILITIES: Record<AdminPage, readonly Permission[]> = {
-  overview: ["orders.read"],
   orders: ["orders.read", "orders.write", "orders.assign", "orders.cancel", "quotes.read"],
   // Accepting a quote turns it into an order.
   quotes: ["quotes.read", "orders.write"],

@@ -7,7 +7,7 @@ import { z } from "zod";
 import { AppError } from "../../lib/errors.js";
 import { asyncHandler } from "../../middleware/error-handler.js";
 import { requireAuth } from "../../middleware/require-auth.js";
-import { requirePermission } from "../../middleware/require-permission.js";
+import { requireAnyPermission } from "../../middleware/require-permission.js";
 import { validate, validatedQuery } from "../../middleware/validate.js";
 
 const { orders, teams, leads, dateChangeRequests, approvalRequests } = schema;
@@ -61,9 +61,11 @@ const overviewQuery = z.object({
 /** "2026-10-25" for a Date, in UTC, the way `date` columns compare. */
 const isoDay = (date: Date) => date.toISOString().slice(0, 10);
 
+// Read by the Statistics page (the old overview's figures live there now), so
+// whoever may open Statistics (`payments.read`) may read it too.
 adminRouter.get(
   "/overview",
-  requirePermission("orders.read"),
+  requireAnyPermission("orders.read", "payments.read"),
   validate({ query: overviewQuery }),
   asyncHandler(async (req, res) => {
     const { days } = validatedQuery<z.infer<typeof overviewQuery>>(req);

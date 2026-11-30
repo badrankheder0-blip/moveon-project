@@ -12,6 +12,7 @@ import {
   isBusiness,
   locationKeys,
   movingSelected,
+  ownAddressServices,
   uid,
   validAddress,
   type LocatedService,
@@ -301,14 +302,16 @@ export function AreaError({ addressKey }: { addressKey: string }) {
 
 export function AddressStep() {
   const { t } = useI18n();
-  const { plan, dispatch, errors, addressLabel } = usePlanner();
+  const { plan, dispatch, errors, addressLabel, catalog } = usePlanner();
 
   const moving = movingSelected(plan);
   const primary = moving ? ["from", "to"] : ["service"];
   // A private plan without a move asks for each service's places instead.
   const showPrimary = moving || isBusiness(plan);
   const located = isBusiness(plan) ? [] : LOCATED_SERVICES.filter((service) => plan.services[service]);
-  const custom = isBusiness(plan) ? [] : plan.customServices;
+  // A custom service with an address block asks for its place on its own step.
+  const ownStep = ownAddressServices(plan, catalog);
+  const custom = isBusiness(plan) ? [] : plan.customServices.filter((key) => !ownStep.includes(key));
   const [picking, setPicking] = useState<{ key: string; title: string } | null>(null);
 
   const points: MapPoint[] = Object.entries(plan.addresses)
@@ -552,8 +555,12 @@ function ServiceLocations({ service }: { service: LocatedService }) {
  * Where a service the office added happens: one of the plan's addresses, or
  * a new one. One place per custom service — the team visits or calls about
  * it before pricing anything.
+ *
+ * Drawn on the Address step beside the other services, or — `own` — as the
+ * address block of the service's own step (Dashboard → Services), where the
+ * step's header already names the service and this asks "Where?".
  */
-function CustomLocation({ serviceKey }: { serviceKey: string }) {
+export function CustomLocation({ serviceKey, own = false }: { serviceKey: string; own?: boolean }) {
   const { t } = useI18n();
   const { plan, dispatch, errors, customName, customService } = usePlanner();
   const [adding, setAdding] = useState(false);
@@ -577,15 +584,30 @@ function CustomLocation({ serviceKey }: { serviceKey: string }) {
     });
 
   return (
-    <div className={`grid gap-3 rounded-lg border p-4 md:grid-cols-[180px_minmax(0,1fr)] ${error ? "border-danger" : "border-border-default"}`}>
-      <p className="flex items-center gap-2 text-body font-bold text-text-heading">
-        <span className="text-brand-red">
-          <Icon name={customIcon(customService(serviceKey))} size={18} />
-        </span>
-        {name}
-      </p>
+    <div
+      className={`grid gap-3 rounded-lg border p-4 ${own ? "" : "md:grid-cols-[180px_minmax(0,1fr)]"} ${error ? "border-danger" : "border-border-default"}`}
+    >
+      {own ? (
+        <p className="flex items-center gap-2 text-body-sm font-bold text-text-heading">
+          <span className="text-brand-red">
+            <Icon name="pin" size={16} />
+          </span>
+          {t("plan.custom.where")}
+          <span aria-hidden="true" className="text-brand-red">
+            *
+          </span>
+        </p>
+      ) : (
+        <p className="flex items-center gap-2 text-body font-bold text-text-heading">
+          <span className="text-brand-red">
+            <Icon name={customIcon(customService(serviceKey))} size={18} />
+          </span>
+          {name}
+        </p>
+      )}
 
       <div className="flex flex-col gap-2.5">
+        {own && options.length === 0 ? <p className="text-body-sm text-text-default">{t("plan.custom.whereFirst")}</p> : null}
         {options.length > 0 ? (
           <fieldset className="flex flex-col gap-2 border-0 p-0">
             <legend className="sr-only">{t("plan.address.chooseFor", { values: { service: name } })}</legend>

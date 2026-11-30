@@ -12,7 +12,7 @@ import { requireAuth } from "../../middleware/require-auth.js";
 import { requirePermission } from "../../middleware/require-permission.js";
 import { validate, validatedParams, validatedQuery } from "../../middleware/validate.js";
 import { recordAudit } from "../audit/audit.service.js";
-import { sendTemplate } from "../messages/messages.service.js";
+import { sendForTrigger } from "../messages/messages.service.js";
 import {
   QUOTE_SOURCES,
   QUOTE_STATUSES,
@@ -516,7 +516,7 @@ salesQuotesRouter.post(
 
     // After the commit, like every customer email: the booking is confirmed
     // whether or not the "Booking confirmed" message goes out.
-    void sendTemplate("booking_confirmed", order.id, { onlyOnce: true });
+    void sendForTrigger("booking_confirmed", order.id, { onlyOnce: true });
 
     res.json({ quote: await loadQuote(id), order });
   }),

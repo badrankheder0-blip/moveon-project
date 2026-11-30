@@ -105,6 +105,8 @@ const TEXT = defineText({
   e_service_zone: { de: "Servicegebiet {x}", en: "service area {x}", ar: "منطقة الخدمة {x}", tr: "{x} hizmet bölgesi" },
   e_day: { de: "Tag {x}", en: "day {x}", ar: "يوم {x}", tr: "{x} günü" },
   e_approval: { de: "Freigabe {x}", en: "approval request {x}", ar: "طلب الموافقة {x}", tr: "{x} onay talebi" },
+  e_message_template: { de: "Kundennachricht „{x}“", en: "customer message \"{x}\"", ar: "رسالة الزبون «{x}»", tr: "\"{x}\" müşteri mesajı" },
+  e_message_category: { de: "Nachrichtenkategorie „{x}“", en: "message category \"{x}\"", ar: "تصنيف الرسائل «{x}»", tr: "\"{x}\" mesaj kategorisi" },
   e_generic: { de: "{type} {x}", en: "{type} {x}", ar: "{type} {x}", tr: "{type} {x}" },
 
   // Sentences.

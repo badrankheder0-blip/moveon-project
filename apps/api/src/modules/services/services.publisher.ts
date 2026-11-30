@@ -2,6 +2,7 @@ import { schema } from "@mon/db";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
+import { AppError } from "../../lib/errors.js";
 import { recordAudit } from "../audit/audit.service.js";
 import { registerPublisher } from "../config/publish-registry.js";
 import { QUESTION_TYPES, SERVICE_ICONS, isBuiltinService } from "./services.defaults.js";
@@ -25,6 +26,15 @@ const localized = (max: number) =>
     })
     .strip();
 
+/** The planner's own blocks a custom service's step can show. */
+const STEP_BLOCKS = ["address", "access"] as const;
+
+/**
+ * A custom service's step id: "questions" (the first step every service
+ * published before steps existed has), or one the dashboard generates.
+ */
+const CUSTOM_STEP_ID = /^(questions|s[a-z0-9]{4,16})$/;
+
 const question = z.object({
   id: z.string().min(1).max(40),
   type: z.enum(QUESTION_TYPES),
@@ -40,6 +50,8 @@ const step = z.object({
   // The step's built-in answers the office needs; absent = the planner's own.
   required: z.array(z.string().min(1).max(80)).max(60).optional(),
   questions: z.array(question).max(40).optional(),
+  // A custom service's step only: the planner's address and access blocks.
+  blocks: z.array(z.enum(STEP_BLOCKS)).max(2).optional(),
 });
 
 /** A photo path on this site, or an absolute http(s) URL (an upload's). */
@@ -75,25 +87,92 @@ function toLocalized(value: { de?: string | undefined; en?: string | undefined; 
   return out;
 }
 
-export const serviceDraft = z.union([deleted, serviceValue]).superRefine((value, ctx) => {
-  if ("deleted" in value || isBuiltinService(value.key)) return;
+type ServiceValue = z.infer<typeof serviceValue>;
 
-  // A custom service has one planner step of its own, and the website reads
-  // its questions from the flow entry called "questions"
-  // (apps/web/lib/booking/catalog.ts, `plannerStep`). Any other id maps to a
-  // step that does not exist, so the questions are stored and then never
-  // asked — silently, which is the worst way to lose them. The dashboard
-  // always writes "questions"; this refuses anything else rather than
-  // accepting a service whose questions can never reach a customer.
+/**
+ * What makes a service's flow one the booking planner can walk.
+ *
+ * A custom service is a run of planner steps of its own, one per flow entry,
+ * in this order (apps/web/lib/booking/catalog.ts, `plannerStep`): "questions"
+ * becomes `svc-<key>`, any other id `svc-<key>.<id>`. Each step shows its
+ * blocks, then its questions.
+ *
+ * Two stages, because the dashboard saves a draft on every edit:
+ *   draft   — what can never be right: an id the planner cannot route to, a
+ *             block listed twice, or blocks on a built-in service;
+ *   publish — also what is only unfinished while editing: a service with no
+ *             step, an empty step (a blank screen for the customer), and the
+ *             access block before the address it describes. "Add step" makes
+ *             an empty step, and moving the blocks around passes through the
+ *             wrong order, so the draft must accept both for a moment.
+ */
+function checkFlow(value: ServiceValue, stage: "draft" | "publish", ctx: z.RefinementCtx) {
+  const issue = (path: (string | number)[], message: string) =>
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["flow", ...path], message });
+
+  // A built-in service's flow entries override the planner's own steps,
+  // which already ask for the address and the access where they need them.
+  if (isBuiltinService(value.key)) {
+    for (const [index, step] of value.flow.entries()) {
+      if (step.blocks !== undefined) issue([index, "blocks"], "Only a custom service's steps can hold the address or access block.");
+    }
+    return;
+  }
+
+  if (stage === "publish" && value.flow.length === 0) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["flow"], message: "A custom service needs at least one booking step." });
+    return;
+  }
+
+  const seen = new Set<string>();
+  const placed: Partial<Record<(typeof STEP_BLOCKS)[number], number>> = {};
+
   for (const [index, step] of value.flow.entries()) {
-    if (step.id !== "questions") {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["flow", index, "id"],
-        message: 'A custom service keeps its questions in one flow step called "questions".',
-      });
+    const number = index + 1;
+
+    if (!CUSTOM_STEP_ID.test(step.id)) {
+      issue([index, "id"], `Step ${number} has an id the booking site cannot use ("${step.id}"). Use "questions" or "s" followed by 4–16 lowercase letters or digits.`);
+    } else if (seen.has(step.id)) {
+      issue([index, "id"], `Step ${number} uses the id "${step.id}" of an earlier step. Every step needs its own id.`);
+    }
+    seen.add(step.id);
+
+    const blocks = step.blocks ?? [];
+    for (const block of new Set(blocks)) {
+      if (blocks.filter((entry) => entry === block).length > 1) {
+        issue([index, "blocks"], `Step ${number} lists the ${block} block twice.`);
+      }
+      const earlier = placed[block];
+      if (earlier !== undefined) {
+        issue([index, "blocks"], `Step ${number} repeats the ${block} block of step ${earlier + 1}. A service asks for it once.`);
+      } else {
+        placed[block] = index;
+      }
+    }
+
+    if (stage === "publish" && blocks.length === 0 && (step.questions?.length ?? 0) === 0) {
+      issue([index], `Step ${number} is empty. Add the address block, the access block or a question, or delete the step.`);
     }
   }
+
+  if (stage === "publish" && placed.address !== undefined && placed.access !== undefined && placed.access < placed.address) {
+    issue(
+      [placed.access, "blocks"],
+      `The access block (step ${placed.access + 1}) comes before the address block (step ${placed.address + 1}). Ask where the service happens first.`,
+    );
+  }
+}
+
+const serviceShape = z.union([deleted, serviceValue]);
+
+/** A service as the dashboard saves it, after every edit. */
+export const serviceDraft = serviceShape.superRefine((value, ctx) => {
+  if (!("deleted" in value)) checkFlow(value, "draft", ctx);
+});
+
+/** A service as "Save & publish" accepts it: complete, so the planner can show it. */
+export const servicePublishable = serviceShape.superRefine((value, ctx) => {
+  if (!("deleted" in value)) checkFlow(value, "publish", ctx);
 });
 
 registerPublisher("services", {
@@ -102,7 +181,13 @@ registerPublisher("services", {
   apply: async (tx, rows, actor) => {
     for (const row of rows) {
       const key = row.ref;
-      const parsed = serviceDraft.parse(row.value);
+      const result = servicePublishable.safeParse(row.value);
+      if (!result.success) {
+        // Named after the service, so the office knows which one to fix.
+        const issues = result.error.issues.map((entry) => ({ path: entry.path.join("."), message: entry.message }));
+        throw AppError.unprocessable(`Service "${key}" cannot be published: ${issues.map((entry) => entry.message).join(" ")}`, { issues });
+      }
+      const parsed = result.data;
 
       if ("deleted" in parsed) {
         // The four built-in services can be hidden, never removed: the

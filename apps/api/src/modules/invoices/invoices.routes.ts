@@ -4,6 +4,7 @@ import { Router, type Request } from "express";
 import { z } from "zod";
 
 import { AppError } from "../../lib/errors.js";
+import { logger } from "../../lib/logger.js";
 import { asyncHandler } from "../../middleware/error-handler.js";
 import { requireAuth } from "../../middleware/require-auth.js";
 import { requestCan, requireAnyPermission, requirePermission } from "../../middleware/require-permission.js";
@@ -21,6 +22,7 @@ import { recordAudit } from "../audit/audit.service.js";
 import { buildDatev, toWindows1252 } from "./datev.js";
 import { INVOICE_SETTING_KEYS, loadCompany } from "./invoice-company.js";
 import { sendInvoiceMail } from "./invoice-mail.js";
+import { sendForTrigger } from "../messages/messages.service.js";
 import { businessToday, changeInvoiceStatus, issueInvoice, present, stateOf } from "./invoices.service.js";
 
 const { invoices, orders } = schema;
@@ -516,6 +518,15 @@ invoicesRouter.post(
       entityId: id,
       changes: { number: invoice.number, to: mail.to, delivered: mail.sent.delivered },
     });
+
+    // The office's own messages on "invoice sent" (Customer messages). The
+    // built-in one is the invoice email above, so it is left out here. Never
+    // fails the request: the invoice has gone out either way.
+    try {
+      await sendForTrigger("invoice_sent", invoice.orderId, { invoiceId: invoice.id, skipKeys: ["invoice_sent"] });
+    } catch (error) {
+      logger.error({ err: error, invoiceId: invoice.id }, "Customer messages on invoice sent failed");
+    }
 
     res.json({ invoice: present(row!), mail: { to: mail.to, delivered: mail.sent.delivered, driver: mail.sent.via } });
   }),

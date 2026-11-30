@@ -3,8 +3,10 @@ import { redis } from "../lib/redis.js";
 import { runScheduledMessages } from "../modules/messages/messages.service.js";
 
 /**
- * The clock behind Customer messages: the day-before reminder, the review
- * request, the payment reminder and notifications scheduled for later.
+ * The clock behind Customer messages: every enabled message on the
+ * "day before", "after the service" and "invoice overdue" triggers (the
+ * built-in reminder, review request and payment reminder, and any the office
+ * wrote for them) and notifications scheduled for later.
  *
  * Every 15 minutes, which is plenty for messages measured in days. Each run
  * takes a short Redis lock first, so a second API process sharing the database

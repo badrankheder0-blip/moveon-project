@@ -1,6 +1,7 @@
 import {
   allCommonQuestions,
   answerText,
+  customBlockStep,
   findService,
   selectedCatalogServices,
   serviceQuestions,
@@ -342,13 +343,17 @@ export function requestJobs(plan: Plan, catalog: BookingCatalog = null): Request
     });
   }
 
-  // Services the office added: always a request, answered with its own questions.
+  // Services the office added: always a request, answered with its own
+  // questions, and with the access at its place when it asks for that. The
+  // place stays the job's address, which the server checks against the zones.
   for (const key of plan.customServices) {
+    const place = customLocation(plan, key);
+    const access = customBlockStep(catalog, key, "access") ? plan.access[place] : undefined;
     jobs.push({
       service: key,
-      address: plan.addresses[customLocation(plan, key)]?.text ?? "",
+      address: plan.addresses[place]?.text ?? "",
       ...when(customTaskId(key)),
-      summary: withAnswers("", answersOnce(key)),
+      summary: withAnswers(access ? accessLine("Zugang", undefined, access).replace(/^Zugang: — /, "Zugang ") : "", answersOnce(key)),
     });
   }
 

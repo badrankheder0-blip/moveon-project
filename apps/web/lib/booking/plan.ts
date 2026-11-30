@@ -4,7 +4,14 @@ import {
   answerProblem,
   commonHidden,
   commonQuestions,
+  customBlockStep,
+  customEntries,
+  customKeyOf,
+  customStepId,
+  customStepInfo,
   fieldRequired,
+  findService,
+  hasBlock,
   stepQuestions,
   type BookingCatalog,
   type CommonFlow,
@@ -449,6 +456,25 @@ export const anyServiceSelected = (plan: Plan) => selectedServices(plan).length 
 /** Where a custom service happens; a private plan's custom services each name a place. */
 export function customLocation(plan: Plan, key: string): string {
   return plan.customLocations[key] ?? (movingSelected(plan) ? "from" : "service");
+}
+
+/**
+ * The address whose access a custom service's access block describes: its
+ * own place, or for a business the company's service address, which the
+ * site visit covers.
+ */
+export function customAccessKey(plan: Plan, key: string): string {
+  return isBusiness(plan) ? "service" : customLocation(plan, key);
+}
+
+/**
+ * The custom services whose place is asked in a step of their own (an
+ * address block, Dashboard → Services) rather than on the Address step. A
+ * business names one service address for everything, so never there.
+ */
+export function ownAddressServices(plan: Plan, catalog: BookingCatalog | undefined): string[] {
+  if (isBusiness(plan)) return [];
+  return plan.customServices.filter((key) => customBlockStep(catalog ?? null, key, "address") !== null);
 }
 
 /** Every address the plan actually uses, by key. */
@@ -949,13 +975,53 @@ export const phaseOf = (step: StepId) => (isCustomStep(step) ? 1 : PHASES.findIn
 export const photosStepHidden = (common: CommonFlow | null | undefined) =>
   commonHidden(common, "photos.photos") && !fieldRequired(INITIAL_PLAN, null, "photos.photos", common) && commonQuestions(common, "photos").length === 0;
 
-export function flow(plan: Plan, context?: Pick<ValidationContext, "common">): StepId[] {
-  const custom = plan.customServices.map((key): CustomStepId => `svc-${key}`);
+/**
+ * Whether a private plan's Address step has anything to ask: both ends of a
+ * move, the places of the located services, a custom service without an
+ * address block of its own, or a question the office asks everyone there.
+ * A plan of custom services that each ask their place themselves skips it.
+ */
+function addressStepNeeded(plan: Plan, context?: Pick<ValidationContext, "common" | "catalog">): boolean {
+  if (!anyServiceSelected(plan) || movingSelected(plan)) return true;
+  if (LOCATED_SERVICES.some((service) => plan.services[service])) return true;
+  const own = ownAddressServices(plan, context?.catalog);
+  if (plan.customServices.some((key) => !own.includes(key))) return true;
+  return commonQuestions(context?.common, "address").length > 0;
+}
+
+/**
+ * A custom service's own steps, in the order the office set (Dashboard →
+ * Services). A business names its service address on the Address step, so a
+ * step that only asks for the place has nothing to show one and is left out.
+ */
+function customFlowSteps(plan: Plan, catalog: BookingCatalog | undefined, key: string): StepId[] {
+  const entries = customEntries(findService(catalog ?? null, key));
+  const shown = isBusiness(plan)
+    ? entries.filter((entry) => (entry.questions?.length ?? 0) > 0 || hasBlock(entry, "access"))
+    : entries;
+  return (shown.length > 0 ? shown : entries.slice(0, 1)).map((entry) => customStepId(key, entry.id));
+}
+
+/** Where a custom service's step sits among that service's steps in this plan's flow. */
+export function customPosition(
+  plan: Plan,
+  context: Pick<ValidationContext, "common" | "catalog">,
+  step: StepId,
+): { index: number; count: number } {
+  const key = customKeyOf(step);
+  const own = key ? customFlowSteps(plan, context.catalog, key) : [];
+  return { index: Math.max(0, own.indexOf(step)), count: own.length };
+}
+
+export function flow(plan: Plan, context?: Pick<ValidationContext, "common" | "catalog">): StepId[] {
+  const custom = plan.customServices.flatMap((key) => customFlowSteps(plan, context?.catalog, key));
 
   if (isBusiness(plan)) return ["services", "account", "address", ...custom, "schedule", "review"];
 
-  const steps: StepId[] = ["services", "address"];
+  const steps: StepId[] = ["services"];
   const any = anyServiceSelected(plan);
+
+  if (addressStepNeeded(plan, context)) steps.push("address");
 
   if (propertyKeys(plan).length > 0) steps.push("property");
   if (plan.services.moving) steps.push("home", "extras");
@@ -1002,6 +1068,22 @@ export function areaProblem(address: PlanAddress | undefined, onlyInsideAreas: b
   }
 }
 
+/**
+ * What one place's access answers still lack, as `property.<key>.<field>`:
+ * the floor and the parking always, the lift's size above the ground floor.
+ */
+export function accessErrors(plan: Plan, key: string, notesRequired: boolean): Errors {
+  const errors: Errors = {};
+  const access = accessFor(plan, key);
+  if (access.floor === null) errors[`property.${key}.floor`] = "plan.error.floor";
+  if (access.floor !== null && access.floor !== 0 && access.lift && !access.fit) {
+    errors[`property.${key}.fit`] = "plan.error.liftFit";
+  }
+  if (!access.parking) errors[`property.${key}.parking`] = "plan.error.parking";
+  if (notesRequired && !access.notes.trim()) errors[`property.${key}.notes`] = "plan.error.required";
+  return errors;
+}
+
 export function validateStep(plan: Plan, step: StepId, context: ValidationContext): Errors {
   const errors: Errors = {};
   const required = (fieldId: string) => fieldRequired(plan, context.catalog ?? null, fieldId, context.common);
@@ -1042,14 +1124,18 @@ export function validateStep(plan: Plan, step: StepId, context: ValidationContex
         }
       }
 
+      // A custom service with an address block is asked, and checked, on its own step.
+      const ownStep = ownAddressServices(plan, context.catalog);
+      const here = ownStep.length > 0 ? { ...plan, customServices: plan.customServices.filter((key) => !ownStep.includes(key)) } : plan;
+
       if (!isBusiness(plan)) {
-        for (const key of plan.customServices) {
+        for (const key of here.customServices) {
           if (!validAddress(plan.addresses[customLocation(plan, key)])) errors[`locations.custom:${key}`] = "plan.error.customLocation";
         }
       }
 
       // Settings → Company: "Only accept addresses in the service areas".
-      for (const key of usedAddressKeys(plan)) {
+      for (const key of usedAddressKeys(here)) {
         const problem = areaProblem(plan.addresses[key], context.onlyInsideAreas);
         if (problem) errors[`area.${key}`] = problem;
       }
@@ -1066,14 +1152,8 @@ export function validateStep(plan: Plan, step: StepId, context: ValidationContex
 
     case "property":
       for (const key of propertyKeys(plan)) {
-        const access = accessFor(plan, key);
         if (!validAddress(plan.addresses[key])) errors[`property.${key}.address`] = "plan.error.address";
-        if (access.floor === null) errors[`property.${key}.floor`] = "plan.error.floor";
-        if (access.floor !== null && access.floor !== 0 && access.lift && !access.fit) {
-          errors[`property.${key}.fit`] = "plan.error.liftFit";
-        }
-        if (!access.parking) errors[`property.${key}.parking`] = "plan.error.parking";
-        if (required("property.notes") && !access.notes.trim()) errors[`property.${key}.notes`] = "plan.error.required";
+        Object.assign(errors, accessErrors(plan, key, required("property.notes")));
       }
       if (movingSelected(plan) && !plan.moving.method) errors.method = "plan.error.method";
       break;
@@ -1166,9 +1246,27 @@ export function validateStep(plan: Plan, step: StepId, context: ValidationContex
       if (required("photos.photos") && plan.photoNames.length === 0) errors.photos = "plan.error.photosRequired";
       break;
 
-    default:
-      // A custom service's own step: only its questions, checked below.
+    default: {
+      // A custom service's own step: its blocks here, its questions below.
+      const info = customStepInfo(context.catalog ?? null, step);
+      if (!info) break;
+
+      // The address block: where the service happens, inside the service
+      // areas — the same checks the Address step makes for the others. A
+      // business names its service address there, so it has no such block.
+      if (hasBlock(info.entry, "address") && !isBusiness(plan)) {
+        const key = customLocation(plan, info.key);
+        if (!validAddress(plan.addresses[key])) errors[`locations.custom:${info.key}`] = "plan.error.customLocation";
+        const problem = areaProblem(plan.addresses[key], context.onlyInsideAreas);
+        if (problem) errors[`area.${key}`] = problem;
+      }
+
+      // The access block: the Property step's rules; its notes stay optional.
+      if (hasBlock(info.entry, "access")) {
+        Object.assign(errors, accessErrors(plan, customAccessKey(plan, info.key), false));
+      }
       break;
+    }
   }
 
   // The questions the office added to this step (Booking site, Services).

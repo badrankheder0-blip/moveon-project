@@ -4,7 +4,7 @@ import type { OrderStage } from "@mon/mailer";
 
 import { logger } from "../../lib/logger.js";
 import { mailer } from "../../lib/mailer.js";
-import { sendTemplate } from "../messages/messages.service.js";
+import { sendForTrigger } from "../messages/messages.service.js";
 import { greetingName } from "../../lib/names.js";
 
 /**
@@ -84,10 +84,11 @@ export async function sendOrderStageMail(
 
   // The confirmation is the office's own "Booking confirmed" message, in the
   // words and on the switch they set under Customer messages, so the customer
-  // is not sent this email as well. Once per order: re-confirming after a
+  // is not sent this email as well — together with any message of their own
+  // on the same trigger. Once per message and order: re-confirming after a
   // change of date does not confirm the booking a second time.
   if (stage === "confirmed") {
-    await sendTemplate("booking_confirmed", order.id, { onlyOnce: true });
+    await sendForTrigger("booking_confirmed", order.id, { onlyOnce: true });
     return;
   }
 

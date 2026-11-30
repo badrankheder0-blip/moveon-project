@@ -85,7 +85,8 @@ export const ADMIN_ICONS: Record<AdminView | "usermgmt", string> = {
 
 /** The sidebar, in order. `usermgmt` is the parent of Customers and Admin users. */
 export const ADMIN_GROUPS: { key: "grpOps" | "grpBiz" | "grpCat" | "grpSite" | "grpSys"; items: (AdminView | "usermgmt")[] }[] = [
-  { key: "grpOps", items: ["overview", "usermgmt", "orders", "quotes", "inbox", "calendar", "map", "staff"] },
+  // No "overview" entry: its figures moved into Statistics ("reports").
+  { key: "grpOps", items: ["usermgmt", "orders", "quotes", "inbox", "calendar", "map", "staff"] },
   { key: "grpBiz", items: ["invoices", "approvals", "reports", "claims", "reviews", "messages", "notify"] },
   { key: "grpCat", items: ["services", "catalog", "pricing", "zones", "discounts"] },
   { key: "grpSite", items: ["pages", "faq", "jobs", "site", "content"] },
@@ -110,7 +111,7 @@ export const NAV_TEXT = defineText({
   map: { de: "Live-Karte", en: "Live map", ar: "الخريطة المباشرة", tr: "Canlı harita" },
   staff: { de: "Mitarbeiter", en: "Employees", ar: "الموظفون", tr: "Çalışanlar" },
   invoices: { de: "Rechnungen", en: "Invoices", ar: "الفواتير", tr: "Faturalar" },
-  reports: { de: "Berichte", en: "Reports", ar: "التقارير", tr: "Raporlar" },
+  reports: { de: "Statistiken", en: "Statistics", ar: "الإحصائيات", tr: "İstatistikler" },
   claims: { de: "Schadensfälle", en: "Damage cases", ar: "حالات الأضرار", tr: "Hasar dosyaları" },
   reviews: { de: "Bewertungen", en: "Reviews", ar: "التقييمات", tr: "Değerlendirmeler" },
   messages: { de: "Kundennachrichten", en: "Customer messages", ar: "رسائل الزبائن", tr: "Müşteri mesajları" },

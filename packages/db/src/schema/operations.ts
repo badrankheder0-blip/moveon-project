@@ -293,11 +293,36 @@ export const notificationReads = pgTable(
 // ── Automatic customer messages ───────────────────────────────────────────
 
 /**
- * The six automatic messages and their triggers (booking confirmed, reminder,
- * crew on the way, invoice sent, payment reminder, review request).
+ * The groups Customer messages are listed in: four built-in ones (booking,
+ * day of service, invoices & payments, after the service) and any the office
+ * creates. Built-in categories can be renamed, never deleted.
+ */
+export const messageCategories = pgTable("message_categories", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: jsonb("name").$type<Localized>().notNull(),
+  sortOrder: integer("sort_order").notNull().default(0),
+  isSystem: boolean("is_system").notNull().default(false),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
+ * The automatic customer messages: the six built-in ones (booking confirmed,
+ * reminder, crew on the way, invoice sent, payment reminder, review request)
+ * and any the office writes itself ("custom:<uuid>"), each sent on a trigger.
+ *
+ * `categoryId` has no foreign key on purpose: a category deleted later leaves
+ * its messages uncategorised instead of failing a publish.
  */
 export const messageTemplates = pgTable("message_templates", {
   key: text("key").primaryKey(),
+  categoryId: uuid("category_id"),
+  /** The title of a message the office wrote; built-in ones are named by the dashboard. */
+  name: jsonb("name").$type<Localized>(),
+  /** "booking_confirmed" | "day_before" | "crew_on_way" | "invoice_sent" | "invoice_overdue" | "after_service" */
+  trigger: text("trigger").notNull().default("booking_confirmed"),
+  isSystem: boolean("is_system").notNull().default(false),
+  sortOrder: integer("sort_order").notNull().default(0),
   isEnabled: boolean("is_enabled").notNull().default(true),
   channels: jsonb("channels").$type<string[]>().notNull().default(["email"]),
   subject: jsonb("subject").$type<Localized>().notNull(),
@@ -412,6 +437,12 @@ export interface FlowStep {
   /** Built-in answers the office marks as required. */
   required?: string[];
   questions?: FlowQuestion[];
+  /**
+   * A custom service's step only: the planner's own blocks it shows before
+   * its questions — "address" (where the service happens) and "access"
+   * (floor, lift, parking, notes). Each appears at most once per service.
+   */
+  blocks?: ("address" | "access")[];
 }
 
 /**

@@ -13,15 +13,17 @@ import {
   commonHidden,
   commonLabel,
   commonQuestions,
-  customKeyOf,
+  customStepInfo,
   fieldRequired,
   findService,
+  hasBlock,
   stepOverride,
   textAny,
   textIn,
   type BookingCatalog,
   type CatalogService,
   type CommonFlow,
+  type FlowStepConfig,
 } from "@/lib/booking/catalog";
 import { cleaningNotes, commonAnswerLines, movingNotes, orderAnswers, requestJobs } from "@/lib/booking/handover";
 import {
@@ -29,6 +31,7 @@ import {
   PHASES,
   SERVICE_KEYS,
   WINDOWS,
+  customPosition,
   firstIncomplete,
   flow,
   inventoryCount,
@@ -267,13 +270,20 @@ export function Planner({
 
   const stepLabel = useCallback(
     (id: StepId) => {
-      const custom = customKeyOf(id);
-      if (custom) return customName(custom);
+      const custom = customStepInfo(catalog, id);
+      if (custom) {
+        // The step's own title (Dashboard → Services), else the service, numbered when it has several.
+        const own = textIn(custom.entry.title, locale);
+        if (own) return own;
+        const { index, count } = customPosition(plan, context, id);
+        return count > 1 ? `${customName(custom.key)} (${index + 1}/${count})` : customName(custom.key);
+      }
       if (id === "schedule" && requestOnly) return t("plan.step.visit");
       if (id === "review" && requestOnly) return t("plan.step.reviewRequest");
       return t(`plan.step.${id}`);
     },
-    [t, requestOnly, customName],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [t, requestOnly, customName, catalog, locale, plan, common],
   );
 
   const navigate = useCallback(
@@ -638,6 +648,9 @@ export function Planner({
       </div>
     ) : undefined;
 
+  const customHere = customStepInfo(catalog, step);
+  const customFirst = customHere ? customPosition(plan, context, step).index === 0 : false;
+
   const copyKey =
     step === "address" && !plan.services.moving
       ? "addressAlt"
@@ -645,15 +658,17 @@ export function Planner({
         ? "visit"
         : step === "review" && requestOnly
           ? "reviewRequest"
-          : isCustomStep(step)
-            ? "custom"
-            : step;
+          : customHere
+            ? customCopyKey(customHere.entry, customFirst, isBusiness(plan))
+            : isCustomStep(step)
+              ? "custom"
+              : step;
 
   // The headline: what a selected service's flow says for this step
   // (Dashboard → Services), else the Booking site copy for the steps every
-  // customer sees, else the planner's own wording.
+  // customer sees, else the planner's own wording. A custom service's first
+  // step introduces it with its description.
   const override = stepOverride(plan, catalog, step, locale);
-  const customHere = customKeyOf(step);
   const title =
     override.title ||
     (BOOKING_SITE_STEPS.has(copyKey) ? cmsHeadline(images, copyKey) : "") ||
@@ -661,7 +676,7 @@ export function Planner({
   const lead =
     override.hint ||
     (BOOKING_SITE_STEPS.has(copyKey) ? images[`steps.${copyKey}.lead`]?.trim() ?? "" : "") ||
-    (customHere ? textAny(findService(catalog, customHere)?.description, locale) : "") ||
+    (customHere && customFirst ? textAny(customHere.service?.description, locale) : "") ||
     t(`plan.copy.${copyKey}.lead`);
 
   return (
@@ -796,6 +811,18 @@ export function Planner({
 
 }
 
+/**
+ * The planner's own headline for a custom service's step the office gave no
+ * title: its first step introduces the service; a later one says what it asks.
+ */
+function customCopyKey(entry: FlowStepConfig, first: boolean, business: boolean): string {
+  if (first) return "custom";
+  if ((entry.questions?.length ?? 0) > 0) return "customMore";
+  const address = hasBlock(entry, "address") && !business;
+  const access = hasBlock(entry, "access");
+  return address && access ? "customPlace" : address ? "customAddress" : access ? "customAccess" : "customMore";
+}
+
 /** The steps whose copy the Booking site screen edits (`planner` section, `steps.<id>.*`). */
 const BOOKING_SITE_STEPS = new Set(["services", "account", "address", "schedule", "photos", "review", "payment"]);
 
@@ -816,8 +843,7 @@ function StepView({
   quotes: ReturnType<typeof usePlanQuotes>;
   priced: ReturnType<typeof pricedJobs>;
 }) {
-  const custom = customKeyOf(step);
-  if (custom) return <CustomServiceStep serviceKey={custom} />;
+  if (isCustomStep(step)) return <CustomServiceStep step={step} />;
 
   // The questions the office added to a built-in step follow its own. The
   // start screen's are asked there; they show here only when one was

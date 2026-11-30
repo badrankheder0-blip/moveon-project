@@ -371,7 +371,7 @@ export default function UsersPage() {
             pass: "",
             show: false,
           }
-        : { id: null, name: "", email: "", access: "member", pages: ["overview", "orders", "calendar"], approvals: [...APPROVAL_PAGES], pass: generatePassword(), show: true },
+        : { id: null, name: "", email: "", access: "member", pages: ["orders", "calendar"], approvals: [...APPROVAL_PAGES], pass: generatePassword(), show: true },
     );
   };
 

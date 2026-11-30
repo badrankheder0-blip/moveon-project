@@ -28,6 +28,7 @@ import {
   type QuestionType,
   type ServiceIcon,
 } from "./flow";
+import { flowProblems, hasBlock, newStepId, toggleBlock, type StepBlock } from "./customFlow";
 import styles from "./page.module.css";
 
 /**
@@ -180,6 +181,54 @@ const TEXT = defineText({
   ft_area: { de: "Fläche m²", en: "Area m²", ar: "مساحة م²", tr: "Alan m²" },
   ft_date: { de: "Datum", en: "Date", ar: "تاريخ", tr: "Tarih" },
   ft_list: { de: "Liste", en: "List", ar: "قائمة", tr: "Liste" },
+  stepsTitle: { de: "Buchungsschritte", en: "Booking steps", ar: "خطوات الحجز", tr: "Rezervasyon adımları" },
+  stepsSub: {
+    de: "Der Kunde geht diese Schritte in dieser Reihenfolge durch. Jeder Schritt kann die Adresse, den Zugang, deine Fragen oder eine Mischung davon abfragen.",
+    en: "The customer goes through these steps in this order. Each step can ask for the address, the access, your questions, or a mix of them.",
+    ar: "يمرّ الزبون بهذه الخطوات بالترتيب الظاهر هنا. يمكن لكل خطوة أن تطلب العنوان، أو معلومات الوصول، أو أسئلتك، أو مزيجاً منها.",
+    tr: "Müşteri bu adımları bu sırayla izler. Her adım adresi, erişimi, sorularınızı veya bunların bir karışımını sorabilir.",
+  },
+  stepsN: { de: "Schritte: {n}", en: "Steps: {n}", ar: "عدد الخطوات: {n}", tr: "Adım: {n}" },
+  stepN: { de: "Schritt {n}", en: "Step {n}", ar: "الخطوة {n}", tr: "Adım {n}" },
+  stepTitleL: { de: "Titel des Schritts · {lang}", en: "Step title · {lang}", ar: "عنوان الخطوة · {lang}", tr: "Adım başlığı · {lang}" },
+  stepHintL: { de: "Einleitung · {lang}", en: "Intro text · {lang}", ar: "النص التعريفي · {lang}", tr: "Giriş metni · {lang}" },
+  blocks: { de: "Bausteine", en: "Blocks", ar: "مكوّنات الخطوة", tr: "Bloklar" },
+  blockAddress: { de: "Adress-Baustein", en: "Address block", ar: "مكوّن العنوان", tr: "Adres bloğu" },
+  blockAddressHint: { de: "Wo die Leistung stattfindet", en: "Where the service happens", ar: "مكان تنفيذ الخدمة", tr: "Hizmetin yapılacağı yer" },
+  blockAccess: { de: "Zugangs-Baustein", en: "Access block", ar: "مكوّن الوصول", tr: "Erişim bloğu" },
+  blockAccessHint: { de: "Stockwerk, Aufzug, Parken, Hinweise", en: "Floor, lift, parking, notes", ar: "الطابق، المصعد، مكان الوقوف، ملاحظات", tr: "Kat, asansör, park, notlar" },
+  blockOnce: {
+    de: "Jeder Baustein kommt einmal pro Leistung vor. Einschalten nimmt ihn aus dem anderen Schritt.",
+    en: "Each block appears once per service. Turning it on here takes it off any other step.",
+    ar: "يظهر كل مكوّن مرة واحدة في الخدمة، وتفعيله هنا يزيله من أي خطوة أخرى.",
+    tr: "Her blok hizmette bir kez yer alır. Burada açmak onu diğer adımdan kaldırır.",
+  },
+  addStep: { de: "Schritt hinzufügen", en: "Add step", ar: "إضافة خطوة", tr: "Adım ekle" },
+  deleteStep: { de: "Schritt löschen", en: "Delete step", ar: "حذف الخطوة", tr: "Adımı sil" },
+  onlyStep: {
+    de: "Eine Leistung braucht mindestens einen Schritt.",
+    en: "A service needs at least one step.",
+    ar: "تحتاج الخدمة إلى خطوة واحدة على الأقل.",
+    tr: "Bir hizmetin en az bir adımı olmalı.",
+  },
+  confirmDeleteStep: {
+    de: "Diesen Schritt mit seinen Fragen löschen?",
+    en: "Delete this step and its questions?",
+    ar: "حذف هذه الخطوة مع أسئلتها؟",
+    tr: "Bu adım soruları ile birlikte silinsin mi?",
+  },
+  emptyStep: {
+    de: "Dieser Schritt ist leer. Schalte einen Baustein ein, füge eine Frage hinzu oder lösche den Schritt – sonst lässt sich nicht veröffentlichen.",
+    en: "This step is empty. Turn on a block, add a question or delete the step — until then the service can’t be published.",
+    ar: "هذه الخطوة فارغة. فعّل أحد المكوّنات أو أضف سؤالاً أو احذف الخطوة، فلا يمكن نشر الخدمة قبل ذلك.",
+    tr: "Bu adım boş. Bir blok açın, soru ekleyin veya adımı silin — o zamana kadar hizmet yayınlanamaz.",
+  },
+  accessFirst: {
+    de: "Der Zugangs-Baustein kommt vor dem Adress-Baustein. Frag zuerst, wo die Leistung stattfindet: Verschiebe den Zugang in den Adress-Schritt oder dahinter.",
+    en: "The access block comes before the address block. Ask where the service happens first: move access to the address step or a later one.",
+    ar: "مكوّن الوصول يأتي قبل مكوّن العنوان. اسأل أولاً عن مكان تنفيذ الخدمة: انقل مكوّن الوصول إلى خطوة العنوان أو إلى خطوة بعدها.",
+    tr: "Erişim bloğu adres bloğundan önce geliyor. Önce hizmetin nerede yapılacağını sorun: erişimi adres adımına veya sonrasına taşıyın.",
+  },
   saveFailed: { de: "Die Änderung konnte nicht gespeichert werden.", en: "The change could not be saved.", ar: "تعذّر حفظ التغيير.", tr: "Değişiklik kaydedilemedi." },
   loadFailed: { de: "Die Leistungen konnten nicht geladen werden.", en: "The services could not be loaded.", ar: "تعذّر تحميل الخدمات.", tr: "Hizmetler yüklenemedi." },
   retry: { de: "Erneut versuchen", en: "Try again", ar: "إعادة المحاولة", tr: "Tekrar dene" },
@@ -200,6 +249,9 @@ const PREVIEW: Record<string, L4> = {
   back: { de: "Zurück", en: "Back", tr: "Geri", ar: "رجوع" },
   next: { de: "Weiter", en: "Continue", tr: "Devam", ar: "متابعة" },
   quote: { de: "Unser Team schickt dir ein Angebot", en: "Our team sends you a quote", tr: "Ekibimiz size teklif gönderir", ar: "فريقنا يرسل لك عرض سعر" },
+  addressBlock: { de: "Wo sollen wir das erledigen?", en: "Where should we do it?", tr: "Nerede yapalım?", ar: "أين ننجز المهمة؟" },
+  accessBlock: { de: "Zugang: Stockwerk, Aufzug, Parken", en: "Access: floor, lift, parking", tr: "Erişim: kat, asansör, park", ar: "الوصول: الطابق، المصعد، مكان الوقوف" },
+  questionsN: { de: "Fragen: {n}", en: "Questions: {n}", tr: "Soru: {n}", ar: "عدد الأسئلة: {n}" },
 };
 
 const LANGS: Locale[] = ["de", "en", "tr", "ar"];
@@ -228,6 +280,8 @@ interface FlowStep {
   hint?: Localized;
   required?: string[];
   questions?: FlowQuestion[];
+  /** A custom service's step only: the planner's address and access blocks (customFlow.ts). */
+  blocks?: StepBlock[];
 }
 
 interface Service {
@@ -415,7 +469,27 @@ export default function ServicesPage() {
       image: null,
       icon: "box",
       pricingModel: "quote",
-      flow: [{ id: "questions", questions: [] }],
+      // Every service starts with steps: where it happens and how to reach it, then the job.
+      flow: [
+        {
+          id: "questions",
+          title: { de: "Wo und wie kommen wir hin?", en: "Where and how to reach it", tr: "Nerede ve nasıl ulaşılır", ar: "المكان وطريقة الوصول إليه" },
+          blocks: ["address", "access"],
+          questions: [],
+        },
+        {
+          id: newStepId(),
+          title: { de: "Details", en: "Details", tr: "Ayrıntılar", ar: "تفاصيل المهمة" },
+          questions: [
+            {
+              id: `q${rid()}`,
+              type: "text",
+              label: { de: "Beschreib den Auftrag", en: "Describe the job", tr: "İşi anlatın", ar: "صِف لنا المهمة المطلوبة" },
+              required: true,
+            },
+          ],
+        },
+      ],
       sortOrder,
     });
     setEditKey(key);
@@ -547,7 +621,11 @@ function ServiceCard({
       <div style={{ display: "flex", flexDirection: "column", gap: 4, opacity }}>
         <h3 style={{ fontSize: 16, fontWeight: 600 }}>{anyText(service.name, locale) || tx("untitled")}</h3>
         <p style={{ fontSize: 12.5, color: "#737870", lineHeight: 1.55 }}>{anyText(service.description, locale)}</p>
-        {!service.isBuiltin ? <small style={{ fontSize: 11.5, color: "#92958e" }}>{tx("questionsN", { n: questions })}</small> : null}
+        {!service.isBuiltin ? (
+          <small style={{ fontSize: 11.5, color: "#92958e" }}>
+            {tx("stepsN", { n: Math.max(1, service.flow.length) })} · {tx("questionsN", { n: questions })}
+          </small>
+        ) : null}
       </div>
       <div style={{ marginTop: "auto", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, paddingTop: 14, borderTop: "1px solid #eef0ea" }}>
         <button
@@ -979,17 +1057,37 @@ function FlowEditor({ service, steps, tx, rtl, locale, previewLang, setPreviewLa
 
 // ── Custom service ────────────────────────────────────────────────────────
 
-const questionsOf = (service: Service) => service.flow.find((step) => step.id === "questions")?.questions ?? [];
+/** A custom service's booking steps, in order; one saved without any still has its first. */
+const stepsOf = (service: Service): FlowStep[] => (service.flow.length ? service.flow : [{ id: "questions", questions: [] }]);
 
-function setCustomQuestions(service: Service, change: (list: FlowQuestion[]) => FlowQuestion[]): Service {
-  const rest = service.flow.filter((step) => step.id !== "questions");
-  return { ...service, flow: [{ id: "questions", questions: change(questionsOf(service)) }, ...rest] };
+const withSteps = (service: Service, change: (steps: FlowStep[]) => FlowStep[]): Service => ({ ...service, flow: change(stepsOf(service)) });
+
+/** Changes one step of a custom service; a title or intro emptied in every language leaves it. */
+function setCustomStep(service: Service, id: string, change: (step: FlowStep) => FlowStep): Service {
+  return withSteps(service, (steps) =>
+    steps.map((step) => {
+      if (step.id !== id) return step;
+      const next = { ...change(step) };
+      if (next.title && !Object.keys(next.title).length) delete next.title;
+      if (next.hint && !Object.keys(next.hint).length) delete next.hint;
+      return next;
+    }),
+  );
 }
 
-function CustomEditor({ service, tx, onUpdate, onDelete }: EditorProps) {
-  const questions = questionsOf(service);
+const setStepQuestions = (service: Service, id: string, change: (list: FlowQuestion[]) => FlowQuestion[]): Service =>
+  setCustomStep(service, id, (step) => ({ ...step, questions: change(step.questions ?? []) }));
+
+function CustomEditor({ service, tx, locale, onUpdate, onDelete }: EditorProps) {
+  const steps = stepsOf(service);
+  const problems = flowProblems(steps);
   const icon = (service.icon as ServiceIcon) ?? "box";
-  const setQuestions = (change: (list: FlowQuestion[]) => FlowQuestion[]) => onUpdate((current) => setCustomQuestions(current, change));
+
+  const removeStep = (step: FlowStep) => {
+    if (steps.length <= 1) return;
+    if (step.questions?.length && !window.confirm(tx("confirmDeleteStep"))) return;
+    onUpdate((current) => withSteps(current, (list) => list.filter((entry) => entry.id !== step.id)));
+  };
 
   return (
     <>
@@ -1039,92 +1137,33 @@ function CustomEditor({ service, tx, onUpdate, onDelete }: EditorProps) {
       </div>
 
       <div style={{ ...card, borderRadius: 10, padding: "22px 24px", display: "flex", flexDirection: "column", gap: 14, boxShadow: "none" }}>
-        <h2 style={{ fontSize: 17, fontWeight: 600, letterSpacing: "var(--a-ls-h2)" }}>{tx("questions")}</h2>
-        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-          <small style={{ fontSize: 11.5, color: "#737870" }}>{tx("addQuestion")}</small>
-          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-            {QUESTION_TYPES.map((type) => (
-              <button
-                key={type}
-                type="button"
-                className={styles.dashedType}
-                onClick={() => setQuestions((list) => [...list, newQuestion(type, true)])}
-                style={{ display: "inline-flex", alignItems: "center", gap: 7, minHeight: 36, padding: "0 12px", border: "1px dashed #c4c7bf", borderRadius: 6, background: "#fafaf7", color: "#252b28", fontSize: 12, fontWeight: 550 }}
-              >
-                <Svg d={FIELD_ICON[type]} size={14} width={1.9} stroke="#d71635" />
-                {tx(`ft_${type}`)}
-              </button>
-            ))}
-          </div>
+        <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+          <h2 style={{ fontSize: 17, fontWeight: 600, letterSpacing: "var(--a-ls-h2)" }}>{tx("stepsTitle")}</h2>
+          <p style={{ fontSize: 12.5, color: "#737870", lineHeight: 1.55 }}>{tx("stepsSub")}</p>
         </div>
-        {questions.length === 0 ? (
-          <p style={{ padding: "22px 16px", border: "1px dashed #e3e5de", borderRadius: 8, textAlign: "center", fontSize: 12.5, color: "#737870" }}>{tx("noQuestions")}</p>
-        ) : null}
-        {questions.map((question, i) => {
-          const patch = (change: (item: FlowQuestion) => FlowQuestion) => setQuestions((list) => list.map((item) => (item.id === question.id ? change(item) : item)));
-          return (
-            <div key={question.id} style={{ border: "1px solid #e3e5de", borderRadius: 8, padding: 14, display: "flex", flexDirection: "column", gap: 12 }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-                <span style={{ width: 24, height: 24, display: "grid", placeItems: "center", border: "1px solid #d71635", borderRadius: "50%", fontSize: 10, color: "#737870", flex: "none" }}>
-                  {String(i + 1).padStart(2, "0")}
-                </span>
-                <span style={{ display: "inline-flex", alignItems: "center", gap: 7, fontSize: 12.5, fontWeight: 650 }}>
-                  <Svg d={FIELD_ICON[question.type]} size={15} width={1.9} stroke="#d71635" />
-                  {tx(`ft_${question.type}`)}
-                </span>
-                <span style={{ flex: 1 }} />
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={question.required}
-                  onClick={() => patch((item) => ({ ...item, required: !item.required }))}
-                  style={{ display: "flex", alignItems: "center", gap: 8, border: 0, background: "transparent", padding: 0, fontSize: 12, fontWeight: 550, color: "#252b28" }}
-                >
-                  <Track on={question.required} w={30} h={18} />
-                  {tx("required")}
-                </button>
-                <MoveButtons
-                  tx={tx}
-                  size={30}
-                  first={i === 0}
-                  last={i === questions.length - 1}
-                  onMove={(dir) => setQuestions((list) => move(list, i, dir))}
-                  onRemove={() => setQuestions((list) => list.filter((item) => item.id !== question.id))}
-                />
-              </div>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 10 }}>
-                {LANGS.map((lang) => (
-                  <label key={lang} style={{ display: "flex", flexDirection: "column", gap: 5, fontSize: 11.5, color: "#737870" }}>
-                    {tx("qL", { lang: tx(`lang_${lang}`) })}
-                    <CommitText
-                      dir={LOCALE_META[lang].dir}
-                      lang={lang}
-                      value={question.label[lang] ?? ""}
-                      onCommit={(text) => patch((item) => ({ ...item, label: withLang(item.label, lang, text) }))}
-                      style={{ ...inputStyle, fontWeight: 400, color: "#252b28" }}
-                    />
-                  </label>
-                ))}
-              </div>
-              {question.type === "select" ? (
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 10 }}>
-                  {LANGS.map((lang) => (
-                    <label key={lang} style={{ display: "flex", flexDirection: "column", gap: 5, fontSize: 11.5, color: "#737870" }}>
-                      {tx("optionsL", { lang: tx(`lang_${lang}`) })}
-                      <CommitText
-                        dir={LOCALE_META[lang].dir}
-                        lang={lang}
-                        value={optionsText(question.options, lang)}
-                        onCommit={(text) => patch((item) => ({ ...item, options: setOptions(item.options, lang, text) }))}
-                        style={{ ...inputStyle, fontWeight: 400, color: "#252b28" }}
-                      />
-                    </label>
-                  ))}
-                </div>
-              ) : null}
-            </div>
-          );
-        })}
+        {steps.map((step, index) => (
+          <CustomStepCard
+            key={step.id}
+            step={step}
+            index={index}
+            count={steps.length}
+            tx={tx}
+            locale={locale}
+            empty={problems.empty.has(step.id)}
+            accessFirst={problems.accessFirst === step.id}
+            onUpdate={onUpdate}
+            onRemove={() => removeStep(step)}
+          />
+        ))}
+        <button
+          type="button"
+          className={styles.dashedType}
+          onClick={() => onUpdate((current) => withSteps(current, (list) => [...list, { id: newStepId(), questions: [] }]))}
+          style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 7, minHeight: 42, padding: "0 14px", border: "1px dashed #c4c7bf", borderRadius: 8, background: "#fafaf7", color: "#252b28", fontSize: 12.5, fontWeight: 600 }}
+        >
+          <Svg d={PLUS} size={14} width={2.2} stroke="#d71635" />
+          {tx("addStep")}
+        </button>
       </div>
 
       <button
@@ -1140,9 +1179,203 @@ function CustomEditor({ service, tx, onUpdate, onDelete }: EditorProps) {
   );
 }
 
+/** One step of a custom service: its number, title and intro, its blocks, its questions. */
+function CustomStepCard({
+  step,
+  index,
+  count,
+  tx,
+  locale,
+  empty,
+  accessFirst,
+  onUpdate,
+  onRemove,
+}: {
+  step: FlowStep;
+  index: number;
+  count: number;
+  tx: Tx;
+  locale: Locale;
+  empty: boolean;
+  accessFirst: boolean;
+  onUpdate: EditorProps["onUpdate"];
+  onRemove: () => void;
+}) {
+  const questions = step.questions ?? [];
+  const setQuestions = (change: (list: FlowQuestion[]) => FlowQuestion[]) => onUpdate((current) => setStepQuestions(current, step.id, change));
+  const invalid = empty || accessFirst;
+
+  return (
+    <section
+      aria-label={tx("stepN", { n: index + 1 })}
+      style={{ border: `1px solid ${invalid ? "#d71635" : "#e3e5de"}`, borderRadius: 10, padding: 16, display: "flex", flexDirection: "column", gap: 14, background: invalid ? "#fffafa" : "#ffffff" }}
+    >
+      <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+        <span style={{ width: 28, height: 28, display: "grid", placeItems: "center", borderRadius: "50%", background: "#d71635", color: "#ffffff", fontSize: 11, fontWeight: 700, flex: "none" }}>
+          {String(index + 1).padStart(2, "0")}
+        </span>
+        <b style={{ flex: 1, minWidth: 0, fontSize: 14, fontWeight: 650, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          {anyText(step.title, locale) || tx("stepN", { n: index + 1 })}
+        </b>
+        <MoveButtons
+          tx={tx}
+          size={30}
+          first={index === 0}
+          last={index === count - 1}
+          onMove={(dir) => onUpdate((current) => withSteps(current, (list) => move(list, index, dir)))}
+          onRemove={onRemove}
+          removeLabel={tx("deleteStep")}
+          removeDisabled={count <= 1}
+          removeTitle={count <= 1 ? tx("onlyStep") : tx("deleteStep")}
+        />
+      </div>
+
+      {(["title", "hint"] as const).map((part) => (
+        <div key={part} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 10 }}>
+          {LANGS.map((lang) => (
+            <label key={lang} style={{ display: "flex", flexDirection: "column", gap: 5, fontSize: 11.5, color: "#737870" }}>
+              {tx(part === "title" ? "stepTitleL" : "stepHintL", { lang: tx(`lang_${lang}`) })}
+              <CommitText
+                dir={LOCALE_META[lang].dir}
+                lang={lang}
+                value={step[part]?.[lang] ?? ""}
+                onCommit={(text) => onUpdate((current) => setCustomStep(current, step.id, (entry) => ({ ...entry, [part]: withLang(entry[part], lang, text) })))}
+                style={{ ...inputStyle, fontWeight: part === "title" ? 500 : 400, color: "#252b28" }}
+              />
+            </label>
+          ))}
+        </div>
+      ))}
+
+      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+        <b style={{ fontSize: 12, fontWeight: 600 }}>{tx("blocks")}</b>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 8 }}>
+          {(["address", "access"] as const).map((block) => {
+            const on = hasBlock(step, block);
+            return (
+              <button
+                key={block}
+                type="button"
+                role="switch"
+                aria-checked={on}
+                onClick={() => onUpdate((current) => withSteps(current, (list) => toggleBlock(list, step.id, block)))}
+                style={{ display: "flex", alignItems: "center", gap: 10, minHeight: 52, padding: "8px 12px", border: `1px solid ${on ? "#d71635" : "#e3e5de"}`, borderRadius: 8, background: on ? "#fff6f6" : "#ffffff", color: "#252b28", textAlign: "start" }}
+              >
+                <Track on={on} w={30} h={18} />
+                <span style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
+                  <b style={{ fontSize: 12.5, fontWeight: 600 }}>{tx(block === "address" ? "blockAddress" : "blockAccess")}</b>
+                  <small style={{ fontSize: 11.5, color: "#737870" }}>{tx(block === "address" ? "blockAddressHint" : "blockAccessHint")}</small>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        <small style={{ fontSize: 11.5, color: "#92958e" }}>{tx("blockOnce")}</small>
+      </div>
+
+      {accessFirst ? (
+        <p className="a-note is-warn" role="alert">
+          {tx("accessFirst")}
+        </p>
+      ) : null}
+
+      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+        <b style={{ fontSize: 12, fontWeight: 600 }}>{tx("questions")}</b>
+        <small style={{ fontSize: 11.5, color: "#737870" }}>{tx("addQuestion")}</small>
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+          {QUESTION_TYPES.map((type) => (
+            <button
+              key={type}
+              type="button"
+              className={styles.dashedType}
+              onClick={() => setQuestions((list) => [...list, newQuestion(type, true)])}
+              style={{ display: "inline-flex", alignItems: "center", gap: 7, minHeight: 36, padding: "0 12px", border: "1px dashed #c4c7bf", borderRadius: 6, background: "#fafaf7", color: "#252b28", fontSize: 12, fontWeight: 550 }}
+            >
+              <Svg d={FIELD_ICON[type]} size={14} width={1.9} stroke="#d71635" />
+              {tx(`ft_${type}`)}
+            </button>
+          ))}
+        </div>
+      </div>
+      {questions.map((question, i) => {
+        const patch = (change: (item: FlowQuestion) => FlowQuestion) => setQuestions((list) => list.map((item) => (item.id === question.id ? change(item) : item)));
+        return (
+          <div key={question.id} style={{ border: "1px solid #e3e5de", borderRadius: 8, padding: 14, display: "flex", flexDirection: "column", gap: 12, background: "#ffffff" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+              <span style={{ width: 24, height: 24, display: "grid", placeItems: "center", border: "1px solid #d71635", borderRadius: "50%", fontSize: 10, color: "#737870", flex: "none" }}>
+                {String(i + 1).padStart(2, "0")}
+              </span>
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 7, fontSize: 12.5, fontWeight: 650 }}>
+                <Svg d={FIELD_ICON[question.type]} size={15} width={1.9} stroke="#d71635" />
+                {tx(`ft_${question.type}`)}
+              </span>
+              <span style={{ flex: 1 }} />
+              <button
+                type="button"
+                role="switch"
+                aria-checked={question.required}
+                onClick={() => patch((item) => ({ ...item, required: !item.required }))}
+                style={{ display: "flex", alignItems: "center", gap: 8, border: 0, background: "transparent", padding: 0, fontSize: 12, fontWeight: 550, color: "#252b28" }}
+              >
+                <Track on={question.required} w={30} h={18} />
+                {tx("required")}
+              </button>
+              <MoveButtons
+                tx={tx}
+                size={30}
+                first={i === 0}
+                last={i === questions.length - 1}
+                onMove={(dir) => setQuestions((list) => move(list, i, dir))}
+                onRemove={() => setQuestions((list) => list.filter((item) => item.id !== question.id))}
+              />
+            </div>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 10 }}>
+              {LANGS.map((lang) => (
+                <label key={lang} style={{ display: "flex", flexDirection: "column", gap: 5, fontSize: 11.5, color: "#737870" }}>
+                  {tx("qL", { lang: tx(`lang_${lang}`) })}
+                  <CommitText
+                    dir={LOCALE_META[lang].dir}
+                    lang={lang}
+                    value={question.label[lang] ?? ""}
+                    onCommit={(text) => patch((item) => ({ ...item, label: withLang(item.label, lang, text) }))}
+                    style={{ ...inputStyle, fontWeight: 400, color: "#252b28" }}
+                  />
+                </label>
+              ))}
+            </div>
+            {question.type === "select" ? (
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 10 }}>
+                {LANGS.map((lang) => (
+                  <label key={lang} style={{ display: "flex", flexDirection: "column", gap: 5, fontSize: 11.5, color: "#737870" }}>
+                    {tx("optionsL", { lang: tx(`lang_${lang}`) })}
+                    <CommitText
+                      dir={LOCALE_META[lang].dir}
+                      lang={lang}
+                      value={optionsText(question.options, lang)}
+                      onCommit={(text) => patch((item) => ({ ...item, options: setOptions(item.options, lang, text) }))}
+                      style={{ ...inputStyle, fontWeight: 400, color: "#252b28" }}
+                    />
+                  </label>
+                ))}
+              </div>
+            ) : null}
+          </div>
+        );
+      })}
+
+      {empty ? (
+        <p className="a-note is-warn" role="alert">
+          {tx("emptyStep")}
+        </p>
+      ) : null}
+    </section>
+  );
+}
+
 function CustomPreview({ service, tx, previewLang, setPreviewLang }: EditorProps) {
   const pl = previewLang;
-  const questions = questionsOf(service);
+  const steps = stepsOf(service);
+  const name = anyText(service.name, pl) || tx("untitled");
   const icon = (service.icon as ServiceIcon) ?? "box";
 
   return (
@@ -1164,15 +1397,31 @@ function CustomPreview({ service, tx, previewLang, setPreviewLang }: EditorProps
             <small style={{ display: "block", fontSize: 12, color: "#737870", lineHeight: 1.5, marginTop: 2 }}>{anyText(service.description, pl)}</small>
           </span>
         </div>
-        {questions.map((question) => (
-          <div key={question.id} style={{ display: "flex", flexDirection: "column", gap: 7 }}>
-            <span style={{ fontSize: 12, fontWeight: 600 }}>
-              {anyText(question.label, pl) || "—"}
-              {question.required ? <b style={{ color: "#d71635", fontWeight: 600 }}> *</b> : null}
-            </span>
-            <Mock type={question.type} variant="card" lang={pl} options={(question.options ?? []).map((option) => anyText(option, pl)).filter(Boolean)} />
-          </div>
-        ))}
+        {steps.map((step, index) => {
+          const count = step.questions?.length ?? 0;
+          // As the booking site labels it: the step's title, else the service, numbered.
+          const title = anyText(step.title, pl) || (steps.length > 1 ? `${name} (${index + 1}/${steps.length})` : name);
+          return (
+            <div key={step.id} style={{ display: "flex", flexDirection: "column", gap: 8, padding: 12, border: "1px solid #eef0ea", borderRadius: 8 }}>
+              <span style={{ fontSize: 10, fontWeight: 650, letterSpacing: pl === "ar" ? 0 : 1.5, color: "#737870" }}>
+                {PREVIEW.step![pl]} {String(index + 1).padStart(2, "0")} · {title}
+              </span>
+              {hasBlock(step, "address") ? (
+                <span style={previewChip}>
+                  <Svg d={FIELD_ICON.address} size={14} width={1.9} stroke="#d71635" />
+                  {PREVIEW.addressBlock![pl]}
+                </span>
+              ) : null}
+              {hasBlock(step, "access") ? (
+                <span style={previewChip}>
+                  <Svg d={FIELD_ICON.select} size={14} width={1.9} stroke="#d71635" />
+                  {PREVIEW.accessBlock![pl]}
+                </span>
+              ) : null}
+              {count > 0 ? <small style={{ fontSize: 12, color: "#737870" }}>{PREVIEW.questionsN![pl].replace("{n}", String(count))}</small> : null}
+            </div>
+          );
+        })}
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, paddingTop: 14, borderTop: "1px solid #eef0ea" }}>
           <small style={{ fontSize: 12, color: "#737870" }}>{PREVIEW.quote![pl]}</small>
           <span style={{ display: "inline-flex", alignItems: "center", minHeight: 38, padding: "0 15px", borderRadius: 6, background: "#d71635", color: "#ffffff", fontSize: 12, fontWeight: 600 }}>{PREVIEW.next![pl]}</span>
@@ -1217,7 +1466,27 @@ function LangSwitch({ tx, lang, setLang }: { tx: Tx; lang: Locale; setLang: (lan
   );
 }
 
-function MoveButtons({ tx, size, first, last, onMove, onRemove }: { tx: Tx; size: number; first: boolean; last: boolean; onMove: (dir: -1 | 1) => void; onRemove: () => void }) {
+function MoveButtons({
+  tx,
+  size,
+  first,
+  last,
+  onMove,
+  onRemove,
+  removeLabel,
+  removeTitle,
+  removeDisabled = false,
+}: {
+  tx: Tx;
+  size: number;
+  first: boolean;
+  last: boolean;
+  onMove: (dir: -1 | 1) => void;
+  onRemove: () => void;
+  removeLabel?: string;
+  removeTitle?: string;
+  removeDisabled?: boolean;
+}) {
   const base: CSSProperties = { width: size, height: size, display: "grid", placeItems: "center", border: 0, borderRadius: 5, background: "transparent", color: "#737870", padding: 0 };
   const icon = size > 26 ? 14 : 13;
   return (
@@ -1228,7 +1497,15 @@ function MoveButtons({ tx, size, first, last, onMove, onRemove }: { tx: Tx; size
       <button type="button" className={styles.ghost} aria-label={tx("moveDown")} disabled={last} onClick={() => onMove(1)} style={base}>
         <Svg d={DOWN} size={icon} width={2.2} />
       </button>
-      <button type="button" className={styles.danger} aria-label={tx("remove")} onClick={onRemove} style={{ ...base, color: size > 26 ? "#92958e" : "#737870" }}>
+      <button
+        type="button"
+        className={styles.danger}
+        aria-label={removeLabel ?? tx("remove")}
+        title={removeTitle}
+        disabled={removeDisabled}
+        onClick={onRemove}
+        style={{ ...base, color: size > 26 ? "#92958e" : "#737870", ...(removeDisabled ? { opacity: 0.4, cursor: "not-allowed" } : null) }}
+      >
         <Svg d={TRASH} size={icon} width={2.1} />
       </button>
     </span>
@@ -1444,4 +1721,5 @@ const card: CSSProperties = { background: "#ffffff", border: "1px solid #e3e5de"
 const redButton: CSSProperties = { display: "inline-flex", alignItems: "center", gap: 8, minHeight: 41, padding: "0 16px", border: "1px solid #d71635", borderRadius: 6, background: "#d71635", color: "#ffffff", fontSize: 12, fontWeight: 600 };
 const labelStyle: CSSProperties = { display: "flex", flexDirection: "column", gap: 6, fontSize: 12, fontWeight: 600, minWidth: 0 };
 const inputStyle: CSSProperties = { width: "100%", height: 41, padding: "0 12px", border: "1px solid #cfd3cb", borderRadius: 6, background: "#ffffff", fontSize: 13, fontWeight: 500 };
+const previewChip: CSSProperties = { display: "flex", alignItems: "center", gap: 8, minHeight: 36, padding: "0 12px", border: "1px solid #e3e5de", borderRadius: 6, fontSize: 12.5, color: "#252b28" };
 const rowStyle: CSSProperties = { display: "flex", flexDirection: "column", gap: 8, padding: "12px 14px", border: "1px solid #eef0ea", borderRadius: 10, background: "#ffffff" };

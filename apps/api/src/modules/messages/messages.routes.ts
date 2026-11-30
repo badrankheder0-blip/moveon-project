@@ -10,22 +10,24 @@ import { requireAuth } from "../../middleware/require-auth.js";
 import { requireAnyPermission, requirePermission } from "../../middleware/require-permission.js";
 import { validate, validatedQuery } from "../../middleware/validate.js";
 import { recordAudit } from "../audit/audit.service.js";
-import { TEMPLATE_KEYS, VARIABLES } from "./messages.defaults.js";
-import { templateDraft } from "./messages.publisher.js";
-import { getTemplates, runScheduledMessages, sendTestMessage } from "./messages.service.js";
+import { TRIGGERS, VARIABLES } from "./messages.defaults.js";
+// Registers the "messages" and "message-categories" publishers.
+import { templateValue } from "./messages.publisher.js";
+import { getCategories, getTemplates, runScheduledMessages, sendTestMessage } from "./messages.service.js";
 
-export { runScheduledMessages, sendTemplate } from "./messages.service.js";
+export { runScheduledMessages, sendForTrigger, sendTemplate } from "./messages.service.js";
 
 const { messageLog, orders } = schema;
 
 /**
- * The six automatic customer messages: templates, triggers, channels and the
- * sent log.
+ * The automatic customer messages — the six built-in ones and any the office
+ * writes — with their categories, triggers, channels and the sent log.
  *
- * Edits are drafts (domain "messages", see messages.publisher.ts) and go live
- * on "Save & publish"; what is sent is always the published row. The sending
- * itself is `sendTemplate(key, orderId)` for the event-driven messages and
- * `runScheduledMessages(now)` for the ones on a clock.
+ * Edits are drafts (domains "messages" and "message-categories", see
+ * messages.publisher.ts) and go live on "Save & publish"; what is sent is
+ * always the published row. The sending itself is `sendForTrigger(trigger,
+ * orderId)` for the event-driven messages and `runScheduledMessages(now)` for
+ * the ones on a clock.
  */
 export const messageTemplatesRouter: Router = Router();
 
@@ -35,7 +37,15 @@ messageTemplatesRouter.get(
   "/",
   requireAnyPermission("settings.write", "messages.read"),
   asyncHandler(async (_req, res) => {
-    res.json({ templates: await getTemplates(), variables: VARIABLES });
+    const [categories, templates] = await Promise.all([getCategories(), getTemplates()]);
+    const known = new Set(categories.map((c) => c.id));
+    res.json({
+      categories,
+      // A message filed under a category that no longer exists is uncategorised.
+      templates: templates.map((t) => (t.categoryId && !known.has(t.categoryId) ? { ...t, categoryId: null } : t)),
+      triggers: TRIGGERS,
+      variables: VARIABLES,
+    });
   }),
 );
 
@@ -72,10 +82,11 @@ const defined = (text: Partial<Record<"de" | "en" | "tr" | "ar", string | undefi
   Object.fromEntries(Object.entries(text).filter(([, v]) => typeof v === "string")) as Record<string, string>;
 
 const testBody = z.object({
-  key: z.enum(TEMPLATE_KEYS),
+  /** A saved message's key. A message not published yet is tested under any saved key, with its text in `template`. */
+  key: z.string().min(1).max(120),
   locale: z.enum(["de", "en", "tr", "ar"]).optional(),
   /** The template as it stands on screen, drafts included. */
-  template: templateDraft.pick({ subject: true, body: true }).optional(),
+  template: templateValue.pick({ subject: true, body: true }).optional(),
 });
 
 /** "Send test": a sample of the message to the signed-in person's own address. */
@@ -85,7 +96,8 @@ messageTemplatesRouter.post(
   validate({ body: testBody }),
   asyncHandler(async (req, res) => {
     const body = req.body as z.infer<typeof testBody>;
-    const live = (await getTemplates()).find((t) => t.key === body.key)!;
+    const live = (await getTemplates()).find((t) => t.key === body.key);
+    if (!live) throw AppError.notFound("Message");
     const to = req.user!.email;
 
     try {

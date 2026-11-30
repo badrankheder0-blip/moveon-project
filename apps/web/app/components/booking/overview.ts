@@ -2,6 +2,8 @@
 
 import {
   answerText,
+  customBlockStep,
+  customEntries,
   customStepId,
   findService,
   optionValue,
@@ -231,10 +233,13 @@ export function overview(
     });
   }
 
-  // Services the office added: the place, the answers given, the wished date.
+  // Services the office added: the place, its access when asked, the answers
+  // given, the wished date.
   for (const key of plan.customServices) {
     const service = findService(catalog, key);
-    const place = plan.addresses[customLocation(plan, key)]?.text;
+    const placeKey = customLocation(plan, key);
+    const place = plan.addresses[placeKey]?.text;
+    const access = customBlockStep(catalog, key, "access") ? [{ label: t("plan.overview.access"), value: accessText(placeKey) }] : [];
     const answers = service
       ? serviceQuestions(service)
           .map(({ key: answer, question }): OverviewRow | null => {
@@ -264,11 +269,13 @@ export function overview(
       place,
       rows: [
         { label: t("plan.overview.location"), value: place ?? "—" },
+        ...access,
         ...answers,
         { label: t("plan.overview.preferredDate"), value: slotText(t, formatDate, plan.customSlots[key] ?? { date: "", window: null }) },
         { label: t("plan.overview.quotation"), value: t("plan.overview.afterTeam") },
       ],
-      editStep: customStepId(key) as CustomStepId,
+      // One edit target per block: the service's first step, where its own answers start.
+      editStep: customStepId(key, customEntries(service)[0]!.id) as CustomStepId,
     });
   }
 

@@ -95,7 +95,8 @@ async function readHint(request: NextRequest): Promise<Hint | null> {
  * not given the overview would be sent to it, refused, and sent to it again.
  */
 const FALLBACK_ORDER: readonly StaffRoutePath[] = [
-  "/admin",
+  // Statistics took the old overview's place as the dashboard's front page.
+  "/admin/berichte",
   "/admin/auftraege",
   "/admin/angebote",
   "/admin/posteingang",
@@ -168,6 +169,22 @@ export async function middleware(request: NextRequest) {
     }
 
     return withLocaleCookie(NextResponse.next(), locale);
+  }
+
+  // `/admin` itself has no screen any more (the overview moved into
+  // Statistics): staff go to the first screen they may open, everyone else
+  // to sign in or to their account.
+  if (route === "/admin") {
+    const hint = await readHint(request);
+    const url = request.nextUrl.clone();
+    url.search = "";
+    if (!hint) {
+      url.pathname = `/${locale}${ADMIN_SIGN_IN}`;
+      return NextResponse.redirect(url);
+    }
+    const landing = isStaffRole(hint.role) ? staffLanding(hint.permissions) : null;
+    url.pathname = landing ? `/${locale}${landing}` : `/${locale}/konto`;
+    return NextResponse.redirect(url);
   }
 
   const needsCapability = requiredPermission(route);

@@ -2,31 +2,58 @@ import { env } from "@mon/config";
 import { toLocale, type Locale } from "@mon/core";
 import { db, schema } from "@mon/db";
 import type { Localized } from "@mon/db/schema";
-import { and, desc, eq, gte, inArray, isNull, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, lte, sql } from "drizzle-orm";
 
 import { logger } from "../../lib/logger.js";
 import { dispatchDueNotifications } from "../notifications/notifications.service.js";
 import { sendFreeformMail } from "./freeform-mail.js";
-import { TEMPLATE_DEFAULTS, TEMPLATE_KEYS, type Channel, type TemplateKey } from "./messages.defaults.js";
+import {
+  CHANNELS,
+  SYSTEM_CATEGORY_DEFAULTS,
+  TEMPLATE_DEFAULTS,
+  TEMPLATE_KEYS,
+  isTemplateKey,
+  isTrigger,
+  type Channel,
+  type Trigger,
+} from "./messages.defaults.js";
 import { greetingName } from "../../lib/names.js";
 
-const { messageTemplates, messageLog, orders, invoices, reviews } = schema;
+const { messageTemplates, messageCategories, messageLog, orders, invoices, reviews } = schema;
 
 export interface Template {
-  key: TemplateKey;
+  /** A built-in key ("booking_confirmed", …) or "custom:<uuid>". */
+  key: string;
+  isSystem: boolean;
+  categoryId: string | null;
+  /** The title of a message the office wrote; null for the built-in ones. */
+  name: Localized | null;
+  trigger: Trigger;
   isEnabled: boolean;
   channels: Channel[];
   subject: Localized;
   body: Localized;
+  sortOrder: number;
   updatedAt: Date | null;
 }
 
-const isKey = (key: string): key is TemplateKey => (TEMPLATE_KEYS as readonly string[]).includes(key);
+export interface Category {
+  id: string;
+  name: Localized;
+  sortOrder: number;
+  isSystem: boolean;
+  updatedAt: Date;
+}
+
+const isKey = isTemplateKey;
+
+const onlyChannels = (channels: string[]): Channel[] => channels.filter((c): c is Channel => (CHANNELS as readonly string[]).includes(c));
 
 /**
- * The six templates, in the order the screen lists them. The rows are
- * written the first time anyone asks and none exist yet, so a fresh database
- * starts with the prototype's texts rather than six empty messages.
+ * Every template: the six built-in ones first, in their order, then the ones
+ * the office wrote. The built-in rows are written the first time anyone asks
+ * and none exist yet, so a fresh database starts with the prototype's texts
+ * rather than six empty messages.
  */
 export async function getTemplates(): Promise<Template[]> {
   let rows = await db.select().from(messageTemplates);
@@ -40,18 +67,45 @@ export async function getTemplates(): Promise<Template[]> {
     rows = await db.select().from(messageTemplates);
   }
 
-  return TEMPLATE_KEYS.map((key) => {
-    const row = rows.find((r) => r.key === key);
-    const fallback = TEMPLATE_DEFAULTS[key];
+  const templates = rows.map((row): Template => {
+    const system = isTemplateKey(row.key);
+    const fallback = system ? TEMPLATE_DEFAULTS[row.key as keyof typeof TEMPLATE_DEFAULTS] : null;
     return {
-      key,
-      isEnabled: row?.isEnabled ?? fallback.isEnabled,
-      channels: ((row?.channels ?? fallback.channels) as string[]).filter((c): c is Channel => c === "email" || c === "sms" || c === "whatsapp"),
-      subject: row?.subject ?? fallback.subject,
-      body: row?.body ?? fallback.body,
-      updatedAt: row?.updatedAt ?? null,
+      key: row.key,
+      isSystem: system,
+      categoryId: row.categoryId ?? null,
+      name: system ? null : (row.name ?? null),
+      // A built-in message's trigger is fixed; a custom one with a trigger this
+      // code does not know waits on the one that never fires.
+      trigger: fallback ? fallback.trigger : isTrigger(row.trigger) ? row.trigger : "crew_on_way",
+      isEnabled: row.isEnabled,
+      channels: onlyChannels(row.channels ?? fallback?.channels ?? []),
+      subject: row.subject ?? fallback?.subject ?? {},
+      body: row.body ?? fallback?.body ?? {},
+      sortOrder: fallback ? fallback.sortOrder : row.sortOrder,
+      updatedAt: row.updatedAt ?? null,
     };
   });
+
+  return templates.sort((a, b) => {
+    if (a.isSystem !== b.isSystem) return a.isSystem ? -1 : 1;
+    if (a.sortOrder !== b.sortOrder) return a.sortOrder - b.sortOrder;
+    return (a.updatedAt?.getTime() ?? 0) - (b.updatedAt?.getTime() ?? 0);
+  });
+}
+
+/** The categories, in their order. The four built-in ones are always there. */
+export async function getCategories(): Promise<Category[]> {
+  let rows = await db.select().from(messageCategories).orderBy(asc(messageCategories.sortOrder), asc(messageCategories.createdAt));
+  const missing = SYSTEM_CATEGORY_DEFAULTS.filter((cat) => !rows.some((row) => row.id === cat.id));
+  if (missing.length) {
+    await db
+      .insert(messageCategories)
+      .values(missing.map((cat) => ({ ...cat, isSystem: true })))
+      .onConflictDoNothing();
+    rows = await db.select().from(messageCategories).orderBy(asc(messageCategories.sortOrder), asc(messageCategories.createdAt));
+  }
+  return rows.map((row) => ({ id: row.id, name: row.name, sortOrder: row.sortOrder, isSystem: row.isSystem, updatedAt: row.updatedAt }));
 }
 
 // ── Rendering ────────────────────────────────────────────────────────────
@@ -89,8 +143,13 @@ function formatDay(day: string | null | undefined, locale: Locale, long: boolean
 
 const web = (path: string) => `${env.WEB_ORIGIN.replace(/\/+$/, "")}${path}`;
 
-/** The values a template's {variables} are filled with, for one order. */
-async function variablesFor(key: TemplateKey, orderId: string, locale: Locale, invoiceId?: string) {
+/**
+ * The values a template's {variables} are filled with, for one order. What
+ * they mean follows the trigger, not the message: every message sent when an
+ * invoice goes out or falls overdue quotes the invoice's total, every one sent
+ * after the service links to the review.
+ */
+async function variablesFor(trigger: Trigger, orderId: string, locale: Locale, invoiceId?: string) {
   const [order] = await db.select().from(orders).where(eq(orders.id, orderId)).limit(1);
   if (!order) return null;
 
@@ -101,7 +160,7 @@ async function variablesFor(key: TemplateKey, orderId: string, locale: Locale, i
     .orderBy(desc(invoices.createdAt))
     .limit(1);
 
-  const usesInvoice = key === "invoice_sent" || key === "payment_reminder";
+  const usesInvoice = trigger === "invoice_sent" || trigger === "invoice_overdue";
   const vars: Record<string, string> = {
     // "Hallo {name}": the first name, as the greeting reads.
     name: greetingName(order.contactFirstName, order.contactName),
@@ -116,7 +175,7 @@ async function variablesFor(key: TemplateKey, orderId: string, locale: Locale, i
     invoice: invoice?.number ?? "",
     due: formatDay(invoice?.dueDate, locale, false),
     // The booking in the customer's account; a review is left on its page.
-    link: web(`/${locale}/konto/auftraege/${order.id}${key === "review_request" ? "#review" : ""}`),
+    link: web(`/${locale}/konto/auftraege/${order.id}${trigger === "after_service" ? "#review" : ""}`),
   };
 
   return { order, vars };
@@ -144,26 +203,17 @@ export function sampleVariables(locale: Locale): Record<string, string> {
 export interface SendResult {
   sent: number;
   failed: number;
-  skipped?: "disabled" | "no-order" | "already-sent" | "no-email-channel" | "error";
+  skipped?: "disabled" | "no-order" | "already-sent" | "no-email-channel" | "not-found" | "error";
 }
 
-/**
- * Renders one automatic message for one order, sends it on every channel
- * that can send today and writes each attempt to the sent log.
- *
- * Only email has a provider; SMS and WhatsApp are kept on the template so the
- * office can choose them now, and are skipped (not logged) until one is
- * connected. Never throws: a confirmation email that bounces must not undo
- * the confirmation, so the caller can `void sendTemplate(...)`.
- *
- * `onlyOnce` makes it idempotent per order — what the scheduled messages use
- * so a job that runs every few minutes reminds each customer once.
- */
-export async function sendTemplate(
-  key: TemplateKey,
-  orderId: string,
-  options: { invoiceId?: string; onlyOnce?: boolean } = {},
-): Promise<SendResult> {
+interface SendOptions {
+  invoiceId?: string | undefined;
+  onlyOnce?: boolean | undefined;
+}
+
+/** One template, already loaded, to one order. Never throws. */
+async function sendLoaded(template: Template, orderId: string, options: SendOptions): Promise<SendResult> {
+  const key = template.key;
   try {
     if (options.onlyOnce) {
       const [done] = await db
@@ -174,14 +224,13 @@ export async function sendTemplate(
       if (done) return { sent: 0, failed: 0, skipped: "already-sent" };
     }
 
-    const template = (await getTemplates()).find((t) => t.key === key)!;
     if (!template.isEnabled) return { sent: 0, failed: 0, skipped: "disabled" };
     if (!template.channels.includes("email")) return { sent: 0, failed: 0, skipped: "no-email-channel" };
 
     const [row] = await db.select({ locale: orders.locale }).from(orders).where(eq(orders.id, orderId)).limit(1);
     if (!row) return { sent: 0, failed: 0, skipped: "no-order" };
     const locale = toLocale(row.locale);
-    const data = await variablesFor(key, orderId, locale, options.invoiceId);
+    const data = await variablesFor(template.trigger, orderId, locale, options.invoiceId);
     if (!data) return { sent: 0, failed: 0, skipped: "no-order" };
 
     const subject = fillVariables(pick(template.subject, locale), data.vars);
@@ -210,11 +259,78 @@ export async function sendTemplate(
 }
 
 /**
+ * Renders one automatic message (built-in or custom, by key) for one order,
+ * sends it on every channel that can send today and writes each attempt to
+ * the sent log.
+ *
+ * Only email has a provider; SMS and WhatsApp are kept on the template so the
+ * office can choose them now, and are skipped (not logged) until one is
+ * connected. Never throws: a confirmation email that bounces must not undo
+ * the confirmation, so the caller can `void sendTemplate(...)`.
+ *
+ * `onlyOnce` makes it idempotent per message and order — what the scheduled
+ * messages use so a job that runs every few minutes reminds each customer once.
+ */
+export async function sendTemplate(key: string, orderId: string, options: SendOptions = {}): Promise<SendResult> {
+  try {
+    const template = (await getTemplates()).find((t) => t.key === key);
+    if (!template) return { sent: 0, failed: 0, skipped: "not-found" };
+    return await sendLoaded(template, orderId, options);
+  } catch (error) {
+    logger.error({ err: error, template: key, orderId }, "Customer message failed before sending");
+    return { sent: 0, failed: 0, skipped: "error" };
+  }
+}
+
+export interface TriggerResult {
+  sent: number;
+  failed: number;
+  /** Each message that was tried, by key. */
+  byKey: Record<string, SendResult>;
+}
+
+async function sendTriggerWith(
+  templates: Template[],
+  trigger: Trigger,
+  orderId: string,
+  options: SendOptions & { skipKeys?: readonly string[] },
+): Promise<TriggerResult> {
+  const result: TriggerResult = { sent: 0, failed: 0, byKey: {} };
+  for (const template of templates) {
+    if (template.trigger !== trigger || !template.isEnabled || options.skipKeys?.includes(template.key)) continue;
+    const one = await sendLoaded(template, orderId, { invoiceId: options.invoiceId, onlyOnce: options.onlyOnce });
+    result.byKey[template.key] = one;
+    result.sent += one.sent;
+    result.failed += one.failed;
+  }
+  return result;
+}
+
+/**
+ * Every enabled message on a trigger — the built-in one and any the office
+ * wrote for it — to one order, each as `sendTemplate` would send it.
+ * `skipKeys` leaves out messages the caller sends its own way (the invoice
+ * email, say). Never throws.
+ */
+export async function sendForTrigger(
+  trigger: Trigger,
+  orderId: string,
+  options: SendOptions & { skipKeys?: readonly string[] } = {},
+): Promise<TriggerResult> {
+  try {
+    return await sendTriggerWith(await getTemplates(), trigger, orderId, options);
+  } catch (error) {
+    logger.error({ err: error, trigger, orderId }, "Customer messages failed before sending");
+    return { sent: 0, failed: 0, byKey: {} };
+  }
+}
+
+/**
  * "Send test": the template as it stands on screen (drafts included), filled
  * with sample values, to the person pressing the button. Logged as "test".
  */
 export async function sendTestMessage(input: {
-  key: TemplateKey;
+  key: string;
   to: string;
   locale: Locale;
   subject: Localized;
@@ -252,76 +368,92 @@ function berlinClock(now: Date): { day: string; hour: number } {
 
 const addDays = (day: string, n: number) => new Date(Date.parse(`${day}T12:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
 
+/** Messages sent per clock trigger (built-in and custom together). */
 export interface ScheduledRun {
+  /** "day_before" messages. */
   reminder: number;
+  /** "after_service" messages. */
   reviewRequest: number;
+  /** "invoice_overdue" messages. */
   paymentReminder: number;
   notifications: number;
 }
 
 /**
- * The three messages that go out on a clock rather than on an event, plus any
+ * The messages that go out on a clock rather than on an event, plus any
  * scheduled notification that has come due. Safe to run as often as wanted
  * (every 15 minutes is plenty): each message goes to each order once.
  *
- *  - reminder: from 18:00 Berlin time, for confirmed jobs scheduled tomorrow;
- *  - review request: a day after an order was completed, unless the customer
- *    has already reviewed it (orders completed more than two weeks ago are
- *    left alone, so switching the message on does not mail old customers);
- *  - payment reminder: seven days after an unpaid invoice fell due (looking
- *    back sixty days for the same reason). It also counts the reminder on the
- *    invoice, as the Invoices screen's own "Reminder" does.
+ *  - day_before (the reminder): from 18:00 Berlin time, for confirmed jobs
+ *    scheduled tomorrow;
+ *  - after_service (the review request): a day after an order was completed,
+ *    unless the customer has already reviewed it (orders completed more than
+ *    two weeks ago are left alone, so switching a message on does not mail
+ *    old customers);
+ *  - invoice_overdue (the payment reminder): seven days after an unpaid
+ *    invoice fell due (looking back sixty days for the same reason). The
+ *    built-in payment reminder also counts the reminder on the invoice, as the
+ *    Invoices screen's own "Reminder" does.
+ *
+ * Every enabled message on the trigger goes out, the office's own included.
  */
 export async function runScheduledMessages(now: Date = new Date()): Promise<ScheduledRun> {
   const result: ScheduledRun = { reminder: 0, reviewRequest: 0, paymentReminder: 0, notifications: 0 };
   const clock = berlinClock(now);
+  const templates = await getTemplates();
+  const anyOn = (trigger: Trigger) => templates.some((t) => t.trigger === trigger && t.isEnabled);
 
-  if (clock.hour >= 18) {
+  if (clock.hour >= 18 && anyOn("day_before")) {
     const tomorrow = addDays(clock.day, 1);
     const due = await db
       .select({ id: orders.id })
       .from(orders)
       .where(and(eq(orders.status, "confirmed"), eq(orders.scheduledDate, tomorrow)));
     for (const order of due) {
-      if ((await sendTemplate("reminder", order.id, { onlyOnce: true })).sent) result.reminder += 1;
+      result.reminder += (await sendTriggerWith(templates, "day_before", order.id, { onlyOnce: true })).sent;
     }
   }
 
-  const completed = await db
-    .select({ id: orders.id })
-    .from(orders)
-    .leftJoin(reviews, eq(reviews.orderId, orders.id))
-    .where(
-      and(
-        eq(orders.status, "completed"),
-        lte(orders.completedAt, new Date(now.getTime() - 864e5)),
-        gte(orders.completedAt, new Date(now.getTime() - 14 * 864e5)),
-        isNull(reviews.id),
-      ),
-    );
-  for (const order of completed) {
-    if ((await sendTemplate("review_request", order.id, { onlyOnce: true })).sent) result.reviewRequest += 1;
+  if (anyOn("after_service")) {
+    const completed = await db
+      .select({ id: orders.id })
+      .from(orders)
+      .leftJoin(reviews, eq(reviews.orderId, orders.id))
+      .where(
+        and(
+          eq(orders.status, "completed"),
+          lte(orders.completedAt, new Date(now.getTime() - 864e5)),
+          gte(orders.completedAt, new Date(now.getTime() - 14 * 864e5)),
+          isNull(reviews.id),
+        ),
+      );
+    for (const order of completed) {
+      result.reviewRequest += (await sendTriggerWith(templates, "after_service", order.id, { onlyOnce: true })).sent;
+    }
   }
 
-  const overdue = await db
-    .select({ id: invoices.id, orderId: invoices.orderId })
-    .from(invoices)
-    .where(
-      and(
-        isNull(invoices.paidAt),
-        inArray(invoices.status, ["sent", "overdue"]),
-        lte(invoices.dueDate, addDays(clock.day, -7)),
-        gte(invoices.dueDate, addDays(clock.day, -60)),
-      ),
-    );
-  for (const invoice of overdue) {
-    const sent = await sendTemplate("payment_reminder", invoice.orderId, { invoiceId: invoice.id, onlyOnce: true });
-    if (sent.sent) {
-      result.paymentReminder += 1;
-      await db
-        .update(invoices)
-        .set({ remindersSent: sql`${invoices.remindersSent} + 1`, lastReminderAt: now, updatedAt: now })
-        .where(eq(invoices.id, invoice.id));
+  if (anyOn("invoice_overdue")) {
+    const overdue = await db
+      .select({ id: invoices.id, orderId: invoices.orderId })
+      .from(invoices)
+      .where(
+        and(
+          isNull(invoices.paidAt),
+          inArray(invoices.status, ["sent", "overdue"]),
+          lte(invoices.dueDate, addDays(clock.day, -7)),
+          gte(invoices.dueDate, addDays(clock.day, -60)),
+        ),
+      );
+    for (const invoice of overdue) {
+      const sent = await sendTriggerWith(templates, "invoice_overdue", invoice.orderId, { invoiceId: invoice.id, onlyOnce: true });
+      result.paymentReminder += sent.sent;
+      // Only the built-in payment reminder counts as a reminder on the invoice.
+      if (sent.byKey.payment_reminder?.sent) {
+        await db
+          .update(invoices)
+          .set({ remindersSent: sql`${invoices.remindersSent} + 1`, lastReminderAt: now, updatedAt: now })
+          .where(eq(invoices.id, invoice.id));
+      }
     }
   }
 

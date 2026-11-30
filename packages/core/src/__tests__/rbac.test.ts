@@ -25,7 +25,9 @@ describe("effectivePermissions", () => {
 
   it("gives a member exactly what the ticked pages hand out", () => {
     expect(effectivePermissions("operator", ["pricing"])).toEqual(["pricing.read", "pricing.write"]);
-    expect(effectivePermissions("operator", ["customers", "overview"])).toEqual(["orders.read", "customers.read"]);
+    expect(effectivePermissions("operator", ["customers", "calendar"])).toEqual(["orders.read", "availability.write", "customers.read"]);
+    // The removed overview page hands out nothing any more.
+    expect(effectivePermissions("operator", ["overview"])).toEqual([]);
   });
 
   it("gives a member with an empty list nothing", () => {
