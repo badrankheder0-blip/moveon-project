@@ -13,6 +13,8 @@ import { errorHandler, notFoundHandler } from "./middleware/error-handler.js";
 import { globalRateLimit } from "./middleware/rate-limit.js";
 import { requestContext } from "./middleware/request-context.js";
 import { adminRouter } from "./modules/admin/admin.routes.js";
+import { approvalsRouter } from "./modules/approvals/approvals.routes.js";
+import { exportsRouter } from "./modules/exports/exports.routes.js";
 import { configRouter } from "./modules/config/config.routes.js";
 import "./modules/pricing/pricing.publisher.js";
 import { customersRouter } from "./modules/customers/customers.routes.js";
@@ -146,6 +148,10 @@ export function createServer(): Express {
   app.use("/api/leads", leadsRouter);
   app.use("/api/sales-quotes", salesQuotesRouter);
   app.use("/api/invoices", invoicesRouter);
+  // Sensitive money actions waiting for the owner (Super Admin) to approve.
+  app.use("/api/approvals", approvalsRouter);
+  // Excel / PDF exports of every dashboard table (owner's approval for anyone else).
+  app.use("/api/exports", exportsRouter);
   app.use("/api/admin/reports", reportsRouter);
   app.use("/api/claims", claimsRouter);
   app.use("/api/notifications", notificationsRouter);

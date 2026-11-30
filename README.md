@@ -144,8 +144,9 @@ Base URL `http://localhost:4000`. All errors share one shape:
 
 | Endpoint | Auth | Description |
 | --- | --- | --- |
-| `POST /` | Bearer | Book a quote. Price is re-read from the stored quote; capacity is re-checked under a row lock. |
-| `GET /` | Bearer | Paginated list. Customers see only their own; staff see all. |
+| `POST /` | Bearer | Book a quote. Price is re-read from the stored quote. Pickup and destination must lie in a service zone (`422 OUTSIDE_SERVICE_AREA`, nothing saved); the order is assigned to the team responsible for the pickup's zone. The day is re-checked under a lock (closed days only — there is no daily limit). |
+| `GET /` | Bearer | Paginated list. Customers see only their own; staff see all. Filters: `status`, `search`, `dateField` (`created` booking date / `scheduled` execution date) with `from`/`to`. |
+| `GET /export` | `orders.read` | Every order behind the same filters, for the Excel/PDF downloads. Logged in the audit trail with page, filters and format. |
 | `GET /:id` | Bearer | One order. Returns 404 rather than 403 for someone else's. |
 | `PATCH /:id/status` | staff | Change status through the state machine. |
 | `POST /:id/cancel` | Bearer | Cancel. The fee is computed server-side from the published terms. |
@@ -154,9 +155,33 @@ Base URL `http://localhost:4000`. All errors share one shape:
 
 | Endpoint | Auth | Description |
 | --- | --- | --- |
-| `GET /` | — | Month calendar. Advisory only. |
-| `POST /blocked` | admin | Block a day. |
-| `DELETE /blocked/:day` | admin | Unblock a day (public holidays are generated, not removable here). |
+| `GET /` | — | Month calendar. Advisory only. No daily limit: a day is free unless it is Sunday, a public holiday or closed by the office. |
+| `GET /admin` | `orders.read` | The admin calendar's days: jobs per day (information only), holiday, Sunday, closed with reason. |
+| `PATCH /days/:day` | `availability.write` | Close a day with a reason, or open it again. |
+| `POST /blocked` | `availability.write` | Close a day (with a reason). |
+| `DELETE /blocked/:day` | `availability.write` | Open a day again (public holidays are generated, not removable here). |
+
+### Approvals — `/api/approvals`
+
+| Endpoint | Auth | Description |
+| --- | --- | --- |
+| `GET /policy` | money pages | Whether the caller's invoice / report actions wait for the owner. |
+| `GET /?scope=mine\|all` | money pages | The caller's own requests; `all` is the owner's alone. |
+| `POST /:id/approve`, `POST /:id/reject` | owner | Decide. Approving runs the stored request; rejecting (optional `note`) changes nothing. |
+| `POST /exports` | the table's capability | Ask for an export (`export.data`: any dashboard table; `export.datev`). `200 { required: false }` for the owner; `202` with the request for everyone else. |
+
+### Exports — `/api/exports`
+
+| Endpoint | Auth | Description |
+| --- | --- | --- |
+| `GET /:dataset?format=excel\|pdf&filters=<JSON>&lang=&approvalId=` | the table's capability | The rows of one dashboard table (orders, reports, customers, quotes, inbox, invoices, claims, reviews, staff, users, discounts, catalog, applications, audit) behind the page's filters. Anyone but the owner needs an approved, unused request for exactly this table, filters and format. Every export is logged (`data.exported`). |
+
+### Invoice import — `POST /api/invoices/import`
+
+CSV with the column `Auftrag` (order number) and optionally `Bezahlt am`.
+`preview: true` checks the whole file and lists every problem (422) or what
+each row will do. For anyone but the owner the import waits for approval (202);
+it is all or nothing, checked again when approved, and logged (`invoice.imported`).
 
 ### Health
 
@@ -326,7 +351,8 @@ try {
   await sdk.orders.create(input);
 } catch (error) {
   if (error instanceof ApiError) {
-    if (error.code === "SLOT_TAKEN") { /* the day just filled up */ }
+    if (error.code === "SLOT_TAKEN") { /* the day was closed meanwhile */ }
+    if (error.code === "OUTSIDE_SERVICE_AREA") { /* we don't serve this address */ }
     if (error.code === "QUOTE_EXPIRED") { /* re-price */ }
     if (error.code === "VALIDATION_FAILED") {
       // error.fieldIssues → [{ path, message }] for form fields
@@ -690,9 +716,30 @@ working day. They are now derived from Easter for any year.
 `quote_id`; order creation references that id and the server re-reads the stored
 total. The browser never states a price, and the rate card is never sent to it.
 
-**Capacity is enforced in a transaction.** Availability rules in `core` decide
-what to *render*; the booking itself re-checks capacity under a row lock and
-returns `409 SLOT_TAKEN`, so two customers cannot take the last slot.
+**There is no daily limit.** m.on is a platform with many partner companies
+per city, so an open day takes every booking. A day is shut only by the closed
+weekday (Sunday), a public holiday or the office closing it (with a reason).
+Availability rules in `core` decide what to *render*; the booking re-checks
+the day under a lock and returns `409 SLOT_TAKEN` if it was closed meanwhile.
+
+**Service zones are the one source of truth for where we work.** The live map
+draws them, the website's postcode checker and the booking form ask
+`GET /api/zones/match`, and order creation refuses an address outside every
+zone. Each zone can name its responsible team; a new order goes to the team of
+its pickup's zone (longest matching postcode prefix first, then the first zone
+— by sort order — whose drawn area contains the address).
+
+**The audit trail is the owner's and append-only.** Only `super_admin` holds
+`audit.read`. Entries are written server-side inside the transaction of the
+change, and the database refuses any UPDATE, DELETE or TRUNCATE of
+`audit_logs` (migration 0022).
+
+**Sensitive actions wait for the owner.** Every export and every import by
+anyone but the owner answers `202` with an approval request — always. Issuing
+or changing an invoice and recording a payment by hand do the same for every
+account the owner has not exempted (`users.approval_pages`). Approving runs the
+stored request exactly; rejecting changes nothing. See
+`apps/api/src/modules/approvals` and `apps/api/src/modules/exports`.
 
 **Money is integer cents.** `numeric(10,2)` in Postgres, integer arithmetic in
 the engine, formatted once at the edge.

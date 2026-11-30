@@ -10,7 +10,7 @@ import { requireAuth } from "../../middleware/require-auth.js";
 import { requirePermission } from "../../middleware/require-permission.js";
 import { validate, validatedQuery } from "../../middleware/validate.js";
 
-const { orders, teams, leads, dateChangeRequests } = schema;
+const { orders, teams, leads, dateChangeRequests, approvalRequests } = schema;
 
 /**
  * What the admin dashboard's frame and overview read.
@@ -36,16 +36,20 @@ adminRouter.get(
     // The capabilities resolved for this request: a member counts only what their pages open.
     const perms = req.verifiedPermissions ?? [];
 
-    const [newOrders, unreadInbox] = await Promise.all([
+    const [newOrders, unreadInbox, pendingApprovals] = await Promise.all([
       perms.includes("orders.read")
         ? db.select({ n: count() }).from(orders).where(eq(orders.status, "quoted")).then((rows) => rows[0]?.n ?? 0)
         : Promise.resolve(0),
       perms.includes("messages.read")
         ? db.select({ n: count() }).from(leads).where(eq(leads.status, "new")).then((rows) => rows[0]?.n ?? 0)
         : Promise.resolve(0),
+      // Requests waiting for a decision: the owner's to make, so only the owner's badge.
+      role === "super_admin"
+        ? db.select({ n: count() }).from(approvalRequests).where(eq(approvalRequests.status, "pending")).then((rows) => rows[0]?.n ?? 0)
+        : Promise.resolve(0),
     ]);
 
-    res.json({ newOrders, unreadInbox });
+    res.json({ newOrders, unreadInbox, pendingApprovals });
   }),
 );
 

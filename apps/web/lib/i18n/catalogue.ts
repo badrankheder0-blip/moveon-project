@@ -3249,10 +3249,10 @@ export const MESSAGES = {
     tr: "Sunucuya ulaşılamadı.",
   },
   "error.slotTaken": {
-    de: "Dieser Termin wurde gerade vergeben. Bitte wähle einen anderen Tag.",
-    en: "That date was just taken. Please choose another day.",
-    ar: "حُجز هذا الموعد للتوّ. الرجاء اختيار يوم آخر.",
-    tr: "Bu tarih az önce doldu. Lütfen başka bir gün seçin.",
+    de: "An diesem Tag können wir leider nicht kommen. Bitte wähle einen anderen Tag.",
+    en: "We can't come on that day after all. Please choose another day.",
+    ar: "للأسف لا يمكننا الحضور في هذا اليوم. يرجى اختيار يوم آخر.",
+    tr: "Maalesef o gün gelemiyoruz. Lütfen başka bir gün seçin.",
   },
   "error.quoteExpired": {
     de: "Dein Angebot ist abgelaufen. Bitte berechne den Preis erneut.",
@@ -5452,10 +5452,10 @@ export const MESSAGES = {
     tr: "Tarih seçin",
   },
   "plan.schedule.bookedNote": {
-    de: "Freie Tage laut unserer Kapazität · der gelbe Punkt heißt: nur noch wenig frei",
-    en: "Free days by our capacity · a yellow dot means only a little room left",
-    ar: "الأيام المتاحة حسب طاقتنا · النقطة الصفراء تعني أن المتاح قليل",
-    tr: "Kapasitemize göre boş günler · sarı nokta az yer kaldığı anlamına gelir",
+    de: "Sonntage, Feiertage und Tage, an denen wir geschlossen haben, sind nicht wählbar.",
+    en: "Sundays, public holidays and days we're closed can't be chosen.",
+    ar: "لا يمكن اختيار أيام الأحد والعطل الرسمية والأيام التي نكون فيها مغلقين.",
+    tr: "Pazar günleri, resmi tatiller ve kapalı olduğumuz günler seçilemez.",
   },
   "plan.schedule.preferredNote": {
     de: "Wunschtermine · Bestätigung durch das Team",
@@ -6358,10 +6358,10 @@ export const MESSAGES = {
     tr: "Lütfen fiyatınız hesaplanana kadar bekleyin.",
   },
   "plan.submit.slotTaken": {
-    de: "Dieser Tag ist inzwischen ausgebucht. Bitte wähle im Schritt „Termin“ einen anderen.",
-    en: "That day has just been booked up. Please choose another in the schedule step.",
-    ar: "تم حجز هذا اليوم بالكامل للتو. يرجى اختيار يوم آخر في خطوة الموعد.",
-    tr: "O gün az önce doldu. Lütfen takvim adımında başka bir gün seçin.",
+    de: "An diesem Tag können wir leider nicht kommen. Bitte wähle im Schritt „Termin“ einen anderen.",
+    en: "We can't come on that day after all. Please choose another in the schedule step.",
+    ar: "للأسف لا يمكننا الحضور في هذا اليوم. يرجى اختيار يوم آخر في خطوة الموعد.",
+    tr: "Maalesef o gün gelemiyoruz. Lütfen takvim adımında başka bir gün seçin.",
   },
   "plan.submit.quoteStale": {
     de: "Der Preis ist abgelaufen und wird neu berechnet. Bitte bestätige danach noch einmal.",
@@ -6797,10 +6797,10 @@ export const MESSAGES = {
     tr: "Bu adrese hizmet verip vermediğimizi kontrol ediyoruz — bir dakika.",
   },
   "plan.error.outsideArea": {
-    de: "Diese Adresse liegt leider außerhalb unseres Einsatzgebiets.",
-    en: "Sorry, this address is outside the areas we serve.",
-    ar: "عذراً، هذا العنوان خارج المناطق التي نخدمها.",
-    tr: "Üzgünüz, bu adres hizmet verdiğimiz bölgelerin dışında.",
+    de: "Entschuldigung, in dieser Gegend sind wir noch nicht im Einsatz.",
+    en: "Sorry, we don't serve this area yet.",
+    ar: "عذراً، لا نقدّم خدماتنا في هذه المنطقة حالياً.",
+    tr: "Üzgünüz, bu bölgede henüz hizmet vermiyoruz.",
   },
   "plan.error.areaPostcode": {
     de: "Gib die Adresse mit Postleitzahl ein, damit wir das Einsatzgebiet prüfen können.",

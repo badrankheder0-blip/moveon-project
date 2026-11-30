@@ -40,7 +40,7 @@ const listQuery = z.object({
   q: z.string().trim().max(120).optional(),
 });
 
-interface CustomerRow {
+export interface CustomerRow {
   /** The customer account behind the row, when there is one: opens its profile. */
   userId: string | null;
   email: string;
@@ -69,6 +69,17 @@ customersRouter.get(
   validate({ query: listQuery }),
   asyncHandler(async (req, res) => {
     const { q } = validatedQuery<z.infer<typeof listQuery>>(req);
+    res.json(await listCustomers(q));
+  }),
+);
+
+/**
+ * Everyone the business has as a customer: one row per email address that
+ * booked, plus the accounts that have not booked yet. Shared by the Customers
+ * page and its export, so the file is exactly the list.
+ */
+export async function listCustomers(q?: string | undefined): Promise<{ customers: CustomerRow[]; total: number }> {
+  {
     const key = sql<string>`lower(${orders.contactEmail})`;
 
     // One row per address. Name, phone, type and company are taken from the
@@ -159,9 +170,9 @@ customersRouter.get(
       ? rows.filter((row) => [row.name, row.email, row.phone, row.company].join(" ").toLowerCase().includes(term))
       : rows;
 
-    res.json({ customers, total: rows.length });
-  }),
-);
+    return { customers, total: rows.length };
+  }
+}
 
 // ── Customer accounts ───────────────────────────────────────────────────
 //

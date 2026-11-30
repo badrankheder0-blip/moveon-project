@@ -52,7 +52,7 @@ const TEXT = defineText({
   homeMeta: {
     de: "Layout-Editor: Bereiche, Reihenfolge, Links und Bilder",
     en: "Layout editor: sections, order, links and images",
-    ar: "محرّر الواجهة: الأقسام وترتيبها والروابط والصور",
+    ar: "محرّر التصميم: الأقسام وترتيبها والروابط والصور",
     tr: "Düzen editörü: bölümler, sıra, bağlantılar ve görseller",
   },
   secW: { de: "Bereiche", en: "sections", ar: "أقسام", tr: "bölüm" },
@@ -69,11 +69,11 @@ const TEXT = defineText({
     tr: "Metni doğrudan kendi alanında düzenleyin. Bağlantılar ve görseller tüm dillerde ortaktır.",
   },
   open: { de: "Seite öffnen", en: "Open page", ar: "فتح الصفحة", tr: "Sayfayı aç" },
-  resetPage: { de: "Seite zurücksetzen", en: "Reset page", ar: "استرجاع الصفحة", tr: "Sayfayı sıfırla" },
+  resetPage: { de: "Seite zurücksetzen", en: "Reset page", ar: "إعادة تعيين الصفحة", tr: "Sayfayı sıfırla" },
   resetAsk: {
     de: "Alle Änderungen an dieser Seite verwerfen und die veröffentlichten Texte und Bilder behalten?",
     en: "Restore all original texts and images on this page?",
-    ar: "استرجاع كل النصوص والصور الأصلية في هذه الصفحة؟",
+    ar: "إعادة كل النصوص والصور الأصلية في هذه الصفحة؟",
     tr: "Bu sayfadaki tüm orijinal metinler ve görseller geri yüklensin mi?",
   },
   sections: { de: "BEREICHE", en: "SECTIONS", ar: "الأقسام", tr: "BÖLÜMLER" },

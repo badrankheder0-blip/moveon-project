@@ -36,6 +36,16 @@ reportsRouter.get(
   validate({ query: reportQuery }),
   asyncHandler(async (req, res) => {
     const { days } = validatedQuery<z.infer<typeof reportQuery>>(req);
+    res.json(await reportData(days));
+  }),
+);
+
+// The report's CSV/PDF download is the "reports" table of /api/exports, which
+// asks the owner's approval and writes the audit entry like every export.
+
+/** The orders, teams and vehicles a report of the last `days` days is computed from. */
+async function reportData(days: number) {
+  {
     const now = new Date();
 
     // The revenue chart shows six months (twelve for a year), counted from
@@ -90,10 +100,10 @@ reportsRouter.get(
         .orderBy(asc(vehicles.sortOrder), asc(vehicles.name)),
     ]);
 
-    res.json({
+    return {
       orders: rows.map(({ answers, ...row }) => ({ ...row, company: answers?.company?.value?.trim() || null })),
       teams: teamRows,
       vehicles: vehicleRows,
-    });
-  }),
-);
+    };
+  }
+}

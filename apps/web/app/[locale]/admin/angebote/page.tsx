@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
 import { AdminShell, useToast } from "@/app/components/admin/AdminShell";
+import { ExportButton } from "@/app/components/admin/ExportButton";
 import { SERVICE_TEXT, dateTag, dayKey, euroDe, money } from "@/lib/admin/format";
 import { ADMIN_PATHS } from "@/lib/admin/nav";
 import { defineText, useText } from "@/lib/admin/text";
@@ -32,17 +33,17 @@ const TEXT = defineText({
   sub: {
     de: "Jede Anfrage vom ersten Kontakt bis zur Zusage des Kunden: Besichtigung vereinbaren, den Auftrag Position für Position kalkulieren und das Angebot senden.",
     en: "Every request from first contact to the customer’s approval: book the site visit, price the job line by line and send the quote.",
-    ar: "كل طلب من أول تواصل حتى موافقة الزبون: حدّد موعد المعاينة، وسعّر العمل بنداً بنداً، ثم أرسل العرض.",
+    ar: "تابع كل استفسار من أول تواصل حتى موافقة الزبون: حدّد موعد المعاينة، وسعّر العمل بنداً بنداً، ثم أرسل عرض السعر.",
     tr: "İlk temastan müşteri onayına kadar her talep: keşif randevusunu planlayın, işi kalem kalem fiyatlandırın ve teklifi gönderin.",
   },
-  newQuote: { de: "Neues Angebot", en: "New quote", ar: "عرض جديد", tr: "Yeni teklif" },
+  newQuote: { de: "Neues Angebot", en: "New quote", ar: "عرض سعر جديد", tr: "Yeni teklif" },
   kOpen: { de: "Angebote ohne Antwort", en: "Quotes waiting for an answer", ar: "عروض بانتظار الرد", tr: "Yanıt bekleyen teklifler" },
-  kVisits: { de: "Besichtigungen in den nächsten 7 Tagen", en: "Site visits in the next 7 days", ar: "معاينات خلال 7 أيام", tr: "Önümüzdeki 7 gündeki keşifler" },
+  kVisits: { de: "Besichtigungen in den nächsten 7 Tagen", en: "Site visits in the next 7 days", ar: "معاينات خلال الأيام الـ7 القادمة", tr: "Önümüzdeki 7 gündeki keşifler" },
   kRate: { de: "Annahmequote", en: "Acceptance rate", ar: "نسبة القبول", tr: "Kabul oranı" },
-  all: { de: "Alle offenen", en: "All open", ar: "كل المفتوحة", tr: "Tüm açık" },
-  s_request: { de: "Anfrage", en: "Request", ar: "طلب", tr: "Talep" },
+  all: { de: "Alle offenen", en: "All open", ar: "كل العروض المفتوحة", tr: "Tüm açık" },
+  s_request: { de: "Anfrage", en: "Request", ar: "استفسار", tr: "Talep" },
   s_visit: { de: "Besichtigung", en: "Site visit", ar: "معاينة", tr: "Keşif" },
-  s_sent: { de: "Angebot gesendet", en: "Quote sent", ar: "عرض مُرسل", tr: "Teklif gönderildi" },
+  s_sent: { de: "Angebot gesendet", en: "Quote sent", ar: "أُرسل العرض", tr: "Teklif gönderildi" },
   s_accepted: { de: "Angenommen", en: "Accepted", ar: "مقبول", tr: "Kabul edildi" },
   s_declined: { de: "Abgelehnt", en: "Declined", ar: "مرفوض", tr: "Reddedildi" },
   visitOn: { de: "Besichtigung", en: "Visit", ar: "معاينة", tr: "Keşif" },
@@ -68,7 +69,7 @@ const TEXT = defineText({
   vNote: { de: "Hinweis zur Besichtigung", en: "Note for the visit", ar: "ملاحظة للمعاينة", tr: "Keşif notu" },
   bookVisit: { de: "Besichtigung einplanen", en: "Book site visit", ar: "تثبيت موعد المعاينة", tr: "Keşif randevusu ver" },
   unassigned: { de: "Nicht zugewiesen", en: "Not assigned", ar: "غير معيّن", tr: "Atanmadı" },
-  lines: { de: "Angebot", en: "Quote", ar: "العرض", tr: "Teklif" },
+  lines: { de: "Angebot", en: "Quote", ar: "عرض السعر", tr: "Teklif" },
   lD: { de: "Beschreibung", en: "Description", ar: "الوصف", tr: "Açıklama" },
   lQ: { de: "Menge", en: "Qty", ar: "الكمية", tr: "Adet" },
   lP: { de: "Einzelpreis (netto)", en: "Unit price (net)", ar: "سعر الوحدة (صافٍ)", tr: "Birim fiyat (net)" },
@@ -86,7 +87,7 @@ const TEXT = defineText({
   accept: { de: "Kunde hat angenommen", en: "Customer accepted", ar: "وافق الزبون", tr: "Müşteri kabul etti" },
   decline: { de: "Kunde hat abgelehnt", en: "Customer declined", ar: "رفض الزبون", tr: "Müşteri reddetti" },
   reopen: { de: "Wieder öffnen", en: "Reopen", ar: "إعادة فتح", tr: "Yeniden aç" },
-  openOrder: { de: "Auftrag öffnen", en: "Open booking", ar: "فتح الحجز", tr: "Siparişi aç" },
+  openOrder: { de: "Auftrag öffnen", en: "Open booking", ar: "فتح الطلب", tr: "Siparişi aç" },
   remove: { de: "Angebot löschen", en: "Delete quote", ar: "حذف العرض", tr: "Teklifi sil" },
   removeQ: { de: "Dieses Angebot löschen?", en: "Delete this quote?", ar: "هل تريد حذف هذا العرض؟", tr: "Bu teklif silinsin mi?" },
   sentOn: { de: "Gesendet am", en: "Sent", ar: "أُرسل في", tr: "Gönderildi" },
@@ -97,8 +98,8 @@ const TEXT = defineText({
   needLines: { de: "Fügen Sie vor dem Senden mindestens eine Position hinzu.", en: "Add at least one line before sending.", ar: "أضف بنداً واحداً على الأقل قبل الإرسال.", tr: "Göndermeden önce en az bir kalem ekleyin." },
   needEmail: { de: "Tragen Sie zuerst die E-Mail des Kunden ein.", en: "Add the customer’s email first.", ar: "أضف بريد الزبون أولاً.", tr: "Önce müşterinin e-postasını ekleyin." },
   sentT: { de: "Angebot an {email} gesendet.", en: "Quote sent to {email}.", ar: "تم إرسال العرض إلى {email}.", tr: "Teklif {email} adresine gönderildi." },
-  orderT: { de: "Angebot angenommen. Auftrag {r} angelegt.", en: "Quote accepted. Booking {r} created.", ar: "تم قبول العرض وإنشاء الحجز {r}.", tr: "Teklif kabul edildi. {r} siparişi oluşturuldu." },
-  declinedT: { de: "Angebot als abgelehnt markiert.", en: "Quote marked as declined.", ar: "تم تسجيل رفض العرض.", tr: "Teklif reddedildi olarak işaretlendi." },
+  orderT: { de: "Angebot angenommen. Auftrag {r} angelegt.", en: "Quote accepted. Booking {r} created.", ar: "تم قبول العرض وإنشاء الطلب {r}.", tr: "Teklif kabul edildi. {r} siparişi oluşturuldu." },
+  declinedT: { de: "Angebot als abgelehnt markiert.", en: "Quote marked as declined.", ar: "تم تسجيل العرض كمرفوض.", tr: "Teklif reddedildi olarak işaretlendi." },
   reopenedT: { de: "Angebot wieder geöffnet.", en: "Quote reopened.", ar: "تمت إعادة فتح العرض.", tr: "Teklif yeniden açıldı." },
   deletedT: { de: "Angebot gelöscht.", en: "Quote deleted.", ar: "تم حذف العرض.", tr: "Teklif silindi." },
   select: { de: "Wählen Sie ein Angebot aus, um es zu öffnen.", en: "Choose a quote to open it.", ar: "اختر عرضاً لفتحه.", tr: "Açmak için bir teklif seçin." },
@@ -106,7 +107,7 @@ const TEXT = defineText({
   popup: { de: "Erlauben Sie Pop-ups, um das PDF zu laden.", en: "Allow pop-ups to download the PDF.", ar: "اسمح بالنوافذ المنبثقة لتحميل ملف PDF.", tr: "PDF'i indirmek için açılır pencerelere izin verin." },
   loadFailed: { de: "Die Angebote konnten nicht geladen werden.", en: "The quotes could not be loaded.", ar: "تعذّر تحميل العروض.", tr: "Teklifler yüklenemedi." },
   failed: { de: "Das hat nicht geklappt. Bitte erneut versuchen.", en: "That didn't work. Please try again.", ar: "لم تنجح العملية. حاول مرة أخرى.", tr: "Olmadı. Lütfen tekrar deneyin." },
-  mailFailed: { de: "Die E-Mail konnte nicht gesendet werden. Das Angebot bleibt ungesendet.", en: "The email could not be sent. The quote stays unsent.", ar: "تعذّر إرسال البريد. يبقى العرض غير مُرسل.", tr: "E-posta gönderilemedi. Teklif gönderilmemiş olarak kalıyor." },
+  mailFailed: { de: "Die E-Mail konnte nicht gesendet werden. Das Angebot bleibt ungesendet.", en: "The email could not be sent. The quote stays unsent.", ar: "تعذّر إرسال البريد الإلكتروني، لذلك لم يُرسَل العرض.", tr: "E-posta gönderilemedi. Teklif gönderilmemiş olarak kalıyor." },
 });
 
 type Status = "request" | "visit" | "sent" | "accepted" | "declined";
@@ -335,12 +336,15 @@ function Quotes() {
           <h1 style={{ fontSize: 30, fontWeight: 600, letterSpacing: "var(--a-ls-h1)", lineHeight: 1.2 }}>{tx("title")}</h1>
           <p style={{ color: "#737870", fontSize: 13, marginTop: 6, textWrap: "pretty" }}>{tx("sub")}</p>
         </div>
-        {mayWrite ? (
-          <button type="button" className={css.red} disabled={creating} onClick={() => void create()} style={{ ...button, padding: "0 16px", border: "1px solid #d71635", background: "#d71635", color: "#ffffff" }}>
-            <Icon d="M12 5v14M5 12h14" size={14} width={2.4} />
-            {tx("newQuote")}
-          </button>
-        ) : null}
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          <ExportButton dataset="quotes" filters={tab !== "all" ? { status: tab } : { open: true }} title={tab !== "all" ? `${tx("title")} · ${tx(`s_${tab}`)}` : tx("title")} fileName="quotes" />
+          {mayWrite ? (
+            <button type="button" className={css.red} disabled={creating} onClick={() => void create()} style={{ ...button, padding: "0 16px", border: "1px solid #d71635", background: "#d71635", color: "#ffffff" }}>
+              <Icon d="M12 5v14M5 12h14" size={14} width={2.4} />
+              {tx("newQuote")}
+            </button>
+          ) : null}
+        </div>
       </div>
 
       {list.isError ? <div className="a-note is-error">{tx("loadFailed")}</div> : null}

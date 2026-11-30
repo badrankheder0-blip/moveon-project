@@ -28,19 +28,33 @@ export const changeStatusSchema = z.object({
   reason: z.string().trim().max(500).optional(),
 });
 
-export const listOrdersSchema = z.object({
+const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Expected YYYY-MM-DD.");
+
+/** The dashboard's filters, shared by the list and its export. */
+const orderFilters = {
   status: z.enum(["quoted", "confirmed", "cancelled", "completed"]).optional(),
   search: z.string().trim().max(120).optional(),
-  // Capped: an unbounded limit is how the legacy admin panel downloaded the
-  // entire orders table on every page load.
-  limit: z.coerce.number().int().min(1).max(100).default(25),
-  cursor: z.string().datetime().optional(),
-  // By creation time either way, because that is the column the cursor walks.
-  // Staff working through a backlog read it oldest first.
-  sort: z.enum(["newest", "oldest"]).default("newest"),
-});
+  /** Which date the range applies to: the booking date or the execution date. */
+  dateField: z.enum(["created", "scheduled"]).default("created"),
+  from: isoDay.optional(),
+  to: isoDay.optional(),
+};
 
-const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Expected YYYY-MM-DD.");
+const rangeInOrder = (value: { from?: string | undefined; to?: string | undefined }) => !value.from || !value.to || value.from <= value.to;
+
+export const listOrdersSchema = z
+  .object({
+    ...orderFilters,
+    // Capped: an unbounded limit is how the legacy admin panel downloaded the
+    // entire orders table on every page load.
+    limit: z.coerce.number().int().min(1).max(100).default(25),
+    cursor: z.string().datetime().optional(),
+    // By creation time either way, because that is the column the cursor walks.
+    // Staff working through a backlog read it oldest first.
+    sort: z.enum(["newest", "oldest"]).default("newest"),
+  })
+  .refine(rangeInOrder, { message: "`from` must not be after `to`.", path: ["to"] });
+
 
 /** One priced line as the office edits it: a gross amount, VAT included. */
 const priceLineSchema = z.object({

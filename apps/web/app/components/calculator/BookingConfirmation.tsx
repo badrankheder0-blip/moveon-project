@@ -201,6 +201,9 @@ export function BookingConfirmation() {
             </Link>
           </>
         );
+      // The address lies outside every service area: nothing was booked.
+      case "OUTSIDE_SERVICE_AREA":
+        return t("plan.error.outsideArea");
       case "QUOTE_ALREADY_USED":
       case "CONFLICT":
         return t("calc.confirm.quoteUsed");

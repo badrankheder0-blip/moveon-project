@@ -177,6 +177,27 @@ complaintsRouter.post(
         })
         .where(eq(complaints.id, id));
 
+      // The office's replies are management actions: in the audit trail with
+      // the status they moved the thread to. A customer's own messages are not.
+      if (staff) {
+        await recordAudit(
+          {
+            actor: { id: req.user!.id, email: req.user!.email },
+            action: "complaint.replied",
+            entityType: "complaint",
+            entityId: id,
+            entityLabel: thread.subject ?? null,
+            changes: {
+              message: req.body.body,
+              ...(thread.status === "open" ? { status: { from: "open", to: "in_progress" } } : {}),
+            },
+            ipAddress: req.ip,
+            requestId: req.requestId,
+          },
+          tx,
+        );
+      }
+
       return message!;
     });
 

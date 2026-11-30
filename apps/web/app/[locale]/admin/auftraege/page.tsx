@@ -4,17 +4,17 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 
-import { AdminShell, useToast } from "@/app/components/admin/AdminShell";
+import { AdminShell } from "@/app/components/admin/AdminShell";
+import { DateRangePicker, type DayRange } from "@/app/components/admin/DateRange";
+import { ExportButton } from "@/app/components/admin/ExportButton";
 import styles from "@/app/components/admin/orders/orders.module.css";
-import { csvNumber, downloadCsv, listPrintHtml } from "@/app/components/admin/orders/print";
 import type { OrderPage, OrderRow } from "@/app/components/admin/orders/types";
-import { ORDER_STATUSES, SERVICE_TEXT, STATUS_DOT, STATUS_TEXT, dateTag, dayKey, money, type OrderStatus } from "@/lib/admin/format";
+import { ORDER_STATUSES, SERVICE_TEXT, STATUS_DOT, STATUS_TEXT, dateTag, money, type OrderStatus } from "@/lib/admin/format";
 import { ADMIN_PATHS } from "@/lib/admin/nav";
 import { defineText, useText } from "@/lib/admin/text";
 import { useApi } from "@/lib/api";
 import { LOCALE_META } from "@/lib/i18n/config";
 import { useI18n } from "@/lib/i18n/provider";
-import { useSiteSettings } from "@/lib/site/useSiteSettings";
 
 /**
  * Orders: every booking, newest first, as the admin prototype lists them —
@@ -29,11 +29,9 @@ const TEXT = defineText({
   sub: {
     de: "Jede Buchung von der Website, die neueste zuerst.",
     en: "Every booking placed on the site, newest first.",
-    ar: "كل الحجوزات التي وصلت من الموقع، الأحدث أولاً.",
+    ar: "كل الطلبات الواردة عبر الموقع، الأحدث أولاً.",
     tr: "Siteden gelen her rezervasyon, en yenisi önce.",
   },
-  exportXls: { de: "Nach Excel exportieren", en: "Export to Excel", ar: "تصدير إلى Excel", tr: "Excel'e aktar" },
-  pdf: { de: "PDF herunterladen", en: "Download PDF", ar: "تحميل PDF", tr: "PDF indir" },
   all: { de: "Alle", en: "All", ar: "الكل", tr: "Tümü" },
   search: {
     de: "Name, E-Mail, Telefon oder Auftragsnummer suchen",
@@ -47,35 +45,24 @@ const TEXT = defineText({
   col_team: { de: "Team", en: "Team", ar: "الفريق", tr: "Ekip" },
   col_total: { de: "Summe", en: "Total", ar: "المجموع", tr: "Toplam" },
   col_status: { de: "Status", en: "Status", ar: "الحالة", tr: "Durum" },
-  col_order: { de: "Auftrag", en: "Order", ar: "الطلب", tr: "Sipariş" },
-  placed: { de: "Eingegangen", en: "Placed", ar: "تاريخ الطلب", tr: "Oluşturuldu" },
-  company: { de: "Firma", en: "Business", ar: "شركة", tr: "Firma" },
-  email: { de: "E-Mail", en: "Email", ar: "البريد الإلكتروني", tr: "E-posta" },
-  phone: { de: "Telefon", en: "Phone", ar: "الهاتف", tr: "Telefon" },
-  vehicle: { de: "Fahrzeug", en: "Vehicle", ar: "السيارة", tr: "Araç" },
-  subtotal: { de: "Zwischensumme", en: "Subtotal", ar: "المجموع الفرعي", tr: "Ara toplam" },
-  discount: { de: "Rabatt", en: "Discount", ar: "الخصم", tr: "İndirim" },
   noOrders: { de: "Keine Aufträge passen zu diesen Filtern.", en: "No orders match these filters.", ar: "لا توجد طلبات مطابقة.", tr: "Bu filtrelere uyan sipariş yok." },
-  quoteSent: { de: "Angebot gesendet", en: "Quote sent", ar: "أُرسل العرض", tr: "Teklif gönderildi" },
+  quoteSent: { de: "Angebot gesendet", en: "Quote sent", ar: "أُرسل عرض السعر", tr: "Teklif gönderildi" },
   noDate: { de: "Kein Termin", en: "No date", ar: "بدون موعد", tr: "Tarih yok" },
   unassigned: { de: "Nicht zugewiesen", en: "Not assigned", ar: "غير معيّن", tr: "Atanmadı" },
   toQuote: { de: "Zu bepreisen", en: "To quote", ar: "بانتظار التسعير", tr: "Fiyatlanacak" },
   loadMore: { de: "Weitere Aufträge laden", en: "Load more orders", ar: "تحميل المزيد من الطلبات", tr: "Daha fazla sipariş yükle" },
-  popup: {
-    de: "Erlauben Sie Pop-ups, um das PDF herunterzuladen.",
-    en: "Allow pop-ups to download the PDF.",
-    ar: "اسمح بالنوافذ المنبثقة لتحميل ملف PDF.",
-    tr: "PDF'i indirmek için açılır pencerelere izin verin.",
-  },
   loadFailed: { de: "Die Aufträge konnten nicht geladen werden.", en: "The orders could not be loaded.", ar: "تعذّر تحميل الطلبات.", tr: "Siparişler yüklenemedi." },
-  exportFailed: { de: "Der Export ist fehlgeschlagen.", en: "The export failed.", ar: "فشل التصدير.", tr: "Dışa aktarma başarısız oldu." },
-  printed: { de: "{n} Aufträge · Stand {d}", en: "{n} orders · as of {d}", ar: "{n} طلبات · حتى {d}", tr: "{n} sipariş · {d} itibarıyla" },
-  searchFor: { de: "Suche: „{q}“", en: "Search: “{q}”", ar: "البحث: «{q}»", tr: "Arama: “{q}”" },
+  dateBy: { de: "Datum nach", en: "Date by", ar: "التاريخ حسب", tr: "Tarih türü" },
+  byCreated: { de: "Buchungsdatum", en: "Booking date", ar: "تاريخ الحجز", tr: "Rezervasyon tarihi" },
+  byScheduled: { de: "Einsatztermin", en: "Job date", ar: "موعد التنفيذ", tr: "İş tarihi" },
 });
 
+type DateField = "created" | "scheduled";
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const dayFrom = (value: string | null) => (value && DAY.test(value) ? value : "");
+
 const PAGE = 100;
-const DOWNLOAD = "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3";
-const FILE = "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M12 18v-6M9 15l3 3 3-3";
 
 /** The status pill colours of the orders table (radius 4, as the prototype draws them here). */
 const PILL: Record<OrderStatus, { bg: string; fg: string }> = {
@@ -107,34 +94,47 @@ function Orders() {
   const tx = useText(TEXT);
   const sx = useText(SERVICE_TEXT);
   const st = useText(STATUS_TEXT);
-  const toast = useToast();
   const router = useRouter();
   const params = useSearchParams();
   const pathname = usePathname();
-  const site = useSiteSettings();
   const rtl = LOCALE_META[locale].dir === "rtl";
   const loc = dateTag(locale);
 
   const [status, setStatus] = useState<OrderStatus | "all">(() => statusFrom(params.get("status")));
   const [q, setQ] = useState(() => params.get("q") ?? "");
   const [search, setSearch] = useState(q.trim());
-  const [exporting, setExporting] = useState(false);
+  const [dateField, setDateField] = useState<DateField>(() => (params.get("date") === "scheduled" ? "scheduled" : "created"));
+  const [range, setRange] = useState<DayRange>(() => ({ from: dayFrom(params.get("from")), to: dayFrom(params.get("to")) }));
+
+  /** Everything the address carries, as one comparable string. */
+  const addressKey = (values: { q: string; status: string; date: string; from: string; to: string }) =>
+    [values.q, values.status, values.date, values.from, values.to].join("|");
+  const fromAddress = () =>
+    addressKey({
+      q: params.get("q") ?? "",
+      status: params.get("status") ?? "",
+      date: params.get("date") === "scheduled" ? "scheduled" : "",
+      from: dayFrom(params.get("from")),
+      to: dayFrom(params.get("to")),
+    });
 
   // What this page last wrote into the address, so its own updates are not
   // read back as new input while someone is still typing.
-  const written = useRef(`${params.get("q") ?? ""}|${params.get("status") ?? ""}`);
+  const written = useRef(fromAddress());
 
   // The header search lands here with a new ?q= while the page is open.
   useEffect(() => {
     // Not while a row's page is opening: its address has no filters.
     if (pathname !== `/${locale}${ADMIN_PATHS.orders}`) return;
+    const key = fromAddress();
+    if (key === written.current) return;
+    written.current = key;
     const next = params.get("q") ?? "";
-    const nextStatus = params.get("status") ?? "";
-    if (`${next}|${nextStatus}` === written.current) return;
-    written.current = `${next}|${nextStatus}`;
     setQ(next);
     setSearch(next.trim());
-    setStatus(statusFrom(nextStatus));
+    setStatus(statusFrom(params.get("status")));
+    setDateField(params.get("date") === "scheduled" ? "scheduled" : "created");
+    setRange({ from: dayFrom(params.get("from")), to: dayFrom(params.get("to")) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params]);
 
@@ -147,32 +147,49 @@ function Orders() {
   // Only a change of filter writes it: re-running on any other render (the
   // router object changes while a row's page is opening) would pull the
   // browser back to the list.
-  const synced = useRef(`${search}|${status}`);
+  const filterKey = `${search}|${status}|${dateField}|${range.from}|${range.to}`;
+  const synced = useRef(filterKey);
   useEffect(() => {
-    const key = `${search}|${status}`;
-    if (key === synced.current) return;
-    synced.current = key;
+    if (filterKey === synced.current) return;
+    synced.current = filterKey;
     const query = new URLSearchParams();
     if (search) query.set("q", search);
     if (status !== "all") query.set("status", status);
-    written.current = `${search}|${status !== "all" ? status : ""}`;
+    if (dateField === "scheduled") query.set("date", "scheduled");
+    if (range.from) query.set("from", range.from);
+    if (range.to) query.set("to", range.to);
+    written.current = addressKey({
+      q: search,
+      status: status !== "all" ? status : "",
+      date: dateField === "scheduled" ? "scheduled" : "",
+      from: range.from,
+      to: range.to,
+    });
     const list = `/${locale}${ADMIN_PATHS.orders}`;
     if (window.location.pathname !== list) return;
     const target = `${list}${query.size ? `?${query}` : ""}`;
     if (target !== `${window.location.pathname}${window.location.search}`) router.replace(target, { scroll: false });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [search, status]);
+  }, [filterKey]);
+
+  /** Status, date range and search together: what the list shows and what the downloads export. */
+  const filters = {
+    ...(status !== "all" ? { status } : {}),
+    ...(search ? { search } : {}),
+    ...(range.from || range.to ? { dateField } : {}),
+    ...(range.from ? { from: range.from } : {}),
+    ...(range.to ? { to: range.to } : {}),
+  };
 
   const fetchPage = (cursor?: string) =>
     sdk.http.get<OrderPage>("/api/orders", {
       limit: PAGE,
-      ...(status !== "all" ? { status } : {}),
-      ...(search ? { search } : {}),
+      ...filters,
       ...(cursor ? { cursor } : {}),
     });
 
   const list = useInfiniteQuery({
-    queryKey: ["admin", "orders", "list", status, search],
+    queryKey: ["admin", "orders", "list", status, search, dateField, range.from, range.to],
     queryFn: ({ pageParam }) => fetchPage(pageParam),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.nextCursor,
@@ -188,104 +205,7 @@ function Orders() {
   const teamOf = (o: OrderRow) => [o.teamName, o.teamArea].filter(Boolean).join(" · ");
   const total = (o: OrderRow) => Number.parseFloat(o.totalGross) || 0;
 
-  /** Every order behind the current filters, page by page, for the downloads. */
-  const everything = async () => {
-    const out: OrderRow[] = [];
-    let cursor: string | undefined;
-    for (let i = 0; i < 100; i += 1) {
-      const page = await fetchPage(cursor);
-      out.push(...page.items);
-      if (!page.nextCursor) break;
-      cursor = page.nextCursor;
-    }
-    return out;
-  };
-
-  const exportExcel = async () => {
-    setExporting(true);
-    try {
-      const all = await everything();
-      const head = [tx("col_order"), tx("placed"), tx("col_status"), tx("col_customer"), tx("company"), tx("email"), tx("phone"), tx("col_services"), tx("col_date"), tx("col_team"), tx("vehicle"), tx("subtotal"), tx("discount"), tx("col_total")];
-      const body = all.map((o) => {
-        const discount = Number.parseFloat(o.discountGross) || 0;
-        return [
-          o.reference,
-          new Date(o.createdAt).toISOString().slice(0, 16).replace("T", " "),
-          st(o.status),
-          o.contactName,
-          o.company ?? "",
-          o.contactEmail,
-          o.contactPhone,
-          serviceName(o.serviceType),
-          jobDate(o),
-          teamOf(o),
-          o.vehicleName ?? "",
-          csvNumber(total(o) + discount),
-          discount ? csvNumber(discount) : "",
-          csvNumber(total(o)),
-        ];
-      });
-      downloadCsv(`mon-orders-${dayKey(new Date())}.csv`, [head, ...body]);
-    } catch {
-      toast(tx("exportFailed"));
-    } finally {
-      setExporting(false);
-    }
-  };
-
-  const exportPdf = async () => {
-    // Opened before the data arrives: a window opened after an await counts
-    // as a pop-up the browser may block.
-    const win = window.open("", "_blank");
-    if (!win) {
-      toast(tx("popup"));
-      return;
-    }
-    setExporting(true);
-    try {
-      const all = await everything();
-      const html = listPrintHtml({
-        dir: rtl ? "rtl" : "ltr",
-        lang: locale,
-        logo: new URL(site.logo, window.location.href).href,
-        title: `${tx("title")}${status !== "all" ? ` · ${st(status)}` : ""}`,
-        sub: [tx("printed", { n: all.length, d: new Date().toLocaleString(loc, { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }) }), search ? tx("searchFor", { q: search }) : ""].filter(Boolean).join(" · "),
-        head: [tx("col_order"), tx("placed"), tx("col_customer"), tx("col_services"), tx("col_date"), tx("col_team"), tx("col_total"), tx("col_status")],
-        numeric: [6],
-        rows: all.map((o) => [
-          o.reference,
-          new Date(o.createdAt).toLocaleDateString(loc, { day: "numeric", month: "short", year: "numeric" }),
-          [o.contactName, o.company].filter(Boolean).join(" · "),
-          serviceName(o.serviceType),
-          jobDate(o) ? shortDate(jobDate(o)) : tx("noDate"),
-          teamOf(o) || tx("unassigned"),
-          total(o) > 0 ? money(total(o)) : tx("toQuote"),
-          st(o.status),
-        ]),
-      });
-      win.document.write(html);
-      win.document.close();
-    } catch {
-      win.close();
-      toast(tx("exportFailed"));
-    } finally {
-      setExporting(false);
-    }
-  };
   const tabs: (OrderStatus | "all")[] = ["all", ...ORDER_STATUSES];
-  const outlined = {
-    display: "inline-flex",
-    alignItems: "center",
-    gap: 8,
-    minHeight: 41,
-    padding: "0 15px",
-    border: "1px solid #d71635",
-    borderRadius: 6,
-    background: "#ffffff",
-    color: "#252b28",
-    fontSize: 12,
-    fontWeight: 550,
-  } as const;
 
   return (
     <section data-screen-label="Orders" style={{ display: "flex", flexDirection: "column", gap: 18 }}>
@@ -295,14 +215,7 @@ function Orders() {
           <p style={{ color: "#737870", fontSize: 13, marginTop: 6 }}>{tx("sub")}</p>
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <button type="button" className={styles.lineBtn} style={outlined} disabled={exporting} onClick={() => void exportPdf()}>
-            <Icon d={FILE} />
-            {tx("pdf")}
-          </button>
-          <button type="button" className={styles.lineBtn} style={outlined} disabled={exporting} onClick={() => void exportExcel()}>
-            <Icon d={DOWNLOAD} />
-            {tx("exportXls")}
-          </button>
+          <ExportButton dataset="orders" filters={filters} title={`${tx("title")}${status !== "all" ? ` · ${st(status)}` : ""}`} fileName="orders" />
         </div>
       </div>
 
@@ -338,6 +251,21 @@ function Orders() {
             style={{ flex: 1, minWidth: 0, border: 0, outline: "none", background: "transparent", fontSize: 13, boxShadow: "none" }}
           />
         </label>
+      </div>
+
+      <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+        <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 600, color: "#4a514d" }}>
+          {tx("dateBy")}
+          <select
+            value={dateField}
+            onChange={(event) => setDateField(event.target.value === "scheduled" ? "scheduled" : "created")}
+            style={{ height: 38, padding: "0 10px", border: "1px solid #cfd3cb", borderRadius: 6, background: "#ffffff", fontSize: 12.5, color: "#252b28" }}
+          >
+            <option value="created">{tx("byCreated")}</option>
+            <option value="scheduled">{tx("byScheduled")}</option>
+          </select>
+        </label>
+        <DateRangePicker value={range} onChange={setRange} future={dateField === "scheduled"} />
       </div>
 
       {list.isError ? <div className="a-note is-error">{tx("loadFailed")}</div> : null}
@@ -413,13 +341,5 @@ function Orders() {
         {!list.isLoading && rows.length === 0 ? <p style={{ padding: "44px 20px", textAlign: "center", color: "#737870", fontSize: 13 }}>{tx("noOrders")}</p> : null}
       </div>
     </section>
-  );
-}
-
-function Icon({ d }: { d: string }) {
-  return (
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d={d} />
-    </svg>
   );
 }

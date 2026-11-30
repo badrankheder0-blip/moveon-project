@@ -74,6 +74,9 @@ export const STAFF_ROUTES = [
   { path: "/admin/karte", permission: "orders.assign" },
   { path: "/admin/mitarbeiter", permission: "orders.assign" },
   { path: "/admin/rechnungen", permission: "payments.read" },
+  // Money actions waiting for the owner: the owner decides, everyone who works
+  // with invoices sees their own requests.
+  { path: "/admin/freigaben", permission: "payments.read" },
   { path: "/admin/berichte", permission: "payments.read" },
   { path: "/admin/schaeden", permission: "complaints.read" },
   { path: "/admin/bewertungen", permission: "reviews.read" },

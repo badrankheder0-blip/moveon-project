@@ -17,7 +17,12 @@ export const availabilityRouter: Router = Router();
 const monthQuery = z.object({
   year: z.coerce.number().int().min(2024).max(2100),
   month: z.coerce.number().int().min(1).max(12),
-  capacity: z.coerce.number().int().min(1).max(4).default(1),
+  /**
+   * Still accepted, and ignored: there is no daily limit any more, so a
+   * second van no longer "needs" more of a day. Kept so an older browser tab
+   * that still sends it is not refused.
+   */
+  capacity: z.coerce.number().int().min(1).max(4).optional(),
 });
 
 /**
@@ -28,8 +33,8 @@ availabilityRouter.get(
   "/",
   validate({ query: monthQuery }),
   asyncHandler(async (req, res) => {
-    const { year, month, capacity } = validatedQuery<z.infer<typeof monthQuery>>(req);
-    const days = await availabilityService.getMonthAvailability(year, month, capacity);
+    const { year, month } = validatedQuery<z.infer<typeof monthQuery>>(req);
+    const days = await availabilityService.getMonthAvailability(year, month);
 
     res.json({ year, month, days });
   }),
@@ -41,7 +46,7 @@ const dayBody = z.object({
 });
 
 /**
- * Blocking a day removes capacity from the calendar, which is dispatch work
+ * Closing a day takes it off the booking calendar, which is dispatch work
  * rather than administration — operators own the schedule. Naming the
  * capability keeps this route out of the way when the set of roles changes.
  */
@@ -51,20 +56,27 @@ availabilityRouter.post(
   requirePermission("availability.write"),
   validate({ body: dayBody }),
   asyncHandler(async (req, res) => {
-    await availabilityService.setDayBlocked(
-      req.body.day as never,
-      req.body.reason,
-      req.user!.id,
-    );
+    const day = toCalendarDate(req.body.day as string);
+    await availabilityService.setDayBlocked(day, req.body.reason, req.user!.id);
+
+    await recordAudit({
+      actor: { id: req.user!.id, email: req.user!.email },
+      action: "calendar.day_updated",
+      entityType: "day",
+      entityId: day,
+      entityLabel: day,
+      changes: { blocked: { from: null, to: true }, reason: { from: null, to: req.body.reason } },
+      ipAddress: req.ip,
+      requestId: req.requestId,
+    });
+    await announce(day);
+
     res.status(204).send();
   }),
 );
 
 const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const rangeQuery = z.object({ from: isoDay, to: isoDay });
-
-/** The highest limit a day can be given: far above any real crew, low enough to catch a typo. */
-const MAX_DAY_CAPACITY = 50;
 
 /**
  * Tells open calendars that a month changed: the booking calendar of anyone
@@ -77,9 +89,9 @@ async function announce(day: CalendarDate | null): Promise<void> {
 }
 
 /**
- * The admin calendar's days: bookings against each day's limit, and whether
- * it is blocked, a holiday or the closed weekday. At most about six weeks,
- * the size of a month grid.
+ * The admin calendar's days: whether each is closed by the office (and why),
+ * a public holiday or the closed weekday. At most about six weeks, the size
+ * of a month grid.
  */
 availabilityRouter.get(
   "/admin",
@@ -99,14 +111,13 @@ availabilityRouter.get(
 
 const dayUpdateBody = z.object({
   blocked: z.boolean(),
+  /** Why the day is closed, e.g. "Betriebsurlaub". Shown in the office's calendar. */
   reason: z.string().trim().max(200).optional(),
-  /** The day's own limit, or null for the default. */
-  maxCapacity: z.number().int().min(0).max(MAX_DAY_CAPACITY).nullable(),
 });
 
 /**
- * One day from the admin calendar's window: blocked or open, and its own
- * limit. Public holidays and the closed weekday stay closed whatever is sent.
+ * One day from the admin calendar's window: closed (with a reason) or open.
+ * Public holidays and the closed weekday stay closed whatever is sent.
  */
 availabilityRouter.patch(
   "/days/:day",
@@ -117,51 +128,32 @@ availabilityRouter.patch(
     const day = toCalendarDate(validatedParams<{ day: string }>(req).day);
     const body = req.body as z.infer<typeof dayUpdateBody>;
 
+    const [before] = (await availabilityService.getAdminRange(day, day)).days;
+
     if (body.blocked) {
       await availabilityService.setDayBlocked(day, body.reason || "Gesperrt", req.user!.id);
     } else {
       await availabilityService.unblockDay(day);
     }
-    await availabilityService.setDayCapacity(day, body.maxCapacity, req.user!.id);
+
+    const [updated] = (await availabilityService.getAdminRange(day, day)).days;
 
     await recordAudit({
       actor: { id: req.user!.id, email: req.user!.email },
       action: "calendar.day_updated",
       entityType: "day",
       entityId: day,
-      changes: { blocked: body.blocked, ...(body.blocked ? { reason: body.reason || "Gesperrt" } : {}), maxCapacity: body.maxCapacity },
+      entityLabel: day,
+      changes: {
+        blocked: { from: Boolean(before?.blocked), to: body.blocked },
+        reason: { from: before?.blocked?.reason ?? null, to: updated?.blocked?.reason ?? null },
+      },
       ipAddress: req.ip,
       requestId: req.requestId,
     });
     await announce(day);
 
-    const [updated] = (await availabilityService.getAdminRange(day, day)).days;
     res.json(updated);
-  }),
-);
-
-/** How many jobs a day takes when it has no limit of its own. */
-availabilityRouter.patch(
-  "/config",
-  requireAuth,
-  requirePermission("availability.write"),
-  validate({ body: z.object({ maxCapacityPerDay: z.number().int().min(0).max(MAX_DAY_CAPACITY) }) }),
-  asyncHandler(async (req, res) => {
-    const { maxCapacityPerDay } = req.body as { maxCapacityPerDay: number };
-    await availabilityService.setDefaultCapacity(maxCapacityPerDay);
-
-    await recordAudit({
-      actor: { id: req.user!.id, email: req.user!.email },
-      action: "calendar.default_capacity",
-      entityType: "capacity_config",
-      entityId: "default",
-      changes: { maxCapacityPerDay },
-      ipAddress: req.ip,
-      requestId: req.requestId,
-    });
-    await announce(null);
-
-    res.json({ maxCapacityPerDay });
   }),
 );
 
@@ -171,7 +163,24 @@ availabilityRouter.delete(
   requirePermission("availability.write"),
   validate({ params: z.object({ day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }) }),
   asyncHandler(async (req, res) => {
-    await availabilityService.unblockDay(validatedParams<{ day: string }>(req).day as never);
+    const day = toCalendarDate(validatedParams<{ day: string }>(req).day);
+    const [before] = (await availabilityService.getAdminRange(day, day)).days;
+    await availabilityService.unblockDay(day);
+
+    if (before?.blocked) {
+      await recordAudit({
+        actor: { id: req.user!.id, email: req.user!.email },
+        action: "calendar.day_updated",
+        entityType: "day",
+        entityId: day,
+        entityLabel: day,
+        changes: { blocked: { from: true, to: false }, reason: { from: before.blocked.reason, to: null } },
+        ipAddress: req.ip,
+        requestId: req.requestId,
+      });
+      await announce(day);
+    }
+
     res.status(204).send();
   }),
 );

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { AdminShell } from "@/app/components/admin/AdminShell";
+import { ExportButton } from "@/app/components/admin/ExportButton";
 import { formatDate, money } from "@/lib/admin/format";
 import { ADMIN_PATHS } from "@/lib/admin/nav";
 import { defineText, useText } from "@/lib/admin/text";
@@ -45,7 +46,7 @@ const TEXT = defineText({
   last: { de: "Letzter Auftrag", en: "Last order", ar: "آخر طلب", tr: "Son sipariş" },
   view: { de: "Aufträge ansehen", en: "View orders", ar: "عرض الطلبات", tr: "Siparişleri gör" },
   add: { de: "Neuer Kunde", en: "New customer", ar: "زبون جديد", tr: "Yeni müşteri" },
-  open: { de: "Profil öffnen", en: "Open profile", ar: "فتح الملف", tr: "Profili aç" },
+  open: { de: "Profil öffnen", en: "Open profile", ar: "فتح الملف الشخصي", tr: "Profili aç" },
   noAccount: { de: "Ohne Konto", en: "No account", ar: "بدون حساب", tr: "Hesapsız" },
   none: { de: "Keine passenden Kunden.", en: "No customers match.", ar: "لا يوجد زبائن مطابقون.", tr: "Eşleşen müşteri yok." },
   private: { de: "Privatkunde", en: "Private customer", ar: "زبون فرد", tr: "Bireysel müşteri" },
@@ -150,6 +151,7 @@ export default function CustomersPage() {
                 style={{ flex: 1, minWidth: 0, border: 0, outline: "none", background: "transparent", fontSize: 13, boxShadow: "none" }}
               />
             </label>
+            <ExportButton dataset="customers" filters={term ? { search: term } : {}} title={tx("title")} fileName="customers" />
             {canWrite ? (
               <button
                 type="button"

@@ -21,6 +21,8 @@ export type ErrorCode =
   // 403
   | "FORBIDDEN"
   | "INSUFFICIENT_ROLE"
+  /** A financial export the owner has to approve first (see the approvals module). */
+  | "APPROVAL_REQUIRED"
   // 404
   | "NOT_FOUND"
   // 409
@@ -36,6 +38,7 @@ export type ErrorCode =
   // 422
   | "UNPROCESSABLE"
   | "PRICING_FAILED"
+  | "OUTSIDE_SERVICE_AREA"
   // 429
   | "RATE_LIMITED"
   // 5xx

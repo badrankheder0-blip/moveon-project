@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type CSSProperties } from "react";
 
 import { AdminShell, useToast } from "@/app/components/admin/AdminShell";
+import { ExportButton } from "@/app/components/admin/ExportButton";
 import { defineText, useText, type TextFn } from "@/lib/admin/text";
 import { ApiError, useApi } from "@/lib/api";
 
@@ -26,7 +27,7 @@ const TEXT = defineText({
   sub: {
     de: "Ihr Team: Rollen, Teams, Verfügbarkeit und Stunden. Jede Person meldet sich mit ihrer PIN auf der Crew-Seite an.",
     en: "Your crew: roles, teams, availability and hours. Each person signs in to the crew page with their PIN.",
-    ar: "فريق عملك: الأدوار والفرق والتوفر وساعات العمل. كل شخص يدخل صفحة العمال برمز PIN خاص به.",
+    ar: "فريق عملك: الأدوار والفرق والتوفّر وساعات العمل. يدخل كل موظف إلى صفحة العمال برمز PIN خاص به.",
     tr: "Ekibiniz: roller, ekipler, müsaitlik ve saatler. Herkes ekip sayfasına kendi PIN'iyle giriş yapar.",
   },
   add: { de: "Mitarbeiter hinzufügen", en: "Add employee", ar: "إضافة موظف", tr: "Çalışan ekle" },
@@ -35,14 +36,14 @@ const TEXT = defineText({
   role: { de: "Rolle", en: "Role", ar: "الدور", tr: "Rol" },
   team: { de: "Team", en: "Team", ar: "الفريق", tr: "Ekip" },
   phone: { de: "Telefon", en: "Phone", ar: "الهاتف", tr: "Telefon" },
-  lic: { de: "Führerschein", en: "Licence", ar: "الرخصة", tr: "Ehliyet" },
+  lic: { de: "Führerschein", en: "Licence", ar: "رخصة القيادة", tr: "Ehliyet" },
   status: { de: "Status", en: "Status", ar: "الحالة", tr: "Durum" },
   hours: { de: "Diese Woche", en: "This week", ar: "هذا الأسبوع", tr: "Bu hafta" },
   pin: { de: "PIN", en: "PIN", ar: "PIN", tr: "PIN" },
   days: { de: "Arbeitet am", en: "Works on", ar: "أيام العمل", tr: "Çalıştığı günler" },
   save: { de: "Speichern", en: "Save", ar: "حفظ", tr: "Kaydet" },
   remove: { de: "Entfernen", en: "Remove", ar: "حذف", tr: "Kaldır" },
-  delAsk: { de: "Diesen Mitarbeiter entfernen?", en: "Remove this employee?", ar: "حذف هذا الموظف؟", tr: "Bu çalışan kaldırılsın mı?" },
+  delAsk: { de: "Diesen Mitarbeiter entfernen?", en: "Remove this employee?", ar: "هل تريد حذف هذا الموظف؟", tr: "Bu çalışan kaldırılsın mı?" },
   edit: { de: "Bearbeiten", en: "Edit", ar: "تعديل", tr: "Düzenle" },
   none: { de: "Noch keine Mitarbeiter.", en: "No employees yet.", ar: "لا يوجد موظفون بعد.", tr: "Henüz çalışan yok." },
   role_team_lead: { de: "Teamleiter", en: "Team lead", ar: "قائد فريق", tr: "Ekip lideri" },
@@ -56,20 +57,20 @@ const TEXT = defineText({
   appSub: {
     de: "Die Teams öffnen diese Seite auf dem Handy: heutige Einsätze, Checkliste, Fotos, die Unterschrift des Kunden und Schadensmeldungen.",
     en: "Crews open this page on their phone: today’s jobs, a checklist, photos, the customer’s signature and damage reports.",
-    ar: "يفتح العمال هذه الصفحة على موبايلهم: مهام اليوم، قائمة الخطوات، الصور، توقيع الزبون والإبلاغ عن الأضرار.",
+    ar: "يفتح العمال هذه الصفحة على هواتفهم: مهام اليوم، وقائمة التحقق، والصور، وتوقيع الزبون، والإبلاغ عن الأضرار.",
     tr: "Ekipler bu sayfayı telefonlarında açar: bugünün işleri, kontrol listesi, fotoğraflar, müşterinin imzası ve hasar bildirimleri.",
   },
   openApp: { de: "Crew-Seite öffnen", en: "Open crew page", ar: "فتح صفحة العمال", tr: "Ekip sayfasını aç" },
   daysShort: { de: "Mo,Di,Mi,Do,Fr,Sa,So", en: "Mo,Tu,We,Th,Fr,Sa,Su", ar: "ن,ث,ر,خ,ج,س,ح", tr: "Pt,Sa,Ça,Pe,Cu,Ct,Pz" },
   newName: { de: "Neuer Mitarbeiter", en: "New employee", ar: "موظف جديد", tr: "Yeni çalışan" },
-  pinNew: { de: "Neue PIN", en: "New PIN", ar: "PIN جديد", tr: "Yeni PIN" },
-  pinShown: { de: "Wird nur jetzt angezeigt.", en: "Shown only now.", ar: "يظهر الآن فقط.", tr: "Yalnızca şimdi gösteriliyor." },
+  pinNew: { de: "Neue PIN", en: "New PIN", ar: "رمز PIN جديد", tr: "Yeni PIN" },
+  pinShown: { de: "Wird nur jetzt angezeigt.", en: "Shown only now.", ar: "لن يظهر مرة أخرى.", tr: "Yalnızca şimdi gösteriliyor." },
   pinSaved: { de: "PIN gespeichert.", en: "PIN saved.", ar: "تم حفظ رمز PIN.", tr: "PIN kaydedildi." },
-  pinBad: { de: "Eine PIN hat 4 bis 6 Ziffern.", en: "A PIN is 4 to 6 digits.", ar: "رمز PIN من 4 إلى 6 أرقام.", tr: "PIN 4 ila 6 haneden oluşur." },
+  pinBad: { de: "Eine PIN hat 4 bis 6 Ziffern.", en: "A PIN is 4 to 6 digits.", ar: "يتكوّن رمز PIN من 4 إلى 6 أرقام.", tr: "PIN 4 ila 6 haneden oluşur." },
   pinTaken: {
     de: "Diese PIN nutzt bereits jemand anderes.",
     en: "Someone else already uses this PIN.",
-    ar: "هذا الرمز مستخدم من شخص آخر.",
+    ar: "هذا الرمز يستخدمه شخص آخر.",
     tr: "Bu PIN'i başka biri kullanıyor.",
   },
   saveFailed: {
@@ -226,18 +227,21 @@ export default function EmployeesPage() {
             <h1 style={{ fontSize: 30, fontWeight: 600, letterSpacing: "var(--a-ls-h1)", lineHeight: 1.2 }}>{tx("title")}</h1>
             <p style={{ color: "#737870", fontSize: 13, marginTop: 6, textWrap: "pretty" } as CSSProperties}>{tx("sub")}</p>
           </div>
-          <button
-            type="button"
-            className={styles.red}
-            disabled={add.isPending}
-            onClick={() => add.mutate()}
-            style={{ display: "inline-flex", alignItems: "center", gap: 8, flex: "none", whiteSpace: "nowrap", minHeight: 40, padding: "0 16px", border: "1px solid #d71635", borderRadius: 6, background: "#d71635", color: "#ffffff", fontSize: 12, fontWeight: 600 }}
-          >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
-              <path d="M12 5v14M5 12h14" />
-            </svg>
-            {tx("add")}
-          </button>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            <ExportButton dataset="staff" title={tx("title")} fileName="employees" />
+            <button
+              type="button"
+              className={styles.red}
+              disabled={add.isPending}
+              onClick={() => add.mutate()}
+              style={{ display: "inline-flex", alignItems: "center", gap: 8, flex: "none", whiteSpace: "nowrap", minHeight: 40, padding: "0 16px", border: "1px solid #d71635", borderRadius: 6, background: "#d71635", color: "#ffffff", fontSize: 12, fontWeight: 600 }}
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+              {tx("add")}
+            </button>
+          </div>
         </div>
 
         {data.isError ? <div className="a-note is-error">{tx("loadFailed")}</div> : null}

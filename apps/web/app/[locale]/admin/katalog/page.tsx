@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState, type CSSProperties } from "react";
 
 import { AdminShell, useToast } from "@/app/components/admin/AdminShell";
+import { ExportButton } from "@/app/components/admin/ExportButton";
 import { defineText, useText } from "@/lib/admin/text";
 import { ApiError, useApi } from "@/lib/api";
 
@@ -28,7 +29,7 @@ const TEXT = defineText({
   sub: {
     de: "Die Gegenstände, aus denen der Planer den Umfang und den Preis berechnet.",
     en: "The items the planner measures scope and price from.",
-    ar: "العناصر التي يحسب منها المخطِّط الحجم والسعر.",
+    ar: "الأغراض التي تحسب منها أداة التخطيط حجم العمل والسعر.",
     tr: "Planlayıcının kapsamı ve fiyatı hesapladığı kalemler.",
   },
   furniture: { de: "Möbel", en: "Furniture", ar: "أثاث", tr: "Mobilya" },
@@ -37,14 +38,14 @@ const TEXT = defineText({
   specialSub: {
     de: "Zusätzliches Handling pro Stück — Klavier, Tresor und was du sonst anbietest.",
     en: "Extra handling per piece — piano, safe, and whatever else you offer.",
-    ar: "رسوم إضافية لكل قطعة — بيانو، خزنة، وما تضيفه أنت.",
+    ar: "عناية إضافية لكل قطعة — البيانو والخزنة وأي شيء آخر تقدّمه.",
     tr: "Parça başına ek taşıma — piyano, kasa ve eklediğiniz diğerleri.",
   },
   code: { de: "Code", en: "Code", ar: "الرمز", tr: "Kod" },
   codeHint: {
     de: "Kleinbuchstaben, Ziffern oder Bindestriche. Wird im Angebot gespeichert und lässt sich später nicht ändern.",
     en: "Lower-case letters, digits or hyphens. Stored in the quote, and fixed afterwards.",
-    ar: "أحرف صغيرة أو أرقام أو شرطات. يُحفظ في العرض ولا يتغيّر لاحقاً.",
+    ar: "أحرف لاتينية صغيرة أو أرقام أو شرطات. يُحفظ في عرض السعر ولا يمكن تغييره لاحقاً.",
     tr: "Küçük harf, rakam veya tire. Teklifte saklanır ve sonradan değişmez.",
   },
   needCode: { de: "Gib einen Code ein (z. B. billard).", en: "Enter a code (e.g. billard).", ar: "أدخل رمزاً (مثلاً billard).", tr: "Bir kod girin (ör. billard)." },
@@ -60,17 +61,17 @@ const TEXT = defineText({
   disassembly: { de: "Abbau €", en: "Dismantling €", ar: "الفك €", tr: "Söküm €" },
   volume: { de: "Volumen m³", en: "Volume m³", ar: "الحجم م³", tr: "Hacim m³" },
   active: { de: "Aktiv", en: "Active", ar: "فعّال", tr: "Etkin" },
-  add: { de: "Gegenstand hinzufügen", en: "Add item", ar: "إضافة عنصر", tr: "Kalem ekle" },
+  add: { de: "Gegenstand hinzufügen", en: "Add item", ar: "إضافة غرض", tr: "Kalem ekle" },
   retire: { de: "Stilllegen", en: "Retire", ar: "إيقاف", tr: "Kullanımdan kaldır" },
-  showRetired: { de: "Stillgelegte zeigen", en: "Show retired", ar: "عرض الموقوفة", tr: "Kullanımdan kaldırılanları göster" },
+  showRetired: { de: "Stillgelegte zeigen", en: "Show retired", ar: "عرض الأغراض الموقوفة", tr: "Kullanımdan kaldırılanları göster" },
   needName: { de: "Gib einen Namen und eine Kategorie ein.", en: "Enter a name and a category.", ar: "أدخل اسماً وفئة.", tr: "Bir ad ve kategori girin." },
-  nameExists: { de: "Diesen Gegenstand gibt es schon in dieser Kategorie.", en: "That item already exists in this category.", ar: "هذا العنصر موجود في هذه الفئة.", tr: "Bu kalem bu kategoride zaten var." },
+  nameExists: { de: "Diesen Gegenstand gibt es schon in dieser Kategorie.", en: "That item already exists in this category.", ar: "هذا الغرض موجود مسبقاً في هذه الفئة.", tr: "Bu kalem bu kategoride zaten var." },
   badNumber: { de: "Gib einen Betrag mit höchstens zwei Nachkommastellen ein.", en: "Enter an amount with at most two decimals.", ar: "أدخل مبلغاً بخانتين عشريتين كحد أقصى.", tr: "En fazla iki ondalık basamaklı bir tutar girin." },
   saveFailed: { de: "Nicht gespeichert.", en: "Not saved.", ar: "لم يُحفظ.", tr: "Kaydedilmedi." },
   saved: { de: "Gespeichert.", en: "Saved.", ar: "تم الحفظ.", tr: "Kaydedildi." },
-  retired: { de: "Stillgelegt. Alte Aufträge behalten ihn.", en: "Retired. Old orders keep it.", ar: "أُوقف. الطلبات القديمة تحتفظ به.", tr: "Kullanımdan kaldırıldı. Eski siparişler korur." },
-  empty: { de: "Keine Gegenstände.", en: "No items.", ar: "لا عناصر.", tr: "Kalem yok." },
-  count: { de: "{n} Gegenstände", en: "{n} items", ar: "{n} عنصر", tr: "{n} kalem" },
+  retired: { de: "Stillgelegt. Alte Aufträge behalten ihn.", en: "Retired. Old orders keep it.", ar: "تم الإيقاف، ويبقى محفوظاً في الطلبات القديمة.", tr: "Kullanımdan kaldırıldı. Eski siparişler korur." },
+  empty: { de: "Keine Gegenstände.", en: "No items.", ar: "لا توجد أغراض.", tr: "Kalem yok." },
+  count: { de: "{n} Gegenstände", en: "{n} items", ar: "عدد الأغراض: {n}", tr: "{n} kalem" },
 });
 
 type Kind = "furniture" | "cleaning" | "special";
@@ -234,9 +235,12 @@ export default function CatalogPage() {
   return (
     <AdminShell view="catalog">
       <section data-screen-label="Catalogue" style={{ display: "flex", flexDirection: "column", gap: 18 }}>
-        <div>
-          <h1 style={{ fontSize: 30, fontWeight: 600, letterSpacing: "var(--a-ls-h1)", lineHeight: 1.2 }}>{tx("title")}</h1>
-          <p style={{ color: "#737870", fontSize: 13, marginTop: 6 }}>{kind === "special" ? tx("specialSub") : tx("sub")}</p>
+        <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
+          <div>
+            <h1 style={{ fontSize: 30, fontWeight: 600, letterSpacing: "var(--a-ls-h1)", lineHeight: 1.2 }}>{tx("title")}</h1>
+            <p style={{ color: "#737870", fontSize: 13, marginTop: 6 }}>{kind === "special" ? tx("specialSub") : tx("sub")}</p>
+          </div>
+          <ExportButton dataset="catalog" filters={{ kind }} title={tx("title")} fileName={`catalogue-${kind}`} />
         </div>
 
         <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>

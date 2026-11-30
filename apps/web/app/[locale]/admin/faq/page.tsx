@@ -44,7 +44,7 @@ const TEXT = defineText({
   sub: {
     de: "Legen Sie Kategorien an, fügen Sie Fragen hinzu und wählen Sie, welche Kategorien auf der FAQ-Seite der Website erscheinen.",
     en: "Create categories, add questions and choose which categories appear on the website FAQ page.",
-    ar: "أنشئ فئات وأضف إليها أسئلة، واختر الفئات التي تظهر في صفحة الأسئلة على الموقع.",
+    ar: "أنشئ فئات وأضف إليها أسئلة، واختر الفئات التي تظهر في صفحة الأسئلة الشائعة على الموقع.",
     tr: "Kategoriler oluşturun, sorular ekleyin ve web sitesindeki SSS sayfasında hangi kategorilerin görüneceğini seçin.",
   },
   newCat: { de: "Neue Kategorie", en: "New category", ar: "فئة جديدة", tr: "Yeni kategori" },
@@ -67,10 +67,10 @@ const TEXT = defineText({
   langNote: {
     de: "Schreiben Sie in jeder Sprache. Leere Sprachen zeigen die erste Sprache, in der Sie geschrieben haben.",
     en: "Write in each language. Empty languages show the first language you filled in.",
-    ar: "اكتب بكل لغة. اللغة الفارغة تعرض أول لغة كتبت فيها.",
+    ar: "اكتب بكل لغة. إذا تُركت لغة فارغة يظهر النص بأول لغة كتبت بها.",
     tr: "Her dilde yazın. Boş diller, ilk doldurduğunuz dili gösterir.",
   },
-  viewCat: { de: "Diese Kategorie auf der Website öffnen", en: "Open this category on the website", ar: "افتح هذه الفئة على الموقع", tr: "Bu kategoriyi web sitesinde aç" },
+  viewCat: { de: "Diese Kategorie auf der Website öffnen", en: "Open this category on the website", ar: "فتح هذه الفئة على الموقع", tr: "Bu kategoriyi web sitesinde aç" },
   delCat: { de: "Kategorie löschen", en: "Delete category", ar: "حذف الفئة", tr: "Kategoriyi sil" },
   delAsk: { de: "Diese Kategorie und ihre Fragen löschen?", en: "Delete this category and its questions?", ar: "حذف هذه الفئة وأسئلتها؟", tr: "Bu kategori ve soruları silinsin mi?" },
   up: { de: "Nach oben", en: "Move up", ar: "تحريك لأعلى", tr: "Yukarı taşı" },
@@ -80,14 +80,14 @@ const TEXT = defineText({
   untitled: { de: "Kategorie ohne Namen", en: "Untitled category", ar: "فئة بدون اسم", tr: "Adsız kategori" },
   newName: { de: "Neue Kategorie", en: "New category", ar: "فئة جديدة", tr: "Yeni kategori" },
   question1: { de: "Frage", en: "question", ar: "سؤال", tr: "soru" },
-  questionN: { de: "Fragen", en: "questions", ar: "سؤال", tr: "soru" },
+  questionN: { de: "Fragen", en: "questions", ar: "أسئلة", tr: "soru" },
   hidden: { de: "ausgeblendet", en: "hidden", ar: "مخفية", tr: "gizli" },
   custom: { de: "Eigene", en: "Custom", ar: "مخصّصة", tr: "Özel" },
   builtIn: { de: "Standard", en: "Built-in", ar: "أساسية", tr: "Hazır" },
   hide: { de: "Ausblenden", en: "Hide", ar: "إخفاء", tr: "Gizle" },
   show: { de: "Einblenden", en: "Show", ar: "إظهار", tr: "Göster" },
   saveFailed: { de: "Das konnte nicht gespeichert werden.", en: "That could not be saved.", ar: "تعذّر الحفظ.", tr: "Kaydedilemedi." },
-  loadFailed: { de: "Die FAQ konnten nicht geladen werden.", en: "The FAQ could not be loaded.", ar: "تعذّر تحميل الأسئلة.", tr: "SSS yüklenemedi." },
+  loadFailed: { de: "Die FAQ konnten nicht geladen werden.", en: "The FAQ could not be loaded.", ar: "تعذّر تحميل الأسئلة الشائعة.", tr: "SSS yüklenemedi." },
 });
 
 interface Category {

@@ -89,6 +89,10 @@ ordersRouter.get(
   }),
 );
 
+// The Orders page's Excel and PDF downloads are the "orders" table of
+// /api/exports: the owner's approval for anyone else, and an audit entry with
+// the page, the filters and the format.
+
 /**
  * The calendar: every job with a day in the range. Registered before `/:id`
  * so "calendar" is never read as an order id.

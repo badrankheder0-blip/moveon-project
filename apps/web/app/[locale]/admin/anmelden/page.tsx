@@ -26,20 +26,20 @@ import { useSiteSettings } from "@/lib/site/useSiteSettings";
  */
 
 const TEXT = defineText({
-  lgPanel: { de: "M.ON ADMIN", en: "M.ON ADMIN", ar: "لوحة M.ON", tr: "M.ON YÖNETİM" },
-  lgHead1: { de: "Jeder Umzug.", en: "Every move.", ar: "كل نقلة.", tr: "Her taşınma." },
+  lgPanel: { de: "M.ON ADMIN", en: "M.ON ADMIN", ar: "إدارة M.ON", tr: "M.ON YÖNETİM" },
+  lgHead1: { de: "Jeder Umzug.", en: "Every move.", ar: "كل عملية نقل.", tr: "Her taşınma." },
   lgHead2: { de: "Komplett geplant.", en: "All planned out.", ar: "مخطّطة بالكامل.", tr: "Tamamen planlı." },
   lgFoot: {
     de: "Buchungen, Teams, Preise und Ihre Website an einem Ort.",
     en: "Bookings, crews, prices and your website in one place.",
-    ar: "الحجوزات والفرق والأسعار وموقعك في مكان واحد.",
+    ar: "الحجوزات وفرق العمل والأسعار وموقعك الإلكتروني في مكان واحد.",
     tr: "Rezervasyonlar, ekipler, fiyatlar ve web siteniz tek yerde.",
   },
   lgWelcome: { de: "Willkommen zurück", en: "Welcome back", ar: "أهلاً بعودتك", tr: "Tekrar hoş geldiniz" },
   lgSub: {
     de: "Melden Sie sich an, um Buchungen, Preise und Ihre Website zu verwalten.",
     en: "Sign in to manage bookings, prices and your website.",
-    ar: "سجّل الدخول لإدارة الحجوزات والأسعار وموقعك.",
+    ar: "سجّل الدخول لإدارة الحجوزات والأسعار وموقعك الإلكتروني.",
     tr: "Rezervasyonları, fiyatları ve web sitenizi yönetmek için giriş yapın.",
   },
   lgEmail: { de: "E-Mail", en: "Email", ar: "البريد الإلكتروني", tr: "E-posta" },
@@ -56,19 +56,19 @@ const TEXT = defineText({
   lgForgotSent: {
     de: "Wenn zu dieser Adresse ein Konto besteht, ist ein Link zum Zurücksetzen unterwegs. Er ist 30 Minuten gültig. Bitte prüfen Sie auch den Spam-Ordner.",
     en: "If this address has an account, a reset link is on its way. It is valid for 30 minutes. Please check your spam folder too.",
-    ar: "إذا كان لهذا البريد حساب، فرابط إعادة التعيين في الطريق إليك. الرابط صالح لمدة 30 دقيقة. تحقّق من مجلد الرسائل غير المرغوب فيها أيضاً.",
+    ar: "إذا كان لهذا البريد حساب، فقد أرسلنا إليه رابطاً لإعادة تعيين كلمة المرور، وهو صالح لمدة 30 دقيقة. تحقّق أيضاً من مجلد الرسائل غير المرغوب فيها.",
     tr: "Bu adrese ait bir hesap varsa sıfırlama bağlantısı yolda. Bağlantı 30 dakika geçerlidir. Lütfen spam klasörünü de kontrol edin.",
   },
   lgBtn: { de: "Anmelden", en: "Sign in", ar: "تسجيل الدخول", tr: "Giriş yap" },
-  lgBusy: { de: "Anmeldung läuft…", en: "Signing in…", ar: "جارٍ الدخول…", tr: "Giriş yapılıyor…" },
-  lgWrong: { de: "E-Mail oder Passwort ist falsch.", en: "The email or password is incorrect.", ar: "البريد أو كلمة المرور غير صحيحة.", tr: "E-posta veya şifre yanlış." },
+  lgBusy: { de: "Anmeldung läuft…", en: "Signing in…", ar: "جارٍ تسجيل الدخول…", tr: "Giriş yapılıyor…" },
+  lgWrong: { de: "E-Mail oder Passwort ist falsch.", en: "The email or password is incorrect.", ar: "البريد الإلكتروني أو كلمة المرور غير صحيحة.", tr: "E-posta veya şifre yanlış." },
   lgDisabled: {
     de: "Dieses Konto ist ausgeschaltet. Wenden Sie sich an den Inhaber.",
     en: "This account is turned off. Contact the account owner.",
-    ar: "هذا الحساب موقوف. تواصل مع مالك الحساب.",
+    ar: "هذا الحساب معطّل. تواصل مع المالك.",
     tr: "Bu hesap kapatıldı. Hesap sahibiyle iletişime geçin.",
   },
-  lgMissing: { de: "Geben Sie E-Mail und Passwort ein.", en: "Enter your email and password.", ar: "أدخل البريد وكلمة المرور.", tr: "E-posta ve şifrenizi girin." },
+  lgMissing: { de: "Geben Sie E-Mail und Passwort ein.", en: "Enter your email and password.", ar: "أدخل البريد الإلكتروني وكلمة المرور.", tr: "E-posta ve şifrenizi girin." },
   lgNotStaff: {
     de: "Dieses Konto hat keinen Zugang zum Dashboard.",
     en: "This account has no access to the dashboard.",
@@ -78,11 +78,11 @@ const TEXT = defineText({
   lgTooMany: {
     de: "Zu viele Versuche. Bitte warten Sie ein paar Minuten.",
     en: "Too many attempts. Please wait a few minutes.",
-    ar: "محاولات كثيرة. انتظر بضع دقائق من فضلك.",
+    ar: "محاولات كثيرة جداً. يُرجى الانتظار بضع دقائق.",
     tr: "Çok fazla deneme. Lütfen birkaç dakika bekleyin.",
   },
   lgFailed: { de: "Die Anmeldung ist fehlgeschlagen.", en: "Signing in failed.", ar: "تعذّر تسجيل الدخول.", tr: "Giriş başarısız oldu." },
-  lgCaps: { de: "Feststelltaste ist an", en: "Caps Lock is on", ar: "زر الأحرف الكبيرة مفعّل", tr: "Caps Lock açık" },
+  lgCaps: { de: "Feststelltaste ist an", en: "Caps Lock is on", ar: "مفتاح Caps Lock مفعّل", tr: "Caps Lock açık" },
   lgShow: { de: "Passwort anzeigen", en: "Show password", ar: "إظهار كلمة المرور", tr: "Şifreyi göster" },
   lgHide: { de: "Passwort verbergen", en: "Hide password", ar: "إخفاء كلمة المرور", tr: "Şifreyi gizle" },
   language: { de: "Sprache", en: "Language", ar: "اللغة", tr: "Dil" },

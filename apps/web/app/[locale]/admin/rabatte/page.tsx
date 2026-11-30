@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 
 import { AdminShell, useToast } from "@/app/components/admin/AdminShell";
+import { ExportButton } from "@/app/components/admin/ExportButton";
 import { useDrafts } from "@/lib/admin/drafts";
 import { dayKey } from "@/lib/admin/format";
 import { defineText, useText } from "@/lib/admin/text";
@@ -36,15 +37,15 @@ const TEXT = defineText({
   value: { de: "Wert", en: "Value", ar: "القيمة", tr: "Değer" },
   expires: { de: "Gültig bis", en: "Valid until", ar: "صالح حتى", tr: "Geçerlilik sonu" },
   addCode: { de: "Code hinzufügen", en: "Add code", ar: "إضافة كود", tr: "Kod ekle" },
-  percent: { de: "% Rabatt", en: "% off", ar: "نسبة %", tr: "% indirim" },
-  fixed: { de: "€ Rabatt", en: "€ off", ar: "مبلغ €", tr: "€ indirim" },
+  percent: { de: "% Rabatt", en: "% off", ar: "خصم %", tr: "% indirim" },
+  fixed: { de: "€ Rabatt", en: "€ off", ar: "خصم €", tr: "€ indirim" },
   codeMissing: { de: "Gib einen Code und einen Wert über 0 ein.", en: "Enter a code and a value above 0.", ar: "أدخل الكود وقيمة أكبر من 0.", tr: "Bir kod ve 0'dan büyük bir değer girin." },
   codeExists: { de: "Diesen Code gibt es schon.", en: "This code already exists.", ar: "هذا الكود موجود مسبقاً.", tr: "Bu kod zaten var." },
   codeNoEmail: { de: "Füge mindestens eine Kunden-E-Mail hinzu.", en: "Add at least one customer email.", ar: "أضف بريد زبون واحد على الأقل.", tr: "En az bir müşteri e-postası ekleyin." },
   codeBad: {
     de: "Nutze 3–32 Buchstaben, Ziffern, Bindestriche oder Unterstriche.",
     en: "Use 3–32 letters, digits, hyphens or underscores.",
-    ar: "استخدم من 3 إلى 32 حرفاً أو رقماً أو شرطة.",
+    ar: "استخدم من 3 إلى 32 حرفاً أو رقماً أو شرطة (- أو _).",
     tr: "3–32 harf, rakam, tire veya alt çizgi kullanın.",
   },
   badEmails: { de: "Keine gültigen E-Mails: {list}", en: "Not valid emails: {list}", ar: "عناوين بريد غير صالحة: {list}", tr: "Geçersiz e-postalar: {list}" },
@@ -59,12 +60,12 @@ const TEXT = defineText({
   discEmailsHint: {
     de: "Trenne mehrere E-Mails mit Kommas. Der Code gilt nur, wenn die Buchung eine dieser E-Mails nutzt.",
     en: "Separate several emails with commas. The code only works when the booking uses one of these emails.",
-    ar: "افصل بين عدة عناوين بفاصلة. يعمل الكود فقط إذا كان الحجز بأحد هذه العناوين.",
+    ar: "افصل بين العناوين بفاصلة. لا يعمل الكود إلا إذا تم الحجز بأحد هذه العناوين.",
     tr: "Birden fazla e-postayı virgülle ayırın. Kod yalnızca rezervasyon bu e-postalardan biriyle yapılırsa geçerlidir.",
   },
-  used: { de: "Genutzt", en: "Used", ar: "الاستخدام", tr: "Kullanım" },
+  used: { de: "Genutzt", en: "Used", ar: "مرات الاستخدام", tr: "Kullanım" },
   activeCol: { de: "Aktiv", en: "Active", ar: "فعّال", tr: "Etkin" },
-  expired: { de: "Abgelaufen", en: "Expired", ar: "منتهي", tr: "Süresi doldu" },
+  expired: { de: "Abgelaufen", en: "Expired", ar: "منتهي الصلاحية", tr: "Süresi doldu" },
   noExpiry: { de: "Ohne Enddatum", en: "No end date", ar: "بدون تاريخ انتهاء", tr: "Bitiş tarihi yok" },
   remove: { de: "Entfernen", en: "Remove", ar: "حذف", tr: "Kaldır" },
   usedOff: {
@@ -77,7 +78,7 @@ const TEXT = defineText({
   empty: { de: "Noch keine Rabattcodes.", en: "No discount codes yet.", ar: "لا توجد أكواد خصم بعد.", tr: "Henüz indirim kodu yok." },
   saveFailed: { de: "Die Änderung konnte nicht gespeichert werden.", en: "The change could not be saved.", ar: "تعذّر حفظ التغيير.", tr: "Değişiklik kaydedilemedi." },
   loadFailed: { de: "Die Rabattcodes konnten nicht geladen werden.", en: "The discount codes could not be loaded.", ar: "تعذّر تحميل أكواد الخصم.", tr: "İndirim kodları yüklenemedi." },
-  retry: { de: "Erneut versuchen", en: "Try again", ar: "حاول مجدداً", tr: "Tekrar dene" },
+  retry: { de: "Erneut versuchen", en: "Try again", ar: "إعادة المحاولة", tr: "Tekrar dene" },
 });
 
 type Kind = "percentage" | "fixed";
@@ -237,9 +238,12 @@ export default function DiscountsPage() {
   return (
     <AdminShell view="discounts">
       <section data-screen-label="Discounts" style={{ display: "flex", flexDirection: "column", gap: 18 }}>
-        <div>
-          <h1 style={{ fontSize: 30, fontWeight: 600, letterSpacing: "var(--a-ls-h1)", lineHeight: 1.2 }}>{tx("discTitle")}</h1>
-          <p style={{ color: "#737870", fontSize: 13, marginTop: 6 }}>{tx("discSub")}</p>
+        <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
+          <div>
+            <h1 style={{ fontSize: 30, fontWeight: 600, letterSpacing: "var(--a-ls-h1)", lineHeight: 1.2 }}>{tx("discTitle")}</h1>
+            <p style={{ color: "#737870", fontSize: 13, marginTop: 6 }}>{tx("discSub")}</p>
+          </div>
+          <ExportButton dataset="discounts" title={tx("discTitle")} fileName="discount-codes" />
         </div>
 
         <div style={{ ...card, padding: "18px 20px", display: "flex", flexDirection: "column", gap: 10 }}>

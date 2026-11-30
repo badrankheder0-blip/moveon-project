@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 
 import { AdminShell, useToast } from "@/app/components/admin/AdminShell";
+import { ExportButton } from "@/app/components/admin/ExportButton";
 import { dateTag } from "@/lib/admin/format";
 import { ADMIN_PATHS } from "@/lib/admin/nav";
 import { defineText, useText } from "@/lib/admin/text";
@@ -28,7 +29,7 @@ const TEXT = defineText({
   sub: {
     de: "Nachrichten aus den Kontakt-, Firmen- und Partnerformularen der Website. Antworten, Notizen festhalten und aus einer Anfrage ein Angebot machen.",
     en: "Messages from the contact, business and partnership forms on the website. Reply, keep notes and turn a request into a quote.",
-    ar: "الرسائل الواردة من نماذج التواصل والشركات والشراكات على الموقع. ردّ عليها، ودوّن ملاحظاتك، وحوّل الطلب إلى عرض سعر.",
+    ar: "الرسائل الواردة من نماذج التواصل والشركات والشراكات على الموقع. ردّ عليها، ودوّن ملاحظاتك، وحوّل الاستفسار إلى عرض سعر.",
     tr: "Web sitesindeki iletişim, kurumsal ve ortaklık formlarından gelen mesajlar. Yanıtlayın, not alın ve bir talebi teklife dönüştürün.",
   },
   kNew: { de: "Ungelesen", en: "Unread", ar: "غير مقروءة", tr: "Okunmamış" },
@@ -36,7 +37,7 @@ const TEXT = defineText({
   kWeek: { de: "Letzte 7 Tage", en: "Last 7 days", ar: "آخر 7 أيام", tr: "Son 7 gün" },
   all: { de: "Alle", en: "All", ar: "الكل", tr: "Tümü" },
   closed: { de: "Geschlossen", en: "Closed", ar: "مغلقة", tr: "Kapalı" },
-  k_contact: { de: "Kontakt", en: "Contact", ar: "تواصل معنا", tr: "İletişim" },
+  k_contact: { de: "Kontakt", en: "Contact", ar: "تواصل", tr: "İletişim" },
   k_business: { de: "Firma", en: "Business", ar: "طلب شركة", tr: "Kurumsal" },
   k_partner: { de: "Partnerschaft", en: "Partnership", ar: "شراكة", tr: "Ortaklık" },
   k_job: { de: "Bewerbung", en: "Job application", ar: "طلب توظيف", tr: "İş başvurusu" },
@@ -52,7 +53,7 @@ const TEXT = defineText({
   f_lastName: { de: "Nachname", en: "Last name", ar: "الكنية", tr: "Soyad" },
   f_email: { de: "E-Mail", en: "Email", ar: "البريد الإلكتروني", tr: "E-posta" },
   f_phone: { de: "Telefon", en: "Phone", ar: "الهاتف", tr: "Telefon" },
-  f_size: { de: "Arbeitsplätze", en: "Workstations", ar: "عدد المكاتب", tr: "Çalışma alanı" },
+  f_size: { de: "Arbeitsplätze", en: "Workstations", ar: "عدد أماكن العمل", tr: "Çalışma alanı" },
   f_type: { de: "Partnerart", en: "Partner type", ar: "نوع الشراكة", tr: "Ortaklık türü" },
   f_topic: { de: "Thema", en: "Topic", ar: "الموضوع", tr: "Konu" },
   f_role: { de: "Position", en: "Role", ar: "الوظيفة", tr: "Pozisyon" },
@@ -62,10 +63,10 @@ const TEXT = defineText({
   f_certificates: { de: "Zertifikate (Datei)", en: "Certificates (file)", ar: "الشهادات (ملف)", tr: "Sertifikalar (dosya)" },
   f_address: { de: "Adresse", en: "Address", ar: "العنوان", tr: "Adres" },
   msg: { de: "Nachricht", en: "Message", ar: "الرسالة", tr: "Mesaj" },
-  reply: { de: "Per E-Mail antworten", en: "Reply by email", ar: "الرد بالبريد", tr: "E-posta ile yanıtla" },
+  reply: { de: "Per E-Mail antworten", en: "Reply by email", ar: "الرد بالبريد الإلكتروني", tr: "E-posta ile yanıtla" },
   call: { de: "Anrufen", en: "Call", ar: "اتصال", tr: "Ara" },
   toQuote: { de: "Angebot erstellen", en: "Create quote", ar: "إنشاء عرض سعر", tr: "Teklif oluştur" },
-  openQuote: { de: "Angebot öffnen", en: "Open quote", ar: "فتح العرض", tr: "Teklifi aç" },
+  openQuote: { de: "Angebot öffnen", en: "Open quote", ar: "فتح عرض السعر", tr: "Teklifi aç" },
   status: { de: "Status", en: "Status", ar: "الحالة", tr: "Durum" },
   note: { de: "Interne Notiz", en: "Internal note", ar: "ملاحظة داخلية", tr: "Dahili not" },
   notePh: { de: "Nur Ihr Team sieht das.", en: "Only your team sees this.", ar: "يراها فريقك فقط.", tr: "Bunu yalnızca ekibiniz görür." },
@@ -228,6 +229,9 @@ function Inbox() {
   const isOpen = (lead: Lead) => lead.status !== "closed";
   const inTab = (lead: Lead, key: Tab) => (key === "all" ? isOpen(lead) : key === "closed" ? !isOpen(lead) : lead.kind === key && isOpen(lead));
   const rows = all.filter((lead) => inTab(lead, tab));
+  // The export's filters for the tab, so it exports what the tab shows:
+  // "Closed" is a status; "All" and the kind tabs leave closed messages out.
+  const exportFilters = tab === "all" ? { open: true } : tab === "closed" ? { status: "closed" } : { kind: tab, open: true };
   const sel = all.find((lead) => lead.id === selId) ?? null;
 
   const week = Date.now() - 7 * 864e5;
@@ -252,9 +256,12 @@ function Inbox() {
 
   return (
     <section data-screen-label="Website inbox" style={{ display: "flex", flexDirection: "column", gap: 18 }}>
-      <div style={{ maxWidth: 640 }}>
-        <h1 style={{ fontSize: 30, fontWeight: 600, letterSpacing: "var(--a-ls-h1)", lineHeight: 1.2 }}>{tx("title")}</h1>
-        <p style={{ color: "#737870", fontSize: 13, marginTop: 6, textWrap: "pretty" }}>{tx("sub")}</p>
+      <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
+        <div style={{ maxWidth: 640 }}>
+          <h1 style={{ fontSize: 30, fontWeight: 600, letterSpacing: "var(--a-ls-h1)", lineHeight: 1.2 }}>{tx("title")}</h1>
+          <p style={{ color: "#737870", fontSize: 13, marginTop: 6, textWrap: "pretty" }}>{tx("sub")}</p>
+        </div>
+        <ExportButton dataset="inbox" filters={exportFilters} title={tx("title")} fileName="inbox" />
       </div>
 
       {list.isError ? <div className="a-note is-error">{tx("loadFailed")}</div> : null}

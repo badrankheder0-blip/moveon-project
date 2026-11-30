@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type CSSProperties } from "react";
 
 import { AdminShell, useToast } from "@/app/components/admin/AdminShell";
+import { ExportButton } from "@/app/components/admin/ExportButton";
 import { dateTag } from "@/lib/admin/format";
 import { defineText, useText, type TextFn } from "@/lib/admin/text";
 import { useApi } from "@/lib/api";
@@ -29,7 +30,7 @@ import { RichTextEditor } from "./RichTextEditor";
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
 
 const TEXT = defineText({
-  title: { de: "Stellen & Bewerbungen", en: "Jobs & applications", ar: "الوظائف والطلبات", tr: "İlanlar ve başvurular" },
+  title: { de: "Stellen & Bewerbungen", en: "Jobs & applications", ar: "الوظائف وطلبات التوظيف", tr: "İlanlar ve başvurular" },
   sub: {
     de: "Die Stellen auf der Jobs-Seite der Website. Änderungen sind nach dem Speichern sofort online.",
     en: "The roles on the website's Jobs page. Changes go live as soon as you save.",
@@ -41,10 +42,10 @@ const TEXT = defineText({
   colPlace: { de: "Standort", en: "Location", ar: "المكان", tr: "Konum" },
   colType: { de: "Art", en: "Type", ar: "النوع", tr: "Tür" },
   colActive: { de: "Online", en: "Live", ar: "منشورة", tr: "Yayında" },
-  colApps: { de: "Bewerbungen", en: "Applications", ar: "الطلبات", tr: "Başvurular" },
+  colApps: { de: "Bewerbungen", en: "Applications", ar: "طلبات التوظيف", tr: "Başvurular" },
   full_time: { de: "Vollzeit", en: "Full-time", ar: "دوام كامل", tr: "Tam zamanlı" },
   part_time: { de: "Teilzeit", en: "Part-time", ar: "دوام جزئي", tr: "Yarı zamanlı" },
-  mini_job: { de: "Minijob", en: "Mini-job", ar: "عمل مصغّر", tr: "Mini iş" },
+  mini_job: { de: "Minijob", en: "Mini-job", ar: "ميني جوب", tr: "Mini iş" },
   newN: { de: "{n} neu", en: "{n} new", ar: "{n} جديد", tr: "{n} yeni" },
   edit: { de: "Bearbeiten", en: "Edit", ar: "تعديل", tr: "Düzenle" },
   view: { de: "Ansehen", en: "View", ar: "عرض", tr: "Görüntüle" },
@@ -52,13 +53,13 @@ const TEXT = defineText({
   delAsk: {
     de: "„{title}“ von der Website löschen? Eingegangene Bewerbungen bleiben hier erhalten.",
     en: "Delete “{title}” from the website? Applications already received stay here.",
-    ar: "حذف «{title}» من الموقع؟ الطلبات التي وصلت تبقى محفوظة هنا.",
+    ar: "حذف «{title}» من الموقع؟ طلبات التوظيف التي وصلت تبقى محفوظة هنا.",
     tr: "“{title}” web sitesinden silinsin mi? Gelen başvurular burada kalır.",
   },
   cancel: { de: "Abbrechen", en: "Cancel", ar: "إلغاء", tr: "İptal" },
   save: { de: "Speichern", en: "Save", ar: "حفظ", tr: "Kaydet" },
   saving: { de: "Speichert…", en: "Saving…", ar: "جارٍ الحفظ…", tr: "Kaydediliyor…" },
-  saved: { de: "Gespeichert. Die Stelle ist auf der Website aktualisiert.", en: "Saved. The job is updated on the website.", ar: "تم الحفظ. الوظيفة محدّثة على الموقع.", tr: "Kaydedildi. İlan web sitesinde güncellendi." },
+  saved: { de: "Gespeichert. Die Stelle ist auf der Website aktualisiert.", en: "Saved. The job is updated on the website.", ar: "تم الحفظ وتحديث الوظيفة على الموقع.", tr: "Kaydedildi. İlan web sitesinde güncellendi." },
   deleted: { de: "Die Stelle wurde gelöscht.", en: "The job was deleted.", ar: "تم حذف الوظيفة.", tr: "İlan silindi." },
   saveFailed: { de: "Das konnte nicht gespeichert werden.", en: "That could not be saved.", ar: "تعذّر الحفظ.", tr: "Kaydedilemedi." },
   loadFailed: { de: "Die Stellen konnten nicht geladen werden.", en: "The jobs could not be loaded.", ar: "تعذّر تحميل الوظائف.", tr: "İlanlar yüklenemedi." },
@@ -85,13 +86,13 @@ const TEXT = defineText({
   sOffer: { de: "Das bieten wir", en: "What we offer", ar: "ما نقدّمه", tr: "Sunduklarımız" },
   linkAsk: { de: "Adresse des Links (https://…)", en: "Link address (https://…)", ar: "عنوان الرابط (https://…)", tr: "Bağlantı adresi (https://…)" },
   titleMissing: { de: "Geben Sie einen Stellentitel ein.", en: "Enter a job title.", ar: "أدخل عنوان الوظيفة.", tr: "Bir ilan başlığı girin." },
-  appsFor: { de: "Bewerbungen: {title}", en: "Applications: {title}", ar: "الطلبات: {title}", tr: "Başvurular: {title}" },
-  appsPick: { de: "Wählen Sie oben eine Stelle, um ihre Bewerbungen zu sehen.", en: "Choose a job above to see its applications.", ar: "اختر وظيفة من الأعلى لعرض طلباتها.", tr: "Başvurularını görmek için yukarıdan bir ilan seçin." },
-  appsNone: { de: "Für diese Stelle sind noch keine Bewerbungen eingegangen.", en: "No applications for this job yet.", ar: "لا توجد طلبات لهذه الوظيفة بعد.", tr: "Bu ilan için henüz başvuru yok." },
-  appsLoadFailed: { de: "Die Bewerbungen konnten nicht geladen werden.", en: "The applications could not be loaded.", ar: "تعذّر تحميل الطلبات.", tr: "Başvurular yüklenemedi." },
+  appsFor: { de: "Bewerbungen: {title}", en: "Applications: {title}", ar: "طلبات التوظيف: {title}", tr: "Başvurular: {title}" },
+  appsPick: { de: "Wählen Sie oben eine Stelle, um ihre Bewerbungen zu sehen.", en: "Choose a job above to see its applications.", ar: "اختر وظيفة من الأعلى لعرض طلبات التوظيف الخاصة بها.", tr: "Başvurularını görmek için yukarıdan bir ilan seçin." },
+  appsNone: { de: "Für diese Stelle sind noch keine Bewerbungen eingegangen.", en: "No applications for this job yet.", ar: "لا توجد طلبات توظيف لهذه الوظيفة بعد.", tr: "Bu ilan için henüz başvuru yok." },
+  appsLoadFailed: { de: "Die Bewerbungen konnten nicht geladen werden.", en: "The applications could not be loaded.", ar: "تعذّر تحميل طلبات التوظيف.", tr: "Başvurular yüklenemedi." },
   isNew: { de: "Neu", en: "New", ar: "جديد", tr: "Yeni" },
   phone: { de: "Telefon", en: "Phone", ar: "الهاتف", tr: "Telefon" },
-  email: { de: "E-Mail", en: "Email", ar: "البريد", tr: "E-posta" },
+  email: { de: "E-Mail", en: "Email", ar: "البريد الإلكتروني", tr: "E-posta" },
   address: { de: "Adresse", en: "Address", ar: "العنوان", tr: "Adres" },
   message: { de: "Nachricht", en: "Message", ar: "الرسالة", tr: "Mesaj" },
   lang: { de: "Sprache", en: "Language", ar: "اللغة", tr: "Dil" },
@@ -100,8 +101,8 @@ const TEXT = defineText({
   attachment: { de: "Anlage", en: "Attachment", ar: "مرفق", tr: "Ek" },
   download: { de: "Herunterladen", en: "Download", ar: "تنزيل", tr: "İndir" },
   dlFailed: { de: "Die Datei konnte nicht heruntergeladen werden.", en: "The file could not be downloaded.", ar: "تعذّر تنزيل الملف.", tr: "Dosya indirilemedi." },
-  deletedJobs: { de: "Gelöschte Stellen mit Bewerbungen", en: "Deleted jobs with applications", ar: "وظائف محذوفة لها طلبات", tr: "Başvurusu olan silinmiş ilanlar" },
-  showApps: { de: "Bewerbungen", en: "Applications", ar: "الطلبات", tr: "Başvurular" },
+  deletedJobs: { de: "Gelöschte Stellen mit Bewerbungen", en: "Deleted jobs with applications", ar: "وظائف محذوفة لديها طلبات توظيف", tr: "Başvurusu olan silinmiş ilanlar" },
+  showApps: { de: "Bewerbungen", en: "Applications", ar: "طلبات التوظيف", tr: "Başvurular" },
 });
 
 type Tx = TextFn<typeof TEXT>;
@@ -519,6 +520,12 @@ function Applications({
     <div className="a-card" id="applications">
       <div className="a-card-head">
         <h2>{selected ? tx("appsFor", { title: selected.title || "…" }) : tx("colApps")}</h2>
+        <ExportButton
+          dataset="applications"
+          filters={selected ? { jobId: selected.id } : {}}
+          title={selected ? tx("appsFor", { title: selected.title || "…" }) : tx("colApps")}
+          fileName="applications"
+        />
       </div>
       {!selected ? (
         <p className="a-empty">{tx("appsPick")}</p>

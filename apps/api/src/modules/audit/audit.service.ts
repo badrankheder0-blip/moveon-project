@@ -30,6 +30,12 @@ export interface AuditEntry {
   action: string;
   entityType: string;
   entityId?: string | undefined;
+  /**
+   * What a person calls the thing — an order's reference, an invoice's
+   * number, an account's email — so the trail reads "order UP-2026-000001"
+   * rather than a uuid, even after the thing is renamed or deleted.
+   */
+  entityLabel?: string | null | undefined;
   /** Before/after of the changed fields only — never a whole row. */
   changes?: Record<string, unknown> | undefined;
   ipAddress?: string | undefined;
@@ -50,6 +56,7 @@ export async function recordAudit(entry: AuditEntry, tx?: Executor): Promise<voi
       action: entry.action,
       entityType: entry.entityType,
       entityId: entry.entityId ?? null,
+      entityLabel: entry.entityLabel?.trim() ? entry.entityLabel.trim().slice(0, 200) : null,
       changes: entry.changes ? JSON.stringify(entry.changes) : null,
       ipAddress: entry.ipAddress ?? null,
       requestId: entry.requestId ?? null,

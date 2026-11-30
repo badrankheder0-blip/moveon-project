@@ -30,26 +30,26 @@ const TEXT = defineText({
   logoFullSub: { de: "Kopfzeile jeder Seite.", en: "Header of every page.", ar: "يظهر في أعلى كل صفحة.", tr: "Her sayfanın üst kısmı." },
   logoMark: { de: "Symbol", en: "Symbol", ar: "الرمز", tr: "Sembol" },
   logoMarkSub: { de: "Kleines Zeichen auf kompakten Bildschirmen.", en: "Small mark on compact screens.", ar: "علامة صغيرة للشاشات الصغيرة.", tr: "Küçük ekranlarda küçük işaret." },
-  none: { de: "Standard", en: "Default", ar: "الأصلي", tr: "Varsayılan" },
+  none: { de: "Standard", en: "Default", ar: "الافتراضي", tr: "Varsayılan" },
   imgHint: { de: "JPG, PNG, WebP oder AVIF · oder eine Bildadresse", en: "JPG, PNG, WebP or AVIF · or an image address", ar: "JPG أو PNG أو WebP أو AVIF · أو رابط صورة", tr: "JPG, PNG, WebP veya AVIF · ya da bir görsel adresi" },
   company: { de: "Firmendaten", en: "Company details", ar: "بيانات الشركة", tr: "Şirket bilgileri" },
   companyName: { de: "Firmenname", en: "Company name", ar: "اسم الشركة", tr: "Şirket adı" },
   email: { de: "E-Mail", en: "Email", ar: "البريد الإلكتروني", tr: "E-posta" },
   phone: { de: "Telefon", en: "Phone", ar: "الهاتف", tr: "Telefon" },
-  whatsapp: { de: "WhatsApp-Nummer (grüner Button auf der Website)", en: "WhatsApp number (green button on the website)", ar: "رقم واتساب (الزر الأخضر في الموقع)", tr: "WhatsApp numarası (sitedeki yeşil düğme)" },
+  whatsapp: { de: "WhatsApp-Nummer (grüner Button auf der Website)", en: "WhatsApp number (green button on the website)", ar: "رقم WhatsApp (الزر الأخضر على الموقع)", tr: "WhatsApp numarası (sitedeki yeşil düğme)" },
   address: { de: "Adresse", en: "Address", ar: "العنوان", tr: "Adres" },
   legalForm: { de: "Rechtsform", en: "Legal form", ar: "الشكل القانوني", tr: "Hukuki yapı" },
   register: { de: "Handelsregister (Gericht & Nummer)", en: "Commercial register (court & number)", ar: "السجل التجاري (المحكمة والرقم)", tr: "Ticaret sicili (mahkeme ve numara)" },
-  vatId: { de: "USt-IdNr.", en: "VAT ID (USt-IdNr.)", ar: "الرقم الضريبي (USt-IdNr.)", tr: "KDV no. (USt-IdNr.)" },
-  taxNumber: { de: "Steuernummer", en: "Tax number (Steuernummer)", ar: "الرقم الضريبي المحلي (Steuernummer)", tr: "Vergi numarası (Steuernummer)" },
+  vatId: { de: "USt-IdNr.", en: "VAT ID (USt-IdNr.)", ar: "رقم ضريبة القيمة المضافة (USt-IdNr.)", tr: "KDV no. (USt-IdNr.)" },
+  taxNumber: { de: "Steuernummer", en: "Tax number (Steuernummer)", ar: "الرقم الضريبي (Steuernummer)", tr: "Vergi numarası (Steuernummer)" },
   iban: { de: "IBAN", en: "IBAN", ar: "IBAN", tr: "IBAN" },
   bic: { de: "BIC", en: "BIC", ar: "BIC", tr: "BIC" },
   bank: { de: "Bank", en: "Bank", ar: "البنك", tr: "Banka" },
-  paymentTerm: { de: "Zahlungsziel (Tage)", en: "Payment term (days)", ar: "مدة الدفع (أيام)", tr: "Ödeme vadesi (gün)" },
+  paymentTerm: { de: "Zahlungsziel (Tage)", en: "Payment term (days)", ar: "مهلة الدفع (أيام)", tr: "Ödeme vadesi (gün)" },
   invoiceHint: {
     de: "Erscheint im Impressum, auf Angeboten und Rechnungen. Telefon, E-Mail und Adresse gelten auch für die Website.",
     en: "Shown in the imprint, on quotes and on invoices. Phone, email and address are also the website's contact details.",
-    ar: "تظهر في بيانات الناشر وعلى العروض والفواتير. الهاتف والبريد والعنوان هي أيضاً بيانات التواصل في الموقع.",
+    ar: "تظهر في صفحة Impressum وعلى عروض الأسعار والفواتير. الهاتف والبريد الإلكتروني والعنوان هي أيضاً بيانات التواصل على الموقع.",
     tr: "Künyede, tekliflerde ve faturalarda görünür. Telefon, e-posta ve adres sitenin iletişim bilgileridir.",
   },
   tax: { de: "Steuer", en: "Tax", ar: "الضريبة", tr: "Vergi" },
@@ -57,7 +57,7 @@ const TEXT = defineText({
   vatHint: {
     de: "Preise enthalten die MwSt. Dieser Satz teilt netto und MwSt. auf Angeboten und Rechnungen.",
     en: "Prices include VAT. This rate splits net and VAT on quotes and invoices.",
-    ar: "الأسعار شاملة الضريبة. تُستخدم هذه النسبة لفصل الصافي عن الضريبة في العروض والفواتير.",
+    ar: "الأسعار شاملة الضريبة. تُستخدم هذه النسبة لفصل الصافي عن الضريبة في عروض الأسعار والفواتير.",
     tr: "Fiyatlara KDV dahildir. Bu oran tekliflerde ve faturalarda net tutarı ve KDV'yi ayırır.",
   },
   vatBad: { de: "Bitte eine Zahl wie 19 oder 7 eingeben.", en: "Enter a number such as 19 or 7.", ar: "أدخل رقماً مثل 19 أو 7.", tr: "19 veya 7 gibi bir sayı girin." },
@@ -66,12 +66,12 @@ const TEXT = defineText({
   zonePh: { de: "z. B. Köln oder 50667", en: "e.g. Köln or 50667", ar: "مثلاً Köln أو 50667", tr: "ör. Köln veya 50667" },
   add: { de: "Hinzufügen", en: "Add", ar: "إضافة", tr: "Ekle" },
   remove: { de: "Entfernen", en: "Remove", ar: "حذف", tr: "Kaldır" },
-  onlyZones: { de: "Nur Adressen in diesen Gebieten annehmen", en: "Only accept addresses in these areas", ar: "قبول العناوين داخل هذه المناطق فقط", tr: "Yalnızca bu bölgelerdeki adresleri kabul et" },
-  onlyZonesSub: {
-    de: "Kunden außerhalb dieser Gebiete kommen nicht über den Adressschritt hinaus.",
-    en: "Customers outside these areas can’t continue past the address step.",
-    ar: "الزبون خارج هذه المناطق لا يستطيع تجاوز خطوة العنوان.",
-    tr: "Bu bölgelerin dışındaki müşteriler adres adımından ileri gidemez.",
+  onlyZones: { de: "Nur Adressen in unseren Servicegebieten", en: "Only addresses in our service zones", ar: "نقبل فقط العناوين داخل مناطق خدمتنا", tr: "Yalnızca hizmet bölgelerimizdeki adresler" },
+  onlyZonesAlways: {
+    de: "Immer aktiv: Liegt die Abhol- oder Zieladresse außerhalb aller Servicegebiete (Seite „Servicegebiete“), kann der Kunde nicht weiterbuchen und es wird kein Auftrag angelegt. Die Liste oben ist nur der Hinweistext für Kunden.",
+    en: "Always on: when the pickup or destination address lies outside every service zone (the Service zones page), the customer cannot continue and no order is created. The list above is only the text customers see.",
+    ar: "مفعّل دائماً: إذا كان عنوان الاستلام أو عنوان الوجهة خارج كل مناطق الخدمة (صفحة «مناطق الخدمة»)، فلن يتمكن الزبون من المتابعة ولن يُنشأ أي طلب. القائمة أعلاه هي فقط النص الذي يراه الزبون.",
+    tr: "Her zaman açık: Alış veya varış adresi tüm hizmet bölgelerinin dışındaysa (Hizmet bölgeleri sayfası) müşteri devam edemez ve sipariş oluşturulmaz. Yukarıdaki liste yalnızca müşterilerin gördüğü metindir.",
   },
   teams: { de: "Teams", en: "Teams", ar: "الفرق", tr: "Ekipler" },
   teamPh: { de: "Teamname", en: "Team name", ar: "اسم الفريق", tr: "Ekip adı" },
@@ -80,11 +80,11 @@ const TEXT = defineText({
   openJobs: { de: "Offene Aufträge", en: "Open orders", ar: "طلبات مفتوحة", tr: "Açık siparişler" },
   vehicles: { de: "Fahrzeuge", en: "Vehicles", ar: "السيارات", tr: "Araçlar" },
   vehPh: { de: "Fahrzeugname", en: "Vehicle name", ar: "اسم السيارة", tr: "Araç adı" },
-  platePh: { de: "Kennzeichen", en: "Plate", ar: "اللوحة", tr: "Plaka" },
+  platePh: { de: "Kennzeichen", en: "Plate", ar: "رقم اللوحة", tr: "Plaka" },
   deleteTeam: {
     de: "„{name}“ hat {n} offene Aufträge. Sie werden ohne Team weitergeführt. Löschen?",
     en: "“{name}” has {n} open orders. They will be left without a team. Delete?",
-    ar: "لدى «{name}» {n} طلبات مفتوحة. ستبقى بدون فريق. حذف؟",
+    ar: "لدى «{name}» طلبات مفتوحة ({n}) ستبقى بدون فريق. هل تريد الحذف؟",
     tr: "“{name}” ekibinin {n} açık siparişi var. Ekipsiz kalacaklar. Silinsin mi?",
   },
   saved: { de: "Gespeichert.", en: "Saved.", ar: "تم الحفظ.", tr: "Kaydedildi." },
@@ -166,7 +166,6 @@ function Settings() {
     .split(/[,\n]/)
     .map((area) => area.trim())
     .filter(Boolean);
-  const onlyInside = settings.value("company.onlyInsideAreas") === "true";
 
   return (
     <section style={{ display: "flex", flexDirection: "column", gap: 18 }}>
@@ -249,21 +248,11 @@ function Settings() {
               if (!areas.some((area) => area.toLowerCase() === value.toLowerCase())) void saveSetting("company.serviceAreas", [...areas, value].join(", "));
             }}
           />
-          <button
-            type="button"
-            role="switch"
-            aria-checked={onlyInside}
-            onClick={() => void saveSetting("company.onlyInsideAreas", onlyInside ? "false" : "true")}
-            style={{ display: "flex", alignItems: "flex-start", gap: 12, padding: "12px 14px", border: `1px solid ${settings.edited("company.onlyInsideAreas") ? "#ffcb08" : "#e3e5de"}`, borderRadius: 8, background: "#fafaf7", textAlign: "start", color: "#252b28" }}
-          >
-            <span style={{ width: 34, height: 20, borderRadius: 10, background: onlyInside ? "#d71635" : "#d6d9d1", display: "flex", justifyContent: onlyInside ? "flex-end" : "flex-start", padding: 2, flex: "none", marginTop: 1 }}>
-              <span style={{ width: 16, height: 16, borderRadius: "50%", background: "#ffffff", boxShadow: "0 1px 2px #00000033" }} />
-            </span>
-            <span>
-              <b style={{ display: "block", fontSize: 12.5, fontWeight: 600 }}>{tx("onlyZones")}</b>
-              <small style={{ fontSize: 11.5, color: "#737870" }}>{tx("onlyZonesSub")}</small>
-            </span>
-          </button>
+          {/* No longer a switch: addresses outside every service zone are always refused. */}
+          <p style={{ padding: "12px 14px", border: "1px solid #e3e5de", borderRadius: 8, background: "#fafaf7", color: "#252b28" }}>
+            <b style={{ display: "block", fontSize: 12.5, fontWeight: 600 }}>{tx("onlyZones")}</b>
+            <small style={{ fontSize: 11.5, color: "#737870" }}>{tx("onlyZonesAlways")}</small>
+          </p>
         </div>
 
         <Teams />

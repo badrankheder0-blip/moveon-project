@@ -11,6 +11,7 @@ export * from "./image-upload.js";
 export * from "./media-upload.js";
 export * from "./password-policy.js";
 export * from "./availability.js";
+export * from "./audit.js";
 export * from "./pricing/engine.js";
 export * from "./pricing/rate-card.js";
 export * from "./assistant/matcher.js";

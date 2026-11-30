@@ -25,15 +25,15 @@ export const PRICE_TEXT = defineText({
   noLines: {
     de: "Noch keine Preispositionen. Fügen Sie eine hinzu, um ein Angebot zu senden.",
     en: "No priced lines yet. Add one to send a quote.",
-    ar: "لا توجد بنود مسعّرة بعد. أضف بنداً لإرسال العرض.",
+    ar: "لا توجد بنود بأسعار بعد. أضف بنداً لإرسال عرض السعر.",
     tr: "Henüz fiyatlı kalem yok. Teklif göndermek için bir tane ekleyin.",
   },
   subtotal: { de: "Zwischensumme", en: "Subtotal", ar: "المجموع الفرعي", tr: "Ara toplam" },
   discount: { de: "Rabatt", en: "Discount", ar: "الخصم", tr: "İndirim" },
   total: { de: "Gesamt", en: "Total", ar: "المجموع", tr: "Toplam" },
-  vatNote: { de: "Inkl. {v}% MwSt. ({a})", en: "Includes {v}% VAT ({a})", ar: "يشمل ضريبة {v}% ({a})", tr: "%{v} KDV dahil ({a})" },
+  vatNote: { de: "Inkl. {v}% MwSt. ({a})", en: "Includes {v}% VAT ({a})", ar: "شامل ضريبة القيمة المضافة {v}% ({a})", tr: "%{v} KDV dahil ({a})" },
   rateNet: { de: "{q} × {p} netto", en: "{q} × {p} net", ar: "{q} × {p} صافي", tr: "{q} × {p} net" },
-  quoteSentOn: { de: "Angebot gesendet {d}", en: "Quote sent {d}", ar: "أُرسل العرض {d}", tr: "Teklif gönderildi {d}" },
+  quoteSentOn: { de: "Angebot gesendet {d}", en: "Quote sent {d}", ar: "أُرسل عرض السعر {d}", tr: "Teklif gönderildi {d}" },
   newLine: { de: "Zusatzleistung", en: "Extra service", ar: "خدمة إضافية", tr: "Ek hizmet" },
 });
 

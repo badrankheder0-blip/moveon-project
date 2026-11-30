@@ -44,8 +44,12 @@ export function useSiteSettings() {
     hours: settings.contact["contact.hours"] ?? "",
     /** "Köln, Düsseldorf, …" — the service areas as the office lists them. */
     serviceAreas: settings.booking?.serviceAreas ?? "",
-    /** Whether the booking planner refuses an address outside every active zone. */
-    onlyInsideAreas: settings.booking?.onlyInsideAreas ?? false,
+    /**
+     * The booking planner refuses an address outside every active service
+     * zone — always. Not a setting any more: the API refuses such an order
+     * too, so the planner says so before the customer gets that far.
+     */
+    onlyInsideAreas: true,
   };
 }
 

@@ -60,24 +60,24 @@ const l = (de: string, en: string, tr: string, ar: string): L4 => ({ de, en, tr,
 
 const NAME = {
   address: l("Adresse", "Address", "Adres", "العنوان"),
-  property: l("Zugang", "Property", "Mülk", "الوصول إلى العقار"),
+  property: l("Zugang", "Property", "Mülk", "طريقة الوصول"),
   home: l("Dein Zuhause", "Your home", "Eviniz", "منزلك"),
   extras: l("Team & Extras", "Crew & extras", "Ekip ve ekstralar", "الفريق والإضافات"),
   renovation: l("Renovierung", "Renovation", "Tadilat", "الترميم"),
   cleaning: l("Reinigung", "Cleaning", "Temizlik", "التنظيف"),
   disposal: l("Entrümpelung", "Junk removal", "Eşya tahliyesi", "إزالة المخلّفات"),
   schedule: l("Termin", "Schedule", "Takvim", "الموعد"),
-  visit: l("Besichtigung", "Site visit", "Yerinde inceleme", "الزيارة الميدانية"),
+  visit: l("Besichtigung", "Site visit", "Yerinde inceleme", "المعاينة"),
 };
 
 const COPY = {
   address: [
-    l("Wohin soll es gehen?", "Where are we taking you?", "Sizi nereye taşıyoruz?", "إلى أين ننقلك؟"),
+    l("Wohin soll es gehen?", "Where are we taking you?", "Sizi nereye taşıyoruz?", "إلى أين ننقل أغراضك؟"),
     l(
       "Wähle deine Adressen. Wir zeigen sie auf der Karte; die Fahrstrecke berechnen wir mit dem Preis.",
       "Choose your locations. We map them and work out the driving distance with your price.",
       "Adreslerinizi seçin. Haritada gösteriyor, sürüş mesafesini fiyatla birlikte hesaplıyoruz.",
-      "اختر عناوينك. سنعرضها على الخريطة ونحسب مسافة القيادة مع السعر.",
+      "اختر عناوينك. سنعرضها على الخريطة ونحسب مسافة الطريق ضمن السعر.",
     ),
   ],
   addressAlt: [
@@ -86,7 +86,7 @@ const COPY = {
       "Wähle die Adressen, an denen du unsere Leistungen brauchst.",
       "Choose the places where you need our services.",
       "Hizmetlerimize ihtiyaç duyduğunuz yerleri seçin.",
-      "اختر الأماكن التي تحتاج فيها خدماتنا.",
+      "اختر الأماكن التي تحتاج فيها إلى خدماتنا.",
     ),
   ],
   property: [
@@ -95,7 +95,7 @@ const COPY = {
       "Ein paar kurze Angaben, damit das richtige Team ohne Überraschungen kommt.",
       "A few quick details help us bring the right team, without surprises.",
       "Birkaç kısa bilgi, doğru ekibi sürprizsiz getirmemizi sağlar.",
-      "بعض التفاصيل السريعة تساعدنا على إحضار الفريق المناسب دون مفاجآت.",
+      "بضع تفاصيل سريعة تساعدنا على إرسال الفريق المناسب دون مفاجآت.",
     ),
   ],
   home: [
@@ -104,11 +104,11 @@ const COPY = {
       "Lege deine Räume an, fülle sie mit dem, was du besitzt, und sag uns, wo wir mit anpacken.",
       "Add your spaces, fill them with what you own, and tell us what needs a helping hand.",
       "Odalarınızı ekleyin, eşyalarınızla doldurun ve neyin yardıma ihtiyacı olduğunu söyleyin.",
-      "أضف غرفك، واملأها بما تملك، وأخبرنا بما يحتاج إلى مساعدة.",
+      "أضف غرفك وما فيها من أغراض، وأخبرنا بما يحتاج إلى مساعدة.",
     ),
   ],
   extras: [
-    l("Die richtigen Hände für den Job.", "The right hands for the job.", "İş için doğru eller.", "الأيدي المناسبة للمهمة."),
+    l("Die richtigen Hände für den Job.", "The right hands for the job.", "İş için doğru eller.", "الفريق المناسب للمهمة."),
     l(
       "Wähle dein Umzugsteam und die Extras, die deine Sachen brauchen.",
       "Choose your moving team and the extra care your belongings need.",
@@ -122,7 +122,7 @@ const COPY = {
       "Wähle die Arbeiten und die ungefähre Fläche. Wir schauen sie uns vor Ort an.",
       "Choose the work and its approximate area. We’ll assess it on site.",
       "İşi ve yaklaşık alanını seçin. Yerinde değerlendireceğiz.",
-      "اختر الأعمال ومساحتها التقريبية. سنقيّمها في الموقع.",
+      "اختر الأعمال ومساحتها التقريبية، وسنعاينها في المكان.",
     ),
   ],
   cleaning: [
@@ -149,16 +149,16 @@ const COPY = {
       "Wähle Tag und Ankunftsfenster, die für dich passen.",
       "Choose the day and arrival window that work for you.",
       "Size uygun günü ve varış aralığını seçin.",
-      "اختر اليوم ونافذة الوصول المناسبين لك.",
+      "اختر اليوم وفترة الوصول المناسبين لك.",
     ),
   ],
   visit: [
-    l("Ein Termin für die Besichtigung.", "A time to visit.", "İnceleme için bir zaman.", "موعد للزيارة."),
+    l("Ein Termin für die Besichtigung.", "A time to visit.", "İnceleme için bir zaman.", "موعد للمعاينة."),
     l(
       "Wähle einen Wunschtermin für die Besichtigung. Das Team bestätigt ihn.",
       "Choose a preferred assessment date. The team will confirm availability.",
       "Tercih ettiğiniz inceleme tarihini seçin. Ekip uygunluğu onaylayacak.",
-      "اختر موعداً مفضلاً للمعاينة. سيؤكد الفريق التوفر.",
+      "اختر الموعد المفضّل للمعاينة، وسيؤكد الفريق توفّره.",
     ),
   ],
 } as const;
@@ -229,7 +229,7 @@ function schedule(visit: boolean): BuiltinField[] {
       required: true,
       locked: true,
       label: visit
-        ? l("Renovierung – Besichtigung", "Renovation site visit", "Tadilat yerinde inceleme", "زيارة ميدانية للترميم")
+        ? l("Renovierung – Besichtigung", "Renovation site visit", "Tadilat yerinde inceleme", "معاينة الترميم")
         : l("Datum wählen", "Choose a date", "Tarih seçin", "اختر التاريخ"),
     },
     {
@@ -237,7 +237,7 @@ function schedule(visit: boolean): BuiltinField[] {
       type: "select",
       required: true,
       locked: true,
-      label: l("Ankunftsfenster", "Arrival window", "Varış aralığı", "نافذة الوصول"),
+      label: l("Ankunftsfenster", "Arrival window", "Varış aralığı", "فترة الوصول"),
       placeholder: l("08:00–10:00", "08:00–10:00", "08:00–10:00", "08:00–10:00"),
     },
     { id: "schedule.notes", type: "textarea", required: false, label: l("Hinweis zum Termin", "Scheduling note", "Randevu notu", "ملاحظة حول الموعد") },
@@ -254,7 +254,7 @@ export const SERVICE_STEPS: Record<BuiltinServiceKey, BuiltinStep[]> = {
         type: "multi",
         required: true,
         locked: true,
-        label: l("Wie sollen wir deinen Umzug berechnen?", "How should we calculate your move?", "Taşınmanızı nasıl hesaplayalım?", "كيف نحسب انتقالك؟"),
+        label: l("Wie sollen wir deinen Umzug berechnen?", "How should we calculate your move?", "Taşınmanızı nasıl hesaplayalım?", "كيف نحسب تكلفة النقل؟"),
         options: [BY_ITEMS, BY_AREA],
       },
     ]),
@@ -279,7 +279,7 @@ export const SERVICE_STEPS: Record<BuiltinServiceKey, BuiltinStep[]> = {
           "Nicht gelistete Gegenstände werden extra berechnet",
           "Accepts the extra charge for unlisted items",
           "Listede olmayan eşyalar için ek ücreti kabul eder",
-          "يوافق على رسوم الأغراض غير المذكورة",
+          "يوافق على رسوم إضافية للأغراض غير المذكورة",
         ),
       },
       { id: "home.specials", type: "list", required: false, label: l("Besondere Gegenstände", "Special items", "Özel eşyalar", "أغراض خاصة") },
@@ -329,12 +329,12 @@ export const SERVICE_STEPS: Record<BuiltinServiceKey, BuiltinStep[]> = {
         required: true,
         locked: true,
         label: l("Welche Reinigung brauchst du?", "What kind of clean do you need?", "Ne tür bir temizliğe ihtiyacınız var?", "ما نوع التنظيف الذي تحتاجه؟"),
-        options: [l("Umzugsreinigung", "Moving clean", "Taşınma temizliği", "تنظيف الانتقال"), l("Fenster", "Windows", "Pencereler", "النوافذ")],
+        options: [l("Umzugsreinigung", "Moving clean", "Taşınma temizliği", "تنظيف عند الانتقال"), l("Fenster", "Windows", "Pencereler", "النوافذ")],
       },
-      { id: "cleaning.area", type: "number", unit: "m²", required: true, locked: true, label: l("Zu reinigende Fläche", "Floor area to clean", "Temizlenecek alan", "مساحة الأرضية المراد تنظيفها") },
+      { id: "cleaning.area", type: "number", unit: "m²", required: true, locked: true, label: l("Zu reinigende Fläche", "Floor area to clean", "Temizlenecek alan", "المساحة المراد تنظيفها") },
       { id: "cleaning.windows.standard", type: "counter", required: true, locked: true, group: WINDOWS_GROUP, label: l("Standardfenster", "Standard window", "Standart pencere", "نافذة عادية") },
       { id: "cleaning.windows.patio", type: "counter", required: true, locked: true, group: WINDOWS_GROUP, label: l("Balkon- / Terrassentür", "Balcony / patio door", "Balkon / teras kapısı", "باب شرفة / تراس") },
-      { id: "cleaning.windows.large", type: "counter", required: true, locked: true, group: WINDOWS_GROUP, label: l("Große / bodentiefe Glasfläche", "Large / floor-to-ceiling glass", "Büyük / tavana kadar cam", "زجاج كبير / من الأرض للسقف") },
+      { id: "cleaning.windows.large", type: "counter", required: true, locked: true, group: WINDOWS_GROUP, label: l("Große / bodentiefe Glasfläche", "Large / floor-to-ceiling glass", "Büyük / tavana kadar cam", "زجاج كبير / من الأرض إلى السقف") },
       { id: "cleaning.windows.roof", type: "counter", required: true, locked: true, group: WINDOWS_GROUP, label: l("Dachfenster", "Roof window / skylight", "Çatı penceresi", "نافذة سقف") },
     ]),
     step("schedule", NAME.schedule, COPY.schedule, schedule(false)),
@@ -365,7 +365,7 @@ export const QUESTION_DEFAULTS: Record<QuestionType, L4> = {
   text: l("Erzähl uns mehr", "Tell us more", "Bize daha fazlasını anlatın", "أخبرنا أكثر"),
   number: l("Wie viele?", "How many?", "Kaç tane?", "كم العدد؟"),
   select: l("Wähle eine Option", "Choose an option", "Bir seçenek seçin", "اختر خياراً"),
-  yesno: l("Brauchst du das?", "Do you need this?", "Buna ihtiyacınız var mı?", "هل تحتاج هذا؟"),
+  yesno: l("Brauchst du das?", "Do you need this?", "Buna ihtiyacınız var mı?", "هل تحتاج إلى هذا؟"),
   counter: l("Anzahl", "Quantity", "Adet", "الكمية"),
   address: l("Adresse für den Einsatz", "Service address", "Hizmet adresi", "عنوان الخدمة"),
   photos: l("Fotos vom Bereich", "Photos of the area", "Alanın fotoğrafları", "صور المكان"),

@@ -86,7 +86,10 @@ siteRouter.get(
       // and tax details — stays private.
       booking: {
         serviceAreas: rows.find((r) => r.key === "company.serviceAreas")?.value ?? "",
-        onlyInsideAreas: rows.find((r) => r.key === "company.onlyInsideAreas")?.value === "true",
+        // Always on: an address outside every service zone is never booked.
+        // The old "company.onlyInsideAreas" switch is no longer read — the API
+        // refuses such an order whatever a browser does (OUTSIDE_SERVICE_AREA).
+        onlyInsideAreas: true,
       },
     };
 

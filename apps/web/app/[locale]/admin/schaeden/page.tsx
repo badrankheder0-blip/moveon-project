@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 
 import { AdminShell, useToast } from "@/app/components/admin/AdminShell";
+import { ExportButton } from "@/app/components/admin/ExportButton";
 import { dateTag, money } from "@/lib/admin/format";
 import { ADMIN_PATHS } from "@/lib/admin/nav";
 import { defineText, useText, type TextFn } from "@/lib/admin/text";
@@ -28,25 +29,25 @@ const TEXT = defineText({
   sub: {
     de: "Jede Schadensmeldung von der ersten Meldung bis zur Lösung, mit Fotos und der Entscheidung der Versicherung.",
     en: "Every damage report from first report to solution, with photos and the insurer’s decision.",
-    ar: "كل بلاغ ضرر من لحظة الإبلاغ حتى الحل، مع الصور وقرار التأمين.",
+    ar: "تابع كل بلاغ ضرر من لحظة الإبلاغ حتى الحل، مع الصور وقرار شركة التأمين.",
     tr: "İlk bildirimden çözüme kadar her hasar bildirimi; fotoğraflar ve sigortanın kararıyla.",
   },
-  newCase: { de: "Neuer Fall", en: "New case", ar: "ملف جديد", tr: "Yeni dosya" },
-  openN: { de: "Offene Fälle", en: "Open cases", ar: "ملفات مفتوحة", tr: "Açık dosyalar" },
+  newCase: { de: "Neuer Fall", en: "New case", ar: "حالة جديدة", tr: "Yeni dosya" },
+  openN: { de: "Offene Fälle", en: "Open cases", ar: "حالات مفتوحة", tr: "Açık dosyalar" },
   claimed: { de: "Gefordert", en: "Claimed", ar: "المطالَب به", tr: "Talep edilen" },
-  approved: { de: "Bewilligt", en: "Approved", ar: "المعتمد", tr: "Onaylanan" },
+  approved: { de: "Bewilligt", en: "Approved", ar: "الموافَق عليه", tr: "Onaylanan" },
   all: { de: "Alle", en: "All", ar: "الكل", tr: "Tümü" },
   st_reported: { de: "Gemeldet", en: "Reported", ar: "تم الإبلاغ", tr: "Bildirildi" },
   st_checking: { de: "In Prüfung", en: "Checking", ar: "قيد المراجعة", tr: "İnceleniyor" },
-  st_insurer: { de: "Bei der Versicherung", en: "With insurer", ar: "لدى التأمين", tr: "Sigortada" },
+  st_insurer: { de: "Bei der Versicherung", en: "With insurer", ar: "لدى شركة التأمين", tr: "Sigortada" },
   st_resolved: { de: "Erledigt", en: "Resolved", ar: "تم الحل", tr: "Çözüldü" },
   st_rejected: { de: "Abgelehnt", en: "Rejected", ar: "مرفوض", tr: "Reddedildi" },
   item: { de: "Gegenstand", en: "Item", ar: "القطعة", tr: "Eşya" },
-  desc: { de: "Was ist passiert", en: "What happened", ar: "ما الذي حدث", tr: "Ne oldu" },
-  amount: { de: "Gefordert (€)", en: "Claimed (€)", ar: "المطالبة (€)", tr: "Talep (€)" },
-  approvedAmt: { de: "Bewilligt (€)", en: "Approved (€)", ar: "المعتمد (€)", tr: "Onaylanan (€)" },
+  desc: { de: "Was ist passiert", en: "What happened", ar: "ماذا حدث", tr: "Ne oldu" },
+  amount: { de: "Gefordert (€)", en: "Claimed (€)", ar: "المطالَب به (€)", tr: "Talep (€)" },
+  approvedAmt: { de: "Bewilligt (€)", en: "Approved (€)", ar: "الموافَق عليه (€)", tr: "Onaylanan (€)" },
   solution: { de: "Lösung", en: "Solution", ar: "الحل", tr: "Çözüm" },
-  so_none: { de: "Noch offen", en: "Not decided", ar: "لم يُحدد", tr: "Karar verilmedi" },
+  so_none: { de: "Noch offen", en: "Not decided", ar: "لم يُقرَّر بعد", tr: "Karar verilmedi" },
   so_repair: { de: "Reparatur", en: "Repair", ar: "إصلاح", tr: "Onarım" },
   so_compensation: { de: "Entschädigung", en: "Compensation", ar: "تعويض", tr: "Tazminat" },
   so_replacement: { de: "Ersatz", en: "Replacement", ar: "استبدال", tr: "Yenisiyle değişim" },
@@ -63,22 +64,22 @@ const TEXT = defineText({
   orderSearch: { de: "Auftragsnummer oder Name suchen", en: "Search order number or name", ar: "ابحث برقم الطلب أو الاسم", tr: "Sipariş numarası veya isim ara" },
   noOrders: { de: "Kein Auftrag gefunden.", en: "No order found.", ar: "لم يُعثر على طلب.", tr: "Sipariş bulunamadı." },
   noOrder: { de: "Kein Auftrag", en: "No order", ar: "بدون طلب", tr: "Sipariş yok" },
-  create: { de: "Fall anlegen", en: "Create case", ar: "إنشاء الملف", tr: "Dosya oluştur" },
+  create: { de: "Fall anlegen", en: "Create case", ar: "إنشاء الحالة", tr: "Dosya oluştur" },
   cancel: { de: "Abbrechen", en: "Cancel", ar: "إلغاء", tr: "İptal" },
-  none: { de: "Keine Fälle.", en: "No cases.", ar: "لا توجد ملفات.", tr: "Dosya yok." },
+  none: { de: "Keine Fälle.", en: "No cases.", ar: "لا توجد حالات.", tr: "Dosya yok." },
   fromCrew: { de: "Von der Crew-Seite", en: "From crew page", ar: "من صفحة العمال", tr: "Ekip sayfasından" },
   fromCust: { de: "Vom Kunden", en: "From customer", ar: "من الزبون", tr: "Müşteriden" },
-  select: { de: "Wählen Sie einen Fall, um die Details zu sehen.", en: "Select a case to see the details.", ar: "اختر ملفاً لعرض التفاصيل.", tr: "Ayrıntıları görmek için bir dosya seçin." },
+  select: { de: "Wählen Sie einen Fall, um die Details zu sehen.", en: "Select a case to see the details.", ar: "اختر حالة لعرض تفاصيلها.", tr: "Ayrıntıları görmek için bir dosya seçin." },
   source: { de: "Quelle", en: "Source", ar: "المصدر", tr: "Kaynak" },
   src_team: { de: "Team (Büro)", en: "Team (office)", ar: "الفريق (المكتب)", tr: "Ekip (ofis)" },
   src_crew: { de: "Crew-Seite", en: "Crew page", ar: "صفحة العمال", tr: "Ekip sayfası" },
   src_customer: { de: "Kundenkonto", en: "Customer account", ar: "حساب الزبون", tr: "Müşteri hesabı" },
-  created: { de: "Fall angelegt.", en: "Case created.", ar: "تم إنشاء الملف.", tr: "Dosya oluşturuldu." },
+  created: { de: "Fall angelegt.", en: "Case created.", ar: "تم إنشاء الحالة.", tr: "Dosya oluşturuldu." },
   saveFailed: { de: "Das konnte nicht gespeichert werden.", en: "That could not be saved.", ar: "تعذّر الحفظ.", tr: "Kaydedilemedi." },
   badAmount: { de: "Bitte einen gültigen Betrag eingeben.", en: "Enter a valid amount.", ar: "أدخل مبلغاً صحيحاً.", tr: "Geçerli bir tutar girin." },
   badUrl: { de: "Bitte einen Bildlink mit https:// einfügen.", en: "Paste an image link starting with https://.", ar: "الصق رابط صورة يبدأ بـ https://.", tr: "https:// ile başlayan bir görsel bağlantısı yapıştırın." },
   uploadFailed: { de: "Das Foto konnte nicht hochgeladen werden.", en: "The photo could not be uploaded.", ar: "تعذّر رفع الصورة.", tr: "Fotoğraf yüklenemedi." },
-  loadFailed: { de: "Die Schadensfälle konnten nicht geladen werden.", en: "The damage cases could not be loaded.", ar: "تعذّر تحميل ملفات الأضرار.", tr: "Hasar dosyaları yüklenemedi." },
+  loadFailed: { de: "Die Schadensfälle konnten nicht geladen werden.", en: "The damage cases could not be loaded.", ar: "تعذّر تحميل حالات الأضرار.", tr: "Hasar dosyaları yüklenemedi." },
 });
 
 type Status = "reported" | "checking" | "insurer" | "resolved" | "rejected";
@@ -218,22 +219,25 @@ export default function DamageCasesPage() {
             <h1 style={{ fontSize: 30, fontWeight: 600, letterSpacing: rtl ? 0 : "-0.9px", lineHeight: 1.2 }}>{tx("title")}</h1>
             <p style={{ color: "#737870", fontSize: 13, marginTop: 6, textWrap: "pretty" } as CSSProperties}>{tx("sub")}</p>
           </div>
-          {canWrite ? (
-            <button
-              type="button"
-              className="a-btn"
-              style={{ flex: "none", borderRadius: 6, fontSize: 12 }}
-              onClick={() => {
-                setCreating(true);
-                setSelected(null);
-              }}
-            >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
-                <path d="M12 5v14M5 12h14" />
-              </svg>
-              {tx("newCase")}
-            </button>
-          ) : null}
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            <ExportButton dataset="claims" filters={filter === "all" ? {} : { status: filter }} title={tx("title")} fileName="claims" />
+            {canWrite ? (
+              <button
+                type="button"
+                className="a-btn"
+                style={{ flex: "none", borderRadius: 6, fontSize: 12 }}
+                onClick={() => {
+                  setCreating(true);
+                  setSelected(null);
+                }}
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
+                  <path d="M12 5v14M5 12h14" />
+                </svg>
+                {tx("newCase")}
+              </button>
+            ) : null}
+          </div>
         </div>
 
         {claims.isError ? <div className="a-note is-error">{tx("loadFailed")}</div> : null}

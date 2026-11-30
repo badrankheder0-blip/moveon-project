@@ -9,8 +9,10 @@ import { asyncHandler } from "../../middleware/error-handler.js";
 import { requireAuth } from "../../middleware/require-auth.js";
 import { hasPermission, requirePermission } from "../../middleware/require-permission.js";
 import { validate, validatedParams } from "../../middleware/validate.js";
-import { recordAudit } from "../audit/audit.service.js";
+import { requesterOf } from "../approvals/approvals.routes.js";
+import { approvalRequired, presentApproval, requestApproval } from "../approvals/approvals.service.js";
 import { sendPaymentReceiptMail } from "../orders/order-mail.js";
+import { recordPayment } from "./payments.service.js";
 
 const { payments, orders } = schema;
 
@@ -69,12 +71,12 @@ const recordBody = z.object({
 });
 
 /**
- * Records a payment.
+ * Records a payment entered by hand — the cash a customer handed the team on
+ * site, a transfer seen on the bank statement.
  *
- * The ledger is append-only and `orders.paid_amount` is derived from it inside
- * the same transaction, so the summary can never drift from its own history —
- * unlike the legacy design, where `bezahlt_betrag` was a single mutable number
- * updated from the browser with no record of how it got there.
+ * For an account whose invoice work waits for the owner, nothing is recorded:
+ * the request is filed (202) and the owner approves or rejects it. Payments a
+ * payment provider reports on its own never come through this route.
  */
 paymentsRouter.post(
   "/:orderId",
@@ -84,77 +86,36 @@ paymentsRouter.post(
     const orderId = validatedParams<{ orderId: string }>(req).orderId;
     const body = req.body as z.infer<typeof recordBody>;
 
-    const result = await db.transaction(async (tx) => {
-      const [order] = await tx
-        .select()
+    if (await approvalRequired(req.user!.id, "invoices")) {
+      const [order] = await db
+        .select({ id: orders.id, reference: orders.reference, contactName: orders.contactName, totalGross: orders.totalGross })
         .from(orders)
         .where(eq(orders.id, orderId))
-        .for("update")
         .limit(1);
+      if (!order) throw AppError.notFound("Order");
 
-      if (!order) {
-        throw AppError.notFound("Order");
-      }
+      const payment = Object.fromEntries(Object.entries(body).filter(([, value]) => value !== undefined));
+      const approval = await requestApproval(requesterOf(req), "payment.record", { orderId, payment }, {
+        action: "payment",
+        orderId,
+        orderReference: order.reference,
+        customer: order.contactName,
+        amount: body.amount,
+        kind: body.kind,
+        method: body.method ?? null,
+        orderTotal: order.totalGross,
+      });
+      res.status(202).json({ approval: presentApproval(approval) });
+      return;
+    }
 
-      // A refund reduces the balance; everything else increases it.
-      const signedAmount =
-        body.kind === "refund" ? -parseMoney(body.amount) : parseMoney(body.amount);
-
-      const nextPaid = parseMoney(order.paidAmount) + signedAmount;
-
-      if (nextPaid < 0) {
-        throw AppError.unprocessable("A refund cannot exceed the amount already paid.");
-      }
-
-      if (nextPaid > parseMoney(order.totalGross)) {
-        throw AppError.unprocessable("Payments would exceed the order total.");
-      }
-
-      const [entry] = await tx
-        .insert(payments)
-        .values({
-          orderId,
-          amount: formatMoney(signedAmount),
-          kind: body.kind,
-          method: body.method ?? null,
-          reference: body.reference ?? null,
-          note: body.note ?? null,
-          recordedBy: req.user!.id,
-        })
-        .returning();
-
-      await tx
-        .update(orders)
-        .set({ paidAmount: formatMoney(nextPaid), updatedAt: new Date() })
-        .where(eq(orders.id, orderId));
-
-      await recordAudit(
-        {
-          actor: { id: req.user!.id, email: req.user!.email },
-          action: "payment.recorded",
-          entityType: "order",
-          entityId: orderId,
-          changes: {
-            kind: body.kind,
-            amount: body.amount,
-            paidAmount: { from: order.paidAmount, to: formatMoney(nextPaid) },
-          },
-          ipAddress: req.ip,
-          requestId: req.requestId,
-        },
-        tx,
-      );
-
-      // The order row is carried out of the transaction so the receipt can be
-      // sent afterwards. `paidAmount` is overridden with the new total, because
-      // `order` was read before the update and still holds the old one — a
-      // receipt quoting the previous balance is worse than no receipt.
-      return {
-        entry: entry!,
-        paidAmount: formatMoney(nextPaid),
-        order: { ...order, paidAmount: formatMoney(nextPaid) },
-      };
-    });
+    const result = await db.transaction((tx) =>
+      recordPayment(tx, orderId, body, req.user!.id, {
+        actor: { id: req.user!.id, email: req.user!.email },
+        ipAddress: req.ip,
+        requestId: req.requestId,
+      }),
+    );
 
     // After the commit, and deliberately not inside it: an email cannot be
     // un-sent, so it must not go out for a payment the database rolled back.

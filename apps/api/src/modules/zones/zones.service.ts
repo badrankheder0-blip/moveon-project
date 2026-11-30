@@ -1,7 +1,10 @@
 import { db, schema } from "@mon/db";
 import { asc, count, eq } from "drizzle-orm";
 
+import { AppError } from "../../lib/errors.js";
+import { logger } from "../../lib/logger.js";
 import { recordAudit } from "../audit/audit.service.js";
+import { geocode } from "../geocoding/geocoding.service.js";
 
 const { serviceZones, auditLogs } = schema;
 
@@ -91,6 +94,7 @@ export function zoneDto(row: ZoneRow) {
     polygon: row.polygon,
     postcodePrefixes: row.postcodePrefixes,
     surcharge: row.surcharge,
+    teamId: row.teamId,
     isActive: row.isActive,
     sortOrder: row.sortOrder,
   };
@@ -117,7 +121,16 @@ export function pointInPolygon(point: [number, number], polygon: [number, number
  * prototype's checker does for a city.
  */
 export async function matchZone(postcode: string | undefined, point: [number, number] | undefined): Promise<ZoneRow | null> {
-  const zones = (await listZones()).filter((zone) => zone.isActive);
+  return pickZone(await listZones(), postcode, point);
+}
+
+/**
+ * `matchZone` over zones already read, for screens that place many orders at
+ * once (the calendar) and should read the zones once rather than per order.
+ * Inactive zones are skipped here too.
+ */
+export function pickZone(all: readonly ZoneRow[], postcode: string | undefined, point: [number, number] | undefined): ZoneRow | null {
+  const zones = all.filter((zone) => zone.isActive);
   const digits = (postcode ?? "").replace(/\D/g, "");
 
   if (digits) {
@@ -133,4 +146,62 @@ export async function matchZone(postcode: string | undefined, point: [number, nu
 
   if (point) return zones.find((zone) => pointInPolygon(point, zone.polygon)) ?? null;
   return null;
+}
+
+/** "Königsallee 1, 40212 Düsseldorf" → "40212": the last five-digit group, as the street number comes first. */
+export function postcodeIn(address: string): string | undefined {
+  return address.match(/\b\d{5}\b/g)?.at(-1);
+}
+
+/**
+ * The active zone a typed address lies in, or null outside every zone.
+ *
+ * The same answer `GET /api/zones/match` gives the booking form and the
+ * postcode checker, from the same table the live map draws: by postcode
+ * first, and — when the postcode matches no zone or there is none — by where
+ * the geocoder puts the address on the map.
+ *
+ * An address the geocoder cannot find (it searches Germany only) is outside.
+ * A geocoder that does not answer at all is NOT taken to mean outside: that
+ * would turn an outage into "we don't serve you", so it is a 503 the customer
+ * can retry.
+ */
+export async function zoneForAddress(address: string): Promise<ZoneRow | null> {
+  const postcode = postcodeIn(address);
+  if (postcode) {
+    const byPostcode = await matchZone(postcode, undefined);
+    if (byPostcode) return byPostcode;
+  }
+
+  let point: [number, number];
+  try {
+    const found = await geocode(address);
+    point = [found.latitude, found.longitude];
+  } catch (error) {
+    if (error instanceof AppError && error.statusCode === 422) return null;
+    logger.warn({ err: error }, "Service-area check: the address could not be located");
+    throw new AppError("SERVICE_UNAVAILABLE", 503, "We could not check the address right now. Please try again in a moment.");
+  }
+
+  return matchZone(undefined, point);
+}
+
+/** The refusal every booking path gives for an address outside the service areas. */
+export function outsideServiceArea(address: string): AppError {
+  return new AppError("OUTSIDE_SERVICE_AREA", 422, "Sorry, we don't serve this area yet.", { address });
+}
+
+/**
+ * Every address of a job must lie in a service area — pickup and
+ * destination alike. Returns the zone of each, in the order given; refuses
+ * with `OUTSIDE_SERVICE_AREA` at the first one outside.
+ */
+export async function assertServedAddresses(addresses: readonly string[]): Promise<ZoneRow[]> {
+  const zones: ZoneRow[] = [];
+  for (const address of addresses) {
+    const zone = await zoneForAddress(address);
+    if (!zone) throw outsideServiceArea(address);
+    zones.push(zone);
+  }
+  return zones;
 }

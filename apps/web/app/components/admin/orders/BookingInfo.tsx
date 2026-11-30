@@ -68,7 +68,7 @@ function useExtraQuestions(order: OrderDetail): ExtraQuestion[] {
 
 const TEXT = defineText({
   infoTitle: { de: "Buchungsangaben", en: "Booking information", ar: "معلومات الحجز", tr: "Rezervasyon bilgileri" },
-  infoSub: { de: "{a} von {b} Pflichtangaben", en: "{a} of {b} required answers", ar: "{a} من {b} إجابات مطلوبة", tr: "{b} zorunlu yanıttan {a}" },
+  infoSub: { de: "{a} von {b} Pflichtangaben", en: "{a} of {b} required answers", ar: "{a} من {b} معلومات مطلوبة", tr: "{b} zorunlu yanıttan {a}" },
   infoHint: {
     de: "Ergänzen Sie Fehlendes nach dem Gespräch mit dem Kunden. Ihre Änderungen werden als „Vom Team ergänzt“ markiert.",
     en: "Fill in anything missing after you talk to the customer. Your changes are marked “Added by team”.",
@@ -83,7 +83,7 @@ const TEXT = defineText({
   notNeeded: { de: "Nicht nötig", en: "Not needed", ar: "غير مطلوب", tr: "Gerekmiyor" },
   yes: { de: "Ja", en: "Yes", ar: "نعم", tr: "Evet" },
   no: { de: "Nein", en: "No", ar: "لا", tr: "Hayır" },
-  nothingProvided: { de: "Keine Angaben.", en: "Nothing provided.", ar: "لم تُرسل معلومات.", tr: "Bilgi verilmedi." },
+  nothingProvided: { de: "Keine Angaben.", en: "Nothing provided.", ar: "لا توجد معلومات.", tr: "Bilgi verilmedi." },
   generalInfo: { de: "Allgemein", en: "General", ar: "معلومات عامة", tr: "Genel" },
   flowWord: { de: "Ablauf", en: "flow", ar: "الخطوات", tr: "akış" },
 });

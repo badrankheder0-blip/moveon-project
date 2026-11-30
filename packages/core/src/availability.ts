@@ -11,14 +11,19 @@ import {
 /**
  * Booking availability rules.
  *
- * These are pure predicates over already-fetched data. The *enforcement* of
- * capacity happens in the database inside a locking transaction (see
+ * These are pure predicates over already-fetched data. The *enforcement*
+ * happens in the database inside a locking transaction (see
  * `availability.service.ts`) — this module decides what to render, not what is
  * allowed to be written.
  *
- * That separation is the fix for a real race in the legacy app: capacity was
- * checked only in the browser, so two customers looking at the last slot both
- * saw "free" and both inserted successfully.
+ * ## No daily limit
+ *
+ * m.on is a platform with many partner companies per city, so there is no
+ * cap on how many orders a day takes: a day is either open or shut. What shuts
+ * it is the closed weekday (Sunday), a public holiday, a day the office closed
+ * by hand, and — for the customer's calendar — the lead time and the booking
+ * horizon. The old "N per day" limit, and the second van counting twice
+ * against it, are gone on purpose.
  */
 
 export type DayStatus =
@@ -28,11 +33,9 @@ export type DayStatus =
   | "closed"
   | "holiday"
   | "blocked"
-  | "full"
   | "free";
 
 export interface AvailabilityRules {
-  maxCapacityPerDay: number;
   /** 0 = Sunday. */
   closedWeekday: number;
   bookingHorizonDays: number;
@@ -41,42 +44,26 @@ export interface AvailabilityRules {
 }
 
 export interface AvailabilitySnapshot {
-  /** Day → capacity units already committed. */
-  bookedCapacity: ReadonlyMap<CalendarDate, number>;
   /** Days closed manually or for a public holiday. */
   blockedDays: ReadonlyMap<CalendarDate, { reason: string; isPublicHoliday: boolean }>;
-  /** Day → its own limit, set in the admin calendar, in place of `maxCapacityPerDay`. */
-  capacityOverrides?: ReadonlyMap<CalendarDate, number>;
-}
-
-/** The most a day takes: its own limit when the admin set one, else the default. */
-export function capacityFor(date: CalendarDate, rules: AvailabilityRules, snapshot: AvailabilitySnapshot): number {
-  return snapshot.capacityOverrides?.get(date) ?? rules.maxCapacityPerDay;
 }
 
 export interface DayAvailability {
   date: CalendarDate;
   status: DayStatus;
-  /** Remaining capacity units. Zero for any non-bookable day. */
-  remainingCapacity: number;
   reason?: string;
 }
 
-/**
- * Classifies one day. `requiredCapacity` is how many slots the job needs — a
- * second van consumes two.
- */
+/** Classifies one day. */
 export function classifyDay(
   date: CalendarDate,
   rules: AvailabilityRules,
   snapshot: AvailabilitySnapshot,
-  requiredCapacity = 1,
 ): DayAvailability {
   const currentDay = today(rules.timeZone);
   const none = (status: DayStatus, reason?: string): DayAvailability => ({
     date,
     status,
-    remainingCapacity: 0,
     ...(reason ? { reason } : {}),
   });
 
@@ -103,14 +90,7 @@ export function classifyDay(
     return none(blocked.isPublicHoliday ? "holiday" : "blocked", blocked.reason);
   }
 
-  const used = snapshot.bookedCapacity.get(date) ?? 0;
-  const remaining = capacityFor(date, rules, snapshot) - used;
-
-  if (remaining < requiredCapacity) {
-    return none("full");
-  }
-
-  return { date, status: "free", remainingCapacity: remaining };
+  return { date, status: "free" };
 }
 
 /** Classifies an inclusive range, for rendering a month view in one pass. */
@@ -119,7 +99,6 @@ export function classifyRange(
   to: CalendarDate,
   rules: AvailabilityRules,
   snapshot: AvailabilitySnapshot,
-  requiredCapacity = 1,
 ): DayAvailability[] {
   if (compare(from, to) > 0) {
     throw new RangeError(`Range start ${from} is after its end ${to}`);
@@ -128,7 +107,7 @@ export function classifyRange(
   const days: DayAvailability[] = [];
 
   for (let cursor = from; compare(cursor, to) <= 0; cursor = addDays(cursor, 1)) {
-    days.push(classifyDay(cursor, rules, snapshot, requiredCapacity));
+    days.push(classifyDay(cursor, rules, snapshot));
   }
 
   return days;
@@ -142,16 +121,15 @@ export function isBookable(day: DayAvailability): boolean {
  * Finds the next consecutive bookable day after `date`.
  *
  * A job estimated over one working day needs a second, directly following day,
- * and that day must also have capacity.
+ * and that day must also be open.
  */
 export function nextConsecutiveBookableDay(
   date: CalendarDate,
   rules: AvailabilityRules,
   snapshot: AvailabilitySnapshot,
-  requiredCapacity = 1,
 ): CalendarDate | null {
   const candidate = addDays(date, 1);
-  const classified = classifyDay(candidate, rules, snapshot, requiredCapacity);
+  const classified = classifyDay(candidate, rules, snapshot);
 
   return isBookable(classified) ? candidate : null;
 }

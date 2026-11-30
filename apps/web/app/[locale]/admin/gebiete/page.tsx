@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 
 import { AdminShell, useToast } from "@/app/components/admin/AdminShell";
+import { teamLabel, useFleet } from "@/app/components/admin/orders/fleet";
 import { useDrafts } from "@/lib/admin/drafts";
 import { defineText, useText } from "@/lib/admin/text";
 import { ApiError, useApi } from "@/lib/api";
@@ -57,14 +58,23 @@ const TEXT = defineText({
   znDelete: { de: "Löschen", en: "Delete", ar: "حذف", tr: "Sil" },
   znDelAsk: { de: "Dieses Gebiet löschen?", en: "Delete this zone?", ar: "حذف هذه المنطقة؟", tr: "Bu bölge silinsin mi?" },
   znFee: { de: "Anfahrtszuschlag (€)", en: "Travel surcharge (€)", ar: "رسوم التنقل (€)", tr: "Yol ücreti (€)" },
-  znPlz: { de: "Postleitzahlen (Anfang)", en: "Postcodes (first digits)", ar: "الرموز البريدية (أول الأرقام)", tr: "Posta kodları (ilk haneler)" },
+  znPlz: { de: "Postleitzahlen (Anfang)", en: "Postcodes (first digits)", ar: "الرموز البريدية (الأرقام الأولى)", tr: "Posta kodları (ilk haneler)" },
   znOff: { de: "Aus", en: "Off", ar: "متوقفة", tr: "Kapalı" },
   znOnOff: { de: "Gebiet aktiv", en: "Zone active", ar: "المنطقة فعّالة", tr: "Bölge etkin" },
   znName: { de: "Name des Gebiets", en: "Zone name", ar: "اسم المنطقة", tr: "Bölge adı" },
   znMeta: { de: "{n} Städte · {a} km²", en: "{n} cities · {a} km²", ar: "{n} مدن · {a} km²", tr: "{n} şehir · {a} km²" },
-  znTest: { de: "STADT ODER PLZ PRÜFEN", en: "CHECK A CITY OR POSTCODE", ar: "افحص مدينة أو رمزاً بريدياً", tr: "ŞEHİR VEYA POSTA KODU KONTROL ET" },
-  znTestPh: { de: "z. B. Bochum oder 44787", en: "e.g. Bochum or 44787", ar: "مثلاً Bochum أو 44787", tr: "örn. Bochum veya 44787" },
+  znTest: { de: "STADT ODER PLZ PRÜFEN", en: "CHECK A CITY OR POSTCODE", ar: "فحص مدينة أو رمز بريدي", tr: "ŞEHİR VEYA POSTA KODU KONTROL ET" },
+  znTestPh: { de: "z. B. Bochum oder 44787", en: "e.g. Bochum or 44787", ar: "مثال: Bochum أو 44787", tr: "örn. Bochum veya 44787" },
   znIn: { de: "{place} liegt in {zone}", en: "{place} is in {zone}", ar: "{place} ضمن {zone}", tr: "{place}, {zone} bölgesinde" },
+  znTeam: { de: "Zuständiges Team", en: "Responsible team", ar: "الفريق المسؤول", tr: "Sorumlu ekip" },
+  znNoTeam: { de: "Kein Team (nicht automatisch zuweisen)", en: "No team (don't assign automatically)", ar: "بدون فريق (دون تعيين تلقائي)", tr: "Ekip yok (otomatik atama yapma)" },
+  znTeamGone: { de: "Team ausgeschaltet oder gelöscht", en: "Team switched off or deleted", ar: "الفريق معطّل أو محذوف", tr: "Ekip kapatıldı veya silindi" },
+  znTeamHint: {
+    de: "Neue Aufträge, deren Abholadresse in diesem Gebiet liegt, gehen automatisch nur an dieses Team.",
+    en: "New orders whose pickup address lies in this zone go automatically to this team only.",
+    ar: "الطلبات الجديدة التي يقع عنوان استلامها داخل هذه المنطقة تُسنَد تلقائياً إلى هذا الفريق فقط.",
+    tr: "Alış adresi bu bölgede olan yeni siparişler otomatik olarak yalnızca bu ekibe gider.",
+  },
   znFree: { de: "kein Zuschlag", en: "no surcharge", ar: "بدون رسوم", tr: "ek ücret yok" },
   znOutside: { de: "Außerhalb aller Gebiete", en: "Outside all zones", ar: "خارج كل المناطق", tr: "Tüm bölgelerin dışında" },
   znNotFound: {
@@ -75,14 +85,14 @@ const TEXT = defineText({
   },
   znCoverage: { de: "ABDECKUNG", en: "COVERAGE", ar: "التغطية", tr: "KAPSAMA" },
   znNewName: { de: "Gebiet", en: "Zone", ar: "منطقة", tr: "Bölge" },
-  edited: { de: "Nicht veröffentlicht", en: "Unpublished", ar: "غير منشور", tr: "Yayınlanmadı" },
+  edited: { de: "Nicht veröffentlicht", en: "Unpublished", ar: "لم يُنشر بعد", tr: "Yayınlanmadı" },
   badFee: { de: "Gib einen Betrag wie 25 oder 25,50 ein.", en: "Enter an amount like 25 or 25.50.", ar: "أدخل مبلغاً مثل 25 أو 25.50.", tr: "25 veya 25,50 gibi bir tutar girin." },
   needName: { de: "Ein Gebiet braucht einen Namen.", en: "A zone needs a name.", ar: "المنطقة تحتاج إلى اسم.", tr: "Bölgenin bir adı olmalı." },
   moveCorner: { de: "Ziehen, um die Ecke zu verschieben", en: "Drag to move this corner", ar: "اسحب لتحريك هذه الزاوية", tr: "Köşeyi taşımak için sürükleyin" },
   mapFailed: { de: "Die Karte konnte nicht geladen werden.", en: "The map could not be loaded.", ar: "تعذّر تحميل الخريطة.", tr: "Harita yüklenemedi." },
   saveFailed: { de: "Die Änderung konnte nicht gespeichert werden.", en: "The change could not be saved.", ar: "تعذّر حفظ التغيير.", tr: "Değişiklik kaydedilemedi." },
   loadFailed: { de: "Die Gebiete konnten nicht geladen werden.", en: "The zones could not be loaded.", ar: "تعذّر تحميل المناطق.", tr: "Bölgeler yüklenemedi." },
-  retry: { de: "Erneut versuchen", en: "Try again", ar: "حاول مجدداً", tr: "Tekrar dene" },
+  retry: { de: "Erneut versuchen", en: "Try again", ar: "إعادة المحاولة", tr: "Tekrar dene" },
 });
 
 type Tx = ReturnType<typeof useText<typeof TEXT>>;
@@ -97,6 +107,8 @@ interface ZoneValue {
   polygon: Point[];
   postcodePrefixes: string[];
   surcharge: string;
+  /** The team responsible for the area: new orders inside it go to this team only. */
+  teamId?: string | null;
   isActive: boolean;
   sortOrder: number;
 }
@@ -150,6 +162,8 @@ export default function ZonesPage() {
     queryKey: ["admin", "zones"],
     queryFn: () => sdk.http.get<{ zones: (ZoneValue & { id: string })[] }>("/api/zones"),
   });
+  // The teams a zone can be handed to.
+  const fleet = useFleet();
 
   const zones = useMemo(() => {
     const rows = live.data?.zones ?? [];
@@ -214,6 +228,7 @@ export default function ZonesPage() {
         polygon: drawing.pts,
         postcodePrefixes: [],
         surcharge: "0",
+        teamId: null,
         isActive: true,
         sortOrder: Math.max(0, ...zones.map((zone) => zone.sortOrder)) + 1,
       });
@@ -355,6 +370,7 @@ export default function ZonesPage() {
                 }}
                 onDelete={() => remove(zone)}
                 toast={toast}
+                teams={fleet.data?.teams ?? []}
               />
             ))}
 
@@ -407,6 +423,7 @@ function ZoneCard({
   onRedraw,
   onDelete,
   toast,
+  teams,
 }: {
   zone: Zone;
   tx: Tx;
@@ -417,6 +434,7 @@ function ZoneCard({
   onRedraw: () => void;
   onDelete: () => void;
   toast: (message: string) => void;
+  teams: { id: string; name: string; area?: string | null }[];
 }) {
   const on = zone.isActive;
   const [feeError, setFeeError] = useState(false);
@@ -490,6 +508,24 @@ function ZoneCard({
           />
         </label>
       </div>
+      <label style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
+        <span style={{ fontSize: 10.5, fontWeight: 600, color: "#737870" }}>{tx("znTeam")}</span>
+        <select
+          value={zone.teamId ?? ""}
+          onChange={(event) => onUpdate({ teamId: event.target.value || null })}
+          style={{ ...field, paddingInlineEnd: 28 }}
+        >
+          <option value="">{tx("znNoTeam")}</option>
+          {teams.map((team) => (
+            <option key={team.id} value={team.id}>
+              {teamLabel(team)}
+            </option>
+          ))}
+          {/* A team switched off since: still shown, so the zone does not silently look unassigned. */}
+          {zone.teamId && !teams.some((team) => team.id === zone.teamId) ? <option value={zone.teamId}>{tx("znTeamGone")}</option> : null}
+        </select>
+        <small style={{ fontSize: 11, color: "#92958e", lineHeight: 1.4 }}>{tx("znTeamHint")}</small>
+      </label>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
         <div style={{ display: "flex", gap: 5 }}>
           {SWATCHES.map((colour) => (

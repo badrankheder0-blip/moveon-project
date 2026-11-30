@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState, type CSSProperties } from "react";
 
 import { AdminShell } from "@/app/components/admin/AdminShell";
+import { ExportButton } from "@/app/components/admin/ExportButton";
 import { SERVICE_TEXT, STATUS_TEXT, cityOf, dateTag, dayKey, money, type OrderStatus } from "@/lib/admin/format";
 import { defineText, useText } from "@/lib/admin/text";
 import { useApi } from "@/lib/api";
@@ -25,7 +26,7 @@ const TEXT = defineText({
   sub: {
     de: "So läuft das Geschäft: Umsatz, Aufträge und wie gut Teams und Fahrzeuge ausgelastet sind.",
     en: "How the business is doing: revenue, orders and how well crews and vehicles are used.",
-    ar: "كيف يسير العمل: الإيرادات والطلبات واستغلال الفرق والسيارات.",
+    ar: "كيف يسير العمل: الإيرادات والطلبات ومدى إشغال الفرق والسيارات.",
     tr: "İşler nasıl gidiyor: ciro, siparişler ve ekiplerle araçların ne kadar kullanıldığı.",
   },
   p30: { de: "30 Tage", en: "30 days", ar: "30 يوماً", tr: "30 gün" },
@@ -39,18 +40,25 @@ const TEXT = defineText({
   cancel: { de: "Stornoquote", en: "Cancellation rate", ar: "نسبة الإلغاء", tr: "İptal oranı" },
   byMonth: { de: "UMSATZ NACH MONAT", en: "REVENUE BY MONTH", ar: "الإيرادات حسب الشهر", tr: "AYLARA GÖRE CİRO" },
   bySvc: { de: "UMSATZ NACH LEISTUNG", en: "REVENUE BY SERVICE", ar: "الإيرادات حسب الخدمة", tr: "HİZMETE GÖRE CİRO" },
-  byCity: { de: "TOP-STÄDTE", en: "TOP CITIES", ar: "أكثر المدن", tr: "EN ÇOK ŞEHİRLER" },
-  util: { de: "TEAM-AUSLASTUNG · NÄCHSTE 14 TAGE", en: "CREW USE · NEXT 14 DAYS", ar: "استغلال الفرق · 14 يوماً قادمة", tr: "EKİP KULLANIMI · ÖNÜMÜZDEKİ 14 GÜN" },
-  veh: { de: "FAHRZEUG-AUSLASTUNG · NÄCHSTE 14 TAGE", en: "VEHICLE USE · NEXT 14 DAYS", ar: "استغلال السيارات · 14 يوماً قادمة", tr: "ARAÇ KULLANIMI · ÖNÜMÜZDEKİ 14 GÜN" },
+  byCity: { de: "TOP-STÄDTE", en: "TOP CITIES", ar: "أهم المدن", tr: "EN ÇOK ŞEHİRLER" },
+  util: { de: "TEAM-AUSLASTUNG · NÄCHSTE 14 TAGE", en: "CREW USE · NEXT 14 DAYS", ar: "إشغال الفرق · الأيام الـ14 القادمة", tr: "EKİP KULLANIMI · ÖNÜMÜZDEKİ 14 GÜN" },
+  veh: { de: "FAHRZEUG-AUSLASTUNG · NÄCHSTE 14 TAGE", en: "VEHICLE USE · NEXT 14 DAYS", ar: "إشغال السيارات · الأيام الـ14 القادمة", tr: "ARAÇ KULLANIMI · ÖNÜMÜZDEKİ 14 GÜN" },
   status: { de: "AUFTRÄGE NACH STATUS", en: "ORDERS BY STATUS", ar: "الطلبات حسب الحالة", tr: "DURUMA GÖRE SİPARİŞLER" },
   loadFailed: { de: "Die Berichte konnten nicht geladen werden.", en: "The reports could not be loaded.", ar: "تعذّر تحميل التقارير.", tr: "Raporlar yüklenemedi." },
   csvRef: { de: "Auftrag", en: "Ref", ar: "الطلب", tr: "Sipariş" },
-  csvCreated: { de: "Erstellt", en: "Created", ar: "أُنشئ", tr: "Oluşturuldu" },
+  csvCreated: { de: "Erstellt", en: "Created", ar: "تاريخ الإنشاء", tr: "Oluşturuldu" },
   csvCustomer: { de: "Kunde", en: "Customer", ar: "الزبون", tr: "Müşteri" },
   csvCompany: { de: "Firma", en: "Company", ar: "الشركة", tr: "Şirket" },
   csvServices: { de: "Leistungen", en: "Services", ar: "الخدمات", tr: "Hizmetler" },
   csvStatus: { de: "Status", en: "Status", ar: "الحالة", tr: "Durum" },
   csvTotal: { de: "Gesamt EUR", en: "Total EUR", ar: "الإجمالي EUR", tr: "Toplam EUR" },
+  exportPending: {
+    de: "Der Export wartet auf die Freigabe des Inhabers. Danach können Sie ihn hier erneut starten.",
+    en: "The export is waiting for the owner's approval. Once approved, start it here again.",
+    ar: "التصدير بانتظار موافقة المالك. بعد الموافقة اضغط على زر التصدير هنا مرة أخرى.",
+    tr: "Dışa aktarma sahibin onayını bekliyor. Onaylandıktan sonra buradan yeniden başlatın.",
+  },
+  exportFailed: { de: "Der Export ist fehlgeschlagen.", en: "The export failed.", ar: "تعذّر التصدير.", tr: "Dışa aktarma başarısız oldu." },
 });
 
 interface ReportOrder {
@@ -87,7 +95,6 @@ const DAY_HOURS = 8;
 const DEFAULT_HOURS: Record<string, number> = { moving: 6, cleaning: 4, disposal: 2, renovation: 6 };
 const SERVICE_CHART: Record<string, string> = { moving: "#d71635", renovation: "#c28a00", cleaning: "#3f705a", disposal: "#4a514d" };
 const STATUS_CHART: Record<OrderStatus, string> = { quoted: "#c28a00", confirmed: "#3f705a", completed: "#4a514d", cancelled: "#d71635" };
-const DOWNLOAD = "M12 3v12M7 10l5 5 5-5M5 21h14";
 
 const card: CSSProperties = { background: "#ffffff", border: "1px solid #e3e5de", borderRadius: 10, padding: "16px 18px", display: "flex", flexDirection: "column", boxShadow: "0 12px 36px #202a2308" };
 const eyebrow: CSSProperties = { fontSize: 10.5, fontWeight: 650, letterSpacing: "var(--a-ls-eye)", color: "#737870" };
@@ -120,8 +127,6 @@ function Reports() {
     queryFn: () => sdk.http.get<Report>(`/api/admin/reports?days=${period}`),
     refetchInterval: 60_000,
   });
-
-  const serviceName = (key: string) => (key in SERVICE_TEXT ? sx(key as keyof typeof SERVICE_TEXT) : key);
 
   const view = useMemo(() => {
     const serviceName = (key: string) => (key in SERVICE_TEXT ? sx(key as keyof typeof SERVICE_TEXT) : key);
@@ -211,25 +216,6 @@ function Reports() {
     return { kpis, months, bySvc, byCity, util, veh, status, inP };
   }, [data.data, period, loc, tx, sx, st]);
 
-  const exportCsv = () => {
-    const q = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-    const head = [tx("csvRef"), tx("csvCreated"), tx("csvCustomer"), tx("csvCompany"), tx("csvServices"), tx("csvStatus"), tx("csvTotal")].map(q).join(";");
-    const rows = view.inP.map((o) =>
-      [o.reference, dayKey(new Date(o.created)), o.contactName, o.company ?? "", serviceName(o.serviceType), st(o.status), o.total.toFixed(2).replace(".", ",")].map(q).join(";"),
-    );
-    const blob = new Blob([`﻿${[head, ...rows].join("\r\n")}`], { type: "text/csv;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `mon-report-${period}d-${dayKey(new Date())}.csv`;
-    document.body.appendChild(link);
-    link.click();
-    setTimeout(() => {
-      URL.revokeObjectURL(url);
-      link.remove();
-    }, 500);
-  };
-
   const meter = (row: { id: string; label: string; h: string; p: string; w: string; colour: string }) => (
     <div key={row.id} style={{ display: "flex", flexDirection: "column", gap: 5 }}>
       <div style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 12.5 }}>
@@ -265,17 +251,8 @@ function Reports() {
               </button>
             ))}
           </div>
-          <button
-            type="button"
-            onClick={exportCsv}
-            disabled={!data.data}
-            style={{ display: "inline-flex", alignItems: "center", gap: 7, minHeight: 40, padding: "0 14px", border: "1px solid #cfd3cb", borderRadius: 6, background: "#ffffff", color: "#252b28", fontSize: 12, fontWeight: 600 }}
-          >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d={DOWNLOAD} />
-            </svg>
-            {tx("export")}
-          </button>
+          {/* The period's orders; every export waits for the owner's approval (except the owner's). */}
+          <ExportButton dataset="reports" filters={{ days: period }} title={`${tx("title")} · ${tx(`p${period}`)}`} fileName={`report-${period}d`} disabled={!data.data} />
         </div>
       </div>
 
