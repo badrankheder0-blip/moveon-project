@@ -1,4 +1,4 @@
-export type OfficeFileExtension = "pdf" | "xlsx" | "xls" | "csv";
+export type OfficeFileExtension = "pdf" | "xlsx" | "xls" | "csv" | "jpg" | "png" | "webp";
 
 export interface OfficeFileFormat {
   extension: OfficeFileExtension;
@@ -10,9 +10,13 @@ export const OFFICE_FILE_FORMATS: Record<OfficeFileExtension, OfficeFileFormat> 
   xlsx: { extension: "xlsx", contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" },
   xls: { extension: "xls", contentType: "application/vnd.ms-excel" },
   csv: { extension: "csv", contentType: "text/csv; charset=utf-8" },
+  jpg: { extension: "jpg", contentType: "image/jpeg" },
+  png: { extension: "png", contentType: "image/png" },
+  webp: { extension: "webp", contentType: "image/webp" },
 };
 
 export const PDF_AND_EXCEL: readonly OfficeFileExtension[] = ["pdf", "xlsx", "xls", "csv"];
+export const PDF_EXCEL_AND_PHOTOS: readonly OfficeFileExtension[] = ["pdf", "xlsx", "xls", "csv", "jpg", "png", "webp"];
 
 const startsWith = (bytes: Buffer, signature: number[]) => signature.every((byte, i) => bytes[i] === byte);
 
@@ -32,6 +36,9 @@ export function detectOfficeFile(bytes: Buffer, originalName: string, allowed: r
   if (startsWith(bytes, [0x25, 0x50, 0x44, 0x46, 0x2d])) format = OFFICE_FILE_FORMATS.pdf;
   else if (startsWith(bytes, [0x50, 0x4b, 0x03, 0x04]) && bytes.includes("xl/")) format = OFFICE_FILE_FORMATS.xlsx;
   else if (startsWith(bytes, [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]) && ext === "xls") format = OFFICE_FILE_FORMATS.xls;
+  else if (startsWith(bytes, [0xff, 0xd8, 0xff])) format = OFFICE_FILE_FORMATS.jpg;
+  else if (startsWith(bytes, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) format = OFFICE_FILE_FORMATS.png;
+  else if (startsWith(bytes, [0x52, 0x49, 0x46, 0x46]) && bytes.subarray(8, 12).toString("latin1") === "WEBP") format = OFFICE_FILE_FORMATS.webp;
   else if (ext === "csv" && looksLikeText(bytes)) format = OFFICE_FILE_FORMATS.csv;
 
   if (!format || !allowed.includes(format.extension)) return null;

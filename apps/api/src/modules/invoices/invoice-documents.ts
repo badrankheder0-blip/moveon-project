@@ -1,29 +1,7 @@
-import { existsSync } from "node:fs";
-
 import ExcelJS from "exceljs";
-import PDFDocument from "pdfkit";
 
+import { dayDe, euroDe, startPdf } from "../../lib/pdf.js";
 import type { CustomerSnapshot, InvoiceRow } from "./invoices.service.js";
-
-const FONT_DIRS = ["/usr/share/fonts/dejavu", "/usr/share/fonts/truetype/dejavu", "/usr/share/fonts/TTF"];
-
-function fontFiles(): { regular: string; bold: string } | null {
-  for (const dir of FONT_DIRS) {
-    const regular = `${dir}/DejaVuSans.ttf`;
-    const bold = `${dir}/DejaVuSans-Bold.ttf`;
-    if (existsSync(regular) && existsSync(bold)) return { regular, bold };
-  }
-  return null;
-}
-
-const euroDe = (value: number | string) =>
-  `${(Number(value) || 0).toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
-
-const dayDe = (iso: string | null | undefined) => {
-  if (!iso) return "";
-  const [y, m, d] = iso.slice(0, 10).split("-");
-  return `${d}.${m}.${y}`;
-};
 
 const instantDe = (value: Date | null) =>
   value ? value.toLocaleDateString("de-DE", { timeZone: "Europe/Berlin", day: "2-digit", month: "2-digit", year: "numeric" }) : "";
@@ -65,22 +43,7 @@ function facts({ invoice, orderReference }: InvoiceDocumentInput) {
 export function renderInvoicePdf(input: InvoiceDocumentInput): Promise<Buffer> {
   const { invoice } = input;
   const { customer, seller, details, rateText, sellerName, detailed, meta, service } = facts(input);
-  const doc = new PDFDocument({ size: "A4", margin: 50, bufferPages: true, info: { Title: `Rechnung ${invoice.number}`, Author: sellerName } });
-  const fonts = fontFiles();
-  if (fonts) {
-    doc.registerFont("R", fonts.regular);
-    doc.registerFont("B", fonts.bold);
-  } else {
-    doc.registerFont("R", "Helvetica");
-    doc.registerFont("B", "Helvetica-Bold");
-  }
-
-  const chunks: Buffer[] = [];
-  doc.on("data", (chunk: Buffer) => chunks.push(chunk));
-  const done = new Promise<Buffer>((resolve, reject) => {
-    doc.on("end", () => resolve(Buffer.concat(chunks)));
-    doc.on("error", reject);
-  });
+  const { doc, done } = startPdf({ info: { Title: `Rechnung ${invoice.number}`, Author: sellerName } });
 
   const left = 50;
   const right = doc.page.width - 50;

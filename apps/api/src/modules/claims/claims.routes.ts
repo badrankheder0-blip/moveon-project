@@ -1,20 +1,27 @@
-import { IMAGE_UPLOAD_MAX_BYTES, can, checkMediaUpload } from "@mon/core";
+import { DAMAGE_DOCUMENT_KEYS, IMAGE_UPLOAD_MAX_BYTES, assessDamageCase, can, checkMediaUpload } from "@mon/core";
 import { db, schema } from "@mon/db";
-import { and, desc, eq, ilike, ne, or, type SQL } from "drizzle-orm";
+import type { DamageCaseFile } from "@mon/db/schema";
+import { and, asc, desc, eq, ilike, inArray, ne, or, sql, type SQL } from "drizzle-orm";
 import { Router, type RequestHandler } from "express";
 import multer from "multer";
 import { z } from "zod";
 
 import { AppError } from "../../lib/errors.js";
+import { PDF_EXCEL_AND_PHOTOS, detectOfficeFile, officeFileName } from "../../lib/office-files.js";
 import { storeUpload, uploadsEnabled, uploadsUnavailable } from "../../lib/upload-storage.js";
 import { asyncHandler } from "../../middleware/error-handler.js";
 import { uploadRateLimit } from "../../middleware/rate-limit.js";
 import { requireAuth } from "../../middleware/require-auth.js";
 import { requirePermission } from "../../middleware/require-permission.js";
 import { validate, validatedParams, validatedQuery } from "../../middleware/validate.js";
+import { consumeExportApproval, ownerApprovalRequired } from "../approvals/approvals.service.js";
 import { recordAudit } from "../audit/audit.service.js";
+import { resolveExportDocument } from "../exports/documents.js";
+import { loadCompany } from "../invoices/invoice-company.js";
+import { businessToday } from "../invoices/invoices.service.js";
+import { caseFileSchema, renderDamageReportPdf, type CaseFileInput } from "./claim-file.js";
 
-const { damageClaims, orders, users } = schema;
+const { damageClaimFiles, damageClaims, documentCounters, orders, users } = schema;
 
 /**
  * Damage cases, from first report to solution.
@@ -91,10 +98,16 @@ const photo = z
 
 const claimColumns = {
   id: damageClaims.id,
+  caseNumber: damageClaims.caseNumber,
+  caseFile: damageClaims.caseFile,
   orderId: damageClaims.orderId,
   orderReference: orders.reference,
   customerName: orders.contactName,
   customerEmail: orders.contactEmail,
+  customerPhone: orders.contactPhone,
+  orderOrigin: orders.originAddress,
+  orderDestination: orders.destinationAddress,
+  orderDate: orders.scheduledDate,
   source: damageClaims.source,
   status: damageClaims.status,
   item: damageClaims.item,
@@ -120,14 +133,61 @@ function selectClaims() {
 
 type ClaimRow = Awaited<ReturnType<typeof selectClaims>>[number];
 
-function present(row: ClaimRow) {
-  return { ...row, photos: row.photos ?? [], notes: readNotes(row.notes, row.createdAt) };
+interface ClaimFileView {
+  id: string;
+  category: string;
+  name: string;
+  contentType: string;
+  bytes: number;
+  uploaderName: string;
+  createdAt: Date;
+}
+
+async function filesOf(ids: readonly string[]) {
+  const out = new Map<string, ClaimFileView[]>();
+  if (!ids.length) return out;
+  const rows = await db
+    .select({ id: damageClaimFiles.id, claimId: damageClaimFiles.claimId, category: damageClaimFiles.category, name: damageClaimFiles.name, contentType: damageClaimFiles.contentType, bytes: damageClaimFiles.bytes, uploaderName: damageClaimFiles.uploaderName, createdAt: damageClaimFiles.createdAt })
+    .from(damageClaimFiles)
+    .where(inArray(damageClaimFiles.claimId, [...ids]))
+    .orderBy(asc(damageClaimFiles.createdAt));
+  for (const { claimId, ...file } of rows) out.set(claimId, [...(out.get(claimId) ?? []), file]);
+  return out;
+}
+
+function present(row: ClaimRow, files: ClaimFileView[] = []) {
+  const caseFile = row.caseFile ?? {};
+  return {
+    ...row,
+    caseFile,
+    photos: row.photos ?? [],
+    notes: readNotes(row.notes, row.createdAt),
+    files,
+    assessment: assessDamageCase(caseFile, [...files.map((file) => file.category), ...((row.photos ?? []).length ? ["photos"] : [])]),
+  };
 }
 
 async function loadClaim(id: string) {
   const [row] = await selectClaims().where(eq(damageClaims.id, id)).limit(1);
   if (!row) throw AppError.notFound("Damage case");
-  return present(row);
+  return present(row, (await filesOf([id])).get(id) ?? []);
+}
+
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+async function nextCaseNumber(tx: Tx): Promise<string> {
+  const year = Number(businessToday().slice(0, 4));
+  const [counter] = await tx
+    .insert(documentCounters)
+    .values({ kind: "claim", year, last: 1 })
+    .onConflictDoUpdate({ target: [documentCounters.kind, documentCounters.year], set: { last: sql`${documentCounters.last} + 1` } })
+    .returning({ last: documentCounters.last });
+  return `SF-${year}-${String(counter!.last).padStart(4, "0")}`;
+}
+
+function cleanCaseFile(file: CaseFileInput): DamageCaseFile {
+  const json = JSON.stringify(file, (_key, value: unknown) => (value === "" || value === undefined ? undefined : value));
+  return JSON.parse(json) as DamageCaseFile;
 }
 
 // ── Staff: the list ──────────────────────────────────────────────────────
@@ -147,15 +207,16 @@ claimsRouter.get(
     if (status) where.push(eq(damageClaims.status, status));
     if (q) {
       const term = `%${q}%`;
-      where.push(or(ilike(damageClaims.item, term), ilike(orders.reference, term), ilike(orders.contactName, term))!);
+      where.push(or(ilike(damageClaims.item, term), ilike(damageClaims.caseNumber, term), ilike(orders.reference, term), ilike(orders.contactName, term))!);
     }
 
     const rows = await selectClaims()
       .where(where.length ? and(...where) : undefined)
       .orderBy(desc(damageClaims.createdAt))
       .limit(500);
+    const files = await filesOf(rows.map((row) => row.id));
 
-    res.json({ claims: rows.map(present) });
+    res.json({ claims: rows.map((row) => present(row, files.get(row.id) ?? [])) });
   }),
 );
 
@@ -328,6 +389,7 @@ export async function openClaim(input: {
   claimedAmount?: string | number | null | undefined;
   approvedAmount?: string | number | null | undefined;
   solution?: (typeof CLAIM_SOLUTIONS)[number] | undefined;
+  caseFile?: CaseFileInput | undefined;
   reportedBy?: string | null | undefined;
   actor: { id?: string | undefined; email?: string | undefined; isSystem?: boolean };
   ipAddress?: string | undefined;
@@ -337,37 +399,44 @@ export async function openClaim(input: {
   const description = input.description?.trim() || null;
   const notes: ClaimNote[] = description ? [{ at: now.toISOString(), text: description }] : [];
 
-  const [created] = await db
-    .insert(damageClaims)
-    .values({
-      orderId: input.orderId,
-      source: input.source,
-      status: input.status ?? "reported",
-      item: input.item.trim(),
-      description,
-      photos: input.photos ?? [],
-      claimedAmount: money(input.claimedAmount),
-      approvedAmount: money(input.approvedAmount),
-      solution: input.solution ?? "none",
-      notes: notes.length ? JSON.stringify(notes) : null,
-      reportedBy: input.reportedBy ?? null,
-      createdAt: now,
-      updatedAt: now,
-    })
-    .returning({ id: damageClaims.id });
-
-  await recordAudit({
-    actor: input.actor,
-    action: "claim.created",
-    entityType: "damage_claim",
-    entityId: created!.id,
-    changes: { orderId: input.orderId, item: input.item, source: input.source },
-    ipAddress: input.ipAddress,
-    requestId: input.requestId,
+  const created = await db.transaction(async (tx) => {
+    const caseNumber = await nextCaseNumber(tx);
+    const [row] = await tx
+      .insert(damageClaims)
+      .values({
+        caseNumber,
+        caseFile: input.caseFile ? cleanCaseFile(input.caseFile) : {},
+        orderId: input.orderId,
+        source: input.source,
+        status: input.status ?? "reported",
+        item: input.item.trim(),
+        description,
+        photos: input.photos ?? [],
+        claimedAmount: money(input.claimedAmount),
+        approvedAmount: money(input.approvedAmount),
+        solution: input.solution ?? "none",
+        notes: notes.length ? JSON.stringify(notes) : null,
+        reportedBy: input.reportedBy ?? null,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .returning({ id: damageClaims.id, caseNumber: damageClaims.caseNumber });
+    await recordAudit({
+      actor: input.actor,
+      action: "claim.created",
+      entityType: "damage_claim",
+      entityId: row!.id,
+      entityLabel: caseNumber,
+      changes: { orderId: input.orderId, item: input.item, source: input.source },
+      ipAddress: input.ipAddress,
+      requestId: input.requestId,
+    }, tx);
+    return row!;
   });
 
-  return created!.id;
+  return created.id;
 }
+
 const createBody = z.object({
   orderId: z.string().uuid().nullable().optional(),
   item: z.string().trim().min(1).max(200),
@@ -379,6 +448,7 @@ const createBody = z.object({
   status: z.enum(CLAIM_STATUSES).optional(),
   solution: z.enum(CLAIM_SOLUTIONS).optional(),
   approvedAmount: amount,
+  caseFile: caseFileSchema.optional(),
 });
 
 /**
@@ -413,6 +483,7 @@ claimsRouter.post(
       claimedAmount: body.claimedAmount,
       approvedAmount: staff ? body.approvedAmount : null,
       solution: staff ? body.solution : "none",
+      caseFile: staff ? body.caseFile : undefined,
       reportedBy: me.id,
       actor: { id: me.id, email: me.email },
       ipAddress: req.ip,
@@ -437,6 +508,7 @@ const patchBody = z
     claimedAmount: amount,
     approvedAmount: amount,
     solution: z.enum(CLAIM_SOLUTIONS),
+    caseFile: caseFileSchema,
     /** Appends a dated note to the timeline. */
     addNote: z.string().trim().min(1).max(2000),
   })
@@ -468,6 +540,12 @@ claimsRouter.patch(
     if (body.claimedAmount !== undefined) patch.claimedAmount = money(body.claimedAmount);
     if (body.approvedAmount !== undefined) patch.approvedAmount = money(body.approvedAmount);
     if (body.solution !== undefined) patch.solution = body.solution;
+    if (body.caseFile !== undefined) {
+      patch.caseFile = cleanCaseFile(body.caseFile);
+      if (body.claimedAmount === undefined && patch.caseFile.items?.length) {
+        patch.claimedAmount = assessDamageCase(patch.caseFile).itemsTotal.toFixed(2);
+      }
+    }
 
     // Before/after of what actually changed, for the audit trail.
     const changes: Record<string, unknown> = {};
@@ -476,6 +554,12 @@ claimsRouter.patch(
       const from = before[field];
       const to = patch[field];
       if (JSON.stringify(from) !== JSON.stringify(to)) changes[field] = { from, to };
+    }
+    if (patch.caseFile) {
+      const before_ = (before.caseFile ?? {}) as Record<string, unknown>;
+      const after_ = patch.caseFile as Record<string, unknown>;
+      const sections = [...new Set([...Object.keys(before_), ...Object.keys(after_)])].filter((key) => JSON.stringify(before_[key]) !== JSON.stringify(after_[key]));
+      if (sections.length) changes.caseFile = sections;
     }
 
     if (body.addNote) {
@@ -523,5 +607,162 @@ claimsRouter.delete(
     });
 
     res.json({ ok: true });
+  }),
+);
+
+const CLAIM_FILE_MAX_BYTES = 15 * 1024 * 1024;
+const fileParams = z.object({ id: z.string().uuid(), fileId: z.string().uuid() });
+
+const parseClaimFile = multer({
+  storage: multer.memoryStorage(),
+  defParamCharset: "utf8",
+  limits: { fileSize: CLAIM_FILE_MAX_BYTES, files: 1, fields: 0, parts: 1 },
+}).single("file");
+
+const receiveClaimFile: RequestHandler = (req, res, next) => {
+  parseClaimFile(req, res, (error: unknown) => {
+    if (!error) return next();
+    if (error instanceof multer.MulterError && error.code === "LIMIT_FILE_SIZE") {
+      return next(new AppError("PAYLOAD_TOO_LARGE", 413, "FILE_TOO_LARGE"));
+    }
+    next(AppError.badRequest("The file could not be read."));
+  });
+};
+
+async function claimLabel(id: string) {
+  const [row] = await db.select({ caseNumber: damageClaims.caseNumber, item: damageClaims.item }).from(damageClaims).where(eq(damageClaims.id, id)).limit(1);
+  if (!row) throw AppError.notFound("Damage case");
+  return row.caseNumber ?? row.item;
+}
+
+claimsRouter.post(
+  "/:id/files",
+  requirePermission("complaints.write"),
+  uploadRateLimit,
+  validate({ params: idParam, query: z.object({ category: z.enum(DAMAGE_DOCUMENT_KEYS).default("other") }) }),
+  receiveClaimFile,
+  asyncHandler(async (req, res) => {
+    const { id } = validatedParams<{ id: string }>(req);
+    const { category } = validatedQuery<{ category: (typeof DAMAGE_DOCUMENT_KEYS)[number] }>(req);
+    const file = req.file;
+    if (!file || file.size === 0) throw AppError.badRequest("Choose a file.");
+    const format = detectOfficeFile(file.buffer, file.originalname, PDF_EXCEL_AND_PHOTOS);
+    if (!format) throw AppError.unprocessable("Only PDF, Excel and photo files (JPG, PNG, WebP) can be added.", { field: "file" });
+    const label = await claimLabel(id);
+    const name = officeFileName(file.originalname, format);
+    const [uploader] = await db.select({ name: users.fullName }).from(users).where(eq(users.id, req.user!.id)).limit(1);
+
+    await db.transaction(async (tx) => {
+      await tx.insert(damageClaimFiles).values({ claimId: id, category, name, contentType: format.contentType, bytes: file.size, data: file.buffer, uploadedBy: req.user!.id, uploaderName: uploader?.name ?? req.user!.email });
+      await tx.update(damageClaims).set({ updatedAt: new Date() }).where(eq(damageClaims.id, id));
+      await recordAudit({ actor: { id: req.user!.id, email: req.user!.email }, action: "claim.file_added", entityType: "damage_claim", entityId: id, entityLabel: label, changes: { file: name, category }, ipAddress: req.ip, requestId: req.requestId }, tx);
+    });
+
+    res.status(201).json({ claim: await loadClaim(id) });
+  }),
+);
+
+claimsRouter.get(
+  "/:id/files/:fileId",
+  requirePermission("complaints.read"),
+  validate({ params: fileParams }),
+  asyncHandler(async (req, res) => {
+    const { id, fileId } = validatedParams<z.infer<typeof fileParams>>(req);
+    const [file] = await db.select().from(damageClaimFiles).where(and(eq(damageClaimFiles.id, fileId), eq(damageClaimFiles.claimId, id))).limit(1);
+    if (!file) throw AppError.notFound("File");
+    res
+      .set({
+        "Content-Type": file.contentType,
+        "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(file.name)}`,
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
+      })
+      .send(file.data);
+  }),
+);
+
+claimsRouter.delete(
+  "/:id/files/:fileId",
+  requirePermission("complaints.write"),
+  validate({ params: fileParams }),
+  asyncHandler(async (req, res) => {
+    const { id, fileId } = validatedParams<z.infer<typeof fileParams>>(req);
+    const label = await claimLabel(id);
+    await db.transaction(async (tx) => {
+      const [removed] = await tx.delete(damageClaimFiles).where(and(eq(damageClaimFiles.id, fileId), eq(damageClaimFiles.claimId, id))).returning({ name: damageClaimFiles.name });
+      if (!removed) throw AppError.notFound("File");
+      await tx.update(damageClaims).set({ updatedAt: new Date() }).where(eq(damageClaims.id, id));
+      await recordAudit({ actor: { id: req.user!.id, email: req.user!.email }, action: "claim.file_removed", entityType: "damage_claim", entityId: id, entityLabel: label, changes: { file: removed.name }, ipAddress: req.ip, requestId: req.requestId }, tx);
+    });
+    res.json({ claim: await loadClaim(id) });
+  }),
+);
+
+claimsRouter.get(
+  "/:id/report",
+  requirePermission("complaints.read"),
+  validate({ params: idParam, query: z.object({ approvalId: z.string().uuid().optional() }) }),
+  asyncHandler(async (req, res) => {
+    const { id } = validatedParams<{ id: string }>(req);
+    const { approvalId } = validatedQuery<{ approvalId?: string }>(req);
+    const document = await resolveExportDocument(req, { document: "claim", id });
+    const needsApproval = await ownerApprovalRequired(req.user!.id);
+    if (needsApproval && !approvalId) throw new AppError("APPROVAL_REQUIRED", 403, "Ask the owner to approve this PDF first.");
+
+    const [row] = await db
+      .select({
+        claim: damageClaims,
+        order: {
+          reference: orders.reference,
+          contactName: orders.contactName,
+          contactEmail: orders.contactEmail,
+          contactPhone: orders.contactPhone,
+          company: sql<string | null>`${orders.answers}->'company'->>'value'`,
+          originAddress: orders.originAddress,
+          destinationAddress: orders.destinationAddress,
+          scheduledDate: orders.scheduledDate,
+        },
+      })
+      .from(damageClaims)
+      .leftJoin(orders, eq(orders.id, damageClaims.orderId))
+      .where(eq(damageClaims.id, id))
+      .limit(1);
+    if (!row) throw AppError.notFound("Damage case");
+
+    const files = await db
+      .select({ category: damageClaimFiles.category, name: damageClaimFiles.name, contentType: damageClaimFiles.contentType, createdAt: damageClaimFiles.createdAt, data: damageClaimFiles.data })
+      .from(damageClaimFiles)
+      .where(eq(damageClaimFiles.claimId, id))
+      .orderBy(asc(damageClaimFiles.createdAt));
+
+    const pdf = await renderDamageReportPdf({
+      claim: row.claim,
+      caseFile: row.claim.caseFile ?? {},
+      order: row.order?.reference ? { ...row.order, company: row.order.company?.trim() || null } : null,
+      company: await loadCompany(),
+      files: files.map((file) => ({ ...file, data: file.contentType === "image/jpeg" || file.contentType === "image/png" ? file.data : null })),
+    });
+
+    await db.transaction(async (tx) => {
+      if (needsApproval && approvalId) await consumeExportApproval(approvalId, req.user!.id, "export.document", document.payload, tx);
+      await recordAudit({
+        actor: { id: req.user!.id, email: req.user!.email },
+        action: "document.exported",
+        entityType: document.entityType,
+        entityId: id,
+        entityLabel: document.reference,
+        changes: { page: document.page, format: "PDF", filters: { id }, ...(approvalId ? { approvalId } : {}) },
+        ipAddress: req.ip,
+        requestId: req.requestId,
+      }, tx);
+    });
+
+    res
+      .set({
+        "Content-Type": "application/pdf",
+        "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(`Schadenanzeige_${row.claim.caseNumber ?? id.slice(0, 8)}.pdf`)}`,
+        "Cache-Control": "no-store",
+      })
+      .send(pdf);
   }),
 );

@@ -297,10 +297,46 @@ export const documentCounters = pgTable(
  * A damage report, from first report to solution.
  * reported → checking → insurer → resolved · rejected
  */
+export type DamageKind = "cargo" | "building" | "vehicle" | "person" | "other";
+export type DamageInsuranceType = "carrier_liability" | "business_liability" | "transport" | "vehicle" | "other";
+export type DamagePhase = "packing" | "loading" | "transport" | "unloading" | "assembly" | "storage" | "other";
+export type DamageNoticeForm = "delivery_receipt" | "written" | "email" | "phone" | "in_person";
+export type DamageLiabilityBasis = "hgb" | "extended" | "other";
+export type DamageDocumentKey = "photos" | "damage_report" | "delivery_receipt" | "contract" | "inventory" | "purchase_receipts" | "estimate" | "repair_invoice" | "police_report" | "correspondence" | "other";
+
+export interface DamageItem {
+  id: string;
+  name: string;
+  makeModel?: string;
+  purchaseYear?: string;
+  purchasePrice?: number | null;
+  damage?: string;
+  repairable?: boolean | null;
+  repairCost?: number | null;
+  replacementValue?: number | null;
+  currentValue?: number | null;
+  claimed?: number | null;
+}
+
+export interface DamageCaseFile {
+  kind?: DamageKind;
+  insurer?: { name?: string; insuranceType?: DamageInsuranceType; policyNumber?: string; claimNumber?: string; broker?: string; contact?: string; email?: string; phone?: string; reportedOn?: string };
+  contract?: { volumeM3?: number | null; liabilityBasis?: DamageLiabilityBasis; extendedSum?: number | null; moveDate?: string; deliveredOn?: string; loadingAddress?: string; unloadingAddress?: string };
+  incident?: { date?: string; time?: string; place?: string; phase?: DamagePhase; howItHappened?: string; discoveredOn?: string; visible?: boolean | null; noticeOn?: string; noticeForm?: DamageNoticeForm; reservationOnReceipt?: boolean | null; reservationText?: string };
+  police?: { involved?: boolean | null; station?: string; fileNumber?: string };
+  witnesses?: { name: string; contact?: string }[];
+  claimant?: { name?: string; address?: string; phone?: string; email?: string; iban?: string; accountHolder?: string; vatDeductible?: boolean | null };
+  crew?: { names?: string; teamLead?: string; causedBy?: string; vehiclePlate?: string };
+  items?: DamageItem[];
+  documents?: Partial<Record<DamageDocumentKey, boolean>>;
+  payout?: { deductible?: number | null; insurerPaid?: number | null; insurerPaidOn?: string; companyPaid?: number | null; customerPaidOn?: string; method?: string };
+}
+
 export const damageClaims = pgTable(
   "damage_claims",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    caseNumber: text("case_number"),
     orderId: uuid("order_id").references(() => orders.id, { onDelete: "set null" }),
     /** "customer" | "crew" | "team" */
     source: text("source").notNull().default("team"),
@@ -313,11 +349,35 @@ export const damageClaims = pgTable(
     /** "repair" | "compensation" | "replacement" | "none" */
     solution: text("solution"),
     notes: text("notes"),
+    caseFile: jsonb("case_file").$type<DamageCaseFile>().notNull().default({}),
     reportedBy: uuid("reported_by").references(() => users.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [index("damage_claims_status_idx").on(table.status), index("damage_claims_order_idx").on(table.orderId)],
+  (table) => [
+    index("damage_claims_status_idx").on(table.status),
+    index("damage_claims_order_idx").on(table.orderId),
+    uniqueIndex("damage_claims_case_number_idx").on(table.caseNumber),
+  ],
+);
+
+export const damageClaimFiles = pgTable(
+  "damage_claim_files",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    claimId: uuid("claim_id")
+      .notNull()
+      .references(() => damageClaims.id, { onDelete: "cascade" }),
+    category: text("category").notNull().default("other"),
+    name: text("name").notNull(),
+    contentType: text("content_type").notNull(),
+    bytes: integer("bytes").notNull(),
+    data: bytea("data").notNull(),
+    uploadedBy: uuid("uploaded_by").references(() => users.id, { onDelete: "set null" }),
+    uploaderName: text("uploader_name").notNull().default(""),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("damage_claim_files_claim_idx").on(table.claimId)],
 );
 
 // ── Date-change requests ──────────────────────────────────────────────────

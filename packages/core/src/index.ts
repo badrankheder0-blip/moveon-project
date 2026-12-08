@@ -19,3 +19,4 @@ export * from "./assistant/matcher.js";
 /** Roles and permissions, shared by the API that enforces them and the app
     that renders against them. */
 export * from "./rbac.js";
+export * from "./damage-case.js";
