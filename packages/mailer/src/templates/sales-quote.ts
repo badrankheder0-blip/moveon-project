@@ -112,7 +112,7 @@ export function salesQuoteTemplate(payload: SalesQuotePayload, locale: Locale): 
 
   blocks.push({
     lines: payload.lines.map(
-      (line) => `${line.description || "—"}: ${line.qty} × ${money(line.unitNet)} = ${money(line.qty * line.unitNet)}`,
+      (line) => `${line.description || "—"}: ${money(line.qty * line.unitNet)}`,
     ),
   });
 

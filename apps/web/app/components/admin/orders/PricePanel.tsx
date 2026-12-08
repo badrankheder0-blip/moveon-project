@@ -33,6 +33,7 @@ export const PRICE_TEXT = defineText({
   total: { de: "Gesamt", en: "Total", ar: "المجموع", tr: "Toplam" },
   vatNote: { de: "Inkl. {v}% MwSt. ({a})", en: "Includes {v}% VAT ({a})", ar: "شامل ضريبة القيمة المضافة {v}% ({a})", tr: "%{v} KDV dahil ({a})" },
   rateNet: { de: "{q} × {p} netto", en: "{q} × {p} net", ar: "{q} × {p} صافي", tr: "{q} × {p} net" },
+  priceNet: { de: "{p} netto", en: "{p} net", ar: "{p} صافي", tr: "{p} net" },
   quoteSentOn: { de: "Angebot gesendet {d}", en: "Quote sent {d}", ar: "أُرسل عرض السعر {d}", tr: "Teklif gönderildi {d}" },
   newLine: { de: "Zusatzleistung", en: "Extra service", ar: "خدمة إضافية", tr: "Ek hizmet" },
 });
@@ -101,7 +102,7 @@ export function usePriceLabels() {
     // Lines from an accepted quote carry their quantity and net unit price.
     const qty = Number(line.params.qty);
     const unit = Number(line.params.unitNet);
-    if (line.params.qty !== undefined && Number.isFinite(qty) && Number.isFinite(unit)) return px("rateNet", { q: qty, p: money(unit) });
+    if (line.params.qty !== undefined && Number.isFinite(qty) && Number.isFinite(unit)) return qty === 1 ? px("priceNet", { p: money(unit) }) : px("rateNet", { q: qty, p: money(unit) });
     if (!CAPTIONS.has(line.key) || line.params.label) return "";
     const text = t(`${line.key}.caption`, { values: line.params });
     return /\{\w+\}/.test(text) ? "" : text;

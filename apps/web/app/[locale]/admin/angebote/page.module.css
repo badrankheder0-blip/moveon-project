@@ -22,8 +22,8 @@
 /* The quote lines: the prototype's five columns; in a narrow pane the
    description takes its own row above the numbers instead of shrinking to nothing. */
 .lines { container-type: inline-size; }
-.lineRow { display: grid; grid-template-columns: minmax(0, 1fr) 62px 92px 84px 28px; gap: 8px; align-items: center; }
+.lineRow { display: grid; grid-template-columns: minmax(0, 1fr) 120px 28px; gap: 8px; align-items: center; }
 @container (max-width: 400px) {
-  .lineRow { grid-template-columns: 62px 92px minmax(0, 1fr) 28px; }
+  .lineRow { grid-template-columns: minmax(0, 1fr) 28px; }
   .lineRow > :first-child { grid-column: 1 / -1; }
 }

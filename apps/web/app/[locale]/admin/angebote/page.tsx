@@ -22,7 +22,7 @@ import { splitName } from "@/lib/name";
  * Quotes & site visits, as the admin prototype runs them: every hand-priced
  * request from first contact to the customer's answer. KPIs, status tabs, the
  * list beside the open quote with its stepper, the customer, the site visit,
- * the priced lines with net, VAT and total, and the actions — send (emails the
+ * the priced lines (a description and a net price each) with net, VAT and total, and the actions — send (emails the
  * customer), accepted (books a confirmed order), declined, reopen, print the
  * German Angebot, delete.
  *
@@ -72,9 +72,7 @@ const TEXT = defineText({
   unassigned: { de: "Nicht zugewiesen", en: "Not assigned", ar: "غير معيّن", tr: "Atanmadı" },
   lines: { de: "Angebot", en: "Quote", ar: "عرض السعر", tr: "Teklif" },
   lD: { de: "Beschreibung", en: "Description", ar: "الوصف", tr: "Açıklama" },
-  lQ: { de: "Menge", en: "Qty", ar: "الكمية", tr: "Adet" },
-  lP: { de: "Einzelpreis (netto)", en: "Unit price (net)", ar: "سعر الوحدة (صافٍ)", tr: "Birim fiyat (net)" },
-  lT: { de: "Gesamt", en: "Total", ar: "المجموع", tr: "Toplam" },
+  lP: { de: "Preis (netto)", en: "Price (net)", ar: "السعر (صافٍ)", tr: "Fiyat (net)" },
   addLine: { de: "Position hinzufügen", en: "Add line", ar: "إضافة بند", tr: "Kalem ekle" },
   removeLine: { de: "Position entfernen", en: "Remove line", ar: "حذف البند", tr: "Kalemi kaldır" },
   noLines: { de: "Positionen und Preise nach der Besichtigung eintragen.", en: "Add the items and prices after the site visit.", ar: "أضف البنود والأسعار بعد المعاينة.", tr: "Kalemleri ve fiyatları keşiften sonra ekleyin." },
@@ -458,7 +456,7 @@ interface Draft {
   validUntil: string;
 }
 
-type LineDraft = { description: string; qty: string; unitNet: string };
+type LineDraft = { description: string; price: string };
 
 const draftOf = (q: Quote): Draft => ({
   customerFirstName: q.customerFirstName ?? splitName(q.customerName).first,
@@ -475,8 +473,8 @@ const draftOf = (q: Quote): Draft => ({
   validUntil: q.validUntil ?? "",
 });
 
-const linesOf = (q: Quote): LineDraft[] => q.lines.map((l) => ({ description: l.description, qty: String(l.qty), unitNet: String(l.unitNet) }));
-const parseLines = (lines: LineDraft[]): Line[] => lines.map((l) => ({ description: l.description.trim(), qty: parseNum(l.qty), unitNet: parseNum(l.unitNet) }));
+const linesOf = (q: Quote): LineDraft[] => q.lines.map((l) => ({ description: l.description, price: String(r2(l.qty * l.unitNet)) }));
+const parseLines = (lines: LineDraft[]): Line[] => lines.map((l) => ({ description: l.description.trim(), qty: 1, unitNet: parseNum(l.price) }));
 
 function Detail({
   quote,
@@ -797,7 +795,7 @@ function Detail({
               type="button"
               className={css.line}
               onClick={() => {
-                const next = [...lines, { description: "", qty: "1", unitNet: "0" }];
+                const next = [...lines, { description: "", price: "0" }];
                 setLines(next);
                 saveLines(next);
               }}
@@ -814,9 +812,7 @@ function Detail({
           <>
             <div className={css.lineRow} style={{ fontSize: 11, color: "#92958e", padding: "0 2px" }}>
               <span>{tx("lD")}</span>
-              <span>{tx("lQ")}</span>
               <span>{tx("lP")}</span>
-              <span style={{ textAlign: "end" }}>{tx("lT")}</span>
               <span />
             </div>
             {lines.map((line, i) => {
@@ -825,11 +821,7 @@ function Detail({
               return (
                 <div key={i} className={css.lineRow}>
                   <input dir="auto" value={line.description} readOnly={!canEdit} onChange={(event) => set("description", event.target.value)} onBlur={() => saveLines(lines)} style={{ ...cell, padding: "0 10px" }} />
-                  <input dir="auto" inputMode="decimal" value={line.qty} readOnly={!canEdit} onChange={(event) => set("qty", event.target.value)} onBlur={() => saveLines(lines)} style={cell} />
-                  <input dir="auto" inputMode="decimal" value={line.unitNet} readOnly={!canEdit} onChange={(event) => set("unitNet", event.target.value)} onBlur={() => saveLines(lines)} style={cell} />
-                  <b style={{ fontSize: 12.5, fontWeight: 650, textAlign: "end", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>
-                    <bdi>{money(parsed[i]!.qty * parsed[i]!.unitNet)}</bdi>
-                  </b>
+                  <input dir="auto" inputMode="decimal" aria-label={tx("lP")} value={line.price} readOnly={!canEdit} onChange={(event) => set("price", event.target.value)} onBlur={() => saveLines(lines)} style={cell} />
                   {canEdit ? (
                     <button
                       type="button"
@@ -965,7 +957,7 @@ function angebotHtml(q: Quote, co: Company): string {
   const logo = new URL(logoSrc(co.logo), window.location.origin).href;
   const name = [co.name, co.legalForm && !co.name.includes(co.legalForm) ? co.legalForm : ""].filter(Boolean).join(" ");
   const rows = q.lines
-    .map((l) => `<tr><td>${esc(l.description || "—")}</td><td class="r">${esc(rate(l.qty))}</td><td class="r">${euroDe(l.unitNet)}</td><td class="r">${euroDe(l.qty * l.unitNet)}</td></tr>`)
+    .map((l) => `<tr><td>${esc(l.description || "—")}</td><td class="r">${euroDe(l.qty * l.unitNet)}</td></tr>`)
     .join("");
   const foot = [
     [`<b>${esc(name)}</b>`, esc(co.address), co.managingDirector ? `Geschäftsführung: ${esc(co.managingDirector)}` : ""],
@@ -996,10 +988,10 @@ footer{margin-top:40px;padding-top:14px;border-top:1px solid #e3e5de;display:gri
 <header>${logo ? `<img src="${esc(logo)}" alt="${esc(co.name)}">` : `<b style="font-size:20px;color:#d71635">${esc(co.name)}</b>`}<div style="text-align:right"><h1>Angebot</h1><small>${esc(q.number)}</small></div></header>
 <div class="grid"><div><small>${esc(name)}${co.address ? ` · ${esc(co.address)}` : ""}</small><p style="margin-top:8px"><b>${esc(q.company || q.customerName)}</b>${q.company && q.customerName ? `<br>${esc(q.customerName)}` : ""}${q.address ? `<br>${esc(q.address)}` : ""}</p></div>
 <table class="meta"><tr><td>Angebotsnr.</td><td>${esc(q.number)}</td></tr><tr><td>Datum</td><td>${deDate(q.sentAt ?? Date.now())}</td></tr>${q.validUntil ? `<tr><td>Gültig bis</td><td><b>${deDate(q.validUntil)}</b></td></tr>` : ""}</table></div>
-<table><tr class="h"><td>Leistung</td><td class="r">Menge</td><td class="r">Einzelpreis</td><td class="r">Gesamt</td></tr>${rows}
-<tr><td colspan="3">Nettobetrag</td><td class="r">${euroDe(net)}</td></tr>
-<tr><td colspan="3">zzgl. ${esc(rate(vat))} % USt.</td><td class="r">${euroDe(gross - net)}</td></tr>
-<tr class="t"><td colspan="3">Angebotssumme</td><td class="r">${euroDe(gross)}</td></tr></table>
+<table><tr class="h"><td>Leistung</td><td class="r">Preis (netto)</td></tr>${rows}
+<tr><td>Nettobetrag</td><td class="r">${euroDe(net)}</td></tr>
+<tr><td>zzgl. ${esc(rate(vat))} % USt.</td><td class="r">${euroDe(gross - net)}</td></tr>
+<tr class="t"><td>Angebotssumme</td><td class="r">${euroDe(gross)}</td></tr></table>
 <p style="margin-top:22px">Wir freuen uns auf Ihren Auftrag. Bitte bestätigen Sie das Angebot per E-Mail oder telefonisch.</p>
 <footer>${foot}</footer>
 <${script}>window.onload=function(){setTimeout(function(){window.print()},350)}</${script}>

@@ -194,7 +194,7 @@ export async function createOrderFromQuote(tx: Tx, quote: SalesQuoteRow, locale:
       qty: line.qty,
       unitNet: line.unitNet,
       // As the prototype writes it under each line: "9 × €312,00 netto".
-      rate: `${line.qty} × €${line.unitNet.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} netto`,
+      rate: `${line.qty === 1 ? "" : `${line.qty} × `}€${line.unitNet.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} netto`,
     },
   }));
   const total = round2(lines.reduce((sum, line) => sum + Number.parseFloat(line.amount), 0));
