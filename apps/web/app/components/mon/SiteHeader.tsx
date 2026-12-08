@@ -35,7 +35,9 @@ const LANGS: { code: Locale; short: string; name: string }[] = [
 /** The request basket, shared with the service pages' "Add to request" buttons. */
 export const CART_KEY = "mon.site-cart";
 
-export function SiteHeader({ copy, logo }: { copy: Copy; logo: string; phone?: string | undefined }) {
+export type MenuService = Record<"id" | "name" | "short" | "img" | "href", string>;
+
+export function SiteHeader({ copy, logo, more = [] }: { copy: Copy; logo: string; phone?: string | undefined; more?: MenuService[] | undefined }) {
   const { user, isStaff } = useApi();
   const { locale, setLocale } = useI18n();
   const pathname = usePathname();
@@ -62,7 +64,8 @@ export function SiteHeader({ copy, logo }: { copy: Copy; logo: string; phone?: s
   const navLinks = [{ label: copy["nav.home"] ?? "", href: "/" }, ...readItems(copy, "nav.links", ["label", "href"])].filter(
     (link) => link.label,
   );
-  const services = readItems(copy, "mega", ["id", "name", "short", "img", "href"]);
+  const listed = readItems(copy, "mega", ["id", "name", "short", "img", "href"]);
+  const services = [...listed, ...more.filter((service) => !listed.some((item) => item.id === service.id))];
   const servicesPath = copy["nav.servicesHref"]?.trim() || "/#services";
   const bookHref = href(copy["nav.bookHref"] || "/rechner");
 

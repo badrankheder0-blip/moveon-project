@@ -7,6 +7,8 @@ import { PageHero } from "@/app/components/mon/blocks/PageHero";
 import { Cards, ClosingCta, Myths } from "@/app/components/mon/blocks/Sections";
 import { cardItems, heroOf } from "@/app/components/mon/blocks/ServicePage";
 import { siteHref } from "@/app/components/mon/links";
+import { siteServices } from "@/lib/site/services";
+import { fetchCatalogServices } from "@/lib/site/theme";
 
 /**
  * All services (the prototype's `#/services`): the hero, the four services
@@ -22,21 +24,25 @@ export async function generateMetadata({ params }: { params: { locale: Locale } 
 }
 
 export default async function ServicesPage({ params }: { params: { locale: Locale } }) {
-  const page = await loadPage(params.locale, SECTION);
+  const [page, catalog] = await Promise.all([loadPage(params.locale, SECTION), fetchCatalogServices()]);
   const { c, items, img } = page;
+  const panels = items("panels", ["name", "short", "href"]).map((panel, i) => ({
+    ...panel,
+    href: siteHref(page.locale, panel.href),
+    img: img(`panels.${i + 1}.img`) ?? "",
+  }));
+  const custom = siteServices(catalog, page.locale).map((service) => ({
+    name: service.name,
+    short: service.tagline,
+    href: siteHref(page.locale, service.href),
+    img: service.img,
+  }));
 
   return (
     <>
       <PageHero {...heroOf(page)} />
       <section style={{ position: "relative" }}>
-        <ServicePanels
-          more={c("panels.more")}
-          items={items("panels", ["name", "short", "href"]).map((panel, i) => ({
-            ...panel,
-            href: siteHref(page.locale, panel.href),
-            img: img(`panels.${i + 1}.img`) ?? "",
-          }))}
-        />
+        <ServicePanels more={c("panels.more")} items={[...panels, ...custom.filter((service) => !panels.some((panel) => panel.href === service.href))]} />
       </section>
       <Cards eyebrow={c("forwho.eyebrow")} title={c("forwho.title")} items={cardItems(page, "forwho")} minW="320px" />
       <Myths {...mythsOf(page)} />

@@ -1,5 +1,6 @@
 import { cache } from "react";
 
+import type { CatalogService } from "@/lib/booking/catalog";
 import { DEFAULT_THEME, type SiteTheme } from "./defaults";
 
 /**
@@ -266,4 +267,11 @@ export async function fetchSiteContent(
   );
 
   return payload?.sections ?? {};
+}
+
+export async function fetchCatalogServices(): Promise<CatalogService[]> {
+  const url = `${apiBase()}/api/services`;
+  const payload = await readJson<{ services?: CatalogService[] }>("services", url, 60);
+
+  return Array.isArray(payload?.services) ? payload.services : [];
 }

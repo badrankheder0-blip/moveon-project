@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Fragment, type ReactNode } from "react";
 
 import type { Locale } from "@/lib/i18n/config";
+import type { SiteService } from "@/lib/site/services";
 
 import { Arrow, Icon } from "../Icons";
 import { initialsOf, readItems, siteHref, type Copy } from "../links";
@@ -59,11 +60,13 @@ export function HomePage({
   locale,
   testimonials,
   stories = [],
+  services = [],
 }: {
   copy: Copy;
   locale: Locale;
   testimonials: Testimonial[];
   stories?: StoryData[];
+  services?: SiteService[];
 }) {
   const c = (slot: string) => copy[slot]?.trim() ?? "";
   const href = (value: string) => siteHref(locale, value);
@@ -72,7 +75,13 @@ export function HomePage({
     ...panel,
     href: href(panel.href),
   }));
-  const cards = readItems(copy, "services", ["title", "link", "href", "img"]).map((card) => ({ ...card, href: href(card.href) }));
+  const listed = readItems(copy, "services", ["title", "link", "href", "img"]).map((card) => ({ ...card, href: href(card.href) }));
+  const cards = [
+    ...listed,
+    ...services
+      .map((service) => ({ title: service.name, link: listed[0]?.link ?? "", href: href(service.href), img: service.img }))
+      .filter((card) => !listed.some((item) => item.href === card.href)),
+  ];
   const tabs = readItems(copy, "audiences", ["tab", "title", "body", "linkText", "linkHref", "after", "btn", "btnHref", "img"], {
     untrimmed: ["after"],
   }).map(

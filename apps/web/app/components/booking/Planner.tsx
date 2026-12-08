@@ -185,10 +185,9 @@ export function Planner({
     deepLinked.current = true;
     const type = params.get("type");
     if (type !== "private" && type !== "business") return;
-    const wanted = (params.get("services") ?? "")
-      .split(",")
-      .map((id) => SITE_SERVICE_KEYS[id.trim()] ?? id.trim())
-      .filter((key): key is ServiceKey => (SERVICE_KEYS as readonly string[]).includes(key));
+    const ids = (params.get("services") ?? "").split(",").map((id) => SITE_SERVICE_KEYS[id.trim()] ?? id.trim());
+    const wanted = ids.filter((key): key is ServiceKey => (SERVICE_KEYS as readonly string[]).includes(key));
+    const wantedCustom = ids.filter((key, index) => ids.indexOf(key) === index && catalog?.some((service) => service.key === key && !service.isBuiltin));
     const base = plan.customerType === type ? plan : { ...INITIAL_PLAN, answers: plan.answers };
     dispatch({
       type: "restore",
@@ -196,6 +195,7 @@ export function Planner({
         ...base,
         customerType: type,
         services: { ...INITIAL_PLAN.services, ...Object.fromEntries(wanted.map((key) => [key, true])) },
+        customServices: wantedCustom,
       },
     });
     router.replace(`/${locale}/rechner?step=services`, { scroll: false });

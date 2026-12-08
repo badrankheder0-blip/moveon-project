@@ -7,7 +7,7 @@ import { CookieBanner } from "./mon/CookieBanner";
 import type { Copy } from "./mon/links";
 import { Motion } from "./mon/Motion";
 import { NetBackground } from "./mon/NetBackground";
-import { SiteHeader } from "./mon/SiteHeader";
+import { SiteHeader, type MenuService } from "./mon/SiteHeader";
 import { WhatsAppButton } from "./mon/WhatsAppButton";
 import { useI18n } from "@/lib/i18n/provider";
 
@@ -65,6 +65,7 @@ export function SiteChrome({
   footer,
   settings,
   chrome,
+  services,
 }: {
   children: ReactNode;
   /**
@@ -75,6 +76,7 @@ export function SiteChrome({
   settings: ChromeSettings;
   /** The CMS section `chrome`: the header's, footer's and widgets' words. */
   chrome: Copy;
+  services?: MenuService[];
 }) {
   const pathname = usePathname();
   const { locale } = useI18n();
@@ -94,7 +96,7 @@ export function SiteChrome({
   return (
     <div className="mon-site" id="top">
       <NetBackground symbol={settings.background || NET_SYMBOL} />
-      <SiteHeader copy={chrome} logo={settings.logo} />
+      <SiteHeader copy={chrome} logo={settings.logo} more={services} />
       <div className="m-main">{children}</div>
       {footer}
       <CookieBanner copy={chrome} locale={locale} />

@@ -7,7 +7,8 @@ import { DEFAULT_LOCALE, LOCALES, LOCALE_META, isLocale, type Locale } from "@/l
 import { I18nProvider } from "@/lib/i18n/provider";
 import { QueryProvider } from "@/lib/live/query-provider";
 import { logoSrc, markSrc } from "@/lib/site/defaults";
-import { fetchSiteContent, fetchSiteTheme, fontHref, themeToCss } from "@/lib/site/theme";
+import { siteServices } from "@/lib/site/services";
+import { fetchCatalogServices, fetchSiteContent, fetchSiteTheme, fontHref, themeToCss } from "@/lib/site/theme";
 import { SiteFooter } from "@/app/components/mon/SiteFooter";
 import { ContentLoadBanner } from "@/app/components/site/ContentLoadBanner";
 import { SiteChrome } from "@/app/components/SiteChrome";
@@ -142,13 +143,20 @@ export default async function LocaleLayout({
    * dashboard restyles the site without a deploy. A failed fetch falls back to
    * the brand defaults rather than rendering unstyled.
    */
-  const [site, sections] = await Promise.all([fetchSiteTheme(), fetchSiteContent(locale)]);
+  const [site, sections, catalog] = await Promise.all([fetchSiteTheme(), fetchSiteContent(locale), fetchCatalogServices()]);
 
   // The header, footer, cookie card and basket share one CMS section.
   const chrome = sections.chrome ?? {};
   const themeCss = themeToCss(site.theme);
   const brandName = site.brand["brand.name"]?.trim() || "m.on";
   const mark = markSrc(site.brand["brand.mark"]);
+  const services = siteServices(catalog, locale).map((service) => ({
+    id: service.key,
+    name: service.name,
+    short: service.tagline,
+    img: service.img,
+    href: service.href,
+  }));
 
   return (
     <html lang={meta.tag} dir={meta.dir}>
@@ -176,6 +184,7 @@ export default async function LocaleLayout({
                   background: logoSrc(site.brand["brand.background"], "/images/mon/home/symbol.webp"),
                 }}
                 chrome={chrome}
+                services={services}
                 footer={<SiteFooter copy={chrome} locale={locale} logo={logoSrc(site.brand["brand.logo"])} />}
               >
                 {children}

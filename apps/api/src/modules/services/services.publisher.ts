@@ -172,7 +172,11 @@ export const serviceDraft = serviceShape.superRefine((value, ctx) => {
 
 /** A service as "Save & publish" accepts it: complete, so the planner can show it. */
 export const servicePublishable = serviceShape.superRefine((value, ctx) => {
-  if (!("deleted" in value)) checkFlow(value, "publish", ctx);
+  if ("deleted" in value) return;
+  if (!Object.values(value.name).some((text) => typeof text === "string" && text.trim())) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["name"], message: "A service needs a name in at least one language before it can be published." });
+  }
+  checkFlow(value, "publish", ctx);
 });
 
 registerPublisher("services", {

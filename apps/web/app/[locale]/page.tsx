@@ -1,7 +1,8 @@
 import { notFound } from "next/navigation";
 
 import { isLocale, type Locale } from "@/lib/i18n/config";
-import { fetchSiteContent } from "@/lib/site/theme";
+import { siteServices } from "@/lib/site/services";
+import { fetchCatalogServices, fetchSiteContent } from "@/lib/site/theme";
 import { storiesOf } from "@/app/components/mon/blocks/content";
 import { HomePage, type Testimonial } from "@/app/components/mon/home/HomePage";
 import { readItems, type Copy } from "@/app/components/mon/links";
@@ -115,9 +116,11 @@ export default async function Page({
   // scanner's probe would otherwise reach the API as a "locale".
   if (!isLocale(locale)) notFound();
 
-  const [sections, published] = await Promise.all([fetchSiteContent(locale), fetchPublishedReviews()]);
+  const [sections, published, catalog] = await Promise.all([fetchSiteContent(locale), fetchPublishedReviews(), fetchCatalogServices()]);
   const copy: Copy = sections.home ?? {};
   const testimonials = pickTestimonials(copy, sections["page-reviews"] ?? {}, published, locale);
 
-  return <HomePage copy={copy} locale={locale} testimonials={testimonials} stories={storiesOf(sections)} />;
+  return (
+    <HomePage copy={copy} locale={locale} testimonials={testimonials} stories={storiesOf(sections)} services={siteServices(catalog, locale)} />
+  );
 }
