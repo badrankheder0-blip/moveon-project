@@ -13,6 +13,7 @@ import { Router, type RequestHandler } from "express";
 import multer from "multer";
 import { z } from "zod";
 
+import { effectiveAccess } from "../../lib/account-state.js";
 import { AppError } from "../../lib/errors.js";
 import { redis } from "../../lib/redis.js";
 import { storeUpload, uploadsEnabled, uploadsUnavailable } from "../../lib/upload-storage.js";
@@ -24,6 +25,7 @@ import { validate, validatedParams, validatedQuery } from "../../middleware/vali
 import { recordAudit } from "../audit/audit.service.js";
 import { CACHE_TTL_SECONDS, CONTENT_CACHE_PREFIX, SETTINGS_CACHE_KEY, invalidateSiteCache } from "./site-cache.js";
 import { siteEditorRouter } from "./site-editor.routes.js";
+import { previewContent, verifyPreviewToken } from "./site-preview.js";
 // Registers the "content" and "settings" draft publishers at startup.
 import "./site.publishers.js";
 
@@ -147,6 +149,19 @@ siteRouter.get(
     await redis.set(cacheKey, JSON.stringify(payload), "EX", CACHE_TTL_SECONDS).catch(() => undefined);
 
     res.json(payload);
+  }),
+);
+
+siteRouter.get(
+  "/preview/content",
+  validate({ query: z.object({ locale: z.enum(["de", "en", "ar", "tr"]).default("de") }) }),
+  asyncHandler(async (req, res) => {
+    const { locale } = validatedQuery<{ locale: "de" | "en" | "ar" | "tr" }>(req);
+    const claims = verifyPreviewToken(req.get("x-mon-preview") ?? "");
+    if (!claims) throw AppError.unauthenticated("The preview link has expired.");
+    const access = await effectiveAccess(claims.sub);
+    if (!access?.permissions.includes("content.write")) throw AppError.forbidden();
+    res.set("Cache-Control", "no-store").json(await previewContent(locale));
   }),
 );
 

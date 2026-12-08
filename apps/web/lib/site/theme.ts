@@ -2,6 +2,7 @@ import { cache } from "react";
 
 import type { CatalogService } from "@/lib/booking/catalog";
 import { DEFAULT_THEME, type SiteTheme } from "./defaults";
+import { readPreview } from "./preview";
 
 /**
  * The bridge between the settings an admin edits and the CSS the site renders,
@@ -257,6 +258,9 @@ export async function fetchSiteContent(
   locale: string,
   section?: string,
 ): Promise<Record<string, Record<string, string>>> {
+  const preview = await readPreview(locale);
+  if (preview) return section ? { [section]: preview.sections[section] ?? {} } : preview.sections;
+
   const query = new URLSearchParams({ locale, ...(section ? { section } : {}) });
   const url = `${apiBase()}/api/site/content?${query}`;
 

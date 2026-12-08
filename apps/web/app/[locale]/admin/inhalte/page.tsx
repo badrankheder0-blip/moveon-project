@@ -8,7 +8,7 @@ import { ADMIN_PATHS } from "@/lib/admin/nav";
 import { defineText, useText } from "@/lib/admin/text";
 import { useI18n } from "@/lib/i18n/provider";
 
-import { contentRef, errorText, isMedia, useContent, type Content, type Loc, type SlotMeta } from "./_lib/cms";
+import { contentRef, errorText, isMedia, sectionsOf, useContent, type Content, type Loc, type SlotMeta } from "./_lib/cms";
 import { usePageSubnav } from "./_lib/subnav";
 import {
   BackLink,
@@ -69,6 +69,13 @@ const TEXT = defineText({
     tr: "Metni doğrudan kendi alanında düzenleyin. Bağlantılar ve görseller tüm dillerde ortaktır.",
   },
   open: { de: "Seite öffnen", en: "Open page", ar: "فتح الصفحة", tr: "Sayfayı aç" },
+  live: { de: "Live bearbeiten", en: "Edit live", ar: "تعديل مباشر", tr: "Canlı düzenle" },
+  liveSub: {
+    de: "Klicken Sie direkt auf der echten Website auf Texte und Bilder.",
+    en: "Click texts and images right on the real website.",
+    ar: "اضغط على النصوص والصور مباشرة في الموقع الحقيقي.",
+    tr: "Metinlere ve görsellere doğrudan gerçek sitede tıklayın.",
+  },
   resetPage: { de: "Seite zurücksetzen", en: "Reset page", ar: "إعادة تعيين الصفحة", tr: "Sayfayı sıfırla" },
   resetAsk: {
     de: "Alle Änderungen an dieser Seite verwerfen und die veröffentlichten Texte und Bilder behalten?",
@@ -159,9 +166,18 @@ function PageIndex({ c }: { c: Content }) {
 
   return (
     <section style={{ display: "flex", flexDirection: "column", gap: 18 }}>
-      <div className="a-page-head" style={{ display: "block" }}>
-        <h1 style={{ lineHeight: 1.2 }}>{tx("title")}</h1>
-        <p>{tx("sub")}</p>
+      <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
+        <div className="a-page-head" style={{ display: "block" }}>
+          <h1 style={{ lineHeight: 1.2 }}>{tx("title")}</h1>
+          <p>{tx("sub")}</p>
+        </div>
+        <a className="a-btn" href={`/${locale}${ADMIN_PATHS.pages}/live`} title={tx("liveSub")} onClick={(event) => {
+          event.preventDefault();
+          router.push(`/${locale}${ADMIN_PATHS.pages}/live`);
+        }}>
+          <LiveIcon />
+          {tx("live")}
+        </a>
       </div>
       {c.error ? <p className="a-note is-error">{kx("loadFailed")}</p> : null}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(min(100%,250px),1fr))", gap: 12 }}>
@@ -209,39 +225,6 @@ function PageIndex({ c }: { c: Content }) {
   );
 }
 
-interface PageSection {
-  group: string;
-  fields: SlotMeta[];
-  items: { n: string; fields: SlotMeta[] }[];
-  media: SlotMeta[];
-}
-
-/** A page's slots grouped as the prototype groups them: by their first segment. */
-function sectionsOf(c: Content, section: string): PageSection[] {
-  const groups = new Map<string, PageSection & { order: number }>();
-  for (const slot of c.slotsOf(section)) {
-    const [group = slot.slot, second] = slot.slot.split(".");
-    let entry = groups.get(group);
-    if (!entry) groups.set(group, (entry = { group, fields: [], items: [], media: [], order: slot.sortOrder }));
-    entry.order = Math.min(entry.order, slot.sortOrder);
-    const parts = slot.slot.split(".");
-    if (isMedia(slot.kind)) entry.media.push(slot);
-    else if (second && parts.length > 2) {
-      // `services.2.title`, `welcome.private.title`, `topbar.links.3.href`:
-      // everything between the section and the field names one card.
-      const key = parts.slice(1, -1).join(".");
-      let item = entry.items.find((it) => it.n === key);
-      if (!item) entry.items.push((item = { n: key, fields: [] }));
-      item.fields.push(slot);
-    } else entry.fields.push(slot);
-  }
-  // Numbered cards by number; named ones stay in the order their rows come in.
-  const numbered = (key: string) => /^\d+$/.test(key);
-  return [...groups.values()]
-    .sort((a, b) => a.order - b.order)
-    .map((entry) => ({ ...entry, items: [...entry.items].sort((a, b) => (numbered(a.n) && numbered(b.n) ? Number(a.n) - Number(b.n) : 0)) }));
-}
-
 function PageEditor({ c, section }: { c: Content; section: string }) {
   const tx = useText(TEXT);
   const { locale } = useI18n();
@@ -286,6 +269,18 @@ function PageEditor({ c, section }: { c: Content; section: string }) {
                 <path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />
               </svg>
               {tx("open")}
+            </a>
+            <a
+              href={`/${locale}${ADMIN_PATHS.pages}/live?path=${encodeURIComponent(`/${lang}${route === "/" ? "" : route}`)}`}
+              title={tx("liveSub")}
+              onClick={(event) => {
+                event.preventDefault();
+                router.push(`/${locale}${ADMIN_PATHS.pages}/live?path=${encodeURIComponent(`/${lang}${route === "/" ? "" : route}`)}`);
+              }}
+              style={{ display: "inline-flex", alignItems: "center", gap: 7, minHeight: 38, padding: "0 14px", border: "1px solid #d71635", borderRadius: 9, background: "#fff6f6", color: "#d71635", fontSize: 12.5, fontWeight: 600, textDecoration: "none" }}
+            >
+              <LiveIcon />
+              {tx("live")}
             </a>
             {refs.length ? (
               <button
@@ -546,5 +541,13 @@ function PageMedia({ c, section, slot, openMedia }: { c: Content; section: strin
         ) : null}
       </div>
     </div>
+  );
+}
+
+function LiveIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4" />
+    </svg>
   );
 }

@@ -270,6 +270,35 @@ export function listEdits(c: Content, section: string, prefix: string, fields: r
   };
 }
 
+export interface PageSection {
+  group: string;
+  fields: SlotMeta[];
+  items: { n: string; fields: SlotMeta[] }[];
+  media: SlotMeta[];
+}
+
+export function sectionsOf(c: Content, section: string): PageSection[] {
+  const groups = new Map<string, PageSection & { order: number }>();
+  for (const slot of c.slotsOf(section)) {
+    const [group = slot.slot, second] = slot.slot.split(".");
+    let entry = groups.get(group);
+    if (!entry) groups.set(group, (entry = { group, fields: [], items: [], media: [], order: slot.sortOrder }));
+    entry.order = Math.min(entry.order, slot.sortOrder);
+    const parts = slot.slot.split(".");
+    if (isMedia(slot.kind)) entry.media.push(slot);
+    else if (second && parts.length > 2) {
+      const key = parts.slice(1, -1).join(".");
+      let item = entry.items.find((it) => it.n === key);
+      if (!item) entry.items.push((item = { n: key, fields: [] }));
+      item.fields.push(slot);
+    } else entry.fields.push(slot);
+  }
+  const numbered = (key: string) => /^\d+$/.test(key);
+  return [...groups.values()]
+    .sort((a, b) => a.order - b.order)
+    .map((entry) => ({ ...entry, items: [...entry.items].sort((a, b) => (numbered(a.n) && numbered(b.n) ? Number(a.n) - Number(b.n) : 0)) }));
+}
+
 /** Whether uploads are configured, and the upload itself. */
 export function useUploads() {
   const { sdk } = useApi();

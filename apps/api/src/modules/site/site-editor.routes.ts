@@ -10,6 +10,7 @@ import { requireAnyPermission, requirePermission } from "../../middleware/requir
 import { validate, validatedQuery } from "../../middleware/validate.js";
 import { BRAND_ORIGINALS, ensureDashboardSettings, settingKinds, settingProblem } from "./company-settings.js";
 import { checkContentDrafts, ensurePlannerRows, isMediaKind, parseContentRef, type ContentRef } from "./site-content.js";
+import { signPreviewToken } from "./site-preview.js";
 
 const { contentBlocks, siteSettings, configDrafts } = schema;
 
@@ -99,6 +100,14 @@ siteEditorRouter.post(
 
     await writeDrafts("content", parsed, req.user!.id);
     res.json({ ok: true, count: parsed.length });
+  }),
+);
+
+siteEditorRouter.post(
+  "/preview-token",
+  requirePermission("content.write"),
+  asyncHandler(async (req, res) => {
+    res.set("Cache-Control", "no-store").json(signPreviewToken(req.user!.id));
   }),
 );
 

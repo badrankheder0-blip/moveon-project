@@ -11,6 +11,8 @@ import { siteServices } from "@/lib/site/services";
 import { fetchCatalogServices, fetchSiteContent, fetchSiteTheme, fontHref, themeToCss } from "@/lib/site/theme";
 import { SiteFooter } from "@/app/components/mon/SiteFooter";
 import { ContentLoadBanner } from "@/app/components/site/ContentLoadBanner";
+import { LiveEditBridge } from "@/app/components/site/LiveEditBridge";
+import { readPreview } from "@/lib/site/preview";
 import { SiteChrome } from "@/app/components/SiteChrome";
 import "../theme.css";
 import "../base.css";
@@ -143,7 +145,7 @@ export default async function LocaleLayout({
    * dashboard restyles the site without a deploy. A failed fetch falls back to
    * the brand defaults rather than rendering unstyled.
    */
-  const [site, sections, catalog] = await Promise.all([fetchSiteTheme(), fetchSiteContent(locale), fetchCatalogServices()]);
+  const [site, sections, catalog, preview] = await Promise.all([fetchSiteTheme(), fetchSiteContent(locale), fetchCatalogServices(), readPreview(locale)]);
 
   // The header, footer, cookie card and basket share one CMS section.
   const chrome = sections.chrome ?? {};
@@ -197,6 +199,7 @@ export default async function LocaleLayout({
             CMS reads and the banner can name the section that failed rather
             than only the layout's. Renders nothing in production. */}
         <ContentLoadBanner />
+        {preview ? <LiveEditBridge locale={locale} images={preview.images} edited={preview.edited} /> : null}
       </body>
     </html>
   );
