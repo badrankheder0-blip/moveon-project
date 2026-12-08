@@ -156,6 +156,12 @@ const blankToNull = (value: unknown) => (typeof value === "string" && value.trim
 const text = (max: number) => z.preprocess(blankToNull, z.string().trim().max(max).nullable().optional());
 const day = z.preprocess(blankToNull, z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Expected YYYY-MM-DD.").nullable().optional());
 const clock = z.preprocess(blankToNull, z.string().regex(/^\d{2}:\d{2}$/, "Expected HH:MM.").nullable().optional());
+const BOOKING_MAX_CHARS = 256_000;
+const booking = z
+  .record(z.string(), z.unknown())
+  .refine((value) => JSON.stringify(value).length <= BOOKING_MAX_CHARS, "The booking details are too large.")
+  .nullable()
+  .optional();
 
 const quoteLine = z.object({
   description: z.string().trim().max(500).default(""),
@@ -176,6 +182,7 @@ const fields = {
   address: text(300),
   service: text(60),
   needs: text(4000),
+  booking,
   visitDate: day,
   visitTime: clock,
   visitBy: text(120),
@@ -324,13 +331,15 @@ salesQuotesRouter.patch(
       if (patch.visitDate && before.status === "request") patch.status = "visit";
       if (patch.visitDate === null && before.status === "visit") patch.status = "request";
       await tx.update(salesQuotes).set({ ...patch, updatedAt: new Date() }).where(eq(salesQuotes.id, id));
+      const changes = diffFields(before, patch);
+      if (changes.booking) changes.booking = { from: before.booking ? "details" : null, to: patch.booking ? "details" : null };
       await recordAudit({
         actor: actorOf(req),
         action: "sales_quote.updated",
         entityType: "sales_quote",
         entityId: id,
         entityLabel: before.number,
-        changes: diffFields(before, patch),
+        changes,
         ipAddress: req.ip,
         requestId: req.requestId,
       }, tx);

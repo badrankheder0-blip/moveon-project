@@ -19,11 +19,22 @@
 [dir="rtl"] .src { padding: 0 0 0 14px; background-position: left center; }
 :global(.adm) .src:focus { box-shadow: none !important; text-decoration: underline; }
 
-/* The quote lines: the prototype's five columns; in a narrow pane the
+/* The quote lines: a description and a price; in a narrow pane the
    description takes its own row above the numbers instead of shrinking to nothing. */
 .lines { container-type: inline-size; }
 .lineRow { display: grid; grid-template-columns: minmax(0, 1fr) 120px 28px; gap: 8px; align-items: center; }
 @container (max-width: 400px) {
   .lineRow { grid-template-columns: minmax(0, 1fr) 28px; }
   .lineRow > :first-child { grid-column: 1 / -1; }
+}
+
+.editorBackdrop { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 16px; background: #202a2366; }
+.editor { display: grid; grid-template-rows: auto minmax(0, 1fr); width: min(1240px, 100%); height: min(94vh, 100%); overflow: hidden; border-radius: 12px; background: #ffffff; box-shadow: 0 24px 64px #202a2340; }
+.editorBody { display: grid; grid-template-columns: 240px minmax(0, 1fr); min-height: 0; }
+.editorNav { display: flex; flex-direction: column; gap: 2px; padding: 14px 10px; overflow: auto; border-inline-end: 1px solid #e3e5de; background: #fafaf7; }
+@media (max-width: 760px) {
+  .editorBackdrop { padding: 0; }
+  .editor { height: 100%; border-radius: 0; }
+  .editorBody { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .editorNav { flex-direction: row; padding: 8px; border-inline-end: 0; border-bottom: 1px solid #e3e5de; }
 }

@@ -15,6 +15,7 @@ import { LOCALE_META } from "@/lib/i18n/config";
 import { useI18n } from "@/lib/i18n/provider";
 import { logoSrc } from "@/lib/site/defaults";
 
+import { BookingEditor, BookingServices, bookingPlan, chosenServices, mainService, useBookingSetup, type BookingSetup } from "./BookingDetails";
 import css from "./page.module.css";
 import { splitName } from "@/lib/name";
 
@@ -59,7 +60,6 @@ const TEXT = defineText({
   email: { de: "E-Mail", en: "Email", ar: "البريد الإلكتروني", tr: "E-posta" },
   phone: { de: "Telefon", en: "Phone", ar: "الهاتف", tr: "Telefon" },
   addr: { de: "Adresse", en: "Address", ar: "العنوان", tr: "Adres" },
-  svc: { de: "Leistung", en: "Service", ar: "الخدمة", tr: "Hizmet" },
   needs: { de: "Was der Kunde braucht", en: "What the customer needs", ar: "ما يحتاجه الزبون", tr: "Müşterinin ihtiyacı" },
   visit: { de: "Besichtigung", en: "Site visit", ar: "المعاينة", tr: "Keşif" },
   vDate: { de: "Datum", en: "Date", ar: "التاريخ", tr: "Tarih" },
@@ -162,6 +162,7 @@ interface Quote {
   address: string | null;
   service: string | null;
   needs: string | null;
+  booking: Record<string, unknown> | null;
   visitDate: string | null;
   visitTime: string | null;
   visitBy: string | null;
@@ -314,11 +315,8 @@ function Quotes() {
     const custom = services.data?.find((s) => s.key === key);
     return custom?.name[locale] || custom?.name.de || key;
   };
-  const serviceOptions = useMemo(() => {
-    const keys: string[] = [...BUILTIN_SERVICES];
-    for (const s of services.data ?? []) if (!keys.includes(s.key)) keys.push(s.key);
-    return keys;
-  }, [services.data]);
+  const bookingSetup = useBookingSetup();
+  const servicesOf = (q: Quote) => chosenServices(bookingPlan(q.booking, q.service)).map(serviceName).join(" + ");
 
   const setQuote = (quote: Quote) =>
     queryClient.setQueryData<{ quotes: Quote[] }>(["admin", "sales-quotes"], (current) => {
@@ -351,7 +349,7 @@ function Quotes() {
     setChoosing(false);
     setCreating(true);
     try {
-      const { quote } = await sdk.http.post<{ quote: Quote }>("/api/sales-quotes", { source: "team", customerType });
+      const { quote } = await sdk.http.post<{ quote: Quote }>("/api/sales-quotes", { source: "team", customerType, service: null });
       setQuote(quote);
       setTab("all");
       select(quote.id);
@@ -469,7 +467,7 @@ function Quotes() {
             : rows.map((q) => {
                 const on = q.id === selId;
                 const c = ST[q.status];
-                const sub = q.status === "visit" && q.visitDate ? `${tx("visitOn")} ${fd(q.visitDate)} · ${q.visitTime ?? ""}` : serviceName(q.service);
+                const sub = q.status === "visit" && q.visitDate ? `${tx("visitOn")} ${fd(q.visitDate)} · ${q.visitTime ?? ""}` : servicesOf(q);
                 return (
                   <button
                     key={q.id}
@@ -508,7 +506,7 @@ function Quotes() {
               quote={sel}
               mayWrite={mayWrite}
               teams={(teams.data?.teams ?? []).filter((t) => t.isActive !== false).map((t) => t.name)}
-              serviceOptions={serviceOptions}
+              bookingSetup={bookingSetup}
               serviceName={serviceName}
               onChange={setQuote}
               onDeleted={() => {
@@ -565,7 +563,7 @@ function Detail({
   quote,
   mayWrite,
   teams,
-  serviceOptions,
+  bookingSetup,
   serviceName,
   onChange,
   onDeleted,
@@ -573,7 +571,7 @@ function Detail({
   quote: Quote;
   mayWrite: boolean;
   teams: string[];
-  serviceOptions: string[];
+  bookingSetup: BookingSetup;
   serviceName: (key: string | null) => string;
   onChange: (quote: Quote) => void;
   onDeleted: () => void;
@@ -590,6 +588,7 @@ function Detail({
   const [draft, setDraft] = useState<Draft>(() => draftOf(quote));
   const [lines, setLines] = useState<LineDraft[]>(() => linesOf(quote));
   const [otherWho, setOtherWho] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   // Saves run one after another, and an action waits for the last one, so a
   // click on "Send" right after typing an email sends with that email.
@@ -705,7 +704,7 @@ function Detail({
   const canEdit = mayWrite;
   const whoOptions = [...teams];
   if (draft.visitBy && !whoOptions.includes(draft.visitBy)) whoOptions.push(draft.visitBy);
-  const services = quote.service && !serviceOptions.includes(quote.service) ? [...serviceOptions, quote.service] : serviceOptions;
+  const plan = useMemo(() => bookingPlan(quote.booking, quote.service), [quote.booking, quote.service]);
 
   const business = quote.customerType === "business";
 
@@ -787,16 +786,6 @@ function Detail({
           {text("customerEmail", tx("email"), { type: "email" })}
           {text("customerPhone", tx("phone"), { type: "tel" })}
           {text("address", tx("addr"))}
-          <label style={fieldLabel}>
-            {tx("svc")}
-            <select value={quote.service ?? ""} disabled={!canEdit} onChange={(event) => void save({ service: event.target.value })} style={selectStyle}>
-              {services.map((key) => (
-                <option key={key} value={key}>
-                  {serviceName(key)}
-                </option>
-              ))}
-            </select>
-          </label>
         </div>
         <label style={fieldLabel}>
           {tx("needs")}
@@ -811,6 +800,20 @@ function Detail({
           />
         </label>
       </div>
+
+      {divider}
+
+      <BookingServices plan={plan} serviceName={serviceName} canEdit={canEdit} onOpen={() => setEditing(true)} />
+      {editing ? (
+        <BookingEditor
+          initial={plan}
+          setup={bookingSetup}
+          number={quote.number}
+          canEdit={canEdit}
+          onSave={(next) => save({ booking: next, service: mainService(next) })}
+          onClose={() => setEditing(false)}
+        />
+      ) : null}
 
       {divider}
 

@@ -109,6 +109,7 @@ export const salesQuotes = pgTable(
     /** A service key ("moving", "renovation", …) or a custom service's code. */
     service: text("service"),
     needs: text("needs"),
+    booking: jsonb("booking").$type<Record<string, unknown>>(),
     visitDate: date("visit_date"),
     visitTime: text("visit_time"),
     visitBy: text("visit_by"),
