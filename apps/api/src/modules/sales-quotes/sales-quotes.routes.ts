@@ -1,14 +1,16 @@
 import { env } from "@mon/config";
 import { toLocale } from "@mon/core";
 import { db, schema } from "@mon/db";
-import { and, desc, eq, ilike, or, type SQL } from "drizzle-orm";
-import { Router, type Request } from "express";
+import { and, asc, desc, eq, ilike, inArray, or, type SQL } from "drizzle-orm";
+import { Router, type Request, type RequestHandler } from "express";
+import multer from "multer";
 import { z } from "zod";
 
 import { AppError } from "../../lib/errors.js";
 import { mailer } from "../../lib/mailer.js";
 import { asyncHandler } from "../../middleware/error-handler.js";
 import { requireAuth } from "../../middleware/require-auth.js";
+import { uploadRateLimit } from "../../middleware/rate-limit.js";
 import { requirePermission } from "../../middleware/require-permission.js";
 import { validate, validatedParams, validatedQuery } from "../../middleware/validate.js";
 import { diffFields, recordAudit } from "../audit/audit.service.js";
@@ -29,7 +31,7 @@ import {
 } from "./sales-quotes.service.js";
 import { greetingName, joinName, nameParts } from "../../lib/names.js";
 
-const { leads, orders, salesQuotes } = schema;
+const { leads, orders, salesQuoteFiles, salesQuotes } = schema;
 
 /**
  * Quotes & site visits: hand-priced quotes (Angebote) that become orders when accepted.
@@ -60,10 +62,27 @@ async function loadQuotes(where?: SQL) {
     .orderBy(desc(salesQuotes.createdAt))
     .limit(1000);
 
+  const ids = rows.map((row) => row.quote.id);
+  const files = ids.length
+    ? await db
+        .select({
+          id: salesQuoteFiles.id,
+          quoteId: salesQuoteFiles.quoteId,
+          kind: salesQuoteFiles.kind,
+          name: salesQuoteFiles.name,
+          bytes: salesQuoteFiles.bytes,
+          createdAt: salesQuoteFiles.createdAt,
+        })
+        .from(salesQuoteFiles)
+        .where(inArray(salesQuoteFiles.quoteId, ids))
+        .orderBy(asc(salesQuoteFiles.createdAt))
+    : [];
+
   return rows.map(({ quote, orderReference, leadKind }) => ({
     ...quote,
     order: quote.orderId && orderReference ? { id: quote.orderId, reference: orderReference } : null,
     lead: quote.leadId && leadKind ? { id: quote.leadId, kind: leadKind } : null,
+    files: files.filter((file) => file.quoteId === quote.id).map(({ quoteId: _quoteId, ...file }) => file),
   }));
 }
 
@@ -146,6 +165,7 @@ const quoteLine = z.object({
 });
 
 const fields = {
+  customerType: z.enum(["private", "business"]).optional(),
   customerName: z.string().trim().max(160).optional(),
   /** The halves of `customerName`; when sent, the whole name is made from them. */
   customerFirstName: z.string().trim().max(80).optional(),
@@ -210,6 +230,7 @@ salesQuotesRouter.post(
               const name = nameParts({ first: lead.firstName, last: lead.lastName, full: lead.name });
               return { customerFirstName: name.first, customerLastName: name.last };
             })()),
+        customerType: lead.company?.trim() ? "business" : "private",
         customerEmail: lead.email,
         customerPhone: lead.phone,
         company: lead.company,
@@ -549,6 +570,146 @@ salesQuotesRouter.post(
     res.json({
       quote: await transition(req, id, ["accepted", "declined"], "sent", { acceptedAt: null, declinedAt: null }),
     });
+  }),
+);
+
+const QUOTE_FILE_MAX_BYTES = 10 * 1024 * 1024;
+
+const fileQuery = z.object({ kind: z.enum(["company", "attachment"]) });
+const fileParams = z.object({ id: z.string().uuid(), fileId: z.string().uuid() });
+type FileParams = z.infer<typeof fileParams>;
+
+const parseQuoteFile = multer({
+  storage: multer.memoryStorage(),
+  defParamCharset: "utf8",
+  limits: { fileSize: QUOTE_FILE_MAX_BYTES, files: 1, fields: 0, parts: 1 },
+}).single("file");
+
+const receiveQuoteFile: RequestHandler = (req, res, next) => {
+  parseQuoteFile(req, res, (error: unknown) => {
+    if (!error) return next();
+    if (error instanceof multer.MulterError && error.code === "LIMIT_FILE_SIZE") {
+      return next(new AppError("PAYLOAD_TOO_LARGE", 413, "FILE_TOO_LARGE"));
+    }
+    next(AppError.badRequest("The file could not be read."));
+  });
+};
+
+const PDF_SIGNATURE = Buffer.from("%PDF-");
+
+function pdfName(name: string): string {
+  const base = name
+    .normalize("NFC")
+    .replace(/\.[^.]*$/, "")
+    .replace(/[^\p{L}\p{N} ._()-]+/gu, "_")
+    .trim()
+    .slice(0, 80);
+  return `${base || "datei"}.pdf`;
+}
+
+salesQuotesRouter.post(
+  "/:id/files",
+  WRITE,
+  uploadRateLimit,
+  validate({ params: idParams, query: fileQuery }),
+  receiveQuoteFile,
+  asyncHandler(async (req, res) => {
+    const { id } = validatedParams<IdParams>(req);
+    const { kind } = validatedQuery<z.infer<typeof fileQuery>>(req);
+    const file = req.file;
+    if (!file || file.size === 0) throw AppError.badRequest("Choose a file.");
+    if (!file.buffer.subarray(0, PDF_SIGNATURE.length).equals(PDF_SIGNATURE)) {
+      throw AppError.unprocessable("Only PDF files can be added.", { field: "file" });
+    }
+    const quote = await rowFor(id);
+    const name = pdfName(file.originalname);
+
+    await db.transaction(async (tx) => {
+      if (kind === "company") {
+        await tx.delete(salesQuoteFiles).where(and(eq(salesQuoteFiles.quoteId, id), eq(salesQuoteFiles.kind, "company")));
+      }
+      await tx.insert(salesQuoteFiles).values({
+        quoteId: id,
+        kind,
+        name,
+        contentType: "application/pdf",
+        bytes: file.size,
+        data: file.buffer,
+        uploadedBy: req.user!.id,
+      });
+      await recordAudit(
+        {
+          actor: actorOf(req),
+          action: "sales_quote.file_added",
+          entityType: "sales_quote",
+          entityId: id,
+          entityLabel: quote.number,
+          changes: { kind, file: name },
+          ipAddress: req.ip,
+          requestId: req.requestId,
+        },
+        tx,
+      );
+    });
+
+    res.status(201).json({ quote: await loadQuote(id) });
+  }),
+);
+
+salesQuotesRouter.get(
+  "/:id/files/:fileId",
+  READ,
+  validate({ params: fileParams }),
+  asyncHandler(async (req, res) => {
+    const { id, fileId } = validatedParams<FileParams>(req);
+    const [file] = await db
+      .select()
+      .from(salesQuoteFiles)
+      .where(and(eq(salesQuoteFiles.id, fileId), eq(salesQuoteFiles.quoteId, id)))
+      .limit(1);
+    if (!file) throw AppError.notFound("File");
+
+    res
+      .set({
+        "Content-Type": file.contentType,
+        "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(file.name)}`,
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
+      })
+      .send(file.data);
+  }),
+);
+
+salesQuotesRouter.delete(
+  "/:id/files/:fileId",
+  WRITE,
+  validate({ params: fileParams }),
+  asyncHandler(async (req, res) => {
+    const { id, fileId } = validatedParams<FileParams>(req);
+    const quote = await rowFor(id);
+
+    await db.transaction(async (tx) => {
+      const [removed] = await tx
+        .delete(salesQuoteFiles)
+        .where(and(eq(salesQuoteFiles.id, fileId), eq(salesQuoteFiles.quoteId, id)))
+        .returning({ name: salesQuoteFiles.name, kind: salesQuoteFiles.kind });
+      if (!removed) throw AppError.notFound("File");
+      await recordAudit(
+        {
+          actor: actorOf(req),
+          action: "sales_quote.file_removed",
+          entityType: "sales_quote",
+          entityId: id,
+          entityLabel: quote.number,
+          changes: { kind: removed.kind, file: removed.name },
+          ipAddress: req.ip,
+          requestId: req.requestId,
+        },
+        tx,
+      );
+    });
+
+    res.json({ quote: await loadQuote(id) });
   }),
 );
 

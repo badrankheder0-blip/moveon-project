@@ -97,6 +97,7 @@ export const salesQuotes = pgTable(
     status: text("status").notNull().default("request"),
     /** "website" | "phone" | "team" */
     source: text("source").notNull().default("team"),
+    customerType: text("customer_type").$type<"private" | "business">().notNull().default("private"),
     customerName: text("customer_name").notNull(),
     // The halves of `customerName`, as the quote form edits them.
     customerFirstName: text("customer_first_name"),
@@ -126,6 +127,28 @@ export const salesQuotes = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [uniqueIndex("sales_quotes_number_idx").on(table.number), index("sales_quotes_status_idx").on(table.status)],
+);
+
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => "bytea" });
+
+export type SalesQuoteFileKind = "company" | "attachment";
+
+export const salesQuoteFiles = pgTable(
+  "sales_quote_files",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    quoteId: uuid("quote_id")
+      .notNull()
+      .references(() => salesQuotes.id, { onDelete: "cascade" }),
+    kind: text("kind").$type<SalesQuoteFileKind>().notNull(),
+    name: text("name").notNull(),
+    contentType: text("content_type").notNull(),
+    bytes: integer("bytes").notNull(),
+    data: bytea("data").notNull(),
+    uploadedBy: uuid("uploaded_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("sales_quote_files_quote_idx").on(table.quoteId)],
 );
 
 // ── Invoices ──────────────────────────────────────────────────────────────

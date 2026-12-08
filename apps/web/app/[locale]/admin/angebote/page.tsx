@@ -56,7 +56,6 @@ const TEXT = defineText({
   name: { de: "Name", en: "Name", ar: "الاسم", tr: "Ad" },
   firstName: { de: "Vorname", en: "First name", ar: "الاسم الأول", tr: "Ad" },
   lastName: { de: "Nachname", en: "Last name", ar: "الكنية", tr: "Soyad" },
-  company: { de: "Firma (optional)", en: "Company (optional)", ar: "الشركة (اختياري)", tr: "Şirket (isteğe bağlı)" },
   email: { de: "E-Mail", en: "Email", ar: "البريد الإلكتروني", tr: "E-posta" },
   phone: { de: "Telefon", en: "Phone", ar: "الهاتف", tr: "Telefon" },
   addr: { de: "Adresse", en: "Address", ar: "العنوان", tr: "Adres" },
@@ -104,11 +103,43 @@ const TEXT = defineText({
   popup: { de: "Erlauben Sie Pop-ups, um das PDF zu laden.", en: "Allow pop-ups to download the PDF.", ar: "اسمح بالنوافذ المنبثقة لتحميل ملف PDF.", tr: "PDF'i indirmek için açılır pencerelere izin verin." },
   loadFailed: { de: "Die Angebote konnten nicht geladen werden.", en: "The quotes could not be loaded.", ar: "تعذّر تحميل العروض.", tr: "Teklifler yüklenemedi." },
   failed: { de: "Das hat nicht geklappt. Bitte erneut versuchen.", en: "That didn't work. Please try again.", ar: "لم تنجح العملية. حاول مرة أخرى.", tr: "Olmadı. Lütfen tekrar deneyin." },
+  newPrivate: { de: "Angebot für Privatkunden", en: "Individual quote", ar: "عرض فردي", tr: "Bireysel teklif" },
+  newBusiness: { de: "Angebot für Firmen", en: "Company quote", ar: "عرض شركة", tr: "Şirket teklifi" },
+  newPrivateHint: { de: "Für eine einzelne Person", en: "For one person", ar: "لشخص واحد", tr: "Tek bir kişi için" },
+  newBusinessHint: { de: "Mit Firmendaten und Firmen-PDF", en: "With company details and a company PDF", ar: "مع بيانات الشركة وملف معلوماتها", tr: "Şirket bilgileri ve şirket PDF'i ile" },
+  t_private: { de: "Privat", en: "Individual", ar: "فردي", tr: "Bireysel" },
+  t_business: { de: "Firma", en: "Company", ar: "شركة", tr: "Şirket" },
+  typeLabel: { de: "Angebotsart", en: "Quote type", ar: "نوع العرض", tr: "Teklif türü" },
+  companySection: { de: "Firma", en: "Company", ar: "الشركة", tr: "Şirket" },
+  companyName: { de: "Firmenname", en: "Company name", ar: "اسم الشركة", tr: "Şirket adı" },
+  contact: { de: "Ansprechpartner", en: "Contact person", ar: "الشخص المسؤول", tr: "İlgili kişi" },
+  files: { de: "Dateien", en: "Files", ar: "الملفات", tr: "Dosyalar" },
+  companyFile: { de: "Firmeninformationen (PDF)", en: "Company information (PDF)", ar: "ملف معلومات الشركة (PDF)", tr: "Şirket bilgileri (PDF)" },
+  attachments: { de: "Anhänge zum Angebot (PDF)", en: "Quote attachments (PDF)", ar: "مرفقات العرض (PDF)", tr: "Teklif ekleri (PDF)" },
+  upload: { de: "PDF hochladen", en: "Upload PDF", ar: "رفع ملف PDF", tr: "PDF yükle" },
+  replace: { de: "Ersetzen", en: "Replace", ar: "استبدال", tr: "Değiştir" },
+  uploading: { de: "Wird hochgeladen …", en: "Uploading…", ar: "جارٍ الرفع…", tr: "Yükleniyor…" },
+  openFile: { de: "Öffnen", en: "Open", ar: "فتح", tr: "Aç" },
+  removeFile: { de: "Datei entfernen", en: "Remove file", ar: "حذف الملف", tr: "Dosyayı kaldır" },
+  removeFileQ: { de: "Diese Datei löschen?", en: "Delete this file?", ar: "هل تريد حذف هذا الملف؟", tr: "Bu dosya silinsin mi?" },
+  noFile: { de: "Noch keine Datei.", en: "No file yet.", ar: "لا يوجد ملف بعد.", tr: "Henüz dosya yok." },
+  onlyPdf: { de: "Nur PDF-Dateien sind möglich.", en: "Only PDF files can be added.", ar: "يمكن رفع ملفات PDF فقط.", tr: "Yalnızca PDF dosyaları eklenebilir." },
+  tooBig: { de: "Die Datei ist größer als 10 MB.", en: "The file is larger than 10 MB.", ar: "حجم الملف أكبر من 10 ميغابايت.", tr: "Dosya 10 MB'den büyük." },
   mailFailed: { de: "Die E-Mail konnte nicht gesendet werden. Das Angebot bleibt ungesendet.", en: "The email could not be sent. The quote stays unsent.", ar: "تعذّر إرسال البريد الإلكتروني، لذلك لم يُرسَل العرض.", tr: "E-posta gönderilemedi. Teklif gönderilmemiş olarak kalıyor." },
 });
 
 type Status = "request" | "visit" | "sent" | "accepted" | "declined";
 type Source = "website" | "phone" | "team";
+type CustomerType = "private" | "business";
+type FileKind = "company" | "attachment";
+
+interface QuoteFile {
+  id: string;
+  kind: FileKind;
+  name: string;
+  bytes: number;
+  createdAt: string;
+}
 
 interface Line {
   description: string;
@@ -121,6 +152,7 @@ interface Quote {
   number: string;
   status: Status;
   source: Source;
+  customerType: CustomerType;
   customerName: string;
   customerFirstName?: string | null;
   customerLastName?: string | null;
@@ -145,6 +177,7 @@ interface Quote {
   createdAt: string;
   order: { id: string; reference: string } | null;
   lead: { id: string; kind: string } | null;
+  files: QuoteFile[];
 }
 
 interface Company {
@@ -179,6 +212,9 @@ const ST: Record<Status, [string, string]> = {
 const OTHER = "__other__";
 
 const BUILTIN_SERVICES = ["moving", "cleaning", "renovation", "disposal"] as const;
+
+const FILE_MAX_BYTES = 10 * 1024 * 1024;
+const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const netOf = (lines: Line[]) => lines.reduce((sum, line) => sum + line.qty * line.unitNet, 0);
@@ -223,6 +259,24 @@ function Quotes() {
   const [tab, setTab] = useState<Tab>("all");
   const [selId, setSelId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const [choosing, setChoosing] = useState(false);
+  const chooser = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!choosing) return;
+    const close = (event: MouseEvent) => {
+      if (chooser.current && !chooser.current.contains(event.target as Node)) setChoosing(false);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setChoosing(false);
+    };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [choosing]);
 
   const list = useQuery({
     queryKey: ["admin", "sales-quotes"],
@@ -293,10 +347,11 @@ function Quotes() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [quotes]);
 
-  const create = async () => {
+  const create = async (customerType: CustomerType) => {
+    setChoosing(false);
     setCreating(true);
     try {
-      const { quote } = await sdk.http.post<{ quote: Quote }>("/api/sales-quotes", { source: "team" });
+      const { quote } = await sdk.http.post<{ quote: Quote }>("/api/sales-quotes", { source: "team", customerType });
       setQuote(quote);
       setTab("all");
       select(quote.id);
@@ -336,10 +391,42 @@ function Quotes() {
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
           <ExportButton dataset="quotes" filters={tab !== "all" ? { status: tab } : { open: true }} title={tab !== "all" ? `${tx("title")} · ${tx(`s_${tab}`)}` : tx("title")} fileName="quotes" />
           {mayWrite ? (
-            <button type="button" className={css.red} disabled={creating} onClick={() => void create()} style={{ ...button, padding: "0 16px", border: "1px solid #d71635", background: "#d71635", color: "#ffffff" }}>
-              <Icon d="M12 5v14M5 12h14" size={14} width={2.4} />
-              {tx("newQuote")}
-            </button>
+            <div ref={chooser} style={{ position: "relative" }}>
+              <button
+                type="button"
+                className={css.red}
+                disabled={creating}
+                aria-haspopup="menu"
+                aria-expanded={choosing}
+                onClick={() => setChoosing((open) => !open)}
+                style={{ ...button, padding: "0 16px", border: "1px solid #d71635", background: "#d71635", color: "#ffffff" }}
+              >
+                <Icon d="M12 5v14M5 12h14" size={14} width={2.4} />
+                {tx("newQuote")}
+              </button>
+              {choosing ? (
+                <div role="menu" style={{ ...card, position: "absolute", insetInlineEnd: 0, top: "calc(100% + 6px)", zIndex: 20, width: 260, padding: 6, display: "flex", flexDirection: "column", gap: 4 }}>
+                  {(["private", "business"] as const).map((type) => (
+                    <button
+                      key={type}
+                      type="button"
+                      role="menuitem"
+                      className={css.line}
+                      onClick={() => void create(type)}
+                      style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 12px", border: 0, borderRadius: 8, background: "#ffffff", textAlign: "start", width: "100%", color: "#252b28" }}
+                    >
+                      <span style={{ width: 32, height: 32, borderRadius: 8, background: "#f1f3f5", color: "#4a514d", display: "grid", placeItems: "center", flex: "none" }}>
+                        <Icon d={type === "private" ? "M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z" : "M3 21h18M5 21V7l7-4 7 4v14M9 9h1M14 9h1M9 13h1M14 13h1M9 17h1M14 17h1"} size={16} width={1.9} />
+                      </span>
+                      <span style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
+                        <b style={{ fontSize: 13, fontWeight: 600 }}>{tx(type === "private" ? "newPrivate" : "newBusiness")}</b>
+                        <small style={{ fontSize: 11.5, color: "#737870" }}>{tx(type === "private" ? "newPrivateHint" : "newBusinessHint")}</small>
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+            </div>
           ) : null}
         </div>
       </div>
@@ -397,7 +484,7 @@ function Quotes() {
                     <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}>
                       <b style={{ fontSize: 13, fontWeight: 600, color: "#252b28", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{q.company || q.customerName || tx("unnamed")}</b>
                       <small style={{ fontSize: 11.5, color: "#737870", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                        <bdi>{q.number}</bdi> · {sub}
+                        <bdi>{q.number}</bdi> · {tx(`t_${q.customerType}`)} · {sub}
                       </small>
                     </span>
                     <span style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 4, flex: "none" }}>
@@ -620,6 +707,8 @@ function Detail({
   if (draft.visitBy && !whoOptions.includes(draft.visitBy)) whoOptions.push(draft.visitBy);
   const services = quote.service && !serviceOptions.includes(quote.service) ? [...serviceOptions, quote.service] : serviceOptions;
 
+  const business = quote.customerType === "business";
+
   const text = (key: keyof Draft, label: string, extra?: { type?: string }) => (
     <label style={fieldLabel}>
       {label}
@@ -651,6 +740,15 @@ function Detail({
               </select>
             ) : (
               tx(`src_${quote.source}`)
+            )}{" "}
+            ·{" "}
+            {canEdit ? (
+              <select className={css.src} value={quote.customerType} aria-label={tx("typeLabel")} onChange={(event) => void save({ customerType: event.target.value === "business" ? "business" : "private" })}>
+                <option value="private">{tx("t_private")}</option>
+                <option value="business">{tx("t_business")}</option>
+              </select>
+            ) : (
+              tx(`t_${quote.customerType}`)
             )}
           </small>
         </div>
@@ -681,11 +779,11 @@ function Detail({
       ) : null}
 
       <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-        <b style={{ fontSize: 13, fontWeight: 650 }}>{tx("customer")}</b>
+        <b style={{ fontSize: 13, fontWeight: 650 }}>{business ? tx("companySection") : tx("customer")}</b>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,180px),1fr))", gap: 10 }}>
-          {text("customerFirstName", tx("firstName"))}
-          {text("customerLastName", tx("lastName"))}
-          {text("company", tx("company"))}
+          {business ? text("company", tx("companyName")) : null}
+          {text("customerFirstName", business ? `${tx("contact")} · ${tx("firstName")}` : tx("firstName"))}
+          {text("customerLastName", business ? `${tx("contact")} · ${tx("lastName")}` : tx("lastName"))}
           {text("customerEmail", tx("email"), { type: "email" })}
           {text("customerPhone", tx("phone"), { type: "tel" })}
           {text("address", tx("addr"))}
@@ -713,6 +811,10 @@ function Detail({
           />
         </label>
       </div>
+
+      {divider}
+
+      <QuoteFiles quote={quote} canEdit={canEdit} onChange={onChange} />
 
       {divider}
 
@@ -902,6 +1004,136 @@ function Detail({
         ) : null}
       </div>
     </>
+  );
+}
+
+const sizeOf = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
+
+function QuoteFiles({ quote, canEdit, onChange }: { quote: Quote; canEdit: boolean; onChange: (quote: Quote) => void }) {
+  const { sdk } = useApi();
+  const tx = useText(TEXT);
+  const toast = useToast();
+  const [busyKind, setBusyKind] = useState<FileKind | null>(null);
+  const inputs = useRef<Record<FileKind, HTMLInputElement | null>>({ company: null, attachment: null });
+
+  const upload = async (kind: FileKind, file: File) => {
+    if (file.type !== "application/pdf" && !/\.pdf$/i.test(file.name)) return toast(tx("onlyPdf"));
+    if (file.size > FILE_MAX_BYTES) return toast(tx("tooBig"));
+    setBusyKind(kind);
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const { quote: fresh } = await sdk.http.post<{ quote: Quote }>(`/api/sales-quotes/${quote.id}/files`, form, { query: { kind }, timeoutMs: 120_000 });
+      onChange(fresh);
+    } catch (error) {
+      toast(error instanceof ApiError && error.status === 413 ? tx("tooBig") : error instanceof ApiError && error.status === 422 ? tx("onlyPdf") : tx("failed"));
+    } finally {
+      setBusyKind(null);
+    }
+  };
+
+  const open = async (file: QuoteFile) => {
+    const w = window.open("", "_blank");
+    if (!w) return toast(tx("popup"));
+    try {
+      const path = `/api/sales-quotes/${quote.id}/files/${file.id}`;
+      const get = (token: string) => fetch(`${API_URL}${path}`, { headers: token ? { Authorization: `Bearer ${token}` } : {}, credentials: "include" });
+      let response = await get(sdk.http.getAccessToken());
+      if (response.status === 401) {
+        const renewed = await sdk.http.renewAccessToken();
+        if (renewed) response = await get(renewed);
+      }
+      if (!response.ok) throw new Error(String(response.status));
+      const url = URL.createObjectURL(new Blob([await response.arrayBuffer()], { type: "application/pdf" }));
+      w.location.href = url;
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch {
+      w.close();
+      toast(tx("failed"));
+    }
+  };
+
+  const remove = async (file: QuoteFile) => {
+    if (!window.confirm(tx("removeFileQ"))) return;
+    try {
+      const { quote: fresh } = await sdk.http.delete<{ quote: Quote }>(`/api/sales-quotes/${quote.id}/files/${file.id}`);
+      onChange(fresh);
+    } catch {
+      toast(tx("failed"));
+    }
+  };
+
+  const group = (kind: FileKind, label: string) => {
+    const files = quote.files.filter((file) => file.kind === kind);
+    return (
+      <div key={kind} style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+          <span style={{ fontSize: 11.5, color: "#737870" }}>{label}</span>
+          {canEdit ? (
+            <>
+              <input
+                ref={(element) => {
+                  inputs.current[kind] = element;
+                }}
+                type="file"
+                accept="application/pdf,.pdf"
+                hidden
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  event.target.value = "";
+                  if (file) void upload(kind, file);
+                }}
+              />
+              <button type="button" className={css.line} disabled={busyKind !== null} onClick={() => inputs.current[kind]?.click()} style={{ ...button, gap: 6, minHeight: 32, padding: "0 10px" }}>
+                <Icon d="M12 16V4M7 9l5-5 5 5M4 20h16" size={13} width={2.2} />
+                {busyKind === kind ? tx("uploading") : kind === "company" && files.length ? tx("replace") : tx("upload")}
+              </button>
+            </>
+          ) : null}
+        </div>
+        {files.length === 0 ? (
+          <p style={{ padding: 12, border: "1px dashed #cfd3cb", borderRadius: 8, textAlign: "center", color: "#92958e", fontSize: 12 }}>{tx("noFile")}</p>
+        ) : (
+          files.map((file) => (
+            <div key={file.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 10px", border: "1px solid #eceee9", borderRadius: 8 }}>
+              <span style={{ color: "#d71635", display: "grid", flex: "none" }}>
+                <Icon d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6" size={16} width={1.9} />
+              </span>
+              <button
+                type="button"
+                title={tx("openFile")}
+                onClick={() => void open(file)}
+                style={{ flex: 1, minWidth: 0, padding: 0, border: 0, background: "transparent", textAlign: "start", color: "#252b28", fontSize: 12.5, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+              >
+                <bdi>{file.name}</bdi>
+              </button>
+              <small style={{ color: "#92958e", fontSize: 11, flex: "none" }}>
+                <bdi>{sizeOf(file.bytes)}</bdi>
+              </small>
+              {canEdit ? (
+                <button
+                  type="button"
+                  className={css.del}
+                  aria-label={tx("removeFile")}
+                  onClick={() => void remove(file)}
+                  style={{ width: 28, height: 28, display: "grid", placeItems: "center", border: 0, borderRadius: 6, background: "transparent", color: "#92958e", padding: 0, flex: "none" }}
+                >
+                  <Icon d="M6 6l12 12M18 6L6 18" size={14} width={2.2} />
+                </button>
+              ) : null}
+            </div>
+          ))
+        )}
+      </div>
+    );
+  };
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+      <b style={{ fontSize: 13, fontWeight: 650 }}>{tx("files")}</b>
+      {quote.customerType === "business" ? group("company", tx("companyFile")) : null}
+      {group("attachment", tx("attachments"))}
+    </div>
   );
 }
 

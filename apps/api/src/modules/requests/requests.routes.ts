@@ -240,6 +240,7 @@ async function storeAsQuoteRequest(
           const name = nameParts({ first: body.contactFirstName, last: body.contactLastName, full: body.contactName });
           return { customerName: name.full, customerFirstName: name.first, customerLastName: name.last };
         })(),
+        customerType: body.customerType,
         customerEmail: body.contactEmail,
         customerPhone: body.contactPhone,
         company: body.company || null,

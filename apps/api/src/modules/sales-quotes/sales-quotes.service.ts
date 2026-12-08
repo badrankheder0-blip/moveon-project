@@ -231,7 +231,7 @@ export async function createOrderFromQuote(tx: Tx, quote: SalesQuoteRow, locale:
       userId,
       status: "confirmed",
       serviceType: service,
-      customerType: quote.company?.trim() ? "business" : "private",
+      customerType: quote.customerType === "business" ? "business" : "private",
       contactName: quote.customerName.trim() || quote.company?.trim() || email,
       contactEmail: email,
       contactPhone: quote.customerPhone?.trim() ?? "",

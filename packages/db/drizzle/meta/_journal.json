@@ -176,6 +176,13 @@
       "when": 1796069331529,
       "tag": "0024_team_offers_and_audit",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1796734307235,
+      "tag": "0025_quote_type_and_files",
+      "breakpoints": true
     }
   ]
 }
