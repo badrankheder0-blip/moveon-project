@@ -1,10 +1,13 @@
 "use client";
 
+import { useState } from "react";
+
 import { dayKey } from "@/lib/admin/format";
 import { defineText, useText } from "@/lib/admin/text";
 
 /**
- * The dashboard's date-range picker: a few ready ranges and two day fields.
+ * The dashboard's date-range picker: a few ready ranges, and two day fields
+ * that show once the custom range is chosen.
  *
  * Days are calendar days ("YYYY-MM-DD") in the viewer's own calendar, both
  * ends included. An empty end is an open end. The Orders list and the audit
@@ -87,7 +90,11 @@ export function DateRangePicker({
   const presets: Preset[] = future
     ? ["any", "today", "last7", "last30", "thisMonth", "lastMonth", "next7", "next30"]
     : ["any", "today", "last7", "last30", "thisMonth", "lastMonth"];
-  const current = presetOf(value, presets);
+  const matched = presetOf(value, presets);
+  const empty = !value.from && !value.to;
+  const [custom, setCustom] = useState(matched === "custom");
+  if (custom && empty) setCustom(false);
+  const current = custom || matched === "custom" ? "custom" : matched;
 
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
@@ -96,7 +103,13 @@ export function DateRangePicker({
         value={current}
         onChange={(event) => {
           const next = event.target.value as Preset | "custom";
-          if (next !== "custom") onChange(presetRange(next));
+          if (next === "custom") {
+            setCustom(true);
+            if (empty) onChange(presetRange("today"));
+            return;
+          }
+          setCustom(false);
+          onChange(presetRange(next));
         }}
         style={{ ...FIELD, paddingInlineEnd: 28 }}
       >
@@ -105,30 +118,32 @@ export function DateRangePicker({
             {tx(preset)}
           </option>
         ))}
-        <option value="custom" disabled={current !== "custom"}>
-          {tx("custom")}
-        </option>
+        <option value="custom">{tx("custom")}</option>
       </select>
-      <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 600, color: "#4a514d" }}>
-        {tx("from")}
-        <input
-          type="date"
-          value={value.from}
-          max={value.to || undefined}
-          onChange={(event) => onChange({ from: event.target.value, to: value.to })}
-          style={FIELD}
-        />
-      </label>
-      <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 600, color: "#4a514d" }}>
-        {tx("to")}
-        <input
-          type="date"
-          value={value.to}
-          min={value.from || undefined}
-          onChange={(event) => onChange({ from: value.from, to: event.target.value })}
-          style={FIELD}
-        />
-      </label>
+      {current === "custom" ? (
+        <>
+          <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 600, color: "#4a514d" }}>
+            {tx("from")}
+            <input
+              type="date"
+              value={value.from}
+              max={value.to || undefined}
+              onChange={(event) => onChange({ from: event.target.value, to: value.to })}
+              style={FIELD}
+            />
+          </label>
+          <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 600, color: "#4a514d" }}>
+            {tx("to")}
+            <input
+              type="date"
+              value={value.to}
+              min={value.from || undefined}
+              onChange={(event) => onChange({ from: value.from, to: event.target.value })}
+              style={FIELD}
+            />
+          </label>
+        </>
+      ) : null}
     </div>
   );
 }

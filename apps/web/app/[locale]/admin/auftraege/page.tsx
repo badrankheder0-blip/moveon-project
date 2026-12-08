@@ -18,7 +18,7 @@ import { useI18n } from "@/lib/i18n/provider";
 
 /**
  * Orders: every booking, newest first, as the admin prototype lists them —
- * status tabs with their counts, a search over name, email, phone, company
+ * one status list with its counts, a search over name, email, phone, company
  * and reference, the table, and the two downloads (Excel and a printable
  * list). `?q=` (the header search) and `?status=` (the overview's links)
  * arrive pre-filled.
@@ -205,7 +205,7 @@ function Orders() {
   const teamOf = (o: OrderRow) => [o.teamName, o.teamArea].filter(Boolean).join(" · ");
   const total = (o: OrderRow) => Number.parseFloat(o.totalGross) || 0;
 
-  const tabs: (OrderStatus | "all")[] = ["all", ...ORDER_STATUSES];
+  const statuses: (OrderStatus | "all")[] = ["all", ...ORDER_STATUSES];
 
   return (
     <section data-screen-label="Orders" style={{ display: "flex", flexDirection: "column", gap: 18 }}>
@@ -220,24 +220,20 @@ function Orders() {
       </div>
 
       <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-          {tabs.map((id) => {
-            const on = status === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                aria-pressed={on}
-                onClick={() => setStatus(id)}
-                style={{ display: "inline-flex", alignItems: "center", gap: 7, minHeight: 36, padding: "0 12px", border: `1px solid ${on ? "#d71635" : "#e3e5de"}`, borderRadius: 6, background: "#ffffff", color: on ? "#252b28" : "#737870", fontSize: 12, fontWeight: on ? 650 : 500 }}
-              >
-                <i style={{ display: "block", width: 6, height: 6, borderRadius: "50%", background: id === "all" ? "#d6d9d1" : STATUS_DOT[id] }} />
-                {id === "all" ? tx("all") : st(id)}
-                <span style={{ fontSize: 11, color: "#92958e", fontVariantNumeric: "tabular-nums" }}>{counts ? counts[id] : ""}</span>
-              </button>
-            );
-          })}
-        </div>
+        <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 600, color: "#4a514d" }}>
+          {tx("col_status")}
+          <select
+            value={status}
+            onChange={(event) => setStatus(statusFrom(event.target.value))}
+            style={{ height: 38, padding: "0 10px", paddingInlineEnd: 28, border: "1px solid #cfd3cb", borderRadius: 6, background: "#ffffff", fontSize: 12.5, color: "#252b28" }}
+          >
+            {statuses.map((id) => (
+              <option key={id} value={id}>
+                {`${id === "all" ? tx("all") : st(id)}${counts ? ` (${counts[id]})` : ""}`}
+              </option>
+            ))}
+          </select>
+        </label>
         <label style={{ flex: "1 1 260px", display: "flex", alignItems: "center", gap: 8, height: 38, padding: "0 12px", border: "1px solid #cfd3cb", borderRadius: 6, background: "#ffffff" }}>
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#737870" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
             <path d="M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.35-4.35" />
