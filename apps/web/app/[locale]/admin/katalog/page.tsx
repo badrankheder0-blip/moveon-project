@@ -5,6 +5,7 @@ import { useMemo, useState, type CSSProperties } from "react";
 
 import { AdminShell, useToast } from "@/app/components/admin/AdminShell";
 import { ExportButton } from "@/app/components/admin/ExportButton";
+import { FilterBar, FilterSelect, SearchField } from "@/app/components/admin/FilterSelect";
 import { defineText, useText } from "@/lib/admin/text";
 import { ApiError, useApi } from "@/lib/api";
 
@@ -63,7 +64,13 @@ const TEXT = defineText({
   active: { de: "Aktiv", en: "Active", ar: "فعّال", tr: "Etkin" },
   add: { de: "Gegenstand hinzufügen", en: "Add item", ar: "إضافة غرض", tr: "Kalem ekle" },
   retire: { de: "Stilllegen", en: "Retire", ar: "إيقاف", tr: "Kullanımdan kaldır" },
-  showRetired: { de: "Stillgelegte zeigen", en: "Show retired", ar: "عرض الأغراض الموقوفة", tr: "Kullanımdan kaldırılanları göster" },
+  fKind: { de: "Art", en: "Type", ar: "النوع", tr: "Tür" },
+  fCategory: { de: "Kategorie", en: "Category", ar: "الفئة", tr: "Kategori" },
+  fAllCategories: { de: "Alle Kategorien", en: "All categories", ar: "كل الفئات", tr: "Tüm kategoriler" },
+  fState: { de: "Status", en: "Status", ar: "الحالة", tr: "Durum" },
+  fActive: { de: "Aktiv", en: "Active", ar: "مفعّلة", tr: "Aktif" },
+  fRetired: { de: "Stillgelegt", en: "Retired", ar: "موقوفة", tr: "Kullanımdan kalkmış" },
+  fAllStates: { de: "Alle", en: "All", ar: "الكل", tr: "Tümü" },
   needName: { de: "Gib einen Namen und eine Kategorie ein.", en: "Enter a name and a category.", ar: "أدخل اسماً وفئة.", tr: "Bir ad ve kategori girin." },
   nameExists: { de: "Diesen Gegenstand gibt es schon in dieser Kategorie.", en: "That item already exists in this category.", ar: "هذا الغرض موجود مسبقاً في هذه الفئة.", tr: "Bu kalem bu kategoride zaten var." },
   badNumber: { de: "Gib einen Betrag mit höchstens zwei Nachkommastellen ein.", en: "Enter an amount with at most two decimals.", ar: "أدخل مبلغاً بخانتين عشريتين كحد أقصى.", tr: "En fazla iki ondalık basamaklı bir tutar girin." },
@@ -103,7 +110,8 @@ export default function CatalogPage() {
 
   const [kind, setKind] = useState<Kind>("furniture");
   const [query, setQuery] = useState("");
-  const [withRetired, setWithRetired] = useState(false);
+  const [state, setState] = useState<"active" | "retired" | "all">("active");
+  const [categoryFilter, setCategoryFilter] = useState("all");
   const [form, setForm] = useState({ name: "", category: "", price: "", volumeM3: "", code: "" });
   const [error, setError] = useState("");
 
@@ -135,10 +143,11 @@ export default function CatalogPage() {
     const needle = query.trim().toLowerCase();
     return items
       .filter((item) => item.kind === kind)
-      .filter((item) => withRetired || item.isActive)
+      .filter((item) => state === "all" || (state === "active" ? item.isActive : !item.isActive))
+      .filter((item) => categoryFilter === "all" || item.category === categoryFilter)
       .filter((item) => !needle || item.name.toLowerCase().includes(needle) || item.category.toLowerCase().includes(needle))
       .sort((a, b) => a.category.localeCompare(b.category) || a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
-  }, [items, kind, query, withRetired]);
+  }, [items, kind, query, state, categoryFilter]);
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["admin", "catalog"] });
 
@@ -243,45 +252,38 @@ export default function CatalogPage() {
           <ExportButton dataset="catalog" filters={{ kind }} title={tx("title")} fileName={`catalogue-${kind}`} />
         </div>
 
-        <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-          <div style={{ display: "flex", gap: 4, padding: 4, background: "#f1f3f5", borderRadius: 999 }}>
-            {kinds.map((entry) => (
-              <button
-                key={entry.value}
-                type="button"
-                onClick={() => setKind(entry.value)}
-                style={{
-                  minHeight: 32,
-                  padding: "0 16px",
-                  border: 0,
-                  borderRadius: 999,
-                  fontSize: 13,
-                  fontWeight: 600,
-                  background: kind === entry.value ? "#ffffff" : "transparent",
-                  color: kind === entry.value ? "#1d2220" : "#737870",
-                  boxShadow: kind === entry.value ? "0 1px 3px #202a2314" : "none",
-                }}
-              >
-                {entry.label}
-              </button>
-            ))}
-          </div>
-
-          <input
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder={tx("searchPh")}
-            aria-label={tx("search")}
-            style={{ ...input, flex: "1 1 220px", maxWidth: 320 }}
+        <FilterBar>
+          <FilterSelect
+            label={tx("fKind")}
+            value={kind}
+            onChange={(next) => {
+              setKind(next);
+              setCategoryFilter("all");
+            }}
+            options={kinds.map((entry) => ({ value: entry.value, label: entry.label, count: items.filter((item) => item.kind === entry.value && item.isActive).length }))}
           />
-
-          <label style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 12.5, color: "#737870" }}>
-            <input type="checkbox" checked={withRetired} onChange={(event) => setWithRetired(event.target.checked)} />
-            {tx("showRetired")}
-          </label>
-
+          <FilterSelect
+            label={tx("fCategory")}
+            value={categoryFilter}
+            onChange={setCategoryFilter}
+            options={[
+              { value: "all", label: tx("fAllCategories") },
+              ...categories.map((category) => ({ value: category, label: category, count: items.filter((item) => item.kind === kind && item.category === category).length })),
+            ]}
+          />
+          <FilterSelect
+            label={tx("fState")}
+            value={state}
+            onChange={setState}
+            options={[
+              { value: "active", label: tx("fActive"), count: items.filter((item) => item.kind === kind && item.isActive).length },
+              { value: "retired", label: tx("fRetired"), count: items.filter((item) => item.kind === kind && !item.isActive).length },
+              { value: "all", label: tx("fAllStates"), count: items.filter((item) => item.kind === kind).length },
+            ]}
+          />
+          <SearchField value={query} onChange={setQuery} placeholder={tx("searchPh")} />
           <span style={{ marginInlineStart: "auto", fontSize: 12.5, color: "#737870" }}>{tx("count", { n: shown.length })}</span>
-        </div>
+        </FilterBar>
 
         <div style={{ ...card, padding: "18px 20px", display: "flex", flexDirection: "column", gap: 10 }}>
           <div style={{ display: "flex", gap: 10, alignItems: "flex-end", flexWrap: "wrap" }}>

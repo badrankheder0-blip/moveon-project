@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { AdminShell } from "@/app/components/admin/AdminShell";
 import { ExportButton } from "@/app/components/admin/ExportButton";
+import { FilterSelect } from "@/app/components/admin/FilterSelect";
 import { ORDER_STATUSES, SERVICE_TEXT, STATUS_DOT, STATUS_TEXT, cityOf, dateTag, dayKey, money, moneyShort, type OrderStatus } from "@/lib/admin/format";
 import { ADMIN_PATHS } from "@/lib/admin/nav";
 import { defineText, useText } from "@/lib/admin/text";
@@ -41,6 +42,10 @@ const TEXT = defineText({
   per_30d: { de: "30 Tage", en: "30 days", ar: "30 يوماً", tr: "30 gün" },
   per_90d: { de: "90 Tage", en: "90 days", ar: "90 يوماً", tr: "90 gün" },
   per_12m: { de: "12 Monate", en: "12 months", ar: "12 شهراً", tr: "12 ay" },
+  per_custom: { de: "Eigener Zeitraum", en: "Custom", ar: "فترة مخصصة", tr: "Özel" },
+  rangeFrom: { de: "Von", en: "From", ar: "من", tr: "Başlangıç" },
+  rangeTo: { de: "Bis", en: "To", ar: "إلى", tr: "Bitiş" },
+  showLabel: { de: "Anzeigen", en: "Show", ar: "العرض", tr: "Göster" },
   periodLabel: { de: "Zeitraum", en: "Period", ar: "الفترة", tr: "Dönem" },
   loadFailed: { de: "Die Statistiken konnten nicht geladen werden.", en: "The statistics could not be loaded.", ar: "تعذّر تحميل الإحصائيات.", tr: "İstatistikler yüklenemedi." },
 
@@ -237,12 +242,31 @@ interface StatOrder {
   vehicleId?: string | null;
 }
 
-type Period = "7d" | "30d" | "90d" | "12m";
-const PERIODS: Period[] = ["7d", "30d", "90d", "12m"];
+type Preset = "7d" | "30d" | "90d" | "12m";
+type Period = Preset | "custom";
+const PERIODS: Period[] = ["7d", "30d", "90d", "12m", "custom"];
 /** What the overview reads: its 13 weeks and 12 calendar months reach that far back. */
-const OVERVIEW_DAYS: Record<Period, number> = { "7d": 7, "30d": 30, "90d": 91, "12m": 366 };
+const OVERVIEW_DAYS: Record<Preset, number> = { "7d": 7, "30d": 30, "90d": 91, "12m": 366 };
 /** The period's days for the report and its export (7..400). */
-const REPORT_DAYS: Record<Period, number> = { "7d": 7, "30d": 30, "90d": 90, "12m": 365 };
+const REPORT_DAYS: Record<Preset, number> = { "7d": 7, "30d": 30, "90d": 90, "12m": 365 };
+
+interface Span {
+  from: Date;
+  to: Date;
+  days: number;
+}
+
+const dayDate = (day: string) => {
+  const [y, m, d] = day.split("-").map(Number);
+  return new Date(y ?? 1970, (m ?? 1) - 1, d ?? 1);
+};
+
+function spanOf(from: string, to: string): Span | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || from > to) return null;
+  const start = dayDate(from);
+  const end = dayDate(to);
+  return { from: start, to: end, days: Math.round((+end - +start) / DAY) + 1 };
+}
 
 const DAY = 864e5;
 const UP = "M7 17 17 7M9 7h8v8";
@@ -302,6 +326,8 @@ function Statistics() {
   const st = useText(STATUS_TEXT);
   const router = useRouter();
   const [period, setPeriod] = useState<Period>("30d");
+  const [customFrom, setCustomFrom] = useState(() => dayKey(new Date(Date.now() - 29 * DAY)));
+  const [customTo, setCustomTo] = useState(() => dayKey(new Date()));
   const [metric, setMetric] = useState<"rev" | "cnt">("rev");
   const [heatMode, setHeatMode] = useState<"booked" | "jobs">("booked");
   // Today's date follows the browser's clock and time zone, so it waits for
@@ -314,17 +340,23 @@ function Statistics() {
   const next = rtl ? "M15 18l-6-6 6-6" : "M9 18l6-6-6-6";
   const href = (path: string) => `/${locale}${path}`;
   const openOrder = (id: string) => router.push(href(`${ADMIN_PATHS.orders}/${id}`));
-  const days = REPORT_DAYS[period];
+  const customSpan = period === "custom" ? spanOf(customFrom, customTo) : null;
+  const preset: Preset = period === "custom" ? "30d" : period;
+  const days = customSpan ? Math.min(400, Math.max(7, customSpan.days)) : REPORT_DAYS[preset];
+  const fetchFrom = customSpan
+    ? dayKey(new Date(Math.min(+customSpan.from - customSpan.days * DAY, +new Date(customSpan.from.getFullYear(), customSpan.from.getMonth() - 1, 1))))
+    : "";
+  const fromQuery = fetchFrom ? `&from=${fetchFrom}` : "";
 
   const overview = useQuery({
-    queryKey: ["admin", "overview", OVERVIEW_DAYS[period]],
-    queryFn: () => sdk.http.get<Overview>(`/api/admin/overview?days=${OVERVIEW_DAYS[period]}`),
+    queryKey: ["admin", "overview", OVERVIEW_DAYS[preset], fetchFrom],
+    queryFn: () => sdk.http.get<Overview>(`/api/admin/overview?days=${OVERVIEW_DAYS[preset]}${fromQuery}`),
     refetchInterval: 30_000,
     placeholderData: (previous) => previous,
   });
   const report = useQuery({
-    queryKey: ["admin", "reports", days],
-    queryFn: () => sdk.http.get<Report>(`/api/admin/reports?days=${days}`),
+    queryKey: ["admin", "reports", days, fetchFrom],
+    queryFn: () => sdk.http.get<Report>(`/api/admin/reports?days=${days}${fromQuery}`),
     refetchInterval: 60_000,
     placeholderData: (previous) => previous,
   });
@@ -343,13 +375,43 @@ function Statistics() {
     type O = (typeof orders)[number];
     const teams = overview.data?.teams ?? report.data?.teams ?? [];
     const vehicles = report.data?.vehicles ?? [];
-    const today = new Date();
+    const today = customSpan ? customSpan.to : new Date();
     const t0 = new Date(today.getFullYear(), today.getMonth(), today.getDate());
 
     // The time buckets: days, weeks or months, as the prototype cuts them.
-    const grain: "day" | "week" | "month" = period === "12m" ? "month" : period === "90d" ? "week" : "day";
+    const grain: "day" | "week" | "month" = customSpan
+      ? customSpan.days > 180
+        ? "month"
+        : customSpan.days > 31
+          ? "week"
+          : "day"
+      : period === "12m"
+        ? "month"
+        : period === "90d"
+          ? "week"
+          : "day";
     const buckets: { a: Date; b: Date; label: string; full: string }[] = [];
-    if (grain === "month") {
+    if (customSpan) {
+      const end = new Date(customSpan.to.getFullYear(), customSpan.to.getMonth(), customSpan.to.getDate() + 1);
+      let a = customSpan.from;
+      while (+a < +end) {
+        const step =
+          grain === "month"
+            ? new Date(a.getFullYear(), a.getMonth() + 1, 1)
+            : grain === "week"
+              ? new Date(a.getFullYear(), a.getMonth(), a.getDate() + 7)
+              : new Date(a.getFullYear(), a.getMonth(), a.getDate() + 1);
+        const b = +step < +end ? step : end;
+        const last = new Date(b.getFullYear(), b.getMonth(), b.getDate() - 1);
+        const short = a.toLocaleDateString(loc, grain === "month" ? { month: "short" } : { day: "numeric", month: "short" });
+        const full =
+          grain === "day"
+            ? a.toLocaleDateString(loc, { weekday: "long", day: "numeric", month: "long" })
+            : `${a.toLocaleDateString(loc, { day: "numeric", month: "short" })} – ${last.toLocaleDateString(loc, { day: "numeric", month: "short", year: "numeric" })}`;
+        buckets.push({ a, b, label: grain === "day" && customSpan.days <= 7 ? a.toLocaleDateString(loc, { weekday: "short" }) : short, full });
+        a = b;
+      }
+    } else if (grain === "month") {
       for (let i = 11; i >= 0; i -= 1) {
         const a = new Date(t0.getFullYear(), t0.getMonth() - i, 1);
         const b = new Date(t0.getFullYear(), t0.getMonth() - i + 1, 1);
@@ -481,7 +543,11 @@ function Statistics() {
     };
 
     // ── Revenue by month (the report's chart): six months, twelve for a year.
-    const NM = period === "12m" ? 12 : 6;
+    const NM = customSpan
+      ? Math.min(12, Math.max(2, (customSpan.to.getFullYear() - customSpan.from.getFullYear()) * 12 + customSpan.to.getMonth() - customSpan.from.getMonth() + 1))
+      : period === "12m"
+        ? 12
+        : 6;
     const months = Array.from({ length: NM }, (_, i) => {
       const d = new Date(today.getFullYear(), today.getMonth() - (NM - 1 - i), 1);
       const key = dayKey(d).slice(0, 7);
@@ -680,7 +746,7 @@ function Statistics() {
       unassignedWeek: week.filter((j) => !j.o.teamId).length,
       curN: cur.length,
     };
-  }, [overview.data, report.data, period, metric, loc, tx, sx, st]);
+  }, [overview.data, report.data, period, customSpan?.days, customFrom, customTo, metric, loc, tx, sx, st]);
 
   const ago = (iso: string) => {
     const minutes = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
@@ -728,15 +794,27 @@ function Statistics() {
           <p>{tx("sub")}</p>
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-          <div className="a-seg" role="group" aria-label={tx("periodLabel")}>
-            {PERIODS.map((p) => (
-              <button key={p} type="button" aria-pressed={period === p} onClick={() => setPeriod(p)}>
-                {tx(`per_${p}`)}
-              </button>
-            ))}
-          </div>
+          <FilterSelect label={tx("periodLabel")} value={period} onChange={setPeriod} options={PERIODS.map((p) => ({ value: p, label: tx(`per_${p}`) }))} />
+          {period === "custom" ? (
+            <>
+              <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 600, color: "#4a514d" }}>
+                {tx("rangeFrom")}
+                <input type="date" value={customFrom} max={customTo || undefined} onChange={(event) => setCustomFrom(event.target.value)} style={{ height: 38, padding: "0 10px", border: "1px solid #cfd3cb", borderRadius: 6, background: "#ffffff", fontSize: 12.5 }} />
+              </label>
+              <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 600, color: "#4a514d" }}>
+                {tx("rangeTo")}
+                <input type="date" value={customTo} min={customFrom || undefined} onChange={(event) => setCustomTo(event.target.value)} style={{ height: 38, padding: "0 10px", border: "1px solid #cfd3cb", borderRadius: 6, background: "#ffffff", fontSize: 12.5 }} />
+              </label>
+            </>
+          ) : null}
           {/* The period's orders; every export waits for the owner's approval (except the owner's). */}
-          <ExportButton dataset="reports" filters={{ days }} title={`${tx("title")} · ${tx(`per_${period}`)}`} fileName={`report-${days}d`} disabled={!report.data} />
+          <ExportButton
+            dataset="reports"
+            filters={customSpan ? { from: customFrom, to: customTo } : { days }}
+            title={`${tx("title")} · ${customSpan ? `${customFrom} – ${customTo}` : tx(`per_${period}`)}`}
+            fileName={customSpan ? `report-${customFrom}-${customTo}` : `report-${days}d`}
+            disabled={!report.data || (period === "custom" && !customSpan)}
+          />
         </div>
       </div>
 
@@ -810,13 +888,7 @@ function Statistics() {
               </span>
             }
             aside={
-              <div className="a-seg is-sm" style={{ background: "transparent" }}>
-                {(["rev", "cnt"] as const).map((m) => (
-                  <button key={m} type="button" aria-pressed={metric === m} onClick={() => setMetric(m)}>
-                    {tx(m === "rev" ? "m_rev" : "m_cnt")}
-                  </button>
-                ))}
-              </div>
+              <FilterSelect label={tx("showLabel")} value={metric} onChange={setMetric} options={[{ value: "rev", label: tx("m_rev") }, { value: "cnt", label: tx("m_cnt") }]} />
             }
             table={view.perfTable}
             toggle={toggle}
@@ -1017,13 +1089,7 @@ function Statistics() {
             title={tx("heatTitle")}
             sub={tx(heatMode === "booked" ? "heatSubBooked" : "heatSubJobs")}
             aside={
-              <div className="a-seg is-sm" style={{ background: "transparent" }}>
-                {(["booked", "jobs"] as const).map((m) => (
-                  <button key={m} type="button" aria-pressed={heatMode === m} onClick={() => setHeatMode(m)}>
-                    {tx(m === "booked" ? "heatBooked" : "heatJobs")}
-                  </button>
-                ))}
-              </div>
+              <FilterSelect label={tx("showLabel")} value={heatMode} onChange={setHeatMode} options={[{ value: "booked", label: tx("heatBooked") }, { value: "jobs", label: tx("heatJobs") }]} />
             }
             table={{
               head: [tx("colDay"), ...heat.cols.map(hourText), tx("total")],

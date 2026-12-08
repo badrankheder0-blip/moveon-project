@@ -4,7 +4,9 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 
 import { AdminShell, useToast } from "@/app/components/admin/AdminShell";
+import { DateRangePicker, inDayRange, type DayRange } from "@/app/components/admin/DateRange";
 import { ExportButton } from "@/app/components/admin/ExportButton";
+import { FilterBar, FilterSelect, SearchField, matchesText } from "@/app/components/admin/FilterSelect";
 import { SERVICE_TEXT, dateTag } from "@/lib/admin/format";
 import { useDrafts } from "@/lib/admin/drafts";
 import { defineText, useText, type TextFn } from "@/lib/admin/text";
@@ -34,6 +36,14 @@ const TEXT = defineText({
   waitingN: { de: "Wartend", en: "Waiting", ar: "بانتظار الموافقة", tr: "Bekleyen" },
   publishedN: { de: "Auf der Website", en: "On the website", ar: "على الموقع", tr: "Web sitesinde" },
   all: { de: "Alle", en: "All", ar: "الكل", tr: "Tümü" },
+  fStatus: { de: "Status", en: "Status", ar: "الحالة", tr: "Durum" },
+  fRating: { de: "Sterne", en: "Stars", ar: "النجوم", tr: "Yıldız" },
+  fAllRatings: { de: "Alle Sterne", en: "All stars", ar: "كل التقييمات", tr: "Tüm yıldızlar" },
+  fStars: { de: "{n} Sterne", en: "{n} stars", ar: "{n} نجوم", tr: "{n} yıldız" },
+  fOneStar: { de: "1 Stern", en: "1 star", ar: "نجمة واحدة", tr: "1 yıldız" },
+  fService: { de: "Leistung", en: "Service", ar: "الخدمة", tr: "Hizmet" },
+  fAllServices: { de: "Alle Leistungen", en: "All services", ar: "كل الخدمات", tr: "Tüm hizmetler" },
+  fSearch: { de: "Kunde, Auftrag oder Text", en: "Customer, order or text", ar: "العميل أو الطلب أو النص", tr: "Müşteri, sipariş veya metin" },
   st_waiting: { de: "Wartend", en: "Waiting", ar: "بانتظار الموافقة", tr: "Bekliyor" },
   st_published: { de: "Veröffentlicht", en: "Published", ar: "منشور", tr: "Yayında" },
   st_hidden: { de: "Ausgeblendet", en: "Hidden", ar: "مخفي", tr: "Gizli" },
@@ -101,6 +111,10 @@ export default function ReviewsPage() {
   const loc = dateTag(locale);
   const canModerate = can("reviews.moderate");
   const [filter, setFilter] = useState<"all" | Status>("all");
+  const [rating, setRating] = useState<"all" | "5" | "4" | "3" | "2" | "1">("all");
+  const [service, setService] = useState("all");
+  const [query, setQuery] = useState("");
+  const [range, setRange] = useState<DayRange>({ from: "", to: "" });
 
   const reviews = useQuery({
     queryKey: ["admin", "reviews"],
@@ -120,17 +134,25 @@ export default function ReviewsPage() {
       { label: tx("waitingN"), value: String(list.filter((x) => x.status === "waiting").length) },
       { label: tx("publishedN"), value: String(published.length) },
     ];
+    const matching = list.filter(
+      (x) =>
+        (rating === "all" || String(x.r.rating) === rating) &&
+        (service === "all" || x.r.serviceType === service) &&
+        inDayRange(x.r.createdAt, range) &&
+        matchesText(query, x.r.customerName, x.r.orderReference, x.r.comment, x.r.adminReply),
+    );
     const tabs = (["all", "waiting", "published", "hidden"] as const).map((key) => ({
       key,
       label: key === "all" ? tx("all") : tx(`st_${key}`),
-      n: key === "all" ? list.length : list.filter((x) => x.status === key).length,
+      n: key === "all" ? matching.length : matching.filter((x) => x.status === key).length,
     }));
-    const cards = list
+    const services = [...new Set(list.map((x) => x.r.serviceType))].filter(Boolean);
+    const cards = matching
       .filter((x) => filter === "all" || x.status === filter)
       .sort((a, b) => (a.status === "waiting" ? 0 : 1) - (b.status === "waiting" ? 0 : 1) || b.r.createdAt.localeCompare(a.r.createdAt));
-    return { kpis, tabs, cards };
+    return { kpis, tabs, cards, services, list };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [reviews.data, drafts.drafts, filter, tx]);
+  }, [reviews.data, drafts.drafts, filter, rating, service, query, range, tx]);
 
   /** Drafts the change, or drops the draft when it would change nothing. */
   const moderate = async (review: Review, next: Moderation) => {
@@ -168,23 +190,33 @@ export default function ReviewsPage() {
         </div>
 
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-            {view.tabs.map((tab) => {
-              const on = filter === tab.key;
-              return (
-                <button
-                  key={tab.key}
-                  type="button"
-                  aria-pressed={on}
-                  onClick={() => setFilter(tab.key)}
-                  style={{ display: "inline-flex", alignItems: "center", gap: 7, whiteSpace: "nowrap", minHeight: 34, padding: "0 13px", border: `1px solid ${on ? "#252b28" : "#e3e5de"}`, borderRadius: 999, background: on ? "#252b28" : "#ffffff", color: on ? "#ffffff" : "#4a514d", fontSize: 12, fontWeight: 600 }}
-                >
-                  {tab.label}
-                  <span style={{ fontSize: 11, opacity: 0.7 }}>{tab.n}</span>
-                </button>
-              );
-            })}
-          </div>
+          <FilterBar>
+            <FilterSelect label={tx("fStatus")} value={filter} onChange={setFilter} options={view.tabs.map((tab) => ({ value: tab.key, label: tab.label, count: tab.n }))} />
+            <FilterSelect
+              label={tx("fRating")}
+              value={rating}
+              onChange={setRating}
+              options={[
+                { value: "all", label: tx("fAllRatings") },
+                ...(["5", "4", "3", "2", "1"] as const).map((value) => ({
+                  value,
+                  label: value === "1" ? tx("fOneStar") : tx("fStars", { n: value }),
+                  count: view.list.filter((x) => String(x.r.rating) === value).length,
+                })),
+              ]}
+            />
+            <FilterSelect
+              label={tx("fService")}
+              value={service}
+              onChange={setService}
+              options={[
+                { value: "all", label: tx("fAllServices") },
+                ...view.services.map((value) => ({ value, label: value in SERVICE_TEXT ? sx(value as keyof typeof SERVICE_TEXT) : value, count: view.list.filter((x) => x.r.serviceType === value).length })),
+              ]}
+            />
+            <SearchField value={query} onChange={setQuery} placeholder={tx("fSearch")} />
+            <DateRangePicker value={range} onChange={setRange} />
+          </FilterBar>
           <small style={{ fontSize: 12, color: "#737870" }}>{tx("note")}</small>
         </div>
 

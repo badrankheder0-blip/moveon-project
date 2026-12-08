@@ -5,7 +5,9 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState, type CSSProperties } from "react";
 
 import { AdminShell, useToast } from "@/app/components/admin/AdminShell";
+import { DateRangePicker, inDayRange, type DayRange } from "@/app/components/admin/DateRange";
 import { ExportButton } from "@/app/components/admin/ExportButton";
+import { FilterBar, FilterSelect, SearchField, matchesText } from "@/app/components/admin/FilterSelect";
 
 import { InvoiceImport } from "./InvoiceImport";
 import { downloadFrom, useMyApprovals, type ApprovalAnswer } from "@/lib/admin/approvals";
@@ -45,6 +47,12 @@ const TEXT = defineText({
   kPaidMonth: { de: "Bezahlt diesen Monat", en: "Paid this month", ar: "مدفوع هذا الشهر", tr: "Bu ay ödenen" },
   kReady: { de: "Bereit zur Abrechnung", en: "Ready to invoice", ar: "جاهزة للفوترة", tr: "Faturalanmaya hazır" },
   all: { de: "Alle", en: "All", ar: "الكل", tr: "Tümü" },
+  fStatus: { de: "Status", en: "Status", ar: "الحالة", tr: "Durum" },
+  fDate: { de: "Datum", en: "Date", ar: "التاريخ", tr: "Tarih" },
+  fIssued: { de: "Rechnungsdatum", en: "Invoice date", ar: "تاريخ الفاتورة", tr: "Fatura tarihi" },
+  fDue: { de: "Fälligkeit", en: "Due date", ar: "تاريخ الاستحقاق", tr: "Vade tarihi" },
+  fSearch: { de: "Nummer, Kunde, Firma, E-Mail oder Auftrag", en: "Number, customer, company, email or order", ar: "الرقم أو العميل أو الشركة أو البريد أو الطلب", tr: "Numara, müşteri, şirket, e-posta veya sipariş" },
+  fNone: { de: "Keine Rechnung passt zu diesen Filtern.", en: "No invoice matches these filters.", ar: "لا توجد فاتورة تطابق هذه الفلاتر.", tr: "Bu filtrelere uyan fatura yok." },
   st_draft: { de: "Entwurf", en: "Draft", ar: "مسودة", tr: "Taslak" },
   st_sent: { de: "Versendet", en: "Sent", ar: "مرسلة", tr: "Gönderildi" },
   st_overdue: { de: "Überfällig", en: "Overdue", ar: "متأخرة", tr: "Gecikmiş" },
@@ -140,7 +148,7 @@ interface InvoiceSettings {
   present: string[];
 }
 
-type Filter = "all" | "draft" | "sent" | "overdue" | "paid";
+type Filter = "all" | "draft" | "sent" | "overdue" | "paid" | "cancelled";
 
 /** A failure whose message is already the words to show. */
 class Notice extends Error {}
@@ -182,6 +190,9 @@ function Invoices() {
   const canWrite = can("payments.write");
 
   const [filter, setFilter] = useState<Filter>("all");
+  const [query, setQuery] = useState("");
+  const [dateBy, setDateBy] = useState<"issued" | "due">("issued");
+  const [range, setRange] = useState<DayRange>({ from: "", to: "" });
   const [busy, setBusy] = useState<string | null>(null);
 
   const months = useMemo(() => {
@@ -342,18 +353,23 @@ function Invoices() {
       { label: tx("kReady"), value: String(readyOrders.length), fg: "#252b28" },
     ];
 
-    const tabs = (["all", "draft", "sent", "overdue", "paid"] as Filter[]).map((key) => ({
+    const matching = all.filter(
+      (inv) =>
+        inDayRange(dateBy === "issued" ? inv.issueDate : inv.dueDate, range) &&
+        matchesText(query, inv.number, inv.customer.name, inv.customer.company, inv.customer.email, inv.orderReference),
+    );
+    const tabs = (["all", "draft", "sent", "overdue", "paid", "cancelled"] as Filter[]).map((key) => ({
       key,
       label: key === "all" ? tx("all") : tx(`st_${key}`),
-      n: key === "all" ? all.length : all.filter((inv) => inv.status === key).length,
+      n: key === "all" ? matching.length : matching.filter((inv) => inv.status === key).length,
     }));
 
-    const rows = all
+    const rows = matching
       .filter((inv) => filter === "all" || inv.status === filter)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
     return { kpis, tabs, rows, ready: readyOrders.slice(0, 8) };
-  }, [list.data, ready.data, filter, tx]);
+  }, [list.data, ready.data, filter, tx, query, dateBy, range]);
 
   const data = settings.data;
   const mayEdit = canWrite && can("theme.write");
@@ -429,22 +445,21 @@ function Invoices() {
       </div>
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,340px),1fr))", gap: 16, alignItems: "start" }}>
-        <div style={{ gridColumn: "1/-1", display: "flex", gap: 6, flexWrap: "wrap" }}>
-          {view.tabs.map((tab) => {
-            const on = filter === tab.key;
-            return (
-              <button
-                key={tab.key}
-                type="button"
-                aria-pressed={on}
-                onClick={() => setFilter(tab.key)}
-                style={{ display: "inline-flex", alignItems: "center", gap: 7, whiteSpace: "nowrap", minHeight: 34, padding: "0 13px", border: `1px solid ${on ? "#252b28" : "#e3e5de"}`, borderRadius: 999, background: on ? "#252b28" : "#ffffff", color: on ? "#ffffff" : "#4a514d", fontSize: 12, fontWeight: 600 }}
-              >
-                {tab.label}
-                <span style={{ fontSize: 11, opacity: 0.7 }}>{tab.n}</span>
-              </button>
-            );
-          })}
+        <div style={{ gridColumn: "1/-1" }}>
+          <FilterBar>
+            <FilterSelect label={tx("fStatus")} value={filter} onChange={setFilter} options={view.tabs.map((tab) => ({ value: tab.key, label: tab.label, count: tab.n }))} />
+            <SearchField value={query} onChange={setQuery} placeholder={tx("fSearch")} />
+            <FilterSelect
+              label={tx("fDate")}
+              value={dateBy}
+              onChange={setDateBy}
+              options={[
+                { value: "issued", label: tx("fIssued") },
+                { value: "due", label: tx("fDue") },
+              ]}
+            />
+            <DateRangePicker value={range} onChange={setRange} future={dateBy === "due"} />
+          </FilterBar>
         </div>
 
         <div style={{ ...card, gridColumn: "1/-1", overflow: "hidden" }}>
@@ -522,7 +537,7 @@ function Invoices() {
             );
           })}
 
-          {!list.isLoading && view.rows.length === 0 ? <p style={{ padding: "40px 20px", textAlign: "center", color: "#737870", fontSize: 13 }}>{tx("none")}</p> : null}
+          {!list.isLoading && view.rows.length === 0 ? <p style={{ padding: "40px 20px", textAlign: "center", color: "#737870", fontSize: 13 }}>{tx((list.data?.invoices.length ?? 0) > 0 ? "fNone" : "none")}</p> : null}
         </div>
 
         {view.ready.length > 0 ? (

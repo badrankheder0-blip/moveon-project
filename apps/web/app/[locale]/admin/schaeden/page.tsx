@@ -5,7 +5,9 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 
 import { AdminShell, useToast } from "@/app/components/admin/AdminShell";
+import { DateRangePicker, inDayRange, type DayRange } from "@/app/components/admin/DateRange";
 import { ExportButton } from "@/app/components/admin/ExportButton";
+import { FilterBar, FilterSelect, SearchField, matchesText } from "@/app/components/admin/FilterSelect";
 import { dateTag, money } from "@/lib/admin/format";
 import { ADMIN_PATHS } from "@/lib/admin/nav";
 import { defineText, useText, type TextFn } from "@/lib/admin/text";
@@ -37,6 +39,13 @@ const TEXT = defineText({
   claimed: { de: "Gefordert", en: "Claimed", ar: "المطالَب به", tr: "Talep edilen" },
   approved: { de: "Bewilligt", en: "Approved", ar: "الموافَق عليه", tr: "Onaylanan" },
   all: { de: "Alle", en: "All", ar: "الكل", tr: "Tümü" },
+  fStatus: { de: "Status", en: "Status", ar: "الحالة", tr: "Durum" },
+  fSource: { de: "Gemeldet über", en: "Reported via", ar: "مصدر البلاغ", tr: "Bildirim kaynağı" },
+  fSolution: { de: "Lösung", en: "Solution", ar: "الحل", tr: "Çözüm" },
+  fAllSources: { de: "Alle Quellen", en: "All sources", ar: "كل المصادر", tr: "Tüm kaynaklar" },
+  fAllSolutions: { de: "Alle Lösungen", en: "All solutions", ar: "كل الحلول", tr: "Tüm çözümler" },
+  fSearch: { de: "Gegenstand, Kunde, Auftrag oder Beschreibung", en: "Item, customer, order or description", ar: "الغرض أو العميل أو الطلب أو الوصف", tr: "Eşya, müşteri, sipariş veya açıklama" },
+  fNone: { de: "Kein Fall passt zu diesen Filtern.", en: "No case matches these filters.", ar: "لا توجد حالة تطابق هذه الفلاتر.", tr: "Bu filtrelere uyan dosya yok." },
   st_reported: { de: "Gemeldet", en: "Reported", ar: "تم الإبلاغ", tr: "Bildirildi" },
   st_checking: { de: "In Prüfung", en: "Checking", ar: "قيد المراجعة", tr: "İnceleniyor" },
   st_insurer: { de: "Bei der Versicherung", en: "With insurer", ar: "لدى شركة التأمين", tr: "Sigortada" },
@@ -147,6 +156,10 @@ export default function DamageCasesPage() {
   const canUpload = can("content.write") || can("theme.write");
 
   const [filter, setFilter] = useState<"all" | Status>("all");
+  const [sourceFilter, setSourceFilter] = useState<"all" | Source>("all");
+  const [solutionFilter, setSolutionFilter] = useState<"all" | Solution>("all");
+  const [query, setQuery] = useState("");
+  const [range, setRange] = useState<DayRange>({ from: "", to: "" });
   const [selected, setSelected] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
 
@@ -196,16 +209,21 @@ export default function DamageCasesPage() {
     ];
     // The prototype (v11) has no "Rejected" tab; it appears only once there is
     // a rejected case, which would otherwise be findable only under "All".
-    const tabs = (["all", ...STATUSES] as const)
-      .map((key) => ({
-        key,
-        label: key === "all" ? tx("all") : tx(`st_${key}`),
-        n: key === "all" ? list.length : list.filter((c) => c.status === key).length,
-      }))
-      .filter((tab) => tab.key !== "rejected" || tab.n > 0 || filter === "rejected");
-    const rows = list.filter((c) => filter === "all" || c.status === filter);
+    const matching = list.filter(
+      (c) =>
+        (sourceFilter === "all" || c.source === sourceFilter) &&
+        (solutionFilter === "all" || (c.solution ?? "none") === solutionFilter) &&
+        inDayRange(c.createdAt, range) &&
+        matchesText(query, c.item, c.customerName, c.orderReference, c.description),
+    );
+    const tabs = (["all", ...STATUSES] as const).map((key) => ({
+      key,
+      label: key === "all" ? tx("all") : tx(`st_${key}`),
+      n: key === "all" ? matching.length : matching.filter((c) => c.status === key).length,
+    }));
+    const rows = matching.filter((c) => filter === "all" || c.status === filter);
     return { kpis, tabs, rows };
-  }, [list, filter, tx]);
+  }, [list, filter, sourceFilter, solutionFilter, query, range, tx]);
 
   const fd = (iso: string) => new Date(iso).toLocaleDateString(loc, { day: "numeric", month: "short" });
   const save = (body: Record<string, unknown>) => current && patch.mutate({ id: current.id, body });
@@ -253,23 +271,23 @@ export default function DamageCasesPage() {
           ))}
         </div>
 
-        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-          {view.tabs.map((tab) => {
-            const on = filter === tab.key;
-            return (
-              <button
-                key={tab.key}
-                type="button"
-                aria-pressed={on}
-                onClick={() => setFilter(tab.key)}
-                style={{ display: "inline-flex", alignItems: "center", gap: 7, whiteSpace: "nowrap", minHeight: 34, padding: "0 13px", border: `1px solid ${on ? "#252b28" : "#e3e5de"}`, borderRadius: 999, background: on ? "#252b28" : "#ffffff", color: on ? "#ffffff" : "#4a514d", fontSize: 12, fontWeight: 600 }}
-              >
-                {tab.label}
-                <span style={{ fontSize: 11, opacity: 0.7 }}>{tab.n}</span>
-              </button>
-            );
-          })}
-        </div>
+        <FilterBar>
+          <FilterSelect label={tx("fStatus")} value={filter} onChange={setFilter} options={view.tabs.map((tab) => ({ value: tab.key, label: tab.label, count: tab.n }))} />
+          <FilterSelect
+            label={tx("fSource")}
+            value={sourceFilter}
+            onChange={setSourceFilter}
+            options={[{ value: "all", label: tx("fAllSources") }, ...SOURCES.map((value) => ({ value, label: tx(`src_${value}`), count: list.filter((c) => c.source === value).length }))]}
+          />
+          <FilterSelect
+            label={tx("fSolution")}
+            value={solutionFilter}
+            onChange={setSolutionFilter}
+            options={[{ value: "all", label: tx("fAllSolutions") }, ...SOLUTIONS.map((value) => ({ value, label: tx(`so_${value}`), count: list.filter((c) => (c.solution ?? "none") === value).length }))]}
+          />
+          <SearchField value={query} onChange={setQuery} placeholder={tx("fSearch")} />
+          <DateRangePicker value={range} onChange={setRange} />
+        </FilterBar>
 
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 340px), 1fr))", gap: 16, alignItems: "start" }}>
           <div style={{ ...card, padding: 8, display: "flex", flexDirection: "column", gap: 6 }}>
@@ -310,7 +328,7 @@ export default function DamageCasesPage() {
                     </button>
                   );
                 })}
-            {!claims.isLoading && view.rows.length === 0 ? <p style={{ padding: "30px 12px", textAlign: "center", color: "#737870", fontSize: 13 }}>{tx("none")}</p> : null}
+            {!claims.isLoading && view.rows.length === 0 ? <p style={{ padding: "30px 12px", textAlign: "center", color: "#737870", fontSize: 13 }}>{tx(list.length > 0 ? "fNone" : "none")}</p> : null}
           </div>
 
           <div style={{ ...card, padding: "18px 20px", display: "flex", flexDirection: "column", gap: 14 }}>

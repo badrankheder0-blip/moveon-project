@@ -5,7 +5,9 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
 import { AdminShell, useToast } from "@/app/components/admin/AdminShell";
+import { DateRangePicker, inDayRange, type DayRange } from "@/app/components/admin/DateRange";
 import { ExportButton } from "@/app/components/admin/ExportButton";
+import { FilterBar, FilterSelect, SearchField, matchesText } from "@/app/components/admin/FilterSelect";
 import { SERVICE_TEXT, dateTag, dayKey, euroDe, money } from "@/lib/admin/format";
 import { ADMIN_PATHS } from "@/lib/admin/nav";
 import { defineText, useText } from "@/lib/admin/text";
@@ -43,6 +45,11 @@ const TEXT = defineText({
   kVisits: { de: "Besichtigungen in den nächsten 7 Tagen", en: "Site visits in the next 7 days", ar: "معاينات خلال الأيام الـ7 القادمة", tr: "Önümüzdeki 7 gündeki keşifler" },
   kRate: { de: "Annahmequote", en: "Acceptance rate", ar: "نسبة القبول", tr: "Kabul oranı" },
   all: { de: "Alle offenen", en: "All open", ar: "كل العروض المفتوحة", tr: "Tüm açık" },
+  fStatus: { de: "Status", en: "Status", ar: "الحالة", tr: "Durum" },
+  fType: { de: "Art", en: "Type", ar: "النوع", tr: "Tür" },
+  fTypeAll: { de: "Alle Arten", en: "All types", ar: "كل الأنواع", tr: "Tüm türler" },
+  fSearch: { de: "Nummer, Name, Firma, E-Mail oder Adresse", en: "Number, name, company, email or address", ar: "الرقم أو الاسم أو الشركة أو البريد أو العنوان", tr: "Numara, ad, şirket, e-posta veya adres" },
+  fNone: { de: "Kein Angebot passt zu diesen Filtern.", en: "No quote matches these filters.", ar: "لا يوجد عرض يطابق هذه الفلاتر.", tr: "Bu filtrelere uyan teklif yok." },
   s_request: { de: "Anfrage", en: "Request", ar: "استفسار", tr: "Talep" },
   s_visit: { de: "Besichtigung", en: "Site visit", ar: "معاينة", tr: "Keşif" },
   s_sent: { de: "Angebot gesendet", en: "Quote sent", ar: "أُرسل العرض", tr: "Teklif gönderildi" },
@@ -258,6 +265,9 @@ function Quotes() {
   const mayWrite = can("orders.write");
 
   const [tab, setTab] = useState<Tab>("all");
+  const [typeFilter, setTypeFilter] = useState<"all" | CustomerType>("all");
+  const [query, setQuery] = useState("");
+  const [range, setRange] = useState<DayRange>({ from: "", to: "" });
   const [selId, setSelId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [choosing, setChoosing] = useState(false);
@@ -375,7 +385,13 @@ function Quotes() {
     ...STAGES.map((s) => ({ key: s as Tab, label: tx(`s_${s}`) })),
     { key: "declined", label: tx("s_declined") },
   ];
-  const rows = quotes.filter((q) => inTab(q, tab));
+  const filtered = quotes.filter(
+    (q) =>
+      (typeFilter === "all" || q.customerType === typeFilter) &&
+      inDayRange(q.createdAt, range) &&
+      matchesText(query, q.number, q.customerName, q.company, q.customerEmail, q.customerPhone, q.address),
+  );
+  const rows = filtered.filter((q) => inTab(q, tab));
   const sel = quotes.find((q) => q.id === selId) ?? null;
   const fd = (day: string) => new Date(`${day}T12:00:00`).toLocaleDateString(loc, { weekday: "short", day: "numeric", month: "short" });
 
@@ -442,23 +458,21 @@ function Quotes() {
         ))}
       </div>
 
-      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-        {tabs.map((t) => {
-          const on = tab === t.key;
-          return (
-            <button
-              key={t.key}
-              type="button"
-              aria-pressed={on}
-              onClick={() => setTab(t.key)}
-              style={{ display: "inline-flex", alignItems: "center", gap: 7, whiteSpace: "nowrap", minHeight: 34, padding: "0 13px", border: `1px solid ${on ? "#252b28" : "#e3e5de"}`, borderRadius: 999, background: on ? "#252b28" : "#ffffff", color: on ? "#ffffff" : "#4a514d", fontSize: 12, fontWeight: 600 }}
-            >
-              {t.label}
-              <span style={{ fontSize: 11, opacity: 0.7 }}>{quotes.filter((q) => inTab(q, t.key)).length}</span>
-            </button>
-          );
-        })}
-      </div>
+      <FilterBar>
+        <FilterSelect label={tx("fStatus")} value={tab} onChange={setTab} options={tabs.map((t) => ({ value: t.key, label: t.label, count: filtered.filter((q) => inTab(q, t.key)).length }))} />
+        <FilterSelect
+          label={tx("fType")}
+          value={typeFilter}
+          onChange={setTypeFilter}
+          options={[
+            { value: "all", label: tx("fTypeAll") },
+            { value: "private", label: tx("t_private"), count: quotes.filter((q) => q.customerType === "private").length },
+            { value: "business", label: tx("t_business"), count: quotes.filter((q) => q.customerType === "business").length },
+          ]}
+        />
+        <SearchField value={query} onChange={setQuery} placeholder={tx("fSearch")} />
+        <DateRangePicker value={range} onChange={setRange} />
+      </FilterBar>
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,360px),1fr))", gap: 16, alignItems: "start" }}>
         <div style={{ ...card, padding: 8, display: "flex", flexDirection: "column", gap: 6 }}>
@@ -494,7 +508,7 @@ function Quotes() {
                   </button>
                 );
               })}
-          {!list.isLoading && rows.length === 0 ? <p style={{ padding: "30px 12px", textAlign: "center", color: "#737870", fontSize: 13 }}>{tx("none")}</p> : null}
+          {!list.isLoading && rows.length === 0 ? <p style={{ padding: "30px 12px", textAlign: "center", color: "#737870", fontSize: 13 }}>{tx(quotes.length > 0 ? "fNone" : "none")}</p> : null}
         </div>
 
         <div style={{ ...card, padding: "18px 20px", display: "flex", flexDirection: "column", gap: 18 }}>

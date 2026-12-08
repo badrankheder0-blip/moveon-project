@@ -213,7 +213,11 @@ const orders: Dataset = {
   },
 };
 
-const reportFilters = z.object({ days: z.coerce.number().int().min(7).max(400) });
+const reportFilters = z.object({
+  days: z.coerce.number().int().min(7).max(400).optional(),
+  from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+});
 
 const reports: Dataset = {
   page: "reports",
@@ -229,8 +233,9 @@ const reports: Dataset = {
     { key: "total", label: w("Gesamt", "Total", "الإجمالي", "Toplam"), type: "money" },
   ],
   async rows(filters, lang) {
-    const { days } = reportFilters.parse(filters);
-    const since = new Date(Date.now() - days * 864e5);
+    const { days, from, to } = reportFilters.parse(filters);
+    const since = from ? new Date(`${from}T00:00:00Z`) : new Date(Date.now() - (days ?? 30) * 864e5);
+    const until = to ? new Date(new Date(`${to}T00:00:00Z`).getTime() + 864e5) : null;
     const rows = await db
       .select({
         reference: schema.orders.reference,
@@ -242,7 +247,7 @@ const reports: Dataset = {
         totalGross: schema.orders.totalGross,
       })
       .from(schema.orders)
-      .where(gte(schema.orders.createdAt, since))
+      .where(until ? and(gte(schema.orders.createdAt, since), lt(schema.orders.createdAt, until)) : gte(schema.orders.createdAt, since))
       .orderBy(desc(schema.orders.createdAt))
       .limit(EXPORT_MAX_ROWS + 1);
     return rows.map((o) => ({

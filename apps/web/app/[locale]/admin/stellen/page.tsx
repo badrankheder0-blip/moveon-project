@@ -5,6 +5,7 @@ import { useEffect, useState, type CSSProperties } from "react";
 
 import { AdminShell, useToast } from "@/app/components/admin/AdminShell";
 import { ExportButton } from "@/app/components/admin/ExportButton";
+import { FilterBar, FilterSelect, SearchField, matchesText } from "@/app/components/admin/FilterSelect";
 import { dateTag } from "@/lib/admin/format";
 import { defineText, useText, type TextFn } from "@/lib/admin/text";
 import { useApi } from "@/lib/api";
@@ -44,6 +45,18 @@ const TEXT = defineText({
   colActive: { de: "Online", en: "Live", ar: "منشورة", tr: "Yayında" },
   colApps: { de: "Bewerbungen", en: "Applications", ar: "طلبات التوظيف", tr: "Başvurular" },
   full_time: { de: "Vollzeit", en: "Full-time", ar: "دوام كامل", tr: "Tam zamanlı" },
+  lState: { de: "Status", en: "Status", ar: "الحالة", tr: "Durum" },
+  lAll: { de: "Alle", en: "All", ar: "الكل", tr: "Tümü" },
+  lOnline: { de: "Online", en: "Online", ar: "منشورة", tr: "Yayında" },
+  lPaused: { de: "Pausiert", en: "Paused", ar: "موقوفة", tr: "Duraklatıldı" },
+  lType: { de: "Art", en: "Type", ar: "النوع", tr: "Tür" },
+  lPlace: { de: "Ort", en: "Place", ar: "المكان", tr: "Yer" },
+  lApps: { de: "Bewerbungen", en: "Applications", ar: "الطلبات", tr: "Başvurular" },
+  lWithNew: { de: "Mit neuen Bewerbungen", en: "With new applications", ar: "فيها طلبات جديدة", tr: "Yeni başvurusu olan" },
+  lWithAny: { de: "Mit Bewerbungen", en: "With applications", ar: "فيها طلبات", tr: "Başvurusu olan" },
+  lWithout: { de: "Ohne Bewerbungen", en: "Without applications", ar: "بلا طلبات", tr: "Başvurusu olmayan" },
+  lSearch: { de: "Titel oder Text", en: "Title or text", ar: "العنوان أو النص", tr: "Başlık veya metin" },
+  lNone: { de: "Keine Stelle passt zu diesen Filtern.", en: "No job matches these filters.", ar: "لا توجد وظيفة تطابق هذه الفلاتر.", tr: "Bu filtrelere uyan ilan yok." },
   part_time: { de: "Teilzeit", en: "Part-time", ar: "دوام جزئي", tr: "Yarı zamanlı" },
   mini_job: { de: "Minijob", en: "Mini-job", ar: "ميني جوب", tr: "Mini iş" },
   newN: { de: "{n} neu", en: "{n} new", ar: "{n} جديد", tr: "{n} yeni" },
@@ -159,6 +172,11 @@ export default function JobsAdminPage() {
   const [busy, setBusy] = useState(false);
   const [selected, setSelected] = useState<{ id: string; title: string } | null>(null);
   const [openApp, setOpenApp] = useState<string | null>(null);
+  const [stateFilter, setStateFilter] = useState<"all" | "online" | "paused">("all");
+  const [typeFilter, setTypeFilter] = useState<"all" | EmploymentType>("all");
+  const [placeFilter, setPlaceFilter] = useState("all");
+  const [appsFilter, setAppsFilter] = useState<"all" | "new" | "any" | "none">("all");
+  const [query, setQuery] = useState("");
 
   const jobs = useQuery({
     queryKey: ["admin", "jobs"],
@@ -224,7 +242,16 @@ export default function JobsAdminPage() {
     }
   };
 
-  const items = jobs.data?.items ?? [];
+  const allJobs = jobs.data?.items ?? [];
+  const places = [...new Set(allJobs.map((job) => job.location.trim()).filter(Boolean))].sort();
+  const matching = allJobs.filter(
+    (job) =>
+      (typeFilter === "all" || job.employmentType === typeFilter) &&
+      (placeFilter === "all" || job.location.trim() === placeFilter) &&
+      (appsFilter === "all" || (appsFilter === "new" ? job.unread > 0 : appsFilter === "any" ? job.applications > 0 : job.applications === 0)) &&
+      matchesText(query, job.title, job.summary, job.location),
+  );
+  const items = matching.filter((job) => stateFilter === "all" || (stateFilter === "online" ? job.isActive : !job.isActive));
 
   return (
     <AdminShell view="jobs">
@@ -240,6 +267,43 @@ export default function JobsAdminPage() {
         </div>
 
         {jobs.isError ? <div className="a-note is-error">{tx("loadFailed")}</div> : null}
+
+        <FilterBar>
+          <FilterSelect
+            label={tx("lState")}
+            value={stateFilter}
+            onChange={setStateFilter}
+            options={[
+              { value: "all", label: tx("lAll"), count: matching.length },
+              { value: "online", label: tx("lOnline"), count: matching.filter((job) => job.isActive).length },
+              { value: "paused", label: tx("lPaused"), count: matching.filter((job) => !job.isActive).length },
+            ]}
+          />
+          <FilterSelect
+            label={tx("lType")}
+            value={typeFilter}
+            onChange={setTypeFilter}
+            options={[{ value: "all", label: tx("lAll") }, ...TYPES.map((value) => ({ value, label: tx(value), count: allJobs.filter((job) => job.employmentType === value).length }))]}
+          />
+          <FilterSelect
+            label={tx("lPlace")}
+            value={placeFilter}
+            onChange={setPlaceFilter}
+            options={[{ value: "all", label: tx("lAll") }, ...places.map((value) => ({ value, label: value, count: allJobs.filter((job) => job.location.trim() === value).length }))]}
+          />
+          <FilterSelect
+            label={tx("lApps")}
+            value={appsFilter}
+            onChange={setAppsFilter}
+            options={[
+              { value: "all", label: tx("lAll") },
+              { value: "new", label: tx("lWithNew"), count: allJobs.filter((job) => job.unread > 0).length },
+              { value: "any", label: tx("lWithAny"), count: allJobs.filter((job) => job.applications > 0).length },
+              { value: "none", label: tx("lWithout"), count: allJobs.filter((job) => job.applications === 0).length },
+            ]}
+          />
+          <SearchField value={query} onChange={setQuery} placeholder={tx("lSearch")} />
+        </FilterBar>
 
         <div className="a-card is-flush">
           <div className="a-table-wrap">
@@ -322,7 +386,7 @@ export default function JobsAdminPage() {
               </tbody>
             </table>
           </div>
-          {!jobs.isLoading && !items.length ? <p className="a-empty" style={{ padding: 22 }}>{tx("none")}</p> : null}
+          {!jobs.isLoading && !items.length ? <p className="a-empty" style={{ padding: 22 }}>{tx(allJobs.length ? "lNone" : "none")}</p> : null}
         </div>
 
         {jobs.data?.deleted.length ? (

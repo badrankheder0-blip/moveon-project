@@ -56,6 +56,7 @@ adminRouter.get(
 const overviewQuery = z.object({
   /** How far back the period starts, in days; the previous period doubles it. */
   days: z.coerce.number().int().min(7).max(400).default(30),
+  from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
 });
 
 /** "2026-10-25" for a Date, in UTC, the way `date` columns compare. */
@@ -68,10 +69,10 @@ adminRouter.get(
   requireAnyPermission("orders.read", "payments.read"),
   validate({ query: overviewQuery }),
   asyncHandler(async (req, res) => {
-    const { days } = validatedQuery<z.infer<typeof overviewQuery>>(req);
+    const { days, from: since } = validatedQuery<z.infer<typeof overviewQuery>>(req);
     const today = new Date();
     // The period and the one before it, so every card can show its change.
-    const from = new Date(today.getTime() - 2 * (days + 1) * 864e5);
+    const from = since ? new Date(`${since}T00:00:00Z`) : new Date(today.getTime() - 2 * (days + 1) * 864e5);
     const soon = new Date(today.getTime() + 15 * 864e5);
 
     const rows = await db

@@ -25,6 +25,7 @@ reportsRouter.use(requireAuth);
 
 const reportQuery = z.object({
   days: z.coerce.number().int().min(7).max(400).default(90),
+  from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
 });
 
 /** "2026-10-25" for a Date, in UTC, the way `date` columns compare. */
@@ -35,8 +36,8 @@ reportsRouter.get(
   requirePermission("payments.read"),
   validate({ query: reportQuery }),
   asyncHandler(async (req, res) => {
-    const { days } = validatedQuery<z.infer<typeof reportQuery>>(req);
-    res.json(await reportData(days));
+    const { days, from } = validatedQuery<z.infer<typeof reportQuery>>(req);
+    res.json(await reportData(days, from ? new Date(`${from}T00:00:00Z`) : null));
   }),
 );
 
@@ -44,7 +45,7 @@ reportsRouter.get(
 // asks the owner's approval and writes the audit entry like every export.
 
 /** The orders, teams and vehicles a report of the last `days` days is computed from. */
-async function reportData(days: number) {
+async function reportData(days: number, since: Date | null) {
   {
     const now = new Date();
 
@@ -52,7 +53,7 @@ async function reportData(days: number) {
     // the first of the month, which can reach further back than the period.
     const months = days >= 365 ? 12 : 6;
     const chartStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - (months - 1), 1));
-    const periodStart = new Date(now.getTime() - (days + 1) * 864e5);
+    const periodStart = since ?? new Date(now.getTime() - (days + 1) * 864e5);
     const from = chartStart < periodStart ? chartStart : periodStart;
     // A day of slack either side: the browser cuts the 14 days in its own time zone.
     const soonFrom = new Date(now.getTime() - 864e5);

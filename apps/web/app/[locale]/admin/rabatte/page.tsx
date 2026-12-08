@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 
 import { AdminShell, useToast } from "@/app/components/admin/AdminShell";
 import { ExportButton } from "@/app/components/admin/ExportButton";
+import { FilterBar, FilterSelect, SearchField, matchesText } from "@/app/components/admin/FilterSelect";
 import { useDrafts } from "@/lib/admin/drafts";
 import { dayKey } from "@/lib/admin/format";
 import { defineText, useText } from "@/lib/admin/text";
@@ -76,6 +77,21 @@ const TEXT = defineText({
   },
   edited: { de: "Nicht veröffentlicht", en: "Unpublished", ar: "غير منشور", tr: "Yayınlanmadı" },
   empty: { de: "Noch keine Rabattcodes.", en: "No discount codes yet.", ar: "لا توجد أكواد خصم بعد.", tr: "Henüz indirim kodu yok." },
+  fState: { de: "Status", en: "Status", ar: "الحالة", tr: "Durum" },
+  fAll: { de: "Alle", en: "All", ar: "الكل", tr: "Tümü" },
+  fActive: { de: "Aktiv", en: "Active", ar: "فعّال", tr: "Etkin" },
+  fPaused: { de: "Pausiert", en: "Paused", ar: "موقوف", tr: "Duraklatıldı" },
+  fExpired: { de: "Abgelaufen", en: "Expired", ar: "منتهي الصلاحية", tr: "Süresi doldu" },
+  fKind: { de: "Art", en: "Type", ar: "النوع", tr: "Tür" },
+  fAllKinds: { de: "Alle Arten", en: "All types", ar: "كل الأنواع", tr: "Tüm türler" },
+  fAudience: { de: "Gilt für", en: "Valid for", ar: "صالح لـ", tr: "Geçerli" },
+  fEveryone: { de: "Alle Kunden", en: "All customers", ar: "كل العملاء", tr: "Tüm müşteriler" },
+  fSome: { de: "Bestimmte Kunden", en: "Specific customers", ar: "عملاء محددون", tr: "Belirli müşteriler" },
+  fUsage: { de: "Nutzung", en: "Usage", ar: "الاستخدام", tr: "Kullanım" },
+  fUsed: { de: "Schon genutzt", en: "Used", ar: "استُخدم", tr: "Kullanıldı" },
+  fUnused: { de: "Noch nie genutzt", en: "Never used", ar: "لم يُستخدم", tr: "Hiç kullanılmadı" },
+  fSearch: { de: "Code oder E-Mail", en: "Code or email", ar: "الكود أو البريد", tr: "Kod veya e-posta" },
+  fNone: { de: "Kein Code passt zu diesen Filtern.", en: "No code matches these filters.", ar: "لا يوجد كود يطابق هذه الفلاتر.", tr: "Bu filtrelere uyan kod yok." },
   saveFailed: { de: "Die Änderung konnte nicht gespeichert werden.", en: "The change could not be saved.", ar: "تعذّر حفظ التغيير.", tr: "Değişiklik kaydedilemedi." },
   loadFailed: { de: "Die Rabattcodes konnten nicht geladen werden.", en: "The discount codes could not be loaded.", ar: "تعذّر تحميل أكواد الخصم.", tr: "İndirim kodları yüklenemedi." },
   retry: { de: "Erneut versuchen", en: "Try again", ar: "إعادة المحاولة", tr: "Tekrar dene" },
@@ -142,6 +158,11 @@ export default function DiscountsPage() {
   const [form, setForm] = useState({ code: "", kind: "percentage" as Kind, value: "", expires: "", audience: "all" as "all" | "one", to: "" });
   const [error, setError] = useState("");
   const [local, setLocal] = useState<Record<string, DraftValue>>({});
+  const [stateFilter, setStateFilter] = useState<"all" | "active" | "paused" | "expired">("all");
+  const [kindFilter, setKindFilter] = useState<"all" | Kind>("all");
+  const [audienceFilter, setAudienceFilter] = useState<"all" | "everyone" | "some">("all");
+  const [usageFilter, setUsageFilter] = useState<"all" | "used" | "unused">("all");
+  const [query, setQuery] = useState("");
 
   const live = useQuery({
     queryKey: ["admin", "discounts"],
@@ -230,6 +251,15 @@ export default function DiscountsPage() {
   }
 
   const today = dayKey(new Date());
+  const stateOf = (row: Row): "active" | "paused" | "expired" => (row.validUntil && row.validUntil < today ? "expired" : row.isActive ? "active" : "paused");
+  const matching = rows.filter(
+    (row) =>
+      (kindFilter === "all" || row.kind === kindFilter) &&
+      (audienceFilter === "all" || (audienceFilter === "everyone" ? row.audience.length === 0 : row.audience.length > 0)) &&
+      (usageFilter === "all" || (usageFilter === "used" ? row.uses > 0 : row.uses === 0)) &&
+      matchesText(query, row.code, ...row.audience),
+  );
+  const shownRows = matching.filter((row) => stateFilter === "all" || stateOf(row) === stateFilter);
   const typeOptions: { v: Kind; label: string }[] = [
     { v: "percentage", label: tx("percent") },
     { v: "fixed", label: tx("fixed") },
@@ -346,6 +376,50 @@ export default function DiscountsPage() {
           </div>
         ) : null}
 
+        <FilterBar>
+          <FilterSelect
+            label={tx("fState")}
+            value={stateFilter}
+            onChange={setStateFilter}
+            options={(["all", "active", "paused", "expired"] as const).map((value) => ({
+              value,
+              label: tx(value === "all" ? "fAll" : value === "active" ? "fActive" : value === "paused" ? "fPaused" : "fExpired"),
+              count: value === "all" ? matching.length : matching.filter((row) => stateOf(row) === value).length,
+            }))}
+          />
+          <FilterSelect
+            label={tx("fKind")}
+            value={kindFilter}
+            onChange={setKindFilter}
+            options={[
+              { value: "all", label: tx("fAllKinds") },
+              { value: "percentage", label: tx("percent"), count: rows.filter((row) => row.kind === "percentage").length },
+              { value: "fixed", label: tx("fixed"), count: rows.filter((row) => row.kind === "fixed").length },
+            ]}
+          />
+          <FilterSelect
+            label={tx("fAudience")}
+            value={audienceFilter}
+            onChange={setAudienceFilter}
+            options={[
+              { value: "all", label: tx("fAll") },
+              { value: "everyone", label: tx("fEveryone"), count: rows.filter((row) => row.audience.length === 0).length },
+              { value: "some", label: tx("fSome"), count: rows.filter((row) => row.audience.length > 0).length },
+            ]}
+          />
+          <FilterSelect
+            label={tx("fUsage")}
+            value={usageFilter}
+            onChange={setUsageFilter}
+            options={[
+              { value: "all", label: tx("fAll") },
+              { value: "used", label: tx("fUsed"), count: rows.filter((row) => row.uses > 0).length },
+              { value: "unused", label: tx("fUnused"), count: rows.filter((row) => row.uses === 0).length },
+            ]}
+          />
+          <SearchField value={query} onChange={setQuery} placeholder={tx("fSearch")} />
+        </FilterBar>
+
         <div style={{ ...card, overflow: "hidden" }}>
           <div className={styles.wideOnly} style={{ display: "flex", gap: 14, padding: "11px 20px", background: "#fafaf7", borderBottom: "1px solid #e3e5de", fontSize: 10.5, fontWeight: 650, letterSpacing: "var(--a-ls-eye)", color: "#737870" }}>
             <span style={{ flex: "1 1 160px" }}>{tx("code")}</span>
@@ -362,10 +436,10 @@ export default function DiscountsPage() {
               <div className="a-skel" />
               <div className="a-skel" style={{ width: "70%" }} />
             </div>
-          ) : rows.length === 0 ? (
-            <p style={{ padding: "22px 20px", fontSize: 12.5, color: "#737870" }}>{tx("empty")}</p>
+          ) : shownRows.length === 0 ? (
+            <p style={{ padding: "22px 20px", fontSize: 12.5, color: "#737870" }}>{tx(rows.length > 0 ? "fNone" : "empty")}</p>
           ) : (
-            rows.map((row) => {
+            shownRows.map((row) => {
               const expired = Boolean(row.validUntil && row.validUntil < today);
               const dim = !row.isActive || expired ? 0.6 : 1;
               return (

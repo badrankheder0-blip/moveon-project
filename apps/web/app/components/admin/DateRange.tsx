@@ -34,6 +34,15 @@ export interface DayRange {
   to: string;
 }
 
+export function inDayRange(value: string | null | undefined, range: DayRange): boolean {
+  if (!range.from && !range.to) return true;
+  if (!value) return false;
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : dayKey(new Date(value));
+  if (range.from && day < range.from) return false;
+  if (range.to && day > range.to) return false;
+  return true;
+}
+
 type Preset = "any" | "today" | "last7" | "last30" | "thisMonth" | "lastMonth" | "next7" | "next30";
 
 function presetRange(preset: Preset, now = new Date()): DayRange {
