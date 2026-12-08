@@ -126,6 +126,7 @@ interface Zone {
   name: string;
   colour: string;
   polygon: [number, number][];
+  boundary?: [number, number][][][] | null;
   isActive: boolean;
 }
 
@@ -349,8 +350,9 @@ export default function LiveMapPage() {
     if (!m || !ready) return;
     m.zones.clearLayers();
     for (const zone of zones.data ?? []) {
-      if (!zone.polygon || zone.polygon.length < 3) continue;
-      m.L.polygon(zone.polygon, {
+      const shape = zone.boundary?.length ? zone.boundary : zone.polygon;
+      if (!shape || shape.length < (zone.boundary?.length ? 1 : 3)) continue;
+      m.L.polygon(shape, {
         color: zone.colour,
         weight: 1,
         opacity: zone.isActive === false ? 0.45 : 0.9,

@@ -20,3 +20,4 @@ export * from "./assistant/matcher.js";
     that renders against them. */
 export * from "./rbac.js";
 export * from "./damage-case.js";
+export * from "./regions.js";

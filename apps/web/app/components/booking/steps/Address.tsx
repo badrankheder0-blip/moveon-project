@@ -5,7 +5,7 @@ import { useEffect, useId, useRef, useState } from "react";
 
 import { useI18n } from "@/lib/i18n/provider";
 import { googleMapsEnabled } from "@/lib/booking/googleMaps";
-import { useAddressLookup, type AddressCandidate } from "@/lib/booking/lookups";
+import { useAddressLookup, useServiceAreaLabel, type AddressCandidate } from "@/lib/booking/lookups";
 import {
   LOCATED_SERVICES,
   customLocation,
@@ -56,6 +56,7 @@ export function AddressInput({
   invalid?: boolean;
 }) {
   const { t } = useI18n();
+  const areaLabel = useServiceAreaLabel();
   const lookup = useAddressLookup();
   const listId = useId();
 
@@ -120,8 +121,8 @@ export function AddressInput({
     setOpen(false);
     setBusy(false);
 
-    if (!candidate.nrw) {
-      setError(t("plan.address.outsideNrw"));
+    if (!candidate.served) {
+      setError(t("plan.address.outsideServed", { values: { areas: areaLabel || "…" } }));
       return;
     }
 
@@ -139,7 +140,7 @@ export function AddressInput({
     clearTimeout(timer.current);
     setBusy(false);
     setOpen(false);
-    onConfirm({ text, line1: text, nrw: false, manual: true });
+    onConfirm({ text, line1: text, served: false, manual: true });
   }
 
   const confirmed = validAddress(address) && query.trim() === address.text.trim();
@@ -220,7 +221,7 @@ export function AddressInput({
                   <span className="truncate text-body-sm font-semibold text-text-heading">{result.line1 || result.text}</span>
                   {result.line2 ? <span className="text-caption text-text-muted">{result.line2}</span> : null}
                 </span>
-                {result.nrw ? null : (
+                {result.served ? null : (
                   <span className="shrink-0 text-caption font-semibold text-danger-text">{t("plan.address.outside")}</span>
                 )}
               </button>
@@ -314,6 +315,7 @@ export function AreaError({ addressKey }: { addressKey: string }) {
 
 export function AddressStep() {
   const { t } = useI18n();
+  const areaLabel = useServiceAreaLabel();
   const { plan, dispatch, errors, addressLabel, catalog } = usePlanner();
 
   const moving = movingSelected(plan);
@@ -416,7 +418,7 @@ export function AddressStep() {
         </section>
       </div>
 
-      <Note>{t("plan.address.nrwOnly")}</Note>
+      <Note>{t("plan.address.areasOnly", { values: { areas: areaLabel || "…" } })}</Note>
 
       {located.length > 0 || custom.length > 0 ? (
         <Section title={t("plan.address.whereEach")} sub={t("plan.address.whereEachSub")}>

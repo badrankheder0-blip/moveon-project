@@ -120,8 +120,8 @@ export function loadGoogleMaps(locale: string): Promise<GoogleMapsApi> {
 /**
  * Turns a Google geocoder answer into the planner's address shape.
  *
- * NRW is read from the result's own state component rather than guessed from
- * the postcode, the same rule the server applies to its lookups.
+ * Whether it lies in a service area is asked of the server afterwards, the
+ * same rule the server applies to its own lookups.
  */
 function toCandidate(result: GeocoderResult, pin?: LatLngLiteral): AddressCandidate {
   const part = (type: string, short = false) => {
@@ -133,7 +133,6 @@ function toCandidate(result: GeocoderResult, pin?: LatLngLiteral): AddressCandid
   const houseNumber = part("street_number");
   const postcode = part("postal_code");
   const city = part("locality") || part("postal_town") || part("administrative_area_level_3");
-  const state = part("administrative_area_level_1");
   const country = part("country", true);
 
   const line1 = [streetName, houseNumber].filter(Boolean).join(" ");
@@ -150,7 +149,8 @@ function toCandidate(result: GeocoderResult, pin?: LatLngLiteral): AddressCandid
     // The customer's pin, not the building centroid: it marks their entrance.
     lat: pin?.lat ?? result.geometry.location.lat(),
     lng: pin?.lng ?? result.geometry.location.lng(),
-    nrw: country === "DE" && (state === "Nordrhein-Westfalen" || state === "North Rhine-Westphalia" || part("administrative_area_level_1", true) === "NRW"),
+    countryCode: country,
+    served: false,
     manual: false,
   };
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { GERMAN_STATES, SERVICE_COUNTRY_CODES, germanStateName } from "@mon/core";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 
@@ -11,7 +12,7 @@ import { ApiError, useApi } from "@/lib/api";
 import { LOCALE_META } from "@/lib/i18n/config";
 import { useI18n } from "@/lib/i18n/provider";
 
-import { CITIES, POSTCODE_CITY, areaKm2, cityName, inside, type Point } from "./geo";
+import { CITIES, POSTCODE_CITY, areaKm2, cityName, inside, insideBoundary, type Boundary, type Point } from "./geo";
 import { loadLeaflet, type Leaflet } from "./leaflet";
 import styles from "./page.module.css";
 
@@ -30,10 +31,27 @@ import styles from "./page.module.css";
 const TEXT = defineText({
   znTitle: { de: "Servicegebiete", en: "Service zones", ar: "مناطق الخدمة", tr: "Hizmet bölgeleri" },
   znSub: {
-    de: "Zeichne die Gebiete, die du bedienst, auf der Karte ein und lege für jedes Gebiet einen Anfahrtszuschlag und Postleitzahlen fest.",
-    en: "Draw the areas you serve on the map and set a travel surcharge and postcodes for each zone.",
-    ar: "ارسم المناطق التي تخدمها على الخريطة، وحدّد رسوم التنقل والرموز البريدية لكل منطقة.",
-    tr: "Hizmet verdiğiniz bölgeleri haritada çizin ve her bölge için yol ücreti ile posta kodlarını belirleyin.",
+    de: "Zeichne Gebiete auf der Karte ein oder füge ein ganzes Bundesland oder Land mit seiner offiziellen Grenze hinzu. Für jedes Gebiet legst du Anfahrtszuschlag, Team und Status fest.",
+    en: "Draw areas on the map, or add a whole German state or country with its official boundary. Set a travel surcharge, team and status for each zone.",
+    ar: "ارسم مناطق على الخريطة، أو أضف ولاية ألمانية كاملة أو دولة بحدودها الرسمية. حدّد لكل منطقة رسوم التنقل والفريق والحالة.",
+    tr: "Haritada bölge çizin veya resmi sınırlarıyla bütün bir eyalet ya da ülke ekleyin. Her bölge için yol ücreti, ekip ve durumu belirleyin.",
+  },
+  znAddDraw: { de: "Gebiet auf der Karte zeichnen", en: "Draw an area on the map", ar: "ارسم منطقة على الخريطة", tr: "Haritada bölge çiz" },
+  znAddState: { de: "Bundesland hinzufügen", en: "Add a German state", ar: "إضافة ولاية ألمانية", tr: "Alman eyaleti ekle" },
+  znAddCountry: { de: "Land hinzufügen", en: "Add a country", ar: "إضافة دولة", tr: "Ülke ekle" },
+  znPickState: { de: "Bundesland wählen …", en: "Choose a state…", ar: "اختر ولاية…", tr: "Eyalet seçin…" },
+  znPickCountry: { de: "Land wählen …", en: "Choose a country…", ar: "اختر دولة…", tr: "Ülke seçin…" },
+  znAdding: { de: "Offizielle Grenze wird geladen …", en: "Loading the official boundary…", ar: "جارٍ تحميل الحدود الرسمية…", tr: "Resmi sınır yükleniyor…" },
+  znBoundaryFailed: { de: "Die offizielle Grenze konnte nicht geladen werden.", en: "The official boundary could not be loaded.", ar: "تعذّر تحميل الحدود الرسمية.", tr: "Resmi sınır yüklenemedi." },
+  znKindState: { de: "Bundesland · {name}", en: "German state · {name}", ar: "ولاية ألمانية · {name}", tr: "Alman eyaleti · {name}" },
+  znKindCountry: { de: "Land · {name}", en: "Country · {name}", ar: "دولة · {name}", tr: "Ülke · {name}" },
+  znOfficial: { de: "Offizielle Grenze", en: "Official boundary", ar: "حدود رسمية", tr: "Resmi sınır" },
+  znChecking: { de: "Wird geprüft …", en: "Checking…", ar: "جارٍ الفحص…", tr: "Kontrol ediliyor…" },
+  znRegionHint: {
+    de: "Kleinere gezeichnete Gebiete haben Vorrang, dann Bundesländer, dann Länder.",
+    en: "Smaller drawn areas take priority, then states, then countries.",
+    ar: "المناطق المرسومة الأصغر لها الأولوية، ثم الولايات، ثم الدول.",
+    tr: "Önce çizilen küçük bölgeler, sonra eyaletler, sonra ülkeler geçerlidir.",
   },
   znNew: { de: "Neues Gebiet", en: "New zone", ar: "منطقة جديدة", tr: "Yeni bölge" },
   znDrawHint: {
@@ -63,8 +81,8 @@ const TEXT = defineText({
   znOnOff: { de: "Gebiet aktiv", en: "Zone active", ar: "المنطقة فعّالة", tr: "Bölge etkin" },
   znName: { de: "Name des Gebiets", en: "Zone name", ar: "اسم المنطقة", tr: "Bölge adı" },
   znMeta: { de: "{n} Städte · {a} km²", en: "{n} cities · {a} km²", ar: "{n} مدن · {a} km²", tr: "{n} şehir · {a} km²" },
-  znTest: { de: "STADT ODER PLZ PRÜFEN", en: "CHECK A CITY OR POSTCODE", ar: "فحص مدينة أو رمز بريدي", tr: "ŞEHİR VEYA POSTA KODU KONTROL ET" },
-  znTestPh: { de: "z. B. Bochum oder 44787", en: "e.g. Bochum or 44787", ar: "مثال: Bochum أو 44787", tr: "örn. Bochum veya 44787" },
+  znTest: { de: "ADRESSE, STADT ODER PLZ PRÜFEN", en: "CHECK AN ADDRESS, CITY OR POSTCODE", ar: "فحص عنوان أو مدينة أو رمز بريدي", tr: "ADRES, ŞEHİR VEYA POSTA KODU KONTROL ET" },
+  znTestPh: { de: "z. B. Bochum, 44787 oder Wien", en: "e.g. Bochum, 44787 or Vienna", ar: "مثال: Bochum أو 44787 أو Wien", tr: "örn. Bochum, 44787 veya Viyana" },
   znIn: { de: "{place} liegt in {zone}", en: "{place} is in {zone}", ar: "{place} ضمن {zone}", tr: "{place}, {zone} bölgesinde" },
   znTeam: { de: "Zuständiges Team", en: "Responsible team", ar: "الفريق المسؤول", tr: "Sorumlu ekip" },
   znNoTeam: { de: "Kein Team (nicht automatisch zuweisen)", en: "No team (don't assign automatically)", ar: "بدون فريق (دون تعيين تلقائي)", tr: "Ekip yok (otomatik atama yapma)" },
@@ -82,6 +100,12 @@ const TEXT = defineText({
     en: "City not found. Try a larger city or a postcode.",
     ar: "لم نجد المدينة. جرّب مدينة أكبر أو رمزاً بريدياً.",
     tr: "Şehir bulunamadı. Daha büyük bir şehir veya posta kodu deneyin.",
+  },
+  znLookupFailed: {
+    de: "Die Adresssuche antwortet gerade nicht. Bitte gleich noch einmal versuchen.",
+    en: "The address search is not answering right now. Please try again in a moment.",
+    ar: "البحث عن العناوين لا يستجيب الآن. جرّب مرة أخرى بعد قليل.",
+    tr: "Adres araması şu anda yanıt vermiyor. Lütfen birazdan tekrar deneyin.",
   },
   znCoverage: { de: "ABDECKUNG", en: "COVERAGE", ar: "التغطية", tr: "KAPSAMA" },
   znNewName: { de: "Gebiet", en: "Zone", ar: "منطقة", tr: "Bölge" },
@@ -101,9 +125,14 @@ type Tx = ReturnType<typeof useText<typeof TEXT>>;
 const SWATCHES = ["#d71635", "#ffcb08", "#252b28", "#8a8f87", "#e06a2c", "#2f7d6d"];
 const PLUS = "M12 5v14M5 12h14";
 
+type ZoneKind = "custom" | "state" | "country";
+
 interface ZoneValue {
   name: string;
   colour: string;
+  kind?: ZoneKind;
+  regionCode?: string | null;
+  boundary?: Boundary | null;
   polygon: Point[];
   postcodePrefixes: string[];
   surcharge: string;
@@ -134,7 +163,7 @@ const ink = (colour: string) => (colour.toLowerCase() === "#ffcb08" ? "#c79a00" 
 function zoneByPostcode(zones: Zone[], postcode: string): Zone | undefined {
   let best: { zone: Zone; length: number } | undefined;
   for (const zone of zones) {
-    if (!zone.isActive) continue;
+    if (!zone.isActive || kindOf(zone) !== "custom") continue;
     for (const prefix of zone.postcodePrefixes) {
       if (postcode.startsWith(prefix) && (!best || prefix.length > best.length)) best = { zone, length: prefix.length };
     }
@@ -142,7 +171,48 @@ function zoneByPostcode(zones: Zone[], postcode: string): Zone | undefined {
   return best?.zone;
 }
 
-const zoneAt = (zones: Zone[], point: Point) => zones.find((zone) => zone.isActive && inside(point, zone.polygon));
+const kindOf = (zone: ZoneValue): ZoneKind => zone.kind ?? "custom";
+const KIND_RANK: Record<ZoneKind, number> = { custom: 0, state: 1, country: 2 };
+
+function hits(zone: ZoneValue, point: Point): boolean {
+  return kindOf(zone) === "custom" ? inside(point, zone.polygon) : insideBoundary(point, zone.boundary);
+}
+
+function zoneHit(zones: Zone[], point: Point, activeOnly: boolean): Zone | undefined {
+  return [...zones].sort((a, b) => KIND_RANK[kindOf(a)] - KIND_RANK[kindOf(b)]).find((zone) => (!activeOnly || zone.isActive) && hits(zone, point));
+}
+
+const zoneAt = (zones: Zone[], point: Point) => zoneHit(zones, point, true);
+
+function regionName(kind: ZoneKind, code: string | null | undefined, locale: "de" | "en" | "ar" | "tr"): string {
+  if (!code) return "";
+  if (kind === "state") return germanStateName(code, locale);
+  return new Intl.DisplayNames([locale], { type: "region" }).of(code) ?? code;
+}
+
+interface LocatedPlace {
+  text: string;
+  postcode: string;
+  lat: number;
+  lng: number;
+  countryCode: string;
+  stateCode: string;
+}
+
+function zoneForPlace(zones: Zone[], place: LocatedPlace): Zone | undefined {
+  const active = zones.filter((zone) => zone.isActive);
+  const digits = place.postcode.replace(/\D/g, "");
+  if (digits.length === 5 && place.countryCode === "DE") {
+    const byCode = zoneByPostcode(zones, digits);
+    if (byCode) return byCode;
+  }
+  const point: Point = [place.lat, place.lng];
+  return (
+    active.find((zone) => kindOf(zone) === "custom" && inside(point, zone.polygon)) ??
+    active.find((zone) => kindOf(zone) === "state" && (place.stateCode ? zone.regionCode === place.stateCode : insideBoundary(point, zone.boundary))) ??
+    active.find((zone) => kindOf(zone) === "country" && (place.countryCode ? zone.regionCode === place.countryCode : insideBoundary(point, zone.boundary)))
+  );
+}
 
 export default function ZonesPage() {
   const { sdk } = useApi();
@@ -156,7 +226,25 @@ export default function ZonesPage() {
   const [drawing, setDrawing] = useState<{ ref: string | null; pts: Point[] } | null>(null);
   const [focus, setFocus] = useState<{ ref: string; n: number } | null>(null);
   const [query, setQuery] = useState("");
+  const [term, setTerm] = useState("");
   const [local, setLocal] = useState<Record<string, DraftValue>>({});
+  const [menu, setMenu] = useState(false);
+  const [loadingRegion, setLoadingRegion] = useState(false);
+  const menuBox = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setTerm(query.trim()), 500);
+    return () => clearTimeout(timer);
+  }, [query]);
+
+  useEffect(() => {
+    if (!menu) return;
+    const close = (event: MouseEvent) => {
+      if (!menuBox.current?.contains(event.target as Node)) setMenu(false);
+    };
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, [menu]);
 
   const live = useQuery({
     queryKey: ["admin", "zones"],
@@ -242,6 +330,36 @@ export default function ZonesPage() {
     setFocus((current) => ({ ref, n: (current?.n ?? 0) + 1 }));
   };
 
+  const taken = (kind: ZoneKind, code: string) => zones.some((zone) => kindOf(zone) === kind && zone.regionCode === code);
+
+  async function addRegion(kind: "state" | "country", code: string) {
+    setMenu(false);
+    setLoadingRegion(true);
+    try {
+      const { boundary } = await sdk.http.get<{ name: string; boundary: Boundary }>("/api/zones/boundary", { kind, code });
+      const ref = `new:${uuid()}`;
+      const n = zones.length;
+      await write(ref, {
+        name: regionName(kind, code, "de"),
+        colour: SWATCHES[n % SWATCHES.length]!,
+        kind,
+        regionCode: code,
+        boundary,
+        polygon: [],
+        postcodePrefixes: [],
+        surcharge: "0",
+        teamId: null,
+        isActive: true,
+        sortOrder: Math.max(0, ...zones.map((zone) => zone.sortOrder)) + 1,
+      });
+      showOnMap(ref);
+    } catch {
+      toast(tx("znBoundaryFailed"));
+    } finally {
+      setLoadingRegion(false);
+    }
+  }
+
   // The checker: a postcode by prefix first (then its city's point), a name
   // by the reference cities — the prototype's rules, over the drafted zones.
   const result = useMemo(() => {
@@ -259,13 +377,35 @@ export default function ZonesPage() {
       if (city) zone = zoneAt(zones, CITIES[city]!);
     }
     const place = city ? cityName(city) : q;
-    if (!city && !zone) return { ok: false, text: tx("znNotFound") };
+    if (!city && !zone) return null;
     if (zone) {
       const fee = feeNumber(zone.surcharge);
       return { ok: true, text: `${tx("znIn", { place, zone: zone.name })} · ${fee ? `+ €${fee.toFixed(2)}` : tx("znFree")}` };
     }
     return { ok: false, text: `${place}: ${tx("znOutside")}` };
   }, [query, zones, tx]);
+
+  const remoteTerm = !result && term.length >= 3 && term === query.trim() ? term : "";
+  const located = useQuery({
+    queryKey: ["admin", "zones", "locate", remoteTerm],
+    queryFn: () => sdk.http.get<{ results: LocatedPlace[] }>("/api/zones/locate", { q: /^\d{5}$/.test(remoteTerm) ? `${remoteTerm} Deutschland` : remoteTerm }),
+    enabled: !!remoteTerm,
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
+
+  const check = useMemo(() => {
+    if (!query.trim()) return null;
+    if (result) return result;
+    if (!remoteTerm || located.isFetching) return { ok: false, text: tx("znChecking") };
+    if (located.isError) return { ok: false, text: tx("znLookupFailed") };
+    const place = located.data?.results[0];
+    if (!place) return { ok: false, text: tx("znNotFound") };
+    const zone = zoneForPlace(zones, place);
+    if (!zone) return { ok: false, text: `${place.text}: ${tx("znOutside")}` };
+    const fee = feeNumber(zone.surcharge);
+    return { ok: true, text: `${tx("znIn", { place: place.text, zone: zone.name })} · ${fee ? `+ €${fee.toFixed(2)}` : tx("znFree")}` };
+  }, [query, result, remoteTerm, located.isFetching, located.isError, located.data, zones, tx]);
 
   const coverage = useMemo(
     () =>
@@ -284,18 +424,62 @@ export default function ZonesPage() {
             <p style={{ color: "#737870", fontSize: 13, marginTop: 6, maxWidth: 620 }}>{tx("znSub")}</p>
           </div>
           {!drawing ? (
-            <button
-              type="button"
-              className={styles.redBtn}
-              onClick={() => {
-                setDrawing({ ref: null, pts: [] });
-                setSelected(null);
-              }}
-              style={{ display: "inline-flex", alignItems: "center", gap: 8, minHeight: 40, padding: "0 16px", border: 0, borderRadius: 10, background: "#d71635", color: "#ffffff", fontSize: 13, fontWeight: 650, boxShadow: "0 8px 20px #d7163533" }}
-            >
-              <Svg d={PLUS} size={14} width={2.6} />
-              {tx("znNew")}
-            </button>
+            <div ref={menuBox} style={{ position: "relative" }}>
+              <button
+                type="button"
+                className={styles.redBtn}
+                aria-expanded={menu}
+                disabled={loadingRegion}
+                onClick={() => setMenu((open) => !open)}
+                style={{ display: "inline-flex", alignItems: "center", gap: 8, minHeight: 40, padding: "0 16px", border: 0, borderRadius: 10, background: "#d71635", color: "#ffffff", fontSize: 13, fontWeight: 650, boxShadow: "0 8px 20px #d7163533" }}
+              >
+                {loadingRegion ? <span className="a-spin" /> : <Svg d={PLUS} size={14} width={2.6} />}
+                {loadingRegion ? tx("znAdding") : tx("znNew")}
+              </button>
+              {menu ? (
+                <div role="menu" style={{ position: "absolute", top: "calc(100% + 8px)", insetInlineEnd: 0, zIndex: 1000, width: 300, display: "flex", flexDirection: "column", gap: 12, padding: 14, background: "#ffffff", border: "1px solid #e3e5de", borderRadius: 12, boxShadow: "0 18px 44px #1d22202e" }}>
+                  <button
+                    type="button"
+                    className={styles.plainBtn}
+                    onClick={() => {
+                      setMenu(false);
+                      setDrawing({ ref: null, pts: [] });
+                      setSelected(null);
+                    }}
+                    style={{ ...cardBtn, minHeight: 38, display: "flex", alignItems: "center", gap: 8, justifyContent: "center" }}
+                  >
+                    <Svg d="M3 17l6-6 4 4 8-8M14 7h7v7" size={14} width={2} />
+                    {tx("znAddDraw")}
+                  </button>
+                  <label style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+                    <span style={{ fontSize: 11.5, fontWeight: 650, color: "#4a514d" }}>{tx("znAddState")}</span>
+                    <select value="" onChange={(event) => event.target.value && void addRegion("state", event.target.value)} style={{ ...field, height: 38 }}>
+                      <option value="">{tx("znPickState")}</option>
+                      {GERMAN_STATES.map((state) => (
+                        <option key={state.code} value={state.code} disabled={taken("state", state.code)}>
+                          {state[locale]}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+                    <span style={{ fontSize: 11.5, fontWeight: 650, color: "#4a514d" }}>{tx("znAddCountry")}</span>
+                    <select value="" onChange={(event) => event.target.value && void addRegion("country", event.target.value)} style={{ ...field, height: 38 }}>
+                      <option value="">{tx("znPickCountry")}</option>
+                      {[...SERVICE_COUNTRY_CODES]
+                        .map((code) => ({ code, name: regionName("country", code, locale) }))
+                        .sort((a, b) => a.name.localeCompare(b.name, locale))
+                        .map((country) => (
+                          <option key={country.code} value={country.code} disabled={taken("country", country.code)}>
+                            {country.name}
+                          </option>
+                        ))}
+                    </select>
+                  </label>
+                  <small style={{ fontSize: 11, color: "#92958e", lineHeight: 1.45 }}>{tx("znRegionHint")}</small>
+                </div>
+              ) : null}
+            </div>
           ) : null}
         </div>
 
@@ -319,7 +503,7 @@ export default function ZonesPage() {
               tx={tx}
               onMapClick={(point) => {
                 if (drawing) setDrawing({ ...drawing, pts: [...drawing.pts, point] });
-                else setSelected(zones.find((zone) => inside(point, zone.polygon))?.ref ?? null);
+                else setSelected(zoneHit(zones, point, false)?.ref ?? null);
               }}
               onCornerMoved={(ref, polygon) => update(ref, { polygon })}
               onDrawPointMoved={(pts) => setDrawing((current) => (current ? { ...current, pts } : current))}
@@ -371,6 +555,7 @@ export default function ZonesPage() {
                 onDelete={() => remove(zone)}
                 toast={toast}
                 teams={fleet.data?.teams ?? []}
+                locale={locale}
               />
             ))}
 
@@ -383,9 +568,9 @@ export default function ZonesPage() {
                 aria-label={tx("znTest")}
                 style={{ width: "100%", height: 38, padding: "0 12px", border: "1px solid #e3e5de", borderRadius: 9, background: "#ffffff", fontSize: 13 }}
               />
-              {result ? (
-                <p role="status" style={{ padding: "9px 12px", borderRadius: 9, background: result.ok ? "#edf5ed" : "#f5f5f0", color: result.ok ? "#3f705a" : "#4a514d", fontSize: 12.5, fontWeight: 600 }}>
-                  {result.text}
+              {check ? (
+                <p role="status" style={{ padding: "9px 12px", borderRadius: 9, background: check.ok ? "#edf5ed" : "#f5f5f0", color: check.ok ? "#3f705a" : "#4a514d", fontSize: 12.5, fontWeight: 600 }}>
+                  <bdi>{check.text}</bdi>
                 </p>
               ) : null}
             </div>
@@ -424,6 +609,7 @@ function ZoneCard({
   onDelete,
   toast,
   teams,
+  locale,
 }: {
   zone: Zone;
   tx: Tx;
@@ -435,10 +621,13 @@ function ZoneCard({
   onDelete: () => void;
   toast: (message: string) => void;
   teams: { id: string; name: string; area?: string | null }[];
+  locale: "de" | "en" | "ar" | "tr";
 }) {
   const on = zone.isActive;
   const [feeError, setFeeError] = useState(false);
-  const cities = Object.values(CITIES).filter((point) => inside(point, zone.polygon)).length;
+  const kind = kindOf(zone);
+  const drawn = kind === "custom";
+  const cities = Object.values(CITIES).filter((point) => hits(zone, point)).length;
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 10, padding: 14, border: `1px solid ${selected ? zone.colour : "#e3e5de"}`, borderRadius: 12, background: "#ffffff", boxShadow: selected ? "0 10px 26px #202a2314" : "none" }}>
@@ -471,7 +660,15 @@ function ZoneCard({
           <i style={{ position: "absolute", top: 2, insetInlineStart: on ? 18 : 2, display: "block", width: 18, height: 18, borderRadius: "50%", background: "#ffffff", boxShadow: "0 1px 3px #00000033", transition: "inset-inline-start .15s" }} />
         </button>
       </div>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 8 }}>
+      {!drawn ? (
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          <span style={{ padding: "3px 9px", borderRadius: 999, background: "#eef3fb", color: "#2d5a8c", fontSize: 11, fontWeight: 650 }}>
+            {tx(kind === "state" ? "znKindState" : "znKindCountry", { name: regionName(kind, zone.regionCode, locale) })}
+          </span>
+          <span style={{ fontSize: 11, color: "#92958e" }}>{tx("znOfficial")}</span>
+        </div>
+      ) : null}
+      <div style={{ display: "grid", gridTemplateColumns: drawn ? "repeat(2, minmax(0, 1fr))" : "minmax(0, 1fr)", gap: 8 }}>
         <label style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
           <span style={{ fontSize: 10.5, fontWeight: 600, color: "#737870" }}>{tx("znFee")}</span>
           <CommitText
@@ -493,6 +690,7 @@ function ZoneCard({
             style={{ ...field, ...(feeError ? { border: "1px solid #d71635", background: "#fff6f6" } : null) }}
           />
         </label>
+        {drawn ? (
         <label style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
           <span style={{ fontSize: 10.5, fontWeight: 600, color: "#737870" }}>{tx("znPlz")}</span>
           <CommitText
@@ -507,6 +705,7 @@ function ZoneCard({
             style={{ ...field, font: "12.5px ui-monospace, Menlo, monospace" }}
           />
         </label>
+        ) : null}
       </div>
       <label style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
         <span style={{ fontSize: 10.5, fontWeight: 600, color: "#737870" }}>{tx("znTeam")}</span>
@@ -539,15 +738,17 @@ function ZoneCard({
             />
           ))}
         </div>
-        <span style={{ fontSize: 11.5, color: "#737870" }}>{tx("znMeta", { n: cities, a: areaKm2(zone.polygon).toLocaleString("en-US") })}</span>
+        {drawn ? <span style={{ fontSize: 11.5, color: "#737870" }}>{tx("znMeta", { n: cities, a: areaKm2(zone.polygon).toLocaleString("en-US") })}</span> : null}
       </div>
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
         <button type="button" className={styles.plainBtn} onClick={onShow} style={cardBtn}>
           {tx("znShow")}
         </button>
-        <button type="button" className={styles.plainBtn} onClick={onRedraw} style={cardBtn}>
-          {tx("znRedraw")}
-        </button>
+        {drawn ? (
+          <button type="button" className={styles.plainBtn} onClick={onRedraw} style={cardBtn}>
+            {tx("znRedraw")}
+          </button>
+        ) : null}
         <button type="button" className={styles.deleteBtn} onClick={onDelete} style={{ ...cardBtn, border: "1px solid #f3c9d0", background: "#fff6f6", color: "#b7122b" }}>
           {tx("znDelete")}
         </button>
@@ -639,7 +840,23 @@ function ZoneMap({
         iconAnchor: first ? [7, 7] : [6, 6],
       });
 
-    for (const zone of zones) {
+    for (const zone of [...zones].sort((a, b) => KIND_RANK[kindOf(b)] - KIND_RANK[kindOf(a)])) {
+      const drawn = kindOf(zone) === "custom";
+      if (!drawn) {
+        if (!zone.boundary?.length) continue;
+        const on = selected === zone.ref;
+        L.polygon(zone.boundary, {
+          color: zone.colour,
+          weight: on ? 3 : drawing ? 1 : 1.6,
+          opacity: zone.isActive ? 0.9 : 0.45,
+          dashArray: zone.isActive ? null : "6 6",
+          fillColor: zone.colour,
+          fillOpacity: drawing ? 0.03 : on ? 0.18 : 0.07,
+        })
+          .addTo(group)
+          .bindTooltip(zone.name, { sticky: true });
+        continue;
+      }
       if (zone.polygon.length < 3 || (drawing && drawing.ref === zone.ref)) continue;
       const on = selected === zone.ref;
       const faint = Boolean(drawing);
@@ -704,7 +921,8 @@ function ZoneMap({
     const L = lib;
     if (!L || !map.current || !focus) return;
     const zone = zones.find((entry) => entry.ref === focus.ref);
-    if (zone && zone.polygon.length > 2) map.current.flyToBounds(L.latLngBounds(zone.polygon), { padding: [50, 50], duration: 0.7 });
+    const shape = zone ? (kindOf(zone) === "custom" ? zone.polygon : (zone.boundary ?? []).flat(2)) : [];
+    if (shape.length > 2) map.current.flyToBounds(L.latLngBounds(shape), { padding: [50, 50], duration: 0.7 });
     // Only a new request moves the map, not an edit of the zone it shows.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lib, focus]);

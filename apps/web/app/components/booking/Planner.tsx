@@ -55,6 +55,7 @@ import {
 } from "@/lib/booking/plan";
 import { usePlanQuotes } from "@/lib/booking/useQuotes";
 import { useAreaChecks } from "@/lib/booking/useAreaChecks";
+import { useServiceAreaLabel } from "@/lib/booking/lookups";
 import { PlannerContext, plannerCopy, usePlanner, type PlannerContextValue } from "./context";
 import { PlanSummary } from "./PlanSummary";
 import { BusinessAccountStep, PaymentStep } from "./steps/Account";
@@ -143,6 +144,7 @@ export function Planner({
   const { t, locale } = useI18n();
   const { sdk, user, loading: sessionLoading } = useApi();
   const { onlyInsideAreas } = useSiteSettings();
+  const areaLabel = useServiceAreaLabel();
   const { catalog, common } = useCatalog(services);
   const router = useRouter();
   const params = useSearchParams();
@@ -595,10 +597,12 @@ export function Planner({
                   <span className="text-caption">{t("plan.welcome.footServices")}</span>
                 </span>
               </p>
-              <span className="flex items-center gap-2 text-caption text-text-default">
-                <span className="size-1.5 rounded-full bg-brand-red" />
-                {t("plan.nrw")}
-              </span>
+              {areaLabel ? (
+                <span className="flex items-center gap-2 text-caption text-text-default">
+                  <span className="size-1.5 shrink-0 rounded-full bg-brand-red" />
+                  {areaLabel}
+                </span>
+              ) : null}
             </div>
           </main>
           {help ? <HelpDialog onClose={() => setHelp(false)} welcome /> : null}
@@ -1012,6 +1016,7 @@ function Sidebar({
   const { t } = useI18n();
   const { user } = useApi();
   const { onlyInsideAreas } = useSiteSettings();
+  const areaLabel = useServiceAreaLabel();
   const { catalog, common } = usePlanner();
   const index = steps.indexOf(current);
 
@@ -1064,10 +1069,12 @@ function Sidebar({
         <div className="flex flex-col gap-3 px-3">
           <Icon name="box" size={24} />
           <p className="text-body text-text-heading">{t("plan.sidebar.motto")}</p>
-          <span className="flex items-center gap-2 text-[11px] text-text-default">
-            <span className="size-1.5 rounded-full bg-brand-red" />
-            {t("plan.nrw")}
-          </span>
+          {areaLabel ? (
+            <span className="flex items-center gap-2 text-[11px] text-text-default">
+              <span className="size-1.5 shrink-0 rounded-full bg-brand-red" />
+              {areaLabel}
+            </span>
+          ) : null}
         </div>
       </aside>
 

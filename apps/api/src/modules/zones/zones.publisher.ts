@@ -1,3 +1,4 @@
+import { isGermanStateCode, isServiceCountryCode } from "@mon/core";
 import { schema } from "@mon/db";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
@@ -20,8 +21,18 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const corner = z.tuple([z.number().min(-90).max(90), z.number().min(-180).max(180)]);
 
+const ring = z.array(corner).min(3).max(20_000);
+const boundary = z
+  .array(z.array(ring).min(1).max(200))
+  .min(1)
+  .max(500)
+  .refine((polygons) => polygons.flat(2).length <= 60_000, "The boundary has too many points.");
+
 export const zoneValue = z.object({
   name: z.string().trim().min(1).max(80),
+  kind: z.enum(["custom", "state", "country"]).default("custom"),
+  regionCode: z.string().trim().max(10).nullable().optional(),
+  boundary: boundary.nullable().optional(),
   colour: z.string().regex(/^#[0-9a-fA-F]{6}$/),
   polygon: z.array(corner).max(200),
   postcodePrefixes: z.array(z.string().regex(/^\d{1,5}$/)).max(60),
@@ -36,7 +47,15 @@ export const zoneValue = z.object({
   sortOrder: z.number().int().min(0).max(10_000),
 });
 
-const zoneDraft = z.union([z.object({ deleted: z.literal(true) }), zoneValue]);
+const checkedZone = zoneValue.superRefine((zone, context) => {
+  if (zone.kind === "custom") return;
+  const code = zone.regionCode ?? "";
+  const known = zone.kind === "state" ? isGermanStateCode(code) : isServiceCountryCode(code);
+  if (!known) context.addIssue({ code: z.ZodIssueCode.custom, path: ["regionCode"], message: "Choose a German state or a country from the list." });
+  if (!zone.boundary?.length) context.addIssue({ code: z.ZodIssueCode.custom, path: ["boundary"], message: "The region's boundary is missing." });
+});
+
+const zoneDraft = z.union([z.object({ deleted: z.literal(true) }), checkedZone]);
 
 export function zoneIdOf(ref: string): string | null {
   const id = ref.startsWith("new:") ? ref.slice(4) : ref;
@@ -70,14 +89,18 @@ registerPublisher("zones", {
       const values = {
         name: parsed.name,
         colour: parsed.colour.toLowerCase(),
-        polygon: parsed.polygon as [number, number][],
-        postcodePrefixes: [...new Set(parsed.postcodePrefixes)],
+        kind: parsed.kind,
+        regionCode: parsed.kind === "custom" ? null : (parsed.regionCode ?? null),
+        boundary: parsed.kind === "custom" ? null : (parsed.boundary ?? null),
+        polygon: parsed.kind === "custom" ? (parsed.polygon as [number, number][]) : [],
+        postcodePrefixes: parsed.kind === "custom" ? [...new Set(parsed.postcodePrefixes)] : [],
         surcharge: parsed.surcharge,
         ...(teamId !== undefined ? { teamId } : {}),
         isActive: parsed.isActive,
         sortOrder: parsed.sortOrder,
       };
 
+      const { boundary: _boundary, ...auditValues } = values;
       await tx
         .insert(serviceZones)
         .values({ id, ...values })
@@ -90,7 +113,10 @@ registerPublisher("zones", {
           entityType: ZONE_ENTITY,
           entityId: id,
           entityLabel: values.name,
-          changes: before ? diffFields(before, values) : values,
+          changes: {
+            ...(before ? diffFields(before, auditValues) : auditValues),
+            ...(values.boundary || before?.boundary ? { boundaryPoints: values.boundary ? values.boundary.flat(2).length : 0 } : {}),
+          },
         },
         tx,
       );

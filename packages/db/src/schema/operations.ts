@@ -505,6 +505,9 @@ export const messageLog = pgTable(
 // ── Service zones ─────────────────────────────────────────────────────────
 
 /** An area m.on serves, drawn on a map, matched by postcode prefix. */
+export type ZoneKind = "custom" | "state" | "country";
+export type ZoneBoundary = [number, number][][][];
+
 export const serviceZones = pgTable(
   "service_zones",
   {
@@ -514,6 +517,9 @@ export const serviceZones = pgTable(
     /** [lat, lng] corners. */
     polygon: jsonb("polygon").$type<[number, number][]>().notNull().default([]),
     postcodePrefixes: jsonb("postcode_prefixes").$type<string[]>().notNull().default([]),
+    kind: text("kind").$type<ZoneKind>().notNull().default("custom"),
+    regionCode: text("region_code"),
+    boundary: jsonb("boundary").$type<ZoneBoundary>(),
     /** Travel surcharge added as a price line, in euros. */
     surcharge: money("surcharge").notNull().default("0"),
     /**
@@ -526,7 +532,10 @@ export const serviceZones = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [check("service_zones_surcharge_non_negative", sql`${table.surcharge} >= 0`)],
+  (table) => [
+    check("service_zones_surcharge_non_negative", sql`${table.surcharge} >= 0`),
+    check("service_zones_kind_valid", sql`${table.kind} in ('custom', 'state', 'country')`),
+  ],
 );
 
 // ── Super-admin approvals ─────────────────────────────────────────────────

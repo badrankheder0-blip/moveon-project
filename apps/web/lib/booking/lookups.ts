@@ -2,7 +2,10 @@
 
 import { useQuery } from "@tanstack/react-query";
 
+import { germanStateName, isGermanStateCode } from "@mon/core";
+
 import { useApi } from "@/lib/api";
+import { useI18n } from "@/lib/i18n/provider";
 import { REFERENCE_POLL_MS } from "@/lib/live/config";
 import type { PlanAddress } from "./plan";
 
@@ -20,6 +23,43 @@ export interface AddressCandidate extends PlanAddress {
   line2: string;
   lat: number;
   lng: number;
+  countryCode?: string;
+  stateCode?: string;
+}
+
+export interface ServiceArea {
+  kind: "custom" | "state" | "country";
+  code: string | null;
+  name: string;
+}
+
+export function useServiceAreaLabel(): string {
+  const { sdk } = useApi();
+  const { locale } = useI18n();
+  const areas = useQuery({
+    queryKey: ["zones", "regions"],
+    queryFn: async () => (await sdk.http.get<{ areas: ServiceArea[] }>("/api/zones/regions")).areas,
+    staleTime: REFERENCE_POLL_MS,
+  });
+  const names = (areas.data ?? []).map((area) => {
+    if (area.kind === "country" && area.code) return new Intl.DisplayNames([locale], { type: "region" }).of(area.code) ?? area.name;
+    if (area.code && isGermanStateCode(area.code)) return germanStateName(area.code, locale);
+    return area.name;
+  });
+  return [...new Set(names)].join(" · ");
+}
+
+export function useZoneCheck() {
+  const { sdk } = useApi();
+  return async (candidate: AddressCandidate): Promise<boolean> => {
+    const { zone } = await sdk.http.get<{ zone: { id: string } | null }>("/api/zones/match", {
+      lat: candidate.lat.toFixed(6),
+      lng: candidate.lng.toFixed(6),
+      ...(candidate.postcode ? { postcode: candidate.postcode } : {}),
+      ...(candidate.countryCode ? { country: candidate.countryCode } : {}),
+    });
+    return Boolean(zone);
+  };
 }
 
 export function useAddressLookup() {

@@ -1,8 +1,10 @@
 import { env } from "@mon/config";
+import { germanStateName } from "@mon/core";
 
 import { AppError } from "../../lib/errors.js";
 import { logger } from "../../lib/logger.js";
 import { redis } from "../../lib/redis.js";
+import { listZones, pickZone, postcodeIn, serviceCountryCodes } from "../zones/zone-match.js";
 
 /**
  * Server-side geocoding.
@@ -22,15 +24,19 @@ const NOMINATIM_URL = "https://nominatim.openstreetmap.org/search";
 const CACHE_TTL_SECONDS = 60 * 60 * 24 * 30; // addresses do not move
 const REQUEST_TIMEOUT_MS = 5000;
 
-/** The company only operates with an origin in North Rhine-Westphalia. */
-const SERVICE_AREA_STATE = "Nordrhein-Westfalen";
-
 export interface GeocodeResult {
   latitude: number;
   longitude: number;
   state: string;
   country: string;
+  countryCode: string;
+  stateCode: string;
+  postcode: string;
   displayName: string;
+}
+
+async function searchCountries(): Promise<string> {
+  return serviceCountryCodes(await listZones()).join(",");
 }
 
 /**
@@ -60,7 +66,8 @@ function germanize(query: string): string {
 
 export async function geocode(query: string): Promise<GeocodeResult> {
   const normalized = query.trim().toLowerCase().replace(/\s+/g, " ");
-  const cacheKey = `geo:${normalized}`;
+  const countries = await searchCountries();
+  const cacheKey = `geo2:${countries}:${normalized}`;
 
   const cached = await redis.get(cacheKey).catch(() => null);
   if (cached) {
@@ -71,7 +78,7 @@ export async function geocode(query: string): Promise<GeocodeResult> {
   url.searchParams.set("format", "json");
   url.searchParams.set("addressdetails", "1");
   url.searchParams.set("limit", "1");
-  url.searchParams.set("countrycodes", "de");
+  url.searchParams.set("countrycodes", countries);
   url.searchParams.set("q", query);
 
   const response = await fetchWithTimeout(url, {
@@ -88,7 +95,7 @@ export async function geocode(query: string): Promise<GeocodeResult> {
     lat: string;
     lon: string;
     display_name: string;
-    address?: { state?: string; country?: string };
+    address?: Record<string, string | undefined>;
   }>;
 
   let first = payload[0];
@@ -120,7 +127,7 @@ export async function geocode(query: string): Promise<GeocodeResult> {
     // the two real causes, an unusual spelling and an address outside Germany,
     // both have an answer the customer can act on.
     throw AppError.unprocessable(
-      "We could not find that address. Please check the spelling, or try just the postcode and city. We currently only serve addresses in Germany.",
+      "We could not find that address. Please check the spelling, or try just the postcode and city.",
     );
   }
 
@@ -129,6 +136,9 @@ export async function geocode(query: string): Promise<GeocodeResult> {
     longitude: Number.parseFloat(first.lon),
     state: first.address?.state ?? "",
     country: first.address?.country ?? "",
+    countryCode: (first.address?.country_code ?? "").toUpperCase(),
+    stateCode: first.address?.["ISO3166-2-lvl4"] ?? "",
+    postcode: first.address?.postcode ?? "",
     displayName: first.display_name,
   };
 
@@ -142,7 +152,7 @@ export async function geocode(query: string): Promise<GeocodeResult> {
  *
  * Split into the parts the planner shows (`line1` is street and number,
  * `line2` postcode and town) and the parts the property step asks about.
- * `nrw` is decided here, not in the browser, for the same reason the distance
+ * `served` is decided here, not in the browser, for the same reason the distance
  * is: the service area is a business rule and the client is not trusted with
  * business rules.
  */
@@ -156,7 +166,17 @@ export interface AddressCandidate {
   city: string;
   lat: number;
   lng: number;
-  nrw: boolean;
+  countryCode: string;
+  stateCode: string;
+  served: boolean;
+}
+
+async function markServed(candidates: readonly AddressCandidate[]): Promise<AddressCandidate[]> {
+  const zones = await listZones();
+  return candidates.map((candidate) => ({
+    ...candidate,
+    served: !!pickZone(zones, candidate.postcode || postcodeIn(candidate.text), [candidate.lat, candidate.lng], { country: candidate.countryCode, state: candidate.stateCode }),
+  }));
 }
 
 interface NominatimPlace {
@@ -186,9 +206,9 @@ function toCandidate(place: NominatimPlace): AddressCandidate {
     city,
     lat: Number.parseFloat(place.lat),
     lng: Number.parseFloat(place.lon),
-    nrw:
-      a.country_code === "de" &&
-      ((a.state ?? "").includes(SERVICE_AREA_STATE) || a["ISO3166-2-lvl4"] === "DE-NW"),
+    countryCode: (a.country_code ?? "").toUpperCase(),
+    stateCode: a["ISO3166-2-lvl4"] ?? "",
+    served: false,
   };
 }
 
@@ -199,19 +219,21 @@ function toCandidate(place: NominatimPlace): AddressCandidate {
  * what actually keeps this inside Nominatim's policy: the same street typed by
  * a hundred customers is one upstream request.
  */
-export async function searchAddresses(query: string): Promise<AddressCandidate[]> {
+export async function searchAddresses(query: string, options: { anyCountry?: boolean } = {}): Promise<AddressCandidate[]> {
   const normalized = query.trim().toLowerCase().replace(/\s+/g, " ");
-  const cacheKey = `geo:search:${normalized}`;
+  const countries = options.anyCountry ? "any" : await searchCountries();
+  const cacheKey = `geo2:search:${countries}:${normalized}`;
+  const servedFirst = async (list: readonly AddressCandidate[]) => (await markServed(list)).sort((a, b) => Number(b.served) - Number(a.served));
 
   const cached = await redis.get(cacheKey).catch(() => null);
-  if (cached) return JSON.parse(cached) as AddressCandidate[];
+  if (cached) return servedFirst(JSON.parse(cached) as AddressCandidate[]);
 
   const lookup = async (text: string) => {
     const url = new URL(NOMINATIM_URL);
     url.searchParams.set("format", "jsonv2");
     url.searchParams.set("addressdetails", "1");
     url.searchParams.set("limit", "6");
-    url.searchParams.set("countrycodes", "de");
+    if (countries !== "any") url.searchParams.set("countrycodes", countries);
     url.searchParams.set("q", text);
 
     const response = await fetchWithTimeout(url, {
@@ -234,14 +256,11 @@ export async function searchAddresses(query: string): Promise<AddressCandidate[]
     if (retry !== query) places = await lookup(retry);
   }
 
-  // Inside the service area first: an address in NRW is the one the customer
-  // can actually book, and it is usually the one they meant.
   const candidates = places
     .map(toCandidate)
     .filter((candidate) => Number.isFinite(candidate.lat) && Number.isFinite(candidate.lng))
     // A building and its entrance come back as two places with one address.
-    .filter((candidate, index, all) => all.findIndex((other) => other.text === candidate.text) === index)
-    .sort((a, b) => Number(b.nrw) - Number(a.nrw));
+    .filter((candidate, index, all) => all.findIndex((other) => other.text === candidate.text) === index);
 
   // An empty answer is not cached: it is as often a half-typed street as a
   // place that does not exist, and a month of "no results" for it would be
@@ -252,16 +271,17 @@ export async function searchAddresses(query: string): Promise<AddressCandidate[]
       .catch(() => undefined);
   }
 
-  return candidates;
+  return servedFirst(candidates);
 }
 
 /** The address under a point the customer placed on the map. */
 export async function reverseAddress(lat: number, lng: number): Promise<AddressCandidate> {
   // Five decimals is about a metre: finer pins are the same building.
-  const cacheKey = `geo:reverse:${lat.toFixed(5)},${lng.toFixed(5)}`;
+  const cacheKey = `geo2:reverse:${lat.toFixed(5)},${lng.toFixed(5)}`;
+  const served = async (candidate: AddressCandidate) => (await markServed([candidate]))[0] ?? candidate;
 
   const cached = await redis.get(cacheKey).catch(() => null);
-  if (cached) return JSON.parse(cached) as AddressCandidate;
+  if (cached) return served(JSON.parse(cached) as AddressCandidate);
 
   const url = new URL("https://nominatim.openstreetmap.org/reverse");
   url.searchParams.set("format", "jsonv2");
@@ -295,15 +315,66 @@ export async function reverseAddress(lat: number, lng: number): Promise<AddressC
     .set(cacheKey, JSON.stringify(candidate), "EX", CACHE_TTL_SECONDS)
     .catch(() => undefined);
 
-  return candidate;
+  return served(candidate);
+}
+
+export type RegionKind = "state" | "country";
+
+export interface RegionBoundary {
+  name: string;
+  boundary: [number, number][][][];
+}
+
+interface BoundaryPlace {
+  name?: string;
+  geojson?: { type: string; coordinates: unknown };
+  address?: Record<string, string | undefined>;
+}
+
+const round5 = (value: number) => Math.round(value * 100_000) / 100_000;
+
+export async function fetchRegionBoundary(kind: RegionKind, code: string): Promise<RegionBoundary> {
+  const cacheKey = `geo2:boundary:${kind}:${code}`;
+  const cached = await redis.get(cacheKey).catch(() => null);
+  if (cached) return JSON.parse(cached) as RegionBoundary;
+
+  const url = new URL(NOMINATIM_URL);
+  url.searchParams.set("format", "jsonv2");
+  url.searchParams.set("polygon_geojson", "1");
+  url.searchParams.set("polygon_threshold", kind === "country" ? "0.02" : "0.01");
+  url.searchParams.set("addressdetails", "1");
+  url.searchParams.set("limit", "5");
+  url.searchParams.set("featureType", kind);
+  url.searchParams.set("countrycodes", kind === "state" ? "de" : code.toLowerCase());
+  url.searchParams.set("q", kind === "state" ? germanStateName(code, "de") : new Intl.DisplayNames(["en"], { type: "region" }).of(code) ?? code);
+
+  const response = await fetchWithTimeout(url, { headers: { "User-Agent": env.GEOCODING_USER_AGENT, "Accept-Language": "de" } });
+  if (!response.ok) {
+    logger.error({ status: response.status }, "Geocoding provider returned an error");
+    throw new AppError("SERVICE_UNAVAILABLE", 503, "The boundary lookup is unavailable right now.");
+  }
+
+  const places = (await response.json()) as BoundaryPlace[];
+  const place = places.find(
+    (item) =>
+      (item.geojson?.type === "Polygon" || item.geojson?.type === "MultiPolygon") &&
+      (kind === "state" ? item.address?.["ISO3166-2-lvl4"] === code : (item.address?.country_code ?? "").toUpperCase() === code),
+  );
+  if (!place?.geojson) throw AppError.unprocessable("No official boundary was found for this region.");
+
+  const raw = place.geojson.type === "Polygon" ? [place.geojson.coordinates as number[][][]] : (place.geojson.coordinates as number[][][][]);
+  const boundary = raw.map((polygon) => polygon.map((ring) => ring.map(([lng = 0, lat = 0]) => [round5(lat), round5(lng)] as [number, number])));
+  const result: RegionBoundary = { name: place.name ?? code, boundary };
+
+  await redis.set(cacheKey, JSON.stringify(result), "EX", CACHE_TTL_SECONDS).catch(() => undefined);
+  return result;
 }
 
 /** Enforced server-side; the legacy check was a string match in the browser. */
-export function assertWithinServiceArea(result: GeocodeResult): void {
-  if (!result.state.includes(SERVICE_AREA_STATE)) {
-    throw AppError.unprocessable(
-      `The starting address must be in ${SERVICE_AREA_STATE}.`,
-    );
+export async function assertWithinServiceArea(result: GeocodeResult): Promise<void> {
+  const zone = pickZone(await listZones(), result.postcode || postcodeIn(result.displayName), [result.latitude, result.longitude], { country: result.countryCode, state: result.stateCode });
+  if (!zone) {
+    throw AppError.unprocessable("The starting address must be inside our service area.");
   }
 }
 
@@ -325,7 +396,7 @@ const ROUTES_URL = "https://routes.googleapis.com/directions/v2:computeRoutes";
 export async function estimateDistanceKm(origin: string, destination: string): Promise<number> {
   const [from, to] = await Promise.all([geocode(origin), geocode(destination)]);
 
-  assertWithinServiceArea(from);
+  await assertWithinServiceArea(from);
 
   if (env.GOOGLE_MAPS_SERVER_KEY) {
     try {
@@ -383,7 +454,7 @@ async function drivingDistanceKm(from: GeocodeResult, to: GeocodeResult, key: st
         destination: location(to),
         travelMode: "DRIVE",
         routingPreference: "TRAFFIC_UNAWARE",
-        regionCode: "de",
+        regionCode: (from.countryCode || "DE").toLowerCase(),
       }),
     });
 

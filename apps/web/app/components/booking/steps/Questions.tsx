@@ -187,7 +187,7 @@ function QuestionField({ asked, errors: given }: { asked: AskedQuestion; errors?
       return field(
         <AddressInput
           id={id}
-          address={value ? { text: value, nrw: true } : undefined}
+          address={value ? { text: value, served: true } : undefined}
           label={label}
           invalid={Boolean(error)}
           onConfirm={(address) => set(address.text)}

@@ -3399,12 +3399,6 @@ export const MESSAGES = {
     ar: "انتقالات كبيرة. تفاصيل صغيرة. نحن نهتم بها.",
     tr: "Büyük taşınmalar. Küçük ayrıntılar. Biz hallederiz.",
   },
-  "plan.nrw": {
-    de: "Nordrhein-Westfalen",
-    en: "North Rhine-Westphalia",
-    ar: "شمال الراين-وستفاليا",
-    tr: "Kuzey Ren-Vestfalya",
-  },
   "plan.phase.plan": {
     de: "Leistung planen",
     en: "Plan your service",
@@ -4065,17 +4059,17 @@ export const MESSAGES = {
     ar: "البحث عن العناوين غير متاح حالياً. اضغط Enter لحفظ العنوان كما كتبته.",
     tr: "Adres araması şu an kullanılamıyor. Adresi yazıldığı gibi kaydetmek için Enter'a basın.",
   },
-  "plan.address.outsideNrw": {
-    de: "Wähle eine Adresse in Nordrhein-Westfalen.",
-    en: "Choose an address within North Rhine-Westphalia.",
-    ar: "اختر عنواناً داخل شمال الراين-وستفاليا.",
-    tr: "Kuzey Ren-Vestfalya içinde bir adres seçin.",
+  "plan.address.outsideServed": {
+    de: "Wähle eine Adresse in unserem Einsatzgebiet: {areas}.",
+    en: "Choose an address inside our service area: {areas}.",
+    ar: "اختر عنواناً داخل منطقة خدمتنا: {areas}.",
+    tr: "Hizmet bölgemiz içinde bir adres seçin: {areas}.",
   },
   "plan.address.outside": {
-    de: "Außerhalb von NRW",
-    en: "Outside NRW",
-    ar: "خارج NRW",
-    tr: "NRW dışında",
+    de: "Außerhalb des Einsatzgebiets",
+    en: "Outside our area",
+    ar: "خارج منطقة الخدمة",
+    tr: "Hizmet bölgesi dışında",
   },
   "plan.address.tooShort": {
     de: "Bitte gib die vollständige Adresse ein.",
@@ -4143,11 +4137,11 @@ export const MESSAGES = {
     ar: "اختر العنوان الذي تحتاج فيه خدمتنا.",
     tr: "Hizmetimize ihtiyaç duyduğunuz adresi seçin.",
   },
-  "plan.address.nrwOnly": {
-    de: "Wir sind nur in Nordrhein-Westfalen (NRW) tätig. Alle Adressen müssen in NRW liegen.",
-    en: "We operate in North Rhine-Westphalia (NRW) only. All addresses must be in NRW.",
-    ar: "نعمل في شمال الراين-وستفاليا (NRW) فقط. يجب أن تكون جميع العناوين في NRW.",
-    tr: "Yalnızca Kuzey Ren-Vestfalya'da (NRW) hizmet veriyoruz. Tüm adresler NRW'de olmalıdır.",
+  "plan.address.areasOnly": {
+    de: "Wir sind nur in unserem Einsatzgebiet tätig: {areas}. Alle Adressen müssen darin liegen.",
+    en: "We only operate inside our service area: {areas}. All addresses must lie inside it.",
+    ar: "نعمل داخل منطقة خدمتنا فقط: {areas}. يجب أن تقع كل العناوين داخلها.",
+    tr: "Yalnızca hizmet bölgemizde çalışıyoruz: {areas}. Tüm adresler bu bölgede olmalıdır.",
   },
   "plan.address.whereEach": {
     de: "Wo brauchst du welche Leistung?",

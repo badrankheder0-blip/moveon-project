@@ -14,7 +14,7 @@ import {
   type GoogleMarker,
   type LatLngLiteral,
 } from "@/lib/booking/googleMaps";
-import type { AddressCandidate } from "@/lib/booking/lookups";
+import { useServiceAreaLabel, useZoneCheck, type AddressCandidate } from "@/lib/booking/lookups";
 import type { PlanAddress } from "@/lib/booking/plan";
 import type { MapPoint } from "./PlanMap";
 import { Dialog, ErrorText, Icon, inputClass, primaryButton, secondaryButton } from "./ui";
@@ -154,6 +154,8 @@ export function MapPickerDialog({
 }) {
   const { t } = useI18n();
   const { maps, failed } = useGoogleMaps();
+  const zoneCheck = useZoneCheck();
+  const areaLabel = useServiceAreaLabel();
   const host = useRef<HTMLDivElement>(null);
   const map = useRef<GoogleMap | null>(null);
   const marker = useRef<GoogleMarker | null>(null);
@@ -174,11 +176,12 @@ export function MapPickerDialog({
     setError("");
 
     try {
-      const found = await addressAt(maps, point);
+      const spot = await addressAt(maps, point);
+      const found = spot ? { ...spot, served: await zoneCheck(spot) } : null;
       if (mine !== ticket.current) return;
       setPicked(found);
       if (!found) setError(t("plan.map.notFound"));
-      else if (!found.nrw) setError(t("plan.address.outsideNrw"));
+      else if (!found.served) setError(t("plan.address.outsideServed", { values: { areas: areaLabel || "…" } }));
     } catch {
       if (mine === ticket.current) setError(t("plan.map.lookupFailed"));
     } finally {
@@ -249,7 +252,7 @@ export function MapPickerDialog({
     }
   }
 
-  const usable = picked && picked.nrw && !busy;
+  const usable = picked && picked.served && !busy;
 
   return (
     <Dialog

@@ -56,7 +56,7 @@ const compose = (parts: Pick<PlanAddress, "streetName" | "houseNumber" | "postco
     houseNumber: parts.houseNumber?.trim() ?? "",
     postcode: parts.postcode?.trim() ?? "",
     city: parts.city?.trim() ?? "",
-    nrw: false,
+    served: false,
     manual: true,
   };
 };
@@ -74,7 +74,7 @@ export function QuoteAddresses({
 }) {
   const tx = useText(TEXT);
   const aKey = primaryAddressKey(plan);
-  const a = primaryAddress(plan) ?? (legacy?.trim() ? { text: legacy.trim(), nrw: false, manual: true } : undefined);
+  const a = primaryAddress(plan) ?? (legacy?.trim() ? { text: legacy.trim(), served: false, manual: true } : undefined);
 
   const setAddress = (key: string, next: PlanAddress | null) =>
     onChange((current) => {
@@ -200,7 +200,7 @@ function AddressCard({
     const text = query.trim();
     if (text === (address?.text.trim() ?? "")) return;
     if (!text) return onAddress(null);
-    onAddress({ text, nrw: false, manual: true });
+    onAddress({ text, served: false, manual: true });
   };
 
   const setPart = (part: "streetName" | "houseNumber" | "postcode" | "city", value: string) => {

@@ -16,7 +16,7 @@ import { and, eq, gt, isNull, lte, sql } from "drizzle-orm";
 import { AppError } from "../../lib/errors.js";
 import { redis } from "../../lib/redis.js";
 import { audienceAllows } from "../discounts/discounts.service.js";
-import { matchZone } from "../zones/zones.service.js";
+import { matchZone, zoneForAddress } from "../zones/zones.service.js";
 
 const { quotes, priceSettings, catalogItems, discountCodes, siteSettings } = schema;
 
@@ -261,7 +261,7 @@ export async function createQuote(
     loadDiscount(input.discountCode, options.email),
     loadHolidayDates(),
     // The zone the job starts in, by the postcode in the address (Service zones).
-    matchZone(postcodeOf(input.originAddress), undefined),
+    matchZone(postcodeOf(input.originAddress), undefined).then((zone) => zone ?? zoneForAddress(input.originAddress).catch(() => null)),
   ]);
 
   const surcharge = zone ? parseMoney(zone.surcharge) : 0;

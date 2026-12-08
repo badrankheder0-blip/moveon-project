@@ -145,8 +145,8 @@ export interface PlanAddress {
   city?: string;
   lat?: number;
   lng?: number;
-  /** Inside North Rhine-Westphalia, as the server decided. */
-  nrw: boolean;
+  /** Inside a service area, as the server decided. */
+  served: boolean;
   /**
    * Typed and kept without a lookup match. Accepted — the prototype accepts it
    * too — and the quote's own geocoding is what finally decides.
@@ -494,9 +494,9 @@ export function usedAddressKeys(plan: Plan): string[] {
   return [...keys];
 }
 
-/** A located address that can be planned around: typed, or matched in NRW. */
+/** A located address that can be planned around: typed, or matched inside a service area. */
 export function validAddress(address: PlanAddress | undefined): address is PlanAddress {
-  return Boolean(address && address.text.trim().length >= 5 && (address.manual || address.nrw));
+  return Boolean(address && address.text.trim().length >= 5 && (address.manual || address.served || ("nrw" in address && address.nrw === true)));
 }
 
 /** The address keys a located service starts at, before the customer chooses. */

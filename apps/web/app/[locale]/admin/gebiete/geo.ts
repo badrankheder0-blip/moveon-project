@@ -86,3 +86,10 @@ export function areaKm2(points: Point[]): number {
   }
   return Math.round(Math.abs(area / 2));
 }
+
+export type Boundary = Point[][][];
+
+export function insideBoundary(point: Point, boundary: Boundary | null | undefined): boolean {
+  if (!boundary) return false;
+  return boundary.some((polygon) => polygon.reduce((hit, ring) => (inside(point, ring) ? !hit : hit), false));
+}
