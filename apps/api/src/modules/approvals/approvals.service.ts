@@ -7,7 +7,7 @@ import { logger } from "../../lib/logger.js";
 import { feedRoom, publishToMany } from "../../realtime/gateway.js";
 import { recordAudit } from "../audit/audit.service.js";
 import { runInvoiceImport, type ImportApprovalRow, type ImportRow } from "../invoices/invoice-import.js";
-import { changeInvoiceStatus, issueInvoice, type ActorContext, type InvoiceStatusChange } from "../invoices/invoices.service.js";
+import { changeInvoiceStatus, issueInvoice, type ActorContext, type InvoiceDraft, type InvoiceStatusChange } from "../invoices/invoices.service.js";
 import { sendPaymentReceiptMail } from "../orders/order-mail.js";
 import { recordPayment, type PaymentInput } from "../payments/payments.service.js";
 
@@ -201,7 +201,7 @@ async function carryOut(tx: Tx, row: ApprovalRow, context: ActorContext): Promis
       if (!current || current.amount !== requestedAmount) {
         throw AppError.unprocessable("The order total changed after this request. Ask for a new approval.");
       }
-      const invoice = await issueInvoice(orderId, requesterId, context, tx);
+      const invoice = await issueInvoice(orderId, requesterId, context, tx, payload.draft as InvoiceDraft | undefined);
       return { result: { invoiceId: invoice.id, invoiceNumber: invoice.number, totalGross: invoice.totalGross } };
     }
     case "invoice.status": {

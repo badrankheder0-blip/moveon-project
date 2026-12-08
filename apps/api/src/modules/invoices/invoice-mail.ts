@@ -6,6 +6,7 @@ import {
   createResendTransport,
   createSmtpTransport,
   escapeHtml,
+  type MailAttachment,
   type MailTransport,
   type SentMail,
 } from "@mon/mailer";
@@ -150,7 +151,7 @@ export interface InvoiceMailResult {
  * Customer messages log. Throws when the transport fails, so the caller does
  * not mark an invoice as sent that never left.
  */
-export async function sendInvoiceMail(kind: InvoiceMailKind, invoice: InvoiceRow, orderLocale: string): Promise<InvoiceMailResult> {
+export async function sendInvoiceMail(kind: InvoiceMailKind, invoice: InvoiceRow, orderLocale: string, attachments: readonly MailAttachment[] = []): Promise<InvoiceMailResult> {
   const customer = invoice.customer as CustomerSnapshot;
   const to = customer.email?.trim();
   if (!to) throw new Error("The invoice has no customer email address.");
@@ -237,6 +238,7 @@ ${paragraphs}
       text,
       replyTo: env.MAIL_REPLY_TO ?? seller.email,
       tags: { template: `invoice-${kind}` },
+      ...(attachments.length ? { attachments } : {}),
     });
 
     logger.info({ template: `invoice-${kind}`, to, driver: sent.via, delivered: sent.delivered, invoice: invoice.number }, sent.delivered ? "Mail sent" : "Mail recorded but not sent");

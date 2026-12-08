@@ -1,13 +1,13 @@
 import { env } from "@mon/config";
 import { db, schema } from "@mon/db";
-import type { InvoiceLine, InvoiceParty } from "@mon/db/schema";
-import { and, eq, inArray, ne, sql } from "drizzle-orm";
+import type { InvoiceDetails, InvoiceLine, InvoiceParty } from "@mon/db/schema";
+import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
 
 import { AppError } from "../../lib/errors.js";
 import { recordAudit, type AuditActor } from "../audit/audit.service.js";
 import { loadCompany } from "./invoice-company.js";
 
-const { invoices, documentCounters, orders, payments } = schema;
+const { invoices, documentCounters, orders, payments, salesQuotes, salesQuoteFiles, services } = schema;
 
 /**
  * Issuing invoices and reading them back.
@@ -80,6 +80,8 @@ export function present(row: InvoiceRow, extra: { orderReference?: string | null
     paidAt: row.paidAt,
     remindersSent: row.remindersSent,
     lastReminderAt: row.lastReminderAt,
+    quoteId: row.quoteId,
+    details: row.details,
     createdAt: row.createdAt,
   };
 }
@@ -262,12 +264,166 @@ const INVOICEABLE = new Set(["confirmed", "completed"]);
  * Issues the invoice for an order, in its own transaction or — when the
  * owner approves an employee's request — inside the approval's.
  */
-export async function issueInvoice(orderId: string, userId: string, context: ActorContext, inTx?: Tx): Promise<InvoiceRow> {
-  if (inTx) return issueInvoiceIn(inTx, orderId, userId, context);
-  return db.transaction((tx) => issueInvoiceIn(tx, orderId, userId, context));
+export interface InvoiceDraftLine {
+  label: string;
+  detail?: string | undefined;
+  qty: number;
+  unit?: string | undefined;
+  unitNet: number;
 }
 
-async function issueInvoiceIn(tx: Tx, orderId: string, userId: string, context: ActorContext): Promise<InvoiceRow> {
+export interface InvoiceDraft {
+  customer: {
+    name: string;
+    company?: string | undefined;
+    email?: string | undefined;
+    phone?: string | undefined;
+    address?: string | undefined;
+    vatId?: string | undefined;
+  };
+  details: { [K in keyof InvoiceDetails]?: InvoiceDetails[K] | undefined };
+  lines: InvoiceDraftLine[];
+  vatRate: number;
+  dueDate?: string | undefined;
+  quoteId?: string | null | undefined;
+}
+
+export function draftTotals(draft: Pick<InvoiceDraft, "lines" | "vatRate">) {
+  const factor = 1 + draft.vatRate / 100;
+  const priced = draft.lines.map((line) => {
+    const netC = Math.round(line.qty * line.unitNet * 100);
+    return { line, netC, grossC: Math.round(netC * factor) };
+  });
+  const netC = priced.reduce((sum, row) => sum + row.netC, 0);
+  const vatC = Math.round((netC * draft.vatRate) / 100);
+  const grossC = netC + vatC;
+  const drift = grossC - priced.reduce((sum, row) => sum + row.grossC, 0);
+  if (drift !== 0 && priced.length > 0) {
+    const largest = priced.reduce((best, row) => (Math.abs(row.grossC) > Math.abs(best.grossC) ? row : best), priced[0]!);
+    largest.grossC += drift;
+  }
+  const lines: InvoiceLine[] = priced.map(({ line, grossC: amount }) => ({
+    label: line.label.trim() || "—",
+    amount: amount / 100,
+    ...(line.detail?.trim() ? { detail: line.detail.trim() } : {}),
+    qty: line.qty,
+    ...(line.unit?.trim() ? { unit: line.unit.trim() } : {}),
+    unitNet: line.unitNet,
+  }));
+  return { lines, netC, vatC, grossC };
+}
+
+const trimmed = (value: string | undefined) => {
+  const text = value?.trim();
+  return text ? text : undefined;
+};
+
+function cleanDetails(details: InvoiceDraft["details"]): InvoiceDetails {
+  const out: InvoiceDetails = {};
+  if (details.customerType) out.customerType = details.customerType;
+  const services = (details.services ?? []).map((name) => name.trim()).filter(Boolean);
+  if (services.length) out.services = services;
+  for (const key of ["serviceFrom", "serviceTo", "fromAddress", "toAddress", "description", "notes"] as const) {
+    const value = trimmed(details[key]);
+    if (value) out[key] = value;
+  }
+  return out;
+}
+
+async function serviceNamesDe(executor: Tx | typeof db): Promise<Map<string, string>> {
+  const rows = await executor.select({ key: services.key, name: services.name }).from(services);
+  return new Map(rows.map((row) => [row.key, row.name.de || row.name.en || row.key]));
+}
+
+export async function quoteOfOrder(executor: Tx | typeof db, orderId: string) {
+  const [quote] = await executor
+    .select({ id: salesQuotes.id, number: salesQuotes.number, lines: salesQuotes.lines, service: salesQuotes.service, vatRate: salesQuotes.vatRate, customerType: salesQuotes.customerType, booking: salesQuotes.booking, company: salesQuotes.company })
+    .from(salesQuotes)
+    .where(eq(salesQuotes.orderId, orderId))
+    .orderBy(asc(salesQuotes.createdAt))
+    .limit(1);
+  return quote ?? null;
+}
+
+const bookingAddress = (booking: Record<string, unknown> | null, key: string): string | undefined => {
+  const addresses = booking?.addresses;
+  if (!addresses || typeof addresses !== "object") return undefined;
+  const entry = (addresses as Record<string, unknown>)[key];
+  if (!entry || typeof entry !== "object") return undefined;
+  const text = (entry as { text?: unknown }).text;
+  return typeof text === "string" && text.trim() ? text.trim() : undefined;
+};
+
+export async function prefillInvoice(orderId: string) {
+  const [order] = await db.select().from(orders).where(eq(orders.id, orderId)).limit(1);
+  if (!order) throw AppError.notFound("Order");
+  const company = await loadCompany();
+  const names = await serviceNamesDe(db);
+  const quote = await quoteOfOrder(db, orderId);
+  const files = quote
+    ? await db
+        .select({ id: salesQuoteFiles.id, name: salesQuoteFiles.name, contentType: salesQuoteFiles.contentType, bytes: salesQuoteFiles.bytes })
+        .from(salesQuoteFiles)
+        .where(eq(salesQuoteFiles.quoteId, quote.id))
+        .orderBy(asc(salesQuoteFiles.createdAt))
+    : [];
+  const vatRate = Number(quote?.vatRate ?? order.vatRate) || 0;
+  const factor = 1 + vatRate / 100;
+
+  const lines: InvoiceDraftLine[] = quote && quote.lines.length
+    ? quote.lines.map((line) => ({
+        label: line.description || "—",
+        ...(line.service ? { detail: names.get(line.service) ?? line.service } : {}),
+        qty: line.qty,
+        unitNet: line.unitNet,
+      }))
+    : snapshotLines(order).map((line) => ({ label: line.label, qty: 1, unitNet: Math.round((line.amount / factor) * 100) / 100 }));
+
+  const serviceKeys = new Set<string>([order.serviceType]);
+  for (const line of quote?.lines ?? []) if (line.service) serviceKeys.add(line.service);
+  if (quote?.service) serviceKeys.add(quote.service);
+
+  const answers = order.answers ?? {};
+  const companyName = answers.company?.value?.trim() || quote?.company?.trim() || "";
+  const issueDate = businessToday();
+
+  return {
+    orderId: order.id,
+    orderReference: order.reference,
+    orderTotal: order.totalGross,
+    quote: quote ? { id: quote.id, number: quote.number, files } : null,
+    customer: {
+      name: order.contactName,
+      company: companyName,
+      email: order.contactEmail ?? "",
+      phone: order.contactPhone ?? "",
+      address: order.destinationAddress ?? order.originAddress ?? "",
+      vatId: "",
+    },
+    details: {
+      customerType: (quote?.customerType ?? (companyName ? "business" : "private")) as "private" | "business",
+      services: [...serviceKeys].map((key) => names.get(key) ?? SERVICE_DE[key] ?? key),
+      serviceFrom: order.scheduledDate ?? "",
+      serviceTo: order.scheduledSecondDate ?? "",
+      fromAddress: bookingAddress(quote?.booking ?? null, "from") ?? bookingAddress(quote?.booking ?? null, "service") ?? order.originAddress ?? "",
+      toAddress: bookingAddress(quote?.booking ?? null, "to") ?? order.destinationAddress ?? "",
+      description: "",
+      notes: "",
+    },
+    lines,
+    vatRate,
+    issueDate,
+    dueDate: addDays(issueDate, company.paymentTermDays),
+    paymentTermDays: company.paymentTermDays,
+  };
+}
+
+export async function issueInvoice(orderId: string, userId: string, context: ActorContext, inTx?: Tx, draft?: InvoiceDraft): Promise<InvoiceRow> {
+  if (inTx) return issueInvoiceIn(inTx, orderId, userId, context, draft);
+  return db.transaction((tx) => issueInvoiceIn(tx, orderId, userId, context, draft));
+}
+
+async function issueInvoiceIn(tx: Tx, orderId: string, userId: string, context: ActorContext, draft?: InvoiceDraft): Promise<InvoiceRow> {
   {
     // Locked so a second "Create" for the same order waits here and then sees
     // the first invoice, rather than both passing the check below.
@@ -282,7 +438,7 @@ async function issueInvoiceIn(tx: Tx, orderId: string, userId: string, context: 
       );
     }
 
-    if (!(cents(order.totalGross) > 0)) {
+    if (!draft && !(cents(order.totalGross) > 0)) {
       throw AppError.unprocessable("The order has no price yet.");
     }
 
@@ -300,14 +456,25 @@ async function issueInvoiceIn(tx: Tx, orderId: string, userId: string, context: 
     const issueDate = businessToday();
     const number = await nextNumber(tx, Number(issueDate.slice(0, 4)));
 
-    const grossC = cents(order.totalGross);
-    const vatRate = Number(order.vatRate) || 0;
+    const custom = draft ? draftTotals(draft) : null;
+    if (custom && !(custom.grossC > 0)) throw AppError.unprocessable("The invoice total must be above zero.");
+    const grossC = custom ? custom.grossC : cents(order.totalGross);
+    const vatRate = draft ? draft.vatRate : Number(order.vatRate) || 0;
     // VAT is contained in the gross, so the net is worked back out of it.
-    const netC = Math.round(grossC / (1 + vatRate / 100));
+    const netC = custom ? custom.netC : Math.round(grossC / (1 + vatRate / 100));
     const answers = order.answers ?? {};
     const company_ = answers.company?.value?.trim();
 
-    const customer: CustomerSnapshot = {
+    let quoteId: string | null = null;
+    if (draft?.quoteId) {
+      const [own] = await tx.select({ id: salesQuotes.id }).from(salesQuotes).where(and(eq(salesQuotes.id, draft.quoteId), eq(salesQuotes.orderId, order.id))).limit(1);
+      if (!own) throw AppError.unprocessable("That quote does not belong to this order.");
+      quoteId = own.id;
+    } else if (draft?.quoteId !== null) {
+      quoteId = (await quoteOfOrder(tx, order.id))?.id ?? null;
+    }
+
+    const base: CustomerSnapshot = {
       name: order.contactName,
       email: order.contactEmail,
       phone: order.contactPhone,
@@ -319,6 +486,21 @@ async function issueInvoiceIn(tx: Tx, orderId: string, userId: string, context: 
       serviceType: order.serviceType,
       serviceDates: [order.scheduledDate, order.scheduledSecondDate].filter((day): day is string => Boolean(day)),
     };
+    const details = draft ? cleanDetails(draft.details) : {};
+    const customer: CustomerSnapshot = draft
+      ? (() => {
+          const own: CustomerSnapshot = { ...base, name: draft.customer.name.trim() || base.name };
+          for (const key of ["company", "email", "phone", "address", "vatId"] as const) {
+            const value = trimmed(draft.customer[key]);
+            if (value) own[key] = value;
+            else delete own[key];
+          }
+          const dates = [details.serviceFrom, details.serviceTo].filter((day): day is string => Boolean(day));
+          if (dates.length) own.serviceDates = dates;
+          return own;
+        })()
+      : base;
+    const dueDate = draft?.dueDate && draft.dueDate >= issueDate ? draft.dueDate : addDays(issueDate, company.paymentTermDays);
 
     const [created] = await tx
       .insert(invoices)
@@ -327,14 +509,16 @@ async function issueInvoiceIn(tx: Tx, orderId: string, userId: string, context: 
         orderId: order.id,
         status: "draft",
         issueDate,
-        dueDate: addDays(issueDate, company.paymentTermDays),
-        lines: snapshotLines(order),
+        dueDate,
+        lines: custom ? custom.lines : snapshotLines(order),
         netAmount: (netC / 100).toFixed(2),
         vatRate: vatRate.toFixed(2),
         vatAmount: ((grossC - netC) / 100).toFixed(2),
         totalGross: (grossC / 100).toFixed(2),
         customer,
         seller: company.seller,
+        quoteId,
+        details,
         createdBy: userId,
       })
       .returning();

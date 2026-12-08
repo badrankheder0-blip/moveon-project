@@ -1,9 +1,14 @@
 import { db, schema } from "@mon/db";
 import { and, asc, desc, eq, gt, gte, ilike, inArray, lt, lte, ne, notExists, or, sql, type SQL } from "drizzle-orm";
-import { Router, type Request } from "express";
+import { Router, type Request, type RequestHandler } from "express";
+import multer from "multer";
 import { z } from "zod";
 
 import { AppError } from "../../lib/errors.js";
+import { PDF_AND_EXCEL, detectOfficeFile, officeFileName } from "../../lib/office-files.js";
+import { uploadRateLimit } from "../../middleware/rate-limit.js";
+import { resolveExportDocument } from "../exports/documents.js";
+import { renderInvoicePdf, renderInvoiceXlsx } from "./invoice-documents.js";
 import { logger } from "../../lib/logger.js";
 import { asyncHandler } from "../../middleware/error-handler.js";
 import { requireAuth } from "../../middleware/require-auth.js";
@@ -21,10 +26,11 @@ import { recordAudit } from "../audit/audit.service.js";
 import { buildDatev, toWindows1252 } from "./datev.js";
 import { INVOICE_SETTING_KEYS, loadCompany } from "./invoice-company.js";
 import { sendInvoiceMail } from "./invoice-mail.js";
+import type { MailAttachment } from "@mon/mailer";
 import { sendForTrigger } from "../messages/messages.service.js";
-import { businessToday, changeInvoiceStatus, issueInvoice, present, stateOf } from "./invoices.service.js";
+import { businessToday, changeInvoiceStatus, draftTotals, issueInvoice, prefillInvoice, present, quoteOfOrder, stateOf, type InvoiceDraft, type InvoiceRow } from "./invoices.service.js";
 
-const { invoices, orders } = schema;
+const { invoiceFiles, invoices, orders, salesQuoteFiles } = schema;
 
 /**
  * Invoices (Rechnungen): issued from orders, numbered RE-YYYY-NNNN, sent, paid, reminded, exported.
@@ -142,6 +148,56 @@ invoicesRouter.get(
     });
   }),
 );
+
+invoicesRouter.get(
+  "/prefill",
+  requirePermission("payments.write"),
+  validate({ query: z.object({ orderId: z.string().uuid() }) }),
+  asyncHandler(async (req, res) => {
+    const { orderId } = validatedQuery<{ orderId: string }>(req);
+    res.json({ draft: await prefillInvoice(orderId) });
+  }),
+);
+
+const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Expected YYYY-MM-DD.");
+const optText = (max: number) => z.string().trim().max(max).optional();
+const optDay = z.union([z.literal(""), isoDay]).optional();
+
+const draftSchema = z.object({
+  customer: z.object({
+    name: z.string().trim().min(1).max(160),
+    company: optText(160),
+    email: z.union([z.literal(""), z.string().trim().email().max(254)]).optional(),
+    phone: optText(40),
+    address: optText(300),
+    vatId: optText(40),
+  }),
+  details: z.object({
+    customerType: z.enum(["private", "business"]).optional(),
+    services: z.array(z.string().trim().max(80)).max(20).optional(),
+    serviceFrom: optDay,
+    serviceTo: optDay,
+    fromAddress: optText(300),
+    toAddress: optText(300),
+    description: optText(4000),
+    notes: optText(2000),
+  }),
+  lines: z
+    .array(
+      z.object({
+        label: z.string().trim().min(1).max(300),
+        detail: optText(300),
+        qty: z.coerce.number().min(0.001).max(100_000),
+        unit: optText(20),
+        unitNet: z.coerce.number().min(-10_000_000).max(10_000_000),
+      }),
+    )
+    .min(1)
+    .max(100),
+  vatRate: z.coerce.number().min(0).max(100),
+  dueDate: isoDay.optional(),
+  quoteId: z.string().uuid().nullable().optional(),
+});
 
 const datevQuery = datevParams.extend({
   /** The owner's approval for this exact export, when the caller's account needs one. */
@@ -262,8 +318,9 @@ invoicesRouter.get(
       .orderBy(desc(invoices.createdAt))
       .limit(2000);
 
+    const files = await filesOf(rows.map((row) => row.invoice.id));
     res.json({
-      invoices: rows.map(({ invoice, reference, orderStatus }) => present(invoice, { orderReference: reference, orderStatus }, today)),
+      invoices: rows.map(({ invoice, reference, orderStatus }) => ({ ...present(invoice, { orderReference: reference, orderStatus }, today), files: files.get(invoice.id) ?? [] })),
     });
   }),
 );
@@ -277,9 +334,10 @@ invoicesRouter.get(
 invoicesRouter.post(
   "/",
   requirePermission("payments.write"),
-  validate({ body: z.object({ orderId: z.string().uuid() }) }),
+  validate({ body: z.object({ orderId: z.string().uuid(), draft: draftSchema.optional() }) }),
   asyncHandler(async (req, res) => {
     const orderId = req.body.orderId as string;
+    const draft = req.body.draft as InvoiceDraft | undefined;
 
     if (await ownerApprovalRequired(req.user!.id)) {
       const [order] = await db
@@ -303,19 +361,20 @@ invoicesRouter.post(
         .limit(1);
       if (live) throw AppError.conflict("CONFLICT", `This order already has invoice ${live.number}.`);
 
-      const approval = await requestApproval(requesterOf(req), "invoice.create", { orderId, amount: order.totalGross }, {
+      const invoiceAmount = draft ? (draftTotals(draft).grossC / 100).toFixed(2) : order.totalGross;
+      const approval = await requestApproval(requesterOf(req), "invoice.create", { orderId, amount: order.totalGross, ...(draft ? { draft } : {}) }, {
         action: "create",
         orderId,
         orderReference: order.reference,
-        customer: order.contactName,
-        customerEmail: order.contactEmail,
-        amount: order.totalGross,
+        customer: draft?.customer.name ?? order.contactName,
+        customerEmail: draft?.customer.email || order.contactEmail,
+        amount: invoiceAmount,
       });
       res.status(202).json({ approval: presentApproval(approval) });
       return;
     }
 
-    const row = await issueInvoice(orderId, req.user!.id, actorOf(req));
+    const row = await issueInvoice(orderId, req.user!.id, actorOf(req), undefined, draft);
     res.status(201).json({ invoice: present(row) });
   }),
 );
@@ -474,6 +533,199 @@ invoicesRouter.post(
   }),
 );
 
+async function filesOf(ids: string[]) {
+  const map = new Map<string, { id: string; name: string; contentType: string; bytes: number; createdAt: Date }[]>();
+  if (ids.length === 0) return map;
+  const rows = await db
+    .select({ id: invoiceFiles.id, invoiceId: invoiceFiles.invoiceId, name: invoiceFiles.name, contentType: invoiceFiles.contentType, bytes: invoiceFiles.bytes, createdAt: invoiceFiles.createdAt })
+    .from(invoiceFiles)
+    .where(inArray(invoiceFiles.invoiceId, ids))
+    .orderBy(asc(invoiceFiles.createdAt));
+  for (const { invoiceId, ...file } of rows) map.set(invoiceId, [...(map.get(invoiceId) ?? []), file]);
+  return map;
+}
+
+async function invoiceWithReference(id: string) {
+  const [found] = await db
+    .select({ invoice: invoices, reference: orders.reference })
+    .from(invoices)
+    .innerJoin(orders, eq(orders.id, invoices.orderId))
+    .where(eq(invoices.id, id))
+    .limit(1);
+  if (!found) throw AppError.notFound("Invoice");
+  return found;
+}
+
+const INVOICE_FILE_MAX_BYTES = 10 * 1024 * 1024;
+const ATTACHMENTS_MAX_BYTES = 20 * 1024 * 1024;
+const fileParams = z.object({ id: z.string().uuid(), fileId: z.string().uuid() });
+
+const parseInvoiceFile = multer({
+  storage: multer.memoryStorage(),
+  defParamCharset: "utf8",
+  limits: { fileSize: INVOICE_FILE_MAX_BYTES, files: 1, fields: 0, parts: 1 },
+}).single("file");
+
+const receiveInvoiceFile: RequestHandler = (req, res, next) => {
+  parseInvoiceFile(req, res, (error: unknown) => {
+    if (!error) return next();
+    if (error instanceof multer.MulterError && error.code === "LIMIT_FILE_SIZE") {
+      return next(new AppError("PAYLOAD_TOO_LARGE", 413, "FILE_TOO_LARGE"));
+    }
+    next(AppError.badRequest("The file could not be read."));
+  });
+};
+
+invoicesRouter.post(
+  "/:id/files",
+  requirePermission("payments.write"),
+  uploadRateLimit,
+  validate({ params: idParam }),
+  receiveInvoiceFile,
+  asyncHandler(async (req, res) => {
+    const { id } = validatedParams<{ id: string }>(req);
+    const file = req.file;
+    if (!file || file.size === 0) throw AppError.badRequest("Choose a file.");
+    const format = detectOfficeFile(file.buffer, file.originalname, PDF_AND_EXCEL);
+    if (!format) throw AppError.unprocessable("Only PDF and Excel files can be added.", { field: "file" });
+    const { invoice } = await invoiceWithReference(id);
+    const name = officeFileName(file.originalname, format);
+
+    await db.transaction(async (tx) => {
+      await tx.insert(invoiceFiles).values({ invoiceId: id, name, contentType: format.contentType, bytes: file.size, data: file.buffer, uploadedBy: req.user!.id });
+      await recordAudit({ ...actorOf(req), action: "invoice.file_added", entityType: "invoice", entityId: id, entityLabel: invoice.number, changes: { file: name } }, tx);
+    });
+
+    res.status(201).json({ files: (await filesOf([id])).get(id) ?? [] });
+  }),
+);
+
+invoicesRouter.get(
+  "/:id/files/:fileId",
+  requirePermission("payments.read"),
+  validate({ params: fileParams }),
+  asyncHandler(async (req, res) => {
+    const { id, fileId } = validatedParams<z.infer<typeof fileParams>>(req);
+    const [file] = await db.select().from(invoiceFiles).where(and(eq(invoiceFiles.id, fileId), eq(invoiceFiles.invoiceId, id))).limit(1);
+    if (!file) throw AppError.notFound("File");
+    res
+      .set({
+        "Content-Type": file.contentType,
+        "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(file.name)}`,
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
+      })
+      .send(file.data);
+  }),
+);
+
+invoicesRouter.delete(
+  "/:id/files/:fileId",
+  requirePermission("payments.write"),
+  validate({ params: fileParams }),
+  asyncHandler(async (req, res) => {
+    const { id, fileId } = validatedParams<z.infer<typeof fileParams>>(req);
+    const { invoice } = await invoiceWithReference(id);
+    await db.transaction(async (tx) => {
+      const [removed] = await tx.delete(invoiceFiles).where(and(eq(invoiceFiles.id, fileId), eq(invoiceFiles.invoiceId, id))).returning({ name: invoiceFiles.name });
+      if (!removed) throw AppError.notFound("File");
+      await recordAudit({ ...actorOf(req), action: "invoice.file_removed", entityType: "invoice", entityId: id, entityLabel: invoice.number, changes: { file: removed.name } }, tx);
+    });
+    res.json({ files: (await filesOf([id])).get(id) ?? [] });
+  }),
+);
+
+async function quoteFilesFor(invoice: InvoiceRow) {
+  const quoteId = invoice.quoteId ?? (await quoteOfOrder(db, invoice.orderId))?.id ?? null;
+  if (!quoteId) return { quote: null, files: [] };
+  const [quote] = await db.select({ id: schema.salesQuotes.id, number: schema.salesQuotes.number }).from(schema.salesQuotes).where(eq(schema.salesQuotes.id, quoteId)).limit(1);
+  if (!quote) return { quote: null, files: [] };
+  const files = await db
+    .select({ id: salesQuoteFiles.id, name: salesQuoteFiles.name, contentType: salesQuoteFiles.contentType, bytes: salesQuoteFiles.bytes, kind: salesQuoteFiles.kind })
+    .from(salesQuoteFiles)
+    .where(eq(salesQuoteFiles.quoteId, quote.id))
+    .orderBy(asc(salesQuoteFiles.createdAt));
+  return { quote, files };
+}
+
+invoicesRouter.get(
+  "/:id/attachments",
+  requirePermission("payments.read"),
+  validate({ params: idParam }),
+  asyncHandler(async (req, res) => {
+    const { id } = validatedParams<{ id: string }>(req);
+    const { invoice } = await invoiceWithReference(id);
+    const own = (await filesOf([id])).get(id) ?? [];
+    const quoted = await quoteFilesFor(invoice);
+    res.json({ pdf: `Rechnung_${invoice.number}.pdf`, files: own, quote: quoted.quote ? { ...quoted.quote, files: quoted.files } : null });
+  }),
+);
+
+const exportQuery = z.object({ format: z.enum(["pdf", "xlsx"]), approvalId: z.string().uuid().optional() });
+
+invoicesRouter.get(
+  "/:id/export",
+  requirePermission("payments.read"),
+  validate({ params: idParam, query: exportQuery }),
+  asyncHandler(async (req, res) => {
+    const { id } = validatedParams<{ id: string }>(req);
+    const { format, approvalId } = validatedQuery<z.infer<typeof exportQuery>>(req);
+    const document = await resolveExportDocument(req, { document: "invoice", id });
+    const needsApproval = await ownerApprovalRequired(req.user!.id);
+    if (needsApproval && !approvalId) throw new AppError("APPROVAL_REQUIRED", 403, "Ask the owner to approve this document first.");
+
+    const { invoice, reference } = await invoiceWithReference(id);
+    const data = format === "pdf" ? await renderInvoicePdf({ invoice, orderReference: reference }) : await renderInvoiceXlsx({ invoice, orderReference: reference });
+
+    await db.transaction(async (tx) => {
+      if (needsApproval && approvalId) await consumeExportApproval(approvalId, req.user!.id, "export.document", document.payload, tx);
+      await recordAudit({
+        ...actorOf(req),
+        action: "document.exported",
+        entityType: "invoice",
+        entityId: id,
+        entityLabel: invoice.number,
+        changes: { page: "invoices", format: format === "pdf" ? "PDF" : "Excel", filters: { id }, ...(approvalId ? { approvalId } : {}) },
+      }, tx);
+    });
+
+    const name = `Rechnung_${invoice.number}.${format}`;
+    res
+      .set({
+        "Content-Type": format === "pdf" ? "application/pdf" : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(name)}`,
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
+      })
+      .send(data);
+  }),
+);
+
+const sendBody = z
+  .object({
+    attachPdf: z.boolean().default(true),
+    files: z.array(z.object({ source: z.enum(["invoice", "quote"]), id: z.string().uuid() })).max(50).optional(),
+  })
+  .default({});
+
+async function attachmentsFor(invoice: InvoiceRow, reference: string | null, choice: z.infer<typeof sendBody>): Promise<MailAttachment[]> {
+  const attachments: MailAttachment[] = [];
+  if (choice.attachPdf) attachments.push({ filename: `Rechnung_${invoice.number}.pdf`, content: await renderInvoicePdf({ invoice, orderReference: reference }), contentType: "application/pdf" });
+
+  const quoted = await quoteFilesFor(invoice);
+  const wanted = (source: "invoice" | "quote", id: string) => !choice.files || choice.files.some((file) => file.source === source && file.id === id);
+  const ownIds = ((await filesOf([invoice.id])).get(invoice.id) ?? []).map((file) => file.id).filter((fileId) => wanted("invoice", fileId));
+  const quoteIds = quoted.files.map((file) => file.id).filter((fileId) => wanted("quote", fileId));
+
+  const own = ownIds.length ? await db.select({ name: invoiceFiles.name, contentType: invoiceFiles.contentType, data: invoiceFiles.data }).from(invoiceFiles).where(inArray(invoiceFiles.id, ownIds)) : [];
+  const fromQuote = quoteIds.length ? await db.select({ name: salesQuoteFiles.name, contentType: salesQuoteFiles.contentType, data: salesQuoteFiles.data }).from(salesQuoteFiles).where(inArray(salesQuoteFiles.id, quoteIds)) : [];
+  for (const file of [...own, ...fromQuote]) attachments.push({ filename: file.name, content: Buffer.from(file.data), contentType: file.contentType });
+
+  const total = attachments.reduce((sum, file) => sum + file.content.length, 0);
+  if (total > ATTACHMENTS_MAX_BYTES) throw AppError.unprocessable("The attachments are larger than 20 MB together. Leave some out.", { field: "files" });
+  return attachments;
+}
+
 /** The order's language decides the email's; the invoice itself is German. */
 async function orderLocale(orderId: string): Promise<string> {
   const [order] = await db.select({ locale: orders.locale }).from(orders).where(eq(orders.id, orderId)).limit(1);
@@ -487,17 +739,18 @@ const mailFailed = () =>
 invoicesRouter.post(
   "/:id/send",
   requirePermission("payments.write"),
-  validate({ params: idParam }),
+  validate({ params: idParam, body: sendBody }),
   asyncHandler(async (req, res) => {
     const { id } = validatedParams<{ id: string }>(req);
-    const [invoice] = await db.select().from(invoices).where(eq(invoices.id, id)).limit(1);
-    if (!invoice) throw AppError.notFound("Invoice");
+    const choice = req.body as z.infer<typeof sendBody>;
+    const { invoice, reference } = await invoiceWithReference(id);
     if (invoice.status === "cancelled") throw AppError.unprocessable("A cancelled invoice cannot be sent.");
     if (!invoice.customer.email) throw AppError.unprocessable("The customer has no email address.");
+    const attachments = await attachmentsFor(invoice, reference, choice);
 
     // Sent before the row changes: an invoice must not read "sent" when the
     // email never left.
-    const mail = await sendInvoiceMail("invoice", invoice, await orderLocale(invoice.orderId)).catch(() => {
+    const mail = await sendInvoiceMail("invoice", invoice, await orderLocale(invoice.orderId), attachments).catch(() => {
       throw mailFailed();
     });
 
@@ -517,7 +770,7 @@ invoicesRouter.post(
       action: "invoice.sent",
       entityType: "invoice",
       entityId: id,
-      changes: { number: invoice.number, to: mail.to, delivered: mail.sent.delivered },
+      changes: { number: invoice.number, to: mail.to, delivered: mail.sent.delivered, attachments: attachments.map((file) => file.filename) },
     });
 
     // The office's own messages on "invoice sent" (Customer messages). The
@@ -540,12 +793,12 @@ invoicesRouter.post(
   validate({ params: idParam }),
   asyncHandler(async (req, res) => {
     const { id } = validatedParams<{ id: string }>(req);
-    const [invoice] = await db.select().from(invoices).where(eq(invoices.id, id)).limit(1);
-    if (!invoice) throw AppError.notFound("Invoice");
+    const { invoice, reference } = await invoiceWithReference(id);
     if (invoice.status !== "sent") throw AppError.unprocessable("Only a sent, unpaid invoice can be reminded.");
     if (!invoice.customer.email) throw AppError.unprocessable("The customer has no email address.");
+    const pdf = await renderInvoicePdf({ invoice, orderReference: reference });
 
-    const mail = await sendInvoiceMail("reminder", invoice, await orderLocale(invoice.orderId)).catch(() => {
+    const mail = await sendInvoiceMail("reminder", invoice, await orderLocale(invoice.orderId), [{ filename: `Rechnung_${invoice.number}.pdf`, content: pdf, contentType: "application/pdf" }]).catch(() => {
       throw mailFailed();
     });
 

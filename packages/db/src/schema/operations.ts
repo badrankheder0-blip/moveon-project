@@ -160,6 +160,21 @@ export interface InvoiceLine {
   label: string;
   /** Gross amount in euros, VAT included, as the order's lines are. */
   amount: number;
+  detail?: string;
+  qty?: number;
+  unit?: string;
+  unitNet?: number;
+}
+
+export interface InvoiceDetails {
+  customerType?: "private" | "business";
+  services?: string[];
+  serviceFrom?: string;
+  serviceTo?: string;
+  fromAddress?: string;
+  toAddress?: string;
+  description?: string;
+  notes?: string;
 }
 
 export interface InvoiceParty {
@@ -199,6 +214,8 @@ export const invoices = pgTable(
     paidAt: timestamp("paid_at", { withTimezone: true }),
     remindersSent: integer("reminders_sent").notNull().default(0),
     lastReminderAt: timestamp("last_reminder_at", { withTimezone: true }),
+    quoteId: uuid("quote_id").references(() => salesQuotes.id, { onDelete: "set null" }),
+    details: jsonb("details").$type<InvoiceDetails>().notNull().default({}),
     createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -208,6 +225,23 @@ export const invoices = pgTable(
     index("invoices_order_idx").on(table.orderId),
     index("invoices_status_idx").on(table.status),
   ],
+);
+
+export const invoiceFiles = pgTable(
+  "invoice_files",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    invoiceId: uuid("invoice_id")
+      .notNull()
+      .references(() => invoices.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    contentType: text("content_type").notNull(),
+    bytes: integer("bytes").notNull(),
+    data: bytea("data").notNull(),
+    uploadedBy: uuid("uploaded_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("invoice_files_invoice_idx").on(table.invoiceId)],
 );
 
 /** The last invoice and quote number issued per year, kept gap-free. */

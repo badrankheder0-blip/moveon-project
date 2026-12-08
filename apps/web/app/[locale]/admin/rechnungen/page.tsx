@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 
 import { AdminShell, useToast } from "@/app/components/admin/AdminShell";
 import { DateRangePicker, inDayRange, type DayRange } from "@/app/components/admin/DateRange";
@@ -17,6 +17,7 @@ import { defineText, useText } from "@/lib/admin/text";
 import { ApiError, useApi } from "@/lib/api";
 import { useI18n } from "@/lib/i18n/provider";
 
+import { ExportMenu, FilesDialog, SendDialog, type SendChoice } from "./invoice-actions";
 import { INVOICE_COLOURS, type Invoice } from "./invoice-types";
 import styles from "./page.module.css";
 
@@ -63,7 +64,8 @@ const TEXT = defineText({
   colDate: { de: "Datum", en: "Date", ar: "التاريخ", tr: "Tarih" },
   colDue: { de: "Fällig", en: "Due", ar: "الاستحقاق", tr: "Vade" },
   colAmount: { de: "Betrag", en: "Amount", ar: "المبلغ", tr: "Tutar" },
-  pdf: { de: "PDF", en: "PDF", ar: "PDF", tr: "PDF" },
+  files: { de: "Dateien", en: "Files", ar: "الملفات", tr: "Dosyalar" },
+  newInvoice: { de: "Neue Rechnung", en: "New invoice", ar: "فاتورة جديدة", tr: "Yeni fatura" },
   send: { de: "Senden", en: "Send", ar: "إرسال", tr: "Gönder" },
   remind: { de: "Erinnerung", en: "Reminder", ar: "تذكير", tr: "Hatırlatma" },
   markPaid: { de: "Als bezahlt markieren", en: "Mark as paid", ar: "تسجيل كمدفوعة", tr: "Ödendi olarak işaretle" },
@@ -98,6 +100,8 @@ const TEXT = defineText({
   saved: { de: "Gespeichert", en: "Saved", ar: "تم الحفظ", tr: "Kaydedildi" },
   badTerm: { de: "Bitte eine Zahl von 0 bis 365 eingeben.", en: "Enter a number from 0 to 365.", ar: "أدخل رقماً من 0 إلى 365.", tr: "0 ile 365 arasında bir sayı girin." },
   created: { de: "Rechnung {number} erstellt", en: "Invoice {number} created", ar: "تم إنشاء الفاتورة {number}", tr: "{number} numaralı fatura oluşturuldu" },
+  failedFiles: { de: "{n} Datei(en) konnten nicht hochgeladen werden. Bitte unter „Dateien“ erneut versuchen.", en: "{n} file(s) could not be uploaded. Try again under Files.", ar: "تعذّر رفع {n} من الملفات. أعد المحاولة من زر «الملفات».", tr: "{n} dosya yüklenemedi. Dosyalar altından tekrar deneyin." },
+  pendingFiles: { de: "Die gewählten Dateien nach der Freigabe unter „Dateien“ hochladen.", en: "Upload the chosen files under Files after the approval.", ar: "ارفع الملفات المختارة من زر «الملفات» بعد الموافقة.", tr: "Seçilen dosyaları onaydan sonra Dosyalar altından yükleyin." },
   sentTo: { de: "Rechnung an {email} gesendet", en: "Invoice sent to {email}", ar: "أُرسلت الفاتورة إلى {email}", tr: "Fatura {email} adresine gönderildi" },
   remindedTo: { de: "Erinnerung an {email} gesendet", en: "Reminder sent to {email}", ar: "أُرسل التذكير إلى {email}", tr: "Hatırlatma {email} adresine gönderildi" },
   outbox: {
@@ -109,12 +113,10 @@ const TEXT = defineText({
   paidToast: { de: "Als bezahlt markiert", en: "Marked as paid", ar: "تم تسجيل الدفع", tr: "Ödendi olarak işaretlendi" },
   unpaidToast: { de: "Zahlung zurückgenommen", en: "Payment undone", ar: "تم إلغاء تسجيل الدفع", tr: "Ödeme geri alındı" },
   exists: { de: "Für diesen Auftrag gibt es schon eine Rechnung.", en: "This order already has an invoice.", ar: "يوجد لهذا الطلب فاتورة بالفعل.", tr: "Bu siparişin zaten bir faturası var." },
-  cantCreate: { de: "Für diesen Auftrag kann keine Rechnung erstellt werden.", en: "This order cannot be invoiced.", ar: "لا يمكن إصدار فاتورة لهذا الطلب.", tr: "Bu sipariş faturalanamaz." },
   mailFailed: { de: "Die E-Mail konnte nicht gesendet werden. Bitte später erneut versuchen.", en: "The email could not be sent. Please try again later.", ar: "تعذّر إرسال الرسالة. حاول لاحقاً.", tr: "E-posta gönderilemedi. Lütfen daha sonra tekrar deneyin." },
   failed: { de: "Das hat nicht geklappt. Bitte erneut versuchen.", en: "That didn’t work. Please try again.", ar: "لم تنجح العملية. حاول مرة أخرى.", tr: "Bu işe yaramadı. Lütfen tekrar deneyin." },
   loadFailed: { de: "Die Rechnungen konnten nicht geladen werden.", en: "The invoices could not be loaded.", ar: "تعذّر تحميل الفواتير.", tr: "Faturalar yüklenemedi." },
   popup: { de: "Bitte Pop-ups für diese Seite erlauben.", en: "Please allow pop-ups for this site.", ar: "يرجى السماح بالنوافذ المنبثقة لهذا الموقع.", tr: "Lütfen bu site için açılır pencerelere izin verin." },
-  // Waiting for the owner
   pendingSent: {
     de: "Zur Freigabe an den Inhaber gesendet. Erst nach der Freigabe wird es wirksam.",
     en: "Sent to the owner for approval. It takes effect only once approved.",
@@ -150,9 +152,6 @@ interface InvoiceSettings {
 
 type Filter = "all" | "draft" | "sent" | "overdue" | "paid" | "cancelled";
 
-/** A failure whose message is already the words to show. */
-class Notice extends Error {}
-
 const DOWNLOAD = "M12 3v12M7 10l5 5 5-5M5 21h14";
 
 /** "Waiting for approval": an invoice or an order whose request is with the owner. */
@@ -172,7 +171,7 @@ const outlineBtn: CSSProperties = { display: "inline-flex", alignItems: "center"
 
 export default function InvoicesPage() {
   return (
-    <AdminShell view="invoices">
+    <AdminShell view="invoices" wide>
       <Invoices />
     </AdminShell>
   );
@@ -194,6 +193,8 @@ function Invoices() {
   const [dateBy, setDateBy] = useState<"issued" | "due">("issued");
   const [range, setRange] = useState<DayRange>({ from: "", to: "" });
   const [busy, setBusy] = useState<string | null>(null);
+  const [filesOf, setFilesOf] = useState<Invoice | null>(null);
+  const [sending, setSending] = useState<Invoice | null>(null);
 
   const months = useMemo(() => {
     const now = new Date();
@@ -223,11 +224,22 @@ function Invoices() {
 
   const refresh = () => client.invalidateQueries({ queryKey: ["invoices"] });
 
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const created = params.get("created");
+    const pending = params.get("pending");
+    if (!created && !pending) return;
+    const failedFiles = Number(params.get("failedFiles") ?? 0);
+    if (created) toast(failedFiles ? `${tx("created", { number: created })} · ${tx("failedFiles", { n: failedFiles })}` : tx("created", { number: created }));
+    else toast(pending === "files" ? `${tx("pendingSent")} ${tx("pendingFiles")}` : tx("pendingSent"));
+    window.history.replaceState(window.history.state, "", window.location.pathname);
+  }, []);
+
   const failure = (error: unknown) => {
-    if (error instanceof Notice) return error.message;
     if (error instanceof ApiError) {
       if (error.code === "CONFLICT") return tx("exists");
       if (error.code === "SERVICE_UNAVAILABLE") return tx("mailFailed");
+      if (error.status === 422 && error.message) return error.message;
     }
     return tx("failed");
   };
@@ -256,23 +268,12 @@ function Invoices() {
   const mailToast = (answer: MailAnswer, key: "sentTo" | "remindedTo") =>
     answer.mail.driver === "log" ? tx("outbox", { email: answer.mail.to }) : tx(key, { email: answer.mail.to });
 
-  const createInvoice = (orderId: string) =>
-    act.mutate({
-      id: orderId,
-      run: async () => {
-        try {
-          // 201 with the invoice, or 202 with a request the owner has to approve first.
-          const answer = await sdk.http.post<{ invoice?: Invoice } & ApprovalAnswer>("/api/invoices", { orderId });
-          void mine.refetch();
-          return answer.invoice ? tx("created", { number: answer.invoice.number }) : tx("pendingSent");
-        } catch (error) {
-          if (error instanceof ApiError && error.code === "UNPROCESSABLE") throw new Notice(tx("cantCreate"));
-          throw error;
-        }
-      },
-    });
-  const send = (inv: Invoice) =>
-    act.mutate({ id: inv.id, run: async () => mailToast(await sdk.http.post<MailAnswer>(`/api/invoices/${inv.id}/send`), "sentTo") });
+  const createInvoice = (orderId?: string) => router.push(`/${locale}${ADMIN_PATHS.invoices}/neu${orderId ? `?orderId=${orderId}` : ""}`);
+  const send = (inv: Invoice, choice: SendChoice) =>
+    act.mutate(
+      { id: inv.id, run: async () => mailToast(await sdk.http.post<MailAnswer>(`/api/invoices/${inv.id}/send`, choice), "sentTo") },
+      { onSuccess: () => setSending(null) },
+    );
   const remind = (inv: Invoice) =>
     act.mutate({ id: inv.id, run: async () => mailToast(await sdk.http.post<MailAnswer>(`/api/invoices/${inv.id}/remind`), "remindedTo") });
   const pay = (inv: Invoice, paid: boolean) =>
@@ -428,6 +429,14 @@ function Invoices() {
             </svg>
             {tx("datev")}
           </button>
+          {canWrite ? (
+            <button type="button" onClick={() => createInvoice()} className={styles.create} style={{ ...outlineBtn, border: "1px solid #d71635", background: "#d71635", color: "#ffffff" }}>
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true">
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+              {tx("newInvoice")}
+            </button>
+          ) : null}
         </div>
       </div>
 
@@ -509,11 +518,13 @@ function Invoices() {
                   {held ? <PendingChip label={tx("pending")} /> : null}
                 </span>
                 <span style={{ flex: "1 1 220px", display: "flex", gap: 6, justifyContent: "flex-end", flexWrap: "wrap" }}>
-                  <button type="button" onClick={() => openPdf(inv)} style={rowBtn}>
-                    {tx("pdf")}
+                  <ExportMenu invoice={inv} onPrint={() => openPdf(inv)} />
+                  <button type="button" onClick={() => setFilesOf(inv)} style={rowBtn}>
+                    {tx("files")}
+                    {inv.files?.length ? <span style={{ marginInlineStart: 6, padding: "1px 6px", borderRadius: 999, background: "#f1f2ee", fontSize: 10.5, fontVariantNumeric: "tabular-nums" }}>{inv.files.length}</span> : null}
                   </button>
                   {canWrite && inv.status === "draft" ? (
-                    <button type="button" disabled={disabled} onClick={() => send(inv)} style={rowBtn}>
+                    <button type="button" disabled={disabled} onClick={() => setSending(inv)} style={rowBtn}>
                       {tx("send")}
                     </button>
                   ) : null}
@@ -562,7 +573,6 @@ function Invoices() {
                 ) : canWrite ? (
                   <button
                     type="button"
-                    disabled={busy === order.id}
                     onClick={() => createInvoice(order.id)}
                     className={styles.create}
                     style={{ minHeight: 32, padding: "0 11px", border: "1px solid #d71635", borderRadius: 6, background: "#ffffff", color: "#b7122b", fontSize: 11.5, fontWeight: 600, whiteSpace: "nowrap" }}
@@ -601,6 +611,9 @@ function Invoices() {
           {missingSome ? <p style={{ fontSize: 11.5, color: "#92958e", lineHeight: 1.45 }}>{tx("fromSettings")}</p> : null}
         </div>
       </div>
+
+      {filesOf ? <FilesDialog invoice={filesOf} canWrite={canWrite && filesOf.status !== "cancelled"} onClose={() => setFilesOf(null)} onChanged={() => void refresh()} /> : null}
+      {sending ? <SendDialog invoice={sending} busy={busy === sending.id} onClose={() => setSending(null)} onSend={(choice) => send(sending, choice)} /> : null}
     </section>
   );
 }

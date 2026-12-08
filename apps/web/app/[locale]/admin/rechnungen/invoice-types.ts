@@ -6,6 +6,29 @@ export interface InvoiceLine {
   label: string;
   /** Gross, VAT included, in euros. */
   amount: number;
+  detail?: string;
+  qty?: number;
+  unit?: string;
+  unitNet?: number;
+}
+
+export interface InvoiceDetails {
+  customerType?: "private" | "business";
+  services?: string[];
+  serviceFrom?: string;
+  serviceTo?: string;
+  fromAddress?: string;
+  toAddress?: string;
+  description?: string;
+  notes?: string;
+}
+
+export interface InvoiceFile {
+  id: string;
+  name: string;
+  contentType: string;
+  bytes: number;
+  createdAt: string;
 }
 
 export interface Invoice {
@@ -38,6 +61,9 @@ export interface Invoice {
   paidAt: string | null;
   remindersSent: number;
   lastReminderAt: string | null;
+  quoteId?: string | null;
+  details?: InvoiceDetails;
+  files?: InvoiceFile[];
   createdAt: string;
 }
 

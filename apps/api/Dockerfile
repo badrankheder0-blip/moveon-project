@@ -52,7 +52,7 @@ FROM node:20-alpine AS runtime
 
 # tini reaps zombies and forwards signals, so SIGTERM reaches Node and the
 # graceful shutdown in src/index.ts actually runs.
-RUN apk add --no-cache tini
+RUN apk add --no-cache tini font-dejavu
 
 # Never run as root.
 RUN addgroup -g 1001 -S nodejs && adduser -u 1001 -S api -G nodejs

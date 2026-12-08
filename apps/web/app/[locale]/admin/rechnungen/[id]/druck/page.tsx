@@ -75,6 +75,11 @@ const CSS = `
 .rx .sum tr:first-child td { padding-top: 12px; }
 .rx .t td { border-top: 1px solid #252b28; font-weight: 700; font-size: 15px; padding-top: 10px; }
 .rx .pay { margin-top: 22px; }
+.rx .desc { margin: 0 0 22px; padding: 12px 14px; border: 1px solid #e3e5de; border-radius: 6px; font-size: 12px; }
+.rx .desc > b { display: block; font-size: 12.5px; margin-bottom: 6px; }
+.rx .desc p { margin-top: 6px; white-space: pre-line; }
+.rx .kv { display: grid; grid-template-columns: auto 1fr; gap: 2px 18px; }
+.rx .kv > span > span:first-child { color: #737870; }
 .rx .bank { margin-top: 10px; padding: 12px 14px; border: 1px solid #e3e5de; border-radius: 6px; display: grid; grid-template-columns: auto 1fr; gap: 2px 18px; font-size: 12px; }
 .rx .bank span:nth-child(odd) { color: #737870; }
 .rx .void { display: inline-block; margin-top: 6px; padding: 3px 10px; border: 2px solid #b7122b; color: #b7122b; font-weight: 700; letter-spacing: 2px; }
@@ -165,6 +170,15 @@ export default function InvoicePrintPage() {
   const dates = customer.serviceDates ?? [];
   const logo = seller.logo || site.logo;
   const sellerName = seller.name || site.legalName;
+  const details = invoice.details ?? {};
+  const detailed = invoice.lines.some((line) => typeof line.qty === "number" && typeof line.unitNet === "number");
+  const signed = (amount: number) => (amount < 0 ? `−${euroDe(Math.abs(amount))}` : euroDe(amount));
+  const qtyDe = (qty: number) => qty.toLocaleString("de-DE", { maximumFractionDigits: 3 });
+  const service: [string, string][] = [
+    ...(details.services?.length ? ([["Leistungen", details.services.join(", ")]] as [string, string][]) : []),
+    ...(details.fromAddress ? ([[details.toAddress ? "Von" : "Leistungsort", details.fromAddress]] as [string, string][]) : []),
+    ...(details.toAddress ? ([["Nach", details.toAddress]] as [string, string][]) : []),
+  ];
 
   return (
     <div className="rx-page" dir="ltr" lang="de" ref={printPage}>
@@ -234,7 +248,7 @@ export default function InvoicePrintPage() {
               </tr>
               <tr>
                 <td>Leistungsdatum</td>
-                <td>{dates.length ? dates.map(dayDe).join(", ") : "entspricht Rechnungsdatum"}</td>
+                <td>{dates.length ? dates.map(dayDe).join(" – ") : "entspricht Rechnungsdatum"}</td>
               </tr>
               {invoice.orderReference ? (
                 <tr>
@@ -252,24 +266,75 @@ export default function InvoicePrintPage() {
           </table>
         </div>
 
-        <table className="lines">
-          <thead>
-            <tr>
-              <th>Leistung</th>
-              <th className="r" style={{ textAlign: "right" }}>
-                Betrag (brutto)
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {invoice.lines.map((line, index) => (
-              <tr key={index}>
-                <td>{line.label}</td>
-                <td className="r">{line.amount < 0 ? `−${euroDe(Math.abs(line.amount))}` : euroDe(line.amount)}</td>
+        {service.length || details.description ? (
+          <section className="desc">
+            <b>Leistungsbeschreibung</b>
+            {service.length ? (
+              <div className="kv">
+                {service.map(([label, value]) => (
+                  <span key={label} style={{ display: "contents" }}>
+                    <span>{label}</span>
+                    <span>{value}</span>
+                  </span>
+                ))}
+              </div>
+            ) : null}
+            {details.description ? <p>{details.description}</p> : null}
+          </section>
+        ) : null}
+
+        {detailed ? (
+          <table className="lines">
+            <thead>
+              <tr>
+                <th style={{ width: 36 }}>Pos.</th>
+                <th>Leistung</th>
+                <th className="r" style={{ textAlign: "right" }}>
+                  Menge
+                </th>
+                <th className="r" style={{ textAlign: "right" }}>
+                  Einzelpreis netto
+                </th>
+                <th className="r" style={{ textAlign: "right" }}>
+                  Betrag brutto
+                </th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {invoice.lines.map((line, index) => (
+                <tr key={index}>
+                  <td style={{ color: "#737870" }}>{index + 1}</td>
+                  <td>
+                    {line.label}
+                    {line.detail ? <div style={{ fontSize: 11.5, color: "#737870", marginTop: 2 }}>{line.detail}</div> : null}
+                  </td>
+                  <td className="r">{typeof line.qty === "number" ? `${qtyDe(line.qty)}${line.unit ? ` ${line.unit}` : ""}` : ""}</td>
+                  <td className="r">{typeof line.unitNet === "number" ? signed(line.unitNet) : ""}</td>
+                  <td className="r">{signed(line.amount)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : (
+          <table className="lines">
+            <thead>
+              <tr>
+                <th>Leistung</th>
+                <th className="r" style={{ textAlign: "right" }}>
+                  Betrag (brutto)
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {invoice.lines.map((line, index) => (
+                <tr key={index}>
+                  <td>{line.label}</td>
+                  <td className="r">{signed(line.amount)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
 
         <table className="sum">
           <tbody>
@@ -287,7 +352,15 @@ export default function InvoicePrintPage() {
             </tr>
           </tbody>
         </table>
-        <p style={{ marginTop: 8, fontSize: 11, color: "#737870" }}>Alle Positionen verstehen sich inklusive {rateText} gesetzlicher Umsatzsteuer.</p>
+        <p style={{ marginTop: 8, fontSize: 11, color: "#737870" }}>
+          {detailed ? `Einzelpreise netto, Beträge inklusive ${rateText} gesetzlicher Umsatzsteuer.` : `Alle Positionen verstehen sich inklusive ${rateText} gesetzlicher Umsatzsteuer.`}
+        </p>
+        {details.notes ? (
+          <section className="desc" style={{ marginTop: 16 }}>
+            <b>Bemerkungen</b>
+            <p>{details.notes}</p>
+          </section>
+        ) : null}
 
         <div className="pay">
           {invoice.status === "cancelled" ? (
