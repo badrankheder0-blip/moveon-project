@@ -13,7 +13,7 @@ import { textAny, type CatalogService } from "@/lib/booking/catalog";
 import { useApi } from "@/lib/api";
 import { useI18n } from "@/lib/i18n/provider";
 
-import { PRICE_GROUPS, PRICE_UNITS, defaultUnit, type PriceGroup, type PriceItem, type PriceUnit } from "./price-items";
+import { PRICE_GROUPS, PRICE_TEXT, PRICE_UNITS, defaultUnit, type PriceGroup, type PriceItem, type PriceUnit } from "./price-items";
 
 const TEXT = defineText({
   priceTitle: { de: "Preise", en: "Pricing", ar: "الأسعار", tr: "Fiyatlandırma" },
@@ -124,26 +124,11 @@ const TEXT = defineText({
   u_job: { de: "pro Einsatz", en: "per job", ar: "لكل مهمة", tr: "iş başına" },
   u_zone: { de: "pro Zone", en: "per zone", ar: "لكل منطقة", tr: "alan başına" },
   u_percent: { de: "des Preises", en: "of the price", ar: "من السعر", tr: "fiyatın" },
-  pg_workers: { de: "Personal", en: "Workers", ar: "العمال", tr: "Personel" },
   pg_workers_sub: { de: "Lohn pro Person, Stunde oder Tag.", en: "Pay per person, hour or day.", ar: "أجر العامل بالساعة أو باليوم.", tr: "Kişi, saat veya gün başı ücret." },
-  pg_vehicles: { de: "Fahrzeuge", en: "Vehicles", ar: "الشاحنات والسيارات", tr: "Araçlar" },
   pg_vehicles_sub: { de: "Nach Größe: Transporter, 7,5 t, 12 t …", en: "By size: van, 7.5 t, 12 t …", ar: "حسب الحجم: فان، ٧٫٥ طن، ١٢ طن…", tr: "Boyuta göre: kamyonet, 7,5 t, 12 t …" },
-  pg_assembly: { de: "Ab- & Aufbau", en: "Dismantling & assembly", ar: "الفك والتركيب", tr: "Söküm ve montaj" },
   pg_assembly_sub: { de: "Küchen, Schränke, Lampen, Geräte …", en: "Kitchens, wardrobes, lamps, appliances …", ar: "المطابخ والخزائن والإنارة والأجهزة…", tr: "Mutfaklar, dolaplar, lambalar, cihazlar …" },
-  pg_fees: { de: "Zusatzgebühren", en: "Extra fees", ar: "الرسوم الإضافية", tr: "Ek ücretler" },
   pg_fees_sub: { de: "Halteverbot, lange Wege, Entsorgung, Wochenende …", en: "No-parking zones, long carries, disposal, weekends …", ar: "منع الوقوف، المسافات الطويلة، التخلص، العطل…", tr: "Park yasağı, uzun taşıma, atık, hafta sonu …" },
-  pg_other: { de: "Weitere Preise", en: "Other prices", ar: "أسعار أخرى", tr: "Diğer fiyatlar" },
   pg_other_sub: { de: "Alles, was sonst zur Leistung gehört.", en: "Anything else that belongs to the service.", ar: "أي سعر آخر يخص الخدمة.", tr: "Hizmete ait diğer her şey." },
-  pu_fixed: { de: "pauschal", en: "flat", ar: "مبلغ ثابت", tr: "sabit" },
-  pu_hour: { de: "pro Stunde", en: "per hour", ar: "بالساعة", tr: "saat başı" },
-  pu_hour_person: { de: "pro Person und Stunde", en: "per person and hour", ar: "لكل عامل بالساعة", tr: "kişi ve saat başı" },
-  pu_day: { de: "pro Tag", en: "per day", ar: "باليوم", tr: "gün başı" },
-  pu_km: { de: "pro km", en: "per km", ar: "لكل كم", tr: "km başı" },
-  pu_m3: { de: "pro m³", en: "per m³", ar: "لكل م³", tr: "m³ başı" },
-  pu_m2: { de: "pro m²", en: "per m²", ar: "لكل م²", tr: "m² başı" },
-  pu_piece: { de: "pro Stück", en: "per piece", ar: "للقطعة", tr: "parça başı" },
-  pu_floor: { de: "pro Etage", en: "per floor", ar: "لكل طابق", tr: "kat başı" },
-  pu_percent: { de: "Prozent", en: "percent", ar: "نسبة ٪", tr: "yüzde" },
 });
 
 type Key = keyof typeof TEXT;
@@ -507,6 +492,7 @@ function PriceGroupCard({
   onAdd: (name: string, amount: string, unit: PriceUnit) => Promise<boolean>;
 }) {
   const tx = useText(TEXT);
+  const px = useText(PRICE_TEXT);
   const [name, setName] = useState("");
   const [amount, setAmount] = useState("");
   const [unit, setUnit] = useState<PriceUnit>(defaultUnit(group));
@@ -538,7 +524,7 @@ function PriceGroupCard({
     >
       {PRICE_UNITS.map((entry) => (
         <option key={entry} value={entry}>
-          {tx(`pu_${entry}`)}
+          {px(`pu_${entry}`)}
         </option>
       ))}
     </select>
@@ -547,7 +533,7 @@ function PriceGroupCard({
   return (
     <div style={{ ...card, padding: 0, overflow: "hidden" }}>
       <div style={{ padding: "18px 22px 12px", display: "flex", flexDirection: "column", gap: 3 }}>
-        <h3 style={{ fontSize: 15.5, fontWeight: 600 }}>{tx(`pg_${group}`)}</h3>
+        <h3 style={{ fontSize: 15.5, fontWeight: 600 }}>{px(`pg_${group}`)}</h3>
         <p style={{ fontSize: 12.5, color: "#737870" }}>{tx(`pg_${group}_sub`)}</p>
       </div>
       <div style={{ overflowX: "auto" }}>

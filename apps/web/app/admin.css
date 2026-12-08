@@ -148,6 +148,7 @@
 .adm .a-site-sq { width: 38px; height: 38px; display: grid; place-items: center; border: 1px solid var(--a-red); border-radius: 8px; background: #ffffff; color: var(--a-ink); }
 .a-main { flex: 1; min-width: 0; padding: 36px 44px 96px; }
 .a-main-in { max-width: 1180px; margin: 0 auto; display: flex; flex-direction: column; gap: 22px; }
+.a-main-in.is-wide { max-width: 1560px; }
 .adm .a-narrow-only { display: none !important; }
 @media (max-width: 899px) {
   .a-side { display: none; }

@@ -79,6 +79,8 @@ export interface QuoteLine {
   qty: number;
   /** Net price per unit, in euros. */
   unitNet: number;
+  /** The service the line prices, by key; null or absent for a line of its own. */
+  service?: string | null;
 }
 
 /**

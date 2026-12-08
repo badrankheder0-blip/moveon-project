@@ -7,6 +7,7 @@ import multer from "multer";
 import { z } from "zod";
 
 import { AppError } from "../../lib/errors.js";
+import { PDF_AND_EXCEL, detectOfficeFile, officeFileName } from "../../lib/office-files.js";
 import { mailer } from "../../lib/mailer.js";
 import { asyncHandler } from "../../middleware/error-handler.js";
 import { requireAuth } from "../../middleware/require-auth.js";
@@ -31,7 +32,7 @@ import {
 } from "./sales-quotes.service.js";
 import { greetingName, joinName, nameParts } from "../../lib/names.js";
 
-const { leads, orders, salesQuoteFiles, salesQuotes } = schema;
+const { leads, orders, salesQuoteFiles, salesQuotes, services } = schema;
 
 /**
  * Quotes & site visits: hand-priced quotes (Angebote) that become orders when accepted.
@@ -70,6 +71,7 @@ async function loadQuotes(where?: SQL) {
           quoteId: salesQuoteFiles.quoteId,
           kind: salesQuoteFiles.kind,
           name: salesQuoteFiles.name,
+          contentType: salesQuoteFiles.contentType,
           bytes: salesQuoteFiles.bytes,
           createdAt: salesQuoteFiles.createdAt,
         })
@@ -168,6 +170,7 @@ const quoteLine = z.object({
   qty: z.coerce.number().min(0).max(1_000_000),
   // Negative for a discount line ("Nachlass"); the total is checked before sending.
   unitNet: z.coerce.number().min(-10_000_000).max(10_000_000),
+  service: z.preprocess(blankToNull, z.string().trim().max(60).nullable().optional()),
 });
 
 const fields = {
@@ -437,6 +440,12 @@ salesQuotesRouter.post(
       : [];
     const locale = toLocale(lead?.locale ?? "de");
     const company = await companyDetails();
+    const named = await db.select({ key: services.key, name: services.name }).from(services);
+    const groupOf = (key: string | null | undefined) => {
+      if (!key) return null;
+      const name = named.find((row) => row.key === key)?.name;
+      return name?.[locale] || name?.de || key;
+    };
 
     await mailer.send({
       template: "sales-quote",
@@ -446,7 +455,7 @@ salesQuotesRouter.post(
         number: quote.number,
         name: greetingName(quote.customerFirstName, quote.customerName) || undefined,
         sender: company.name,
-        lines: quote.lines,
+        lines: quote.lines.map((line) => ({ description: line.description, qty: line.qty, unitNet: line.unitNet, group: groupOf(line.service) })),
         netAmount: totals.net.toFixed(2),
         vatRate: quote.vatRate,
         vatAmount: totals.vatAmount.toFixed(2),
@@ -604,18 +613,6 @@ const receiveQuoteFile: RequestHandler = (req, res, next) => {
   });
 };
 
-const PDF_SIGNATURE = Buffer.from("%PDF-");
-
-function pdfName(name: string): string {
-  const base = name
-    .normalize("NFC")
-    .replace(/\.[^.]*$/, "")
-    .replace(/[^\p{L}\p{N} ._()-]+/gu, "_")
-    .trim()
-    .slice(0, 80);
-  return `${base || "datei"}.pdf`;
-}
-
 salesQuotesRouter.post(
   "/:id/files",
   WRITE,
@@ -627,11 +624,12 @@ salesQuotesRouter.post(
     const { kind } = validatedQuery<z.infer<typeof fileQuery>>(req);
     const file = req.file;
     if (!file || file.size === 0) throw AppError.badRequest("Choose a file.");
-    if (!file.buffer.subarray(0, PDF_SIGNATURE.length).equals(PDF_SIGNATURE)) {
-      throw AppError.unprocessable("Only PDF files can be added.", { field: "file" });
+    const format = detectOfficeFile(file.buffer, file.originalname, kind === "company" ? ["pdf"] : PDF_AND_EXCEL);
+    if (!format) {
+      throw AppError.unprocessable(kind === "company" ? "Only PDF files can be added." : "Only PDF and Excel files can be added.", { field: "file" });
     }
     const quote = await rowFor(id);
-    const name = pdfName(file.originalname);
+    const name = officeFileName(file.originalname, format);
 
     await db.transaction(async (tx) => {
       if (kind === "company") {
@@ -641,7 +639,7 @@ salesQuotesRouter.post(
         quoteId: id,
         kind,
         name,
-        contentType: "application/pdf",
+        contentType: format.contentType,
         bytes: file.size,
         data: file.buffer,
         uploadedBy: req.user!.id,

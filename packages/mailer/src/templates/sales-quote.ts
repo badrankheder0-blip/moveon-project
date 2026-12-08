@@ -15,7 +15,7 @@ export interface SalesQuotePayload {
   name?: string | undefined;
   /** Who the offer is from, for the sign-off: the company name in the settings. */
   sender: string;
-  lines: ReadonlyArray<{ description: string; qty: number; unitNet: number }>;
+  lines: ReadonlyArray<{ description: string; qty: number; unitNet: number; group?: string | null | undefined }>;
   /** Decimal strings, as the API computes them. */
   netAmount: string;
   vatRate: string;
@@ -33,6 +33,8 @@ interface Copy {
   greeting: (name: string) => string;
   intro: string;
   net: string;
+  subtotal: string;
+  other: string;
   vat: (rate: string) => string;
   total: string;
   valid: (date: string) => string;
@@ -48,6 +50,8 @@ const COPY: Record<Locale, Copy> = {
     greeting: (n) => `Guten Tag ${n},`,
     intro: "vielen Dank für Ihre Anfrage. Gerne bieten wir Ihnen Folgendes an:",
     net: "Nettobetrag",
+    subtotal: "Zwischensumme",
+    other: "Weitere Positionen",
     vat: (r) => `zzgl. ${r} % USt.`,
     total: "Angebotssumme",
     valid: (d) => `Das Angebot ist gültig bis zum ${d}.`,
@@ -61,6 +65,8 @@ const COPY: Record<Locale, Copy> = {
     greeting: (n) => `Hello ${n},`,
     intro: "thank you for your enquiry. We are happy to offer you the following:",
     net: "Net amount",
+    subtotal: "Subtotal",
+    other: "Further items",
     vat: (r) => `plus ${r} % VAT`,
     total: "Quote total",
     valid: (d) => `This quote is valid until ${d}.`,
@@ -74,6 +80,8 @@ const COPY: Record<Locale, Copy> = {
     greeting: (n) => `مرحباً ${n}،`,
     intro: "شكراً لطلبك. يسعدنا أن نقدّم لك العرض التالي:",
     net: "المبلغ الصافي",
+    subtotal: "المجموع الفرعي",
+    other: "بنود أخرى",
     vat: (r) => `ضريبة القيمة المضافة ${r}%`,
     total: "إجمالي العرض",
     valid: (d) => `العرض صالح حتى ${d}.`,
@@ -87,6 +95,8 @@ const COPY: Record<Locale, Copy> = {
     greeting: (n) => `Merhaba ${n},`,
     intro: "talebiniz için teşekkür ederiz. Size aşağıdaki teklifi sunmaktan memnuniyet duyarız:",
     net: "Net tutar",
+    subtotal: "Ara toplam",
+    other: "Diğer kalemler",
     vat: (r) => `+ %${r} KDV`,
     total: "Teklif toplamı",
     valid: (d) => `Bu teklif ${d} tarihine kadar geçerlidir.`,
@@ -110,11 +120,20 @@ export function salesQuoteTemplate(payload: SalesQuotePayload, locale: Locale): 
   if (payload.name) blocks.push({ paragraph: copy.greeting(payload.name) });
   blocks.push({ paragraph: copy.intro });
 
-  blocks.push({
-    lines: payload.lines.map(
-      (line) => `${line.description || "—"}: ${money(line.qty * line.unitNet)}`,
-    ),
-  });
+  const row = (line: SalesQuotePayload["lines"][number]) => `${line.description || "—"}: ${money(line.qty * line.unitNet)}`;
+  if (payload.lines.some((line) => line.group)) {
+    const groups = new Map<string, SalesQuotePayload["lines"][number][]>();
+    for (const line of payload.lines) {
+      const key = line.group || copy.other;
+      groups.set(key, [...(groups.get(key) ?? []), line]);
+    }
+    for (const [group, lines] of groups) {
+      const subtotal = lines.reduce((sum, line) => sum + line.qty * line.unitNet, 0);
+      blocks.push({ paragraph: group }, { lines: [...lines.map(row), `${copy.subtotal}: ${money(subtotal)}`] });
+    }
+  } else {
+    blocks.push({ lines: payload.lines.map(row) });
+  }
 
   blocks.push({
     lines: [

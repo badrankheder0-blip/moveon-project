@@ -2,7 +2,7 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { AdminShell, useToast } from "@/app/components/admin/AdminShell";
 import { DateRangePicker, inDayRange, type DayRange } from "@/app/components/admin/DateRange";
@@ -17,7 +17,37 @@ import { LOCALE_META } from "@/lib/i18n/config";
 import { useI18n } from "@/lib/i18n/provider";
 import { logoSrc } from "@/lib/site/defaults";
 
+import type { Plan } from "@/lib/booking/plan";
+
 import { BookingEditor, BookingServices, bookingPlan, chosenServices, mainService, useBookingSetup, type BookingSetup } from "./BookingDetails";
+import { QuoteAddresses, primaryAddress } from "./QuoteAddresses";
+import { QuotePrices } from "./QuotePrices";
+import {
+  ICONS,
+  Icon,
+  Section,
+  Sum,
+  button,
+  card,
+  fieldLabel,
+  grossOf,
+  input,
+  linesOf,
+  netOf,
+  parseLines,
+  r2,
+  selectStyle,
+  textArea,
+  vatOf,
+  type Company,
+  type CustomerType,
+  type FileKind,
+  type Line,
+  type LineDraft,
+  type Quote,
+  type QuoteFile,
+  type Status,
+} from "./quote-shared";
 import css from "./page.module.css";
 import { splitName } from "@/lib/name";
 
@@ -122,7 +152,7 @@ const TEXT = defineText({
   contact: { de: "Ansprechpartner", en: "Contact person", ar: "الشخص المسؤول", tr: "İlgili kişi" },
   files: { de: "Dateien", en: "Files", ar: "الملفات", tr: "Dosyalar" },
   companyFile: { de: "Firmeninformationen (PDF)", en: "Company information (PDF)", ar: "ملف معلومات الشركة (PDF)", tr: "Şirket bilgileri (PDF)" },
-  attachments: { de: "Anhänge zum Angebot (PDF)", en: "Quote attachments (PDF)", ar: "مرفقات العرض (PDF)", tr: "Teklif ekleri (PDF)" },
+  attachments: { de: "Anhänge zum Angebot (PDF oder Excel)", en: "Quote attachments (PDF or Excel)", ar: "مرفقات العرض (PDF أو Excel)", tr: "Teklif ekleri (PDF veya Excel)" },
   upload: { de: "PDF hochladen", en: "Upload PDF", ar: "رفع ملف PDF", tr: "PDF yükle" },
   replace: { de: "Ersetzen", en: "Replace", ar: "استبدال", tr: "Değiştir" },
   uploading: { de: "Wird hochgeladen …", en: "Uploading…", ar: "جارٍ الرفع…", tr: "Yükleniyor…" },
@@ -133,81 +163,29 @@ const TEXT = defineText({
   onlyPdf: { de: "Nur PDF-Dateien sind möglich.", en: "Only PDF files can be added.", ar: "يمكن رفع ملفات PDF فقط.", tr: "Yalnızca PDF dosyaları eklenebilir." },
   tooBig: { de: "Die Datei ist größer als 10 MB.", en: "The file is larger than 10 MB.", ar: "حجم الملف أكبر من 10 ميغابايت.", tr: "Dosya 10 MB'den büyük." },
   mailFailed: { de: "Die E-Mail konnte nicht gesendet werden. Das Angebot bleibt ungesendet.", en: "The email could not be sent. The quote stays unsent.", ar: "تعذّر إرسال البريد الإلكتروني، لذلك لم يُرسَل العرض.", tr: "E-posta gönderilemedi. Teklif gönderilmemiş olarak kalıyor." },
+  back: { de: "Alle Angebote", en: "All quotes", ar: "كل العروض", tr: "Tüm teklifler" },
+  createdOn: { de: "Angelegt am", en: "Created", ar: "أُنشئ في", tr: "Oluşturuldu" },
+  secAddresses: { de: "Adressen", en: "Addresses", ar: "العناوين", tr: "Adresler" },
+  secServices: { de: "Leistungen & Buchungsdetails", en: "Services & booking details", ar: "الخدمات وتفاصيل الحجز", tr: "Hizmetler ve rezervasyon detayları" },
+  secPrices: { de: "Preise nach Leistung", en: "Prices by service", ar: "الأسعار حسب الخدمة", tr: "Hizmete göre fiyatlar" },
+  summary: { de: "Übersicht", en: "Summary", ar: "الملخص", tr: "Özet" },
+  actions: { de: "Aktionen", en: "Actions", ar: "الإجراءات", tr: "İşlemler" },
+  jump: { de: "Abschnitte", en: "Sections", ar: "الأقسام", tr: "Bölümler" },
+  colNumber: { de: "Nummer", en: "Number", ar: "الرقم", tr: "Numara" },
+  colCustomer: { de: "Kunde", en: "Customer", ar: "الزبون", tr: "Müşteri" },
+  colServices: { de: "Leistungen", en: "Services", ar: "الخدمات", tr: "Hizmetler" },
+  colVisit: { de: "Besichtigung", en: "Site visit", ar: "المعاينة", tr: "Keşif" },
+  colTotal: { de: "Summe", en: "Total", ar: "المجموع", tr: "Toplam" },
+  colStatus: { de: "Status", en: "Status", ar: "الحالة", tr: "Durum" },
+  noService: { de: "Keine Leistung gewählt", en: "No service chosen", ar: "لم تُختر خدمة", tr: "Hizmet seçilmedi" },
+  noAddress: { de: "Noch keine Adresse", en: "No address yet", ar: "لا يوجد عنوان بعد", tr: "Henüz adres yok" },
+  uploadAny: { de: "PDF oder Excel hochladen", en: "Upload PDF or Excel", ar: "رفع ملف PDF أو Excel", tr: "PDF veya Excel yükle" },
+  onlyPdfExcel: { de: "Nur PDF- und Excel-Dateien (xlsx, xls, csv) sind möglich.", en: "Only PDF and Excel files (xlsx, xls, csv) can be added.", ar: "يمكن رفع ملفات PDF وExcel فقط (xlsx أو xls أو csv).", tr: "Yalnızca PDF ve Excel dosyaları (xlsx, xls, csv) eklenebilir." },
+  download: { de: "Herunterladen", en: "Download", ar: "تنزيل", tr: "İndir" },
 });
-
-type Status = "request" | "visit" | "sent" | "accepted" | "declined";
-type Source = "website" | "phone" | "team";
-type CustomerType = "private" | "business";
-type FileKind = "company" | "attachment";
-
-interface QuoteFile {
-  id: string;
-  kind: FileKind;
-  name: string;
-  bytes: number;
-  createdAt: string;
-}
-
-interface Line {
-  description: string;
-  qty: number;
-  unitNet: number;
-}
-
-interface Quote {
-  id: string;
-  number: string;
-  status: Status;
-  source: Source;
-  customerType: CustomerType;
-  customerName: string;
-  customerFirstName?: string | null;
-  customerLastName?: string | null;
-  customerEmail: string | null;
-  customerPhone: string | null;
-  company: string | null;
-  address: string | null;
-  service: string | null;
-  needs: string | null;
-  booking: Record<string, unknown> | null;
-  visitDate: string | null;
-  visitTime: string | null;
-  visitBy: string | null;
-  visitNote: string | null;
-  lines: Line[];
-  vatRate: string;
-  validUntil: string | null;
-  sentAt: string | null;
-  acceptedAt: string | null;
-  declinedAt: string | null;
-  orderId: string | null;
-  leadId: string | null;
-  createdAt: string;
-  order: { id: string; reference: string } | null;
-  lead: { id: string; kind: string } | null;
-  files: QuoteFile[];
-}
-
-interface Company {
-  name: string;
-  legalForm: string;
-  address: string;
-  email: string;
-  phone: string;
-  website: string;
-  register: string;
-  vatId: string;
-  taxNumber: string;
-  managingDirector: string;
-  iban: string;
-  bic: string;
-  bank: string;
-  logo: string;
-}
 
 const STAGES: Status[] = ["request", "visit", "sent", "accepted"];
 
-/** The prototype's pill colours per status: background, text. */
 const ST: Record<Status, [string, string]> = {
   request: ["#fbf4e4", "#5c4a00"],
   visit: ["#eef2fb", "#3d5a99"],
@@ -216,37 +194,17 @@ const ST: Record<Status, [string, string]> = {
   declined: ["#f5f5f0", "#4a514d"],
 };
 
-/** The Who visits choice that switches to typing a name. */
 const OTHER = "__other__";
 
 const BUILTIN_SERVICES = ["moving", "cleaning", "renovation", "disposal"] as const;
+const GERMAN_SERVICE: Record<(typeof BUILTIN_SERVICES)[number], string> = { moving: "Umzug", cleaning: "Reinigung", renovation: "Renovierung", disposal: "Entrümpelung" };
 
 const FILE_MAX_BYTES = 10 * 1024 * 1024;
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
 
-const r2 = (n: number) => Math.round(n * 100) / 100;
-const netOf = (lines: Line[]) => lines.reduce((sum, line) => sum + line.qty * line.unitNet, 0);
-const grossOf = (lines: Line[], vat: number) => r2(netOf(lines) * (1 + vat / 100));
-const vatOf = (q: Quote) => Number.parseFloat(q.vatRate) || 0;
-
-/** "3,9", "3.9" and "1.234,50" all read as the number the office meant. */
-function parseNum(value: string): number {
-  let s = value.trim().replace(/\s|€/g, "");
-  if (s.includes(",")) s = s.replace(/\./g, "").replace(",", ".");
-  const n = Number.parseFloat(s);
-  return Number.isFinite(n) ? n : 0;
-}
-
-const card: CSSProperties = { background: "#ffffff", border: "1px solid #e3e5de", borderRadius: 10, boxShadow: "0 12px 36px #202a2308" };
-const fieldLabel: CSSProperties = { display: "flex", flexDirection: "column", gap: 5, fontSize: 11.5, color: "#737870" };
-const input: CSSProperties = { height: 38, padding: "0 10px", border: "1px solid #cfd3cb", borderRadius: 6, background: "#ffffff", fontSize: 13, color: "#252b28", minWidth: 0 };
-const selectStyle: CSSProperties = { height: 38, padding: "0 8px", border: "1px solid #cfd3cb", borderRadius: 6, background: "#ffffff", fontSize: 13, color: "#252b28" };
-const button: CSSProperties = { display: "inline-flex", alignItems: "center", gap: 8, minHeight: 40, padding: "0 14px", whiteSpace: "nowrap", flex: "none", border: "1px solid #cfd3cb", borderRadius: 6, background: "#ffffff", color: "#252b28", fontSize: 12, fontWeight: 600 };
-const divider = <div style={{ height: 1, background: "#eceee9" }} />;
-
 export default function QuotesPage() {
   return (
-    <AdminShell view="quotes">
+    <AdminShell view="quotes" wide>
       <Quotes />
     </AdminShell>
   );
@@ -337,7 +295,20 @@ function Quotes() {
 
   const select = (id: string | null) => {
     setSelId(id);
-    window.history.replaceState(null, "", id ? `?id=${id}` : window.location.pathname);
+    window.history.pushState(null, "", id ? `?id=${id}` : window.location.pathname);
+    window.scrollTo({ top: 0 });
+  };
+
+  useEffect(() => {
+    const sync = () => setSelId(new URLSearchParams(window.location.search).get("id"));
+    window.addEventListener("popstate", sync);
+    return () => window.removeEventListener("popstate", sync);
+  }, []);
+
+  const serviceNameDe = (key: string) => {
+    if ((BUILTIN_SERVICES as readonly string[]).includes(key)) return GERMAN_SERVICE[key as (typeof BUILTIN_SERVICES)[number]];
+    const custom = services.data?.find((s) => s.key === key);
+    return custom?.name.de || custom?.name[locale] || key;
   };
 
   // A link from the inbox opens its quote, and says so when it was just made.
@@ -395,6 +366,28 @@ function Quotes() {
   const sel = quotes.find((q) => q.id === selId) ?? null;
   const fd = (day: string) => new Date(`${day}T12:00:00`).toLocaleDateString(loc, { weekday: "short", day: "numeric", month: "short" });
 
+  if (sel) {
+    return (
+      <Detail
+        key={sel.id}
+        quote={sel}
+        mayWrite={mayWrite}
+        teams={(teams.data?.teams ?? []).filter((t) => t.isActive !== false).map((t) => t.name)}
+        bookingSetup={bookingSetup}
+        serviceName={serviceName}
+        serviceNameDe={serviceNameDe}
+        onBack={() => select(null)}
+        onChange={setQuote}
+        onDeleted={() => {
+          queryClient.setQueryData<{ quotes: Quote[] }>(["admin", "sales-quotes"], (current) =>
+            current ? { quotes: current.quotes.filter((row) => row.id !== sel.id) } : current,
+          );
+          select(null);
+        }}
+      />
+    );
+  }
+
   return (
     <section data-screen-label="Quotes and site visits" style={{ display: "flex", flexDirection: "column", gap: 18 }}>
       <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
@@ -415,7 +408,7 @@ function Quotes() {
                 onClick={() => setChoosing((open) => !open)}
                 style={{ ...button, padding: "0 16px", border: "1px solid #d71635", background: "#d71635", color: "#ffffff" }}
               >
-                <Icon d="M12 5v14M5 12h14" size={14} width={2.4} />
+                <Icon d={ICONS.plus} size={14} width={2.4} />
                 {tx("newQuote")}
               </button>
               {choosing ? (
@@ -430,7 +423,7 @@ function Quotes() {
                       style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 12px", border: 0, borderRadius: 8, background: "#ffffff", textAlign: "start", width: "100%", color: "#252b28" }}
                     >
                       <span style={{ width: 32, height: 32, borderRadius: 8, background: "#f1f3f5", color: "#4a514d", display: "grid", placeItems: "center", flex: "none" }}>
-                        <Icon d={type === "private" ? "M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z" : "M3 21h18M5 21V7l7-4 7 4v14M9 9h1M14 9h1M9 13h1M14 13h1M9 17h1M14 17h1"} size={16} width={1.9} />
+                        <Icon d={type === "private" ? ICONS.customer : ICONS.company} size={16} width={1.9} />
                       </span>
                       <span style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
                         <b style={{ fontSize: 13, fontWeight: 600 }}>{tx(type === "private" ? "newPrivate" : "newBusiness")}</b>
@@ -474,77 +467,66 @@ function Quotes() {
         <DateRangePicker value={range} onChange={setRange} />
       </FilterBar>
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,360px),1fr))", gap: 16, alignItems: "start" }}>
-        <div style={{ ...card, padding: 8, display: "flex", flexDirection: "column", gap: 6 }}>
-          {list.isLoading
-            ? [0, 1, 2, 3].map((i) => <div key={i} className="a-skel" style={{ height: 70, borderRadius: 8 }} />)
-            : rows.map((q) => {
-                const on = q.id === selId;
-                const c = ST[q.status];
-                const sub = q.status === "visit" && q.visitDate ? `${tx("visitOn")} ${fd(q.visitDate)} · ${q.visitTime ?? ""}` : servicesOf(q);
-                return (
-                  <button
-                    key={q.id}
-                    type="button"
-                    aria-pressed={on}
-                    onClick={() => select(q.id)}
-                    style={{ display: "flex", alignItems: "center", gap: 12, padding: 12, border: `1px solid ${on ? "#d71635" : "#eceee9"}`, borderRadius: 8, background: on ? "#fff6f6" : "#ffffff", textAlign: "start", width: "100%" }}
-                  >
-                    <span style={{ width: 36, height: 36, borderRadius: 8, background: "#f1f3f5", color: "#4a514d", display: "grid", placeItems: "center", flex: "none" }}>
-                      <Icon d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M9 13h6M9 17h4" size={17} width={1.9} />
+      <div style={{ ...card, padding: 0, overflow: "hidden" }}>
+        <div className={css.qHead}>
+          <span>{tx("colNumber")}</span>
+          <span>{tx("colCustomer")}</span>
+          <span>{tx("colServices")}</span>
+          <span>{tx("colVisit")}</span>
+          <span style={{ textAlign: "end" }}>{tx("colTotal")}</span>
+          <span style={{ textAlign: "end" }}>{tx("colStatus")}</span>
+        </div>
+        {list.isLoading
+          ? [0, 1, 2, 3].map((i) => <div key={i} className="a-skel" style={{ height: 56, margin: 10, borderRadius: 8 }} />)
+          : rows.map((q) => {
+              const c = ST[q.status];
+              const names = servicesOf(q);
+              return (
+                <button key={q.id} type="button" className={css.qRow} onClick={() => select(q.id)}>
+                  <span className={css.qHide} style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+                    <b style={{ fontSize: 12.5, fontWeight: 650, fontVariantNumeric: "tabular-nums" }}>
+                      <bdi>{q.number}</bdi>
+                    </b>
+                    <small style={{ fontSize: 11, color: "#92958e" }}>{new Date(q.createdAt).toLocaleDateString(loc, { day: "numeric", month: "short", year: "numeric" })}</small>
+                  </span>
+                  <span style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
+                    <span style={{ width: 34, height: 34, borderRadius: 8, background: "#f1f3f5", color: "#4a514d", display: "grid", placeItems: "center", flex: "none" }}>
+                      <Icon d={q.customerType === "business" ? ICONS.company : ICONS.customer} size={16} width={1.9} />
                     </span>
-                    <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}>
-                      <b style={{ fontSize: 13, fontWeight: 600, color: "#252b28", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{q.company || q.customerName || tx("unnamed")}</b>
+                    <span style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
+                      <b style={{ fontSize: 13, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{q.company || q.customerName || tx("unnamed")}</b>
                       <small style={{ fontSize: 11.5, color: "#737870", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                        <bdi>{q.number}</bdi> · {tx(`t_${q.customerType}`)} · {sub}
+                        <bdi>{q.number}</bdi> · {tx(`t_${q.customerType}`)}
+                        {q.address ? (
+                          <>
+                            {" · "}
+                            <bdi>{q.address}</bdi>
+                          </>
+                        ) : null}
                       </small>
                     </span>
-                    <span style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 4, flex: "none" }}>
-                      <b style={{ fontSize: 12.5, fontWeight: 650, color: "#252b28", fontVariantNumeric: "tabular-nums" }}>
-                        <bdi>{q.lines.length ? money(grossOf(q.lines, vatOf(q))) : "—"}</bdi>
-                      </b>
-                      <span style={{ padding: "3px 8px", borderRadius: 999, background: c[0], color: c[1], fontSize: 10.5, fontWeight: 650, whiteSpace: "nowrap" }}>{tx(`s_${q.status}`)}</span>
-                    </span>
-                  </button>
-                );
-              })}
-          {!list.isLoading && rows.length === 0 ? <p style={{ padding: "30px 12px", textAlign: "center", color: "#737870", fontSize: 13 }}>{tx(quotes.length > 0 ? "fNone" : "none")}</p> : null}
-        </div>
-
-        <div style={{ ...card, padding: "18px 20px", display: "flex", flexDirection: "column", gap: 18 }}>
-          {!sel ? (
-            <p style={{ padding: "40px 10px", textAlign: "center", color: "#737870", fontSize: 13 }}>{tx("select")}</p>
-          ) : (
-            <Detail
-              key={sel.id}
-              quote={sel}
-              mayWrite={mayWrite}
-              teams={(teams.data?.teams ?? []).filter((t) => t.isActive !== false).map((t) => t.name)}
-              bookingSetup={bookingSetup}
-              serviceName={serviceName}
-              onChange={setQuote}
-              onDeleted={() => {
-                queryClient.setQueryData<{ quotes: Quote[] }>(["admin", "sales-quotes"], (current) =>
-                  current ? { quotes: current.quotes.filter((row) => row.id !== sel.id) } : current,
-                );
-                select(null);
-              }}
-            />
-          )}
-        </div>
+                  </span>
+                  <span className={css.qHide} style={{ fontSize: 12.5, color: names ? "#4a514d" : "#92958e", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{names || tx("noService")}</span>
+                  <span className={css.qHide} style={{ fontSize: 12.5, color: q.visitDate ? "#4a514d" : "#92958e" }}>{q.visitDate ? `${fd(q.visitDate)} · ${q.visitTime ?? ""}` : "—"}</span>
+                  <b className={css.qHide} style={{ fontSize: 13, fontWeight: 650, fontVariantNumeric: "tabular-nums", textAlign: "end" }}>
+                    <bdi>{q.lines.length ? money(grossOf(q.lines, vatOf(q))) : "—"}</bdi>
+                  </b>
+                  <span style={{ justifySelf: "end", padding: "4px 10px", borderRadius: 999, background: c[0], color: c[1], fontSize: 11, fontWeight: 650, whiteSpace: "nowrap" }}>{tx(`s_${q.status}`)}</span>
+                </button>
+              );
+            })}
+        {!list.isLoading && rows.length === 0 ? <p style={{ padding: "30px 12px", textAlign: "center", color: "#737870", fontSize: 13 }}>{tx(quotes.length > 0 ? "fNone" : "none")}</p> : null}
       </div>
     </section>
   );
 }
 
-/** What the inputs hold while they are being typed in; saved on leaving the field. */
 interface Draft {
   customerFirstName: string;
   customerLastName: string;
   company: string;
   customerEmail: string;
   customerPhone: string;
-  address: string;
   needs: string;
   visitNote: string;
   visitBy: string;
@@ -553,15 +535,12 @@ interface Draft {
   validUntil: string;
 }
 
-type LineDraft = { description: string; price: string };
-
 const draftOf = (q: Quote): Draft => ({
   customerFirstName: q.customerFirstName ?? splitName(q.customerName).first,
   customerLastName: q.customerLastName ?? splitName(q.customerName).last,
   company: q.company ?? "",
   customerEmail: q.customerEmail ?? "",
   customerPhone: q.customerPhone ?? "",
-  address: q.address ?? "",
   needs: q.needs ?? "",
   visitNote: q.visitNote ?? "",
   visitBy: q.visitBy ?? "",
@@ -570,8 +549,14 @@ const draftOf = (q: Quote): Draft => ({
   validUntil: q.validUntil ?? "",
 });
 
-const linesOf = (q: Quote): LineDraft[] => q.lines.map((l) => ({ description: l.description, price: String(r2(l.qty * l.unitNet)) }));
-const parseLines = (lines: LineDraft[]): Line[] => lines.map((l) => ({ description: l.description.trim(), qty: 1, unitNet: parseNum(l.price) }));
+const SECTIONS = [
+  { id: "q-customer", icon: ICONS.customer },
+  { id: "q-addresses", icon: ICONS.pin },
+  { id: "q-services", icon: ICONS.services },
+  { id: "q-prices", icon: ICONS.price },
+  { id: "q-files", icon: ICONS.files },
+  { id: "q-visit", icon: ICONS.visit },
+] as const;
 
 function Detail({
   quote,
@@ -579,6 +564,8 @@ function Detail({
   teams,
   bookingSetup,
   serviceName,
+  serviceNameDe,
+  onBack,
   onChange,
   onDeleted,
 }: {
@@ -587,6 +574,8 @@ function Detail({
   teams: string[];
   bookingSetup: BookingSetup;
   serviceName: (key: string | null) => string;
+  serviceNameDe: (key: string) => string;
+  onBack: () => void;
   onChange: (quote: Quote) => void;
   onDeleted: () => void;
 }) {
@@ -601,17 +590,20 @@ function Detail({
 
   const [draft, setDraft] = useState<Draft>(() => draftOf(quote));
   const [lines, setLines] = useState<LineDraft[]>(() => linesOf(quote));
+  const [plan, setPlan] = useState<Plan>(() => bookingPlan(quote.booking, quote.service));
+  const planRef = useRef(plan);
   const [otherWho, setOtherWho] = useState(false);
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
-  // Saves run one after another, and an action waits for the last one, so a
-  // click on "Send" right after typing an email sends with that email.
   const chain = useRef<Promise<unknown>>(Promise.resolve());
 
   const vat = vatOf(quote);
   const parsed = parseLines(lines);
   const net = r2(netOf(parsed));
   const gross = grossOf(parsed, vat);
+  const chosen = chosenServices(plan);
+  const from = primaryAddress(plan)?.text ?? quote.address ?? "";
+  const to = plan.addresses.to?.text ?? "";
 
   const save = (body: Record<string, unknown>) => {
     const next = chain.current.then(async () => {
@@ -626,10 +618,16 @@ function Detail({
     return next;
   };
 
+  const adoptPlan = (next: Plan, extra: Record<string, unknown> = {}) => {
+    planRef.current = next;
+    setPlan(next);
+    return save({ booking: next, address: primaryAddress(next)?.text ?? "", ...extra });
+  };
+  const changePlan = (update: (current: Plan) => Plan) => void adoptPlan(update(planRef.current));
+
   const saveText = (key: keyof Draft) => {
     const value = draft[key].trim();
     if (key === "customerFirstName" || key === "customerLastName") {
-      // The two halves travel together; the API makes the whole name from them.
       const first = draft.customerFirstName.trim();
       const last = draft.customerLastName.trim();
       const before = draftOf(quote);
@@ -641,12 +639,10 @@ function Detail({
   };
 
   const saveLines = (next: LineDraft[]) => {
-    // Compared as tuples: jsonb hands the lines back with their keys reordered.
-    const key = (list: Line[]) => JSON.stringify(list.map((l) => [l.description, l.qty, l.unitNet]));
+    const key = (list: Line[]) => JSON.stringify(list.map((l) => [l.description, l.qty, l.unitNet, l.service ?? null]));
     if (key(parseLines(next)) !== key(quote.lines)) void save({ lines: parseLines(next) });
   };
 
-  /** Runs a step after any pending save, then shows the result. */
   const act = async (path: string, done: (fresh: Quote, order?: { id: string; reference: string }) => string, body?: unknown) => {
     setBusy(true);
     try {
@@ -690,8 +686,6 @@ function Detail({
   };
 
   const onPrint = async () => {
-    // Opened inside the click, before anything is awaited, or the browser
-    // treats it as an unrequested pop-up.
     const w = window.open("", "_blank");
     if (!w) return toast(tx("popup"));
     try {
@@ -702,9 +696,8 @@ function Detail({
         return;
       }
       const { company } = await sdk.http.get<{ company: Company }>("/api/sales-quotes/company");
-      // A blob page rather than document.write into the blank window: it is a
-      // real document of its own, so the logo loads before the print dialog.
-      const url = URL.createObjectURL(new Blob([angebotHtml({ ...quote, lines: parsed }, company)], { type: "text/html" }));
+      const html = angebotHtml({ ...quote, lines: parsed }, company, { from, to, services: chosen, groupName: serviceNameDe });
+      const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
       w.location.href = url;
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
     } catch {
@@ -718,9 +711,16 @@ function Detail({
   const canEdit = mayWrite;
   const whoOptions = [...teams];
   if (draft.visitBy && !whoOptions.includes(draft.visitBy)) whoOptions.push(draft.visitBy);
-  const plan = useMemo(() => bookingPlan(quote.booking, quote.service), [quote.booking, quote.service]);
-
   const business = quote.customerType === "business";
+  const who = quote.company || quote.customerName || tx("unnamed");
+  const sectionTitle: Record<(typeof SECTIONS)[number]["id"], string> = {
+    "q-customer": business ? tx("companySection") : tx("customer"),
+    "q-addresses": tx("secAddresses"),
+    "q-services": tx("secServices"),
+    "q-prices": tx("secPrices"),
+    "q-files": tx("files"),
+    "q-visit": tx("visit"),
+  };
 
   const text = (key: keyof Draft, label: string, extra?: { type?: string }) => (
     <label style={fieldLabel}>
@@ -738,293 +738,321 @@ function Detail({
   );
 
   return (
-    <>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10, flexWrap: "wrap" }}>
-        <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-          <b style={{ fontSize: 17, fontWeight: 650, fontVariantNumeric: "tabular-nums" }}>
-            <bdi>{quote.number}</bdi>
-          </b>
-          <small style={{ fontSize: 11.5, color: "#737870" }}>
-            {new Date(quote.createdAt).toLocaleDateString(loc, { day: "numeric", month: "short", year: "numeric" })} ·{" "}
-            {canEdit && quote.source !== "website" ? (
-              <select className={css.src} value={quote.source} aria-label={tx("src_team")} onChange={(event) => void save({ source: event.target.value })}>
-                <option value="phone">{tx("src_phone")}</option>
-                <option value="team">{tx("src_team")}</option>
-              </select>
-            ) : (
-              tx(`src_${quote.source}`)
-            )}{" "}
-            ·{" "}
-            {canEdit ? (
-              <select className={css.src} value={quote.customerType} aria-label={tx("typeLabel")} onChange={(event) => void save({ customerType: event.target.value === "business" ? "business" : "private" })}>
-                <option value="private">{tx("t_private")}</option>
-                <option value="business">{tx("t_business")}</option>
-              </select>
-            ) : (
-              tx(`t_${quote.customerType}`)
-            )}
-          </small>
+    <section data-screen-label="Quote" style={{ display: "flex", flexDirection: "column", gap: 18 }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+        <button type="button" onClick={onBack} style={{ alignSelf: "flex-start", display: "inline-flex", alignItems: "center", gap: 6, padding: 0, border: 0, background: "transparent", color: "#737870", fontSize: 12.5, fontWeight: 600 }}>
+          <span style={{ display: "grid", transform: rtl ? "scaleX(-1)" : undefined }}>
+            <Icon d={ICONS.back} size={14} width={2.2} />
+          </span>
+          {tx("back")}
+        </button>
+        <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 6, minWidth: 0 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+              <h1 style={{ fontSize: 28, fontWeight: 600, letterSpacing: "var(--a-ls-h1)", lineHeight: 1.2 }}>{who}</h1>
+              <span style={{ padding: "4px 12px", borderRadius: 999, background: c[0], color: c[1], fontSize: 12, fontWeight: 650 }}>{tx(`s_${quote.status}`)}</span>
+            </div>
+            <small style={{ fontSize: 12, color: "#737870" }}>
+              <bdi style={{ fontWeight: 650, color: "#252b28", fontVariantNumeric: "tabular-nums" }}>{quote.number}</bdi> · {tx("createdOn")} {new Date(quote.createdAt).toLocaleDateString(loc, { day: "numeric", month: "short", year: "numeric" })} ·{" "}
+              {canEdit && quote.source !== "website" ? (
+                <select className={css.src} value={quote.source} aria-label={tx("src_team")} onChange={(event) => void save({ source: event.target.value })}>
+                  <option value="phone">{tx("src_phone")}</option>
+                  <option value="team">{tx("src_team")}</option>
+                </select>
+              ) : (
+                tx(`src_${quote.source}`)
+              )}{" "}
+              ·{" "}
+              {canEdit ? (
+                <select className={css.src} value={quote.customerType} aria-label={tx("typeLabel")} onChange={(event) => void save({ customerType: event.target.value === "business" ? "business" : "private" })}>
+                  <option value="private">{tx("t_private")}</option>
+                  <option value="business">{tx("t_business")}</option>
+                </select>
+              ) : (
+                tx(`t_${quote.customerType}`)
+              )}
+              {quote.leadId ? (
+                <>
+                  {" · "}
+                  <button type="button" onClick={() => router.push(`/${locale}${ADMIN_PATHS.inbox}?id=${quote.leadId}`)} style={{ padding: 0, border: 0, background: "transparent", color: "#d71635", fontSize: 12, fontWeight: 600 }}>
+                    {tx("fromLead")} {rtl ? "‹" : "›"}
+                  </button>
+                </>
+              ) : null}
+            </small>
+          </div>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <button type="button" className={css.line} onClick={() => void onPrint()} style={button}>
+              <Icon d="M6 9V3h12v6M6 18H4v-7h16v7h-2M7 14h10v7H7z" size={15} width={2} />
+              {tx("print")}
+            </button>
+            {canEdit && ["request", "visit", "sent"].includes(quote.status) ? (
+              <button type="button" className={css.red} disabled={busy} onClick={onSend} style={{ ...button, padding: "0 16px", border: "1px solid #d71635", background: "#d71635", color: "#ffffff" }}>
+                <Icon d="M22 2L11 13M22 2l-7 20-4-9-9-4z" size={15} width={2} />
+                {quote.status === "sent" ? tx("resend") : tx("send")}
+              </button>
+            ) : null}
+          </div>
         </div>
-        <span style={{ padding: "4px 10px", borderRadius: 999, background: c[0], color: c[1], fontSize: 11, fontWeight: 650 }}>{tx(`s_${quote.status}`)}</span>
       </div>
 
       {quote.status !== "declined" ? (
-        <div style={{ display: "flex", alignItems: "flex-start" }}>
+        <div style={{ ...card, padding: "16px 22px", display: "flex", alignItems: "flex-start" }}>
           {STAGES.map((stage, i) => {
             const done = i <= si;
             return (
               <div key={stage} style={{ flex: 1, display: "flex", flexDirection: "column", gap: 6, minWidth: 0 }}>
                 <div style={{ display: "flex", alignItems: "center" }}>
-                  <span style={{ width: 24, height: 24, borderRadius: "50%", border: `1.5px solid ${done ? "#d71635" : "#cfd3cb"}`, background: done ? "#d71635" : "#ffffff", color: done ? "#ffffff" : "#92958e", display: "grid", placeItems: "center", fontSize: 11, fontWeight: 700, flex: "none" }}>{i + 1}</span>
-                  {i < STAGES.length - 1 ? <span style={{ flex: 1, height: 2, margin: "0 6px", borderRadius: 2, background: i < si ? "#d71635" : "#e3e5de" }} /> : null}
+                  <span style={{ width: 26, height: 26, borderRadius: "50%", border: `1.5px solid ${done ? "#d71635" : "#cfd3cb"}`, background: done ? "#d71635" : "#ffffff", color: done ? "#ffffff" : "#92958e", display: "grid", placeItems: "center", fontSize: 11.5, fontWeight: 700, flex: "none" }}>{i + 1}</span>
+                  {i < STAGES.length - 1 ? <span style={{ flex: 1, height: 2, margin: "0 8px", borderRadius: 2, background: i < si ? "#d71635" : "#e3e5de" }} /> : null}
                 </div>
-                <small style={{ fontSize: 11, fontWeight: 600, color: done ? "#252b28" : "#92958e", paddingInlineEnd: 6 }}>{tx(`s_${stage}`)}</small>
+                <small style={{ fontSize: 11.5, fontWeight: 600, color: done ? "#252b28" : "#92958e", paddingInlineEnd: 6 }}>{tx(`s_${stage}`)}</small>
               </div>
             );
           })}
         </div>
       ) : null}
 
-      {quote.leadId ? (
-        <button type="button" onClick={() => router.push(`/${locale}${ADMIN_PATHS.inbox}?id=${quote.leadId}`)} style={{ alignSelf: "flex-start", padding: 0, border: 0, background: "transparent", color: "#d71635", fontSize: 12, fontWeight: 600 }}>
-          {tx("fromLead")} {rtl ? "‹" : "›"}
-        </button>
-      ) : null}
-
-      <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-        <b style={{ fontSize: 13, fontWeight: 650 }}>{business ? tx("companySection") : tx("customer")}</b>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,180px),1fr))", gap: 10 }}>
-          {business ? text("company", tx("companyName")) : null}
-          {text("customerFirstName", business ? `${tx("contact")} · ${tx("firstName")}` : tx("firstName"))}
-          {text("customerLastName", business ? `${tx("contact")} · ${tx("lastName")}` : tx("lastName"))}
-          {text("customerEmail", tx("email"), { type: "email" })}
-          {text("customerPhone", tx("phone"), { type: "tel" })}
-          {text("address", tx("addr"))}
-        </div>
-        <label style={fieldLabel}>
-          {tx("needs")}
-          <textarea
-            dir="auto"
-            rows={2}
-            value={draft.needs}
-            readOnly={!canEdit}
-            onChange={(event) => setDraft((d) => ({ ...d, needs: event.target.value }))}
-            onBlur={() => saveText("needs")}
-            style={{ padding: "10px 12px", border: "1px solid #cfd3cb", borderRadius: 6, background: "#ffffff", fontSize: 13, color: "#252b28", resize: "vertical", fontFamily: "inherit" }}
-          />
-        </label>
-      </div>
-
-      {divider}
-
-      <BookingServices plan={plan} serviceName={serviceName} canEdit={canEdit} onOpen={() => setEditing(true)} />
-      {editing ? (
-        <BookingEditor
-          initial={plan}
-          setup={bookingSetup}
-          number={quote.number}
-          canEdit={canEdit}
-          onSave={(next) => save({ booking: next, service: mainService(next) })}
-          onClose={() => setEditing(false)}
-        />
-      ) : null}
-
-      {divider}
-
-      <QuoteFiles quote={quote} canEdit={canEdit} onChange={onChange} />
-
-      {divider}
-
-      <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-        <b style={{ fontSize: 13, fontWeight: 650 }}>{tx("visit")}</b>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,140px),1fr))", gap: 10 }}>
-          <label style={fieldLabel}>
-            {tx("vDate")}
-            <input dir="auto" type="date" value={draft.visitDate} disabled={!canEdit} onChange={(event) => setDraft((d) => ({ ...d, visitDate: event.target.value }))} onBlur={() => saveText("visitDate")} style={input} />
-          </label>
-          <label style={fieldLabel}>
-            {tx("vTime")}
-            <input dir="auto" type="time" value={draft.visitTime} disabled={!canEdit} onChange={(event) => setDraft((d) => ({ ...d, visitTime: event.target.value }))} onBlur={() => draft.visitTime && saveText("visitTime")} style={input} />
-          </label>
-          <label style={fieldLabel}>
-            {tx("vWho")}
-            {otherWho ? (
-              <input
-                dir="auto"
-                autoFocus
-                value={draft.visitBy}
-                onChange={(event) => setDraft((d) => ({ ...d, visitBy: event.target.value }))}
-                onBlur={() => {
-                  saveText("visitBy");
-                  setOtherWho(false);
-                }}
-                style={input}
-              />
-            ) : (
-              <select
-                value={draft.visitBy}
-                disabled={!canEdit}
-                onChange={(event) => {
-                  if (event.target.value === OTHER) {
-                    setDraft((d) => ({ ...d, visitBy: "" }));
-                    setOtherWho(true);
-                    return;
-                  }
-                  setDraft((d) => ({ ...d, visitBy: event.target.value }));
-                  void save({ visitBy: event.target.value });
-                }}
-                style={selectStyle}
-              >
-                <option value="">{tx("unassigned")}</option>
-                {whoOptions.map((name) => (
-                  <option key={name} value={name}>
-                    {name}
-                  </option>
-                ))}
-                <option value={OTHER}>{tx("vOther")}</option>
-              </select>
-            )}
-          </label>
-        </div>
-        <label style={fieldLabel}>
-          {tx("vNote")}
-          <input dir="auto" value={draft.visitNote} readOnly={!canEdit} onChange={(event) => setDraft((d) => ({ ...d, visitNote: event.target.value }))} onBlur={() => saveText("visitNote")} style={input} />
-        </label>
-      </div>
-
-      {divider}
-
-      <div className={css.lines} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
-          <b style={{ fontSize: 13, fontWeight: 650 }}>{tx("lines")}</b>
-          {canEdit ? (
-            <button
-              type="button"
-              className={css.line}
-              onClick={() => {
-                const next = [...lines, { description: "", price: "0" }];
-                setLines(next);
-                saveLines(next);
-              }}
-              style={{ ...button, gap: 6, minHeight: 32, padding: "0 10px" }}
-            >
-              <Icon d="M12 5v14M5 12h14" size={12} width={2.6} />
-              {tx("addLine")}
-            </button>
-          ) : null}
-        </div>
-        {lines.length === 0 ? (
-          <p style={{ padding: 16, border: "1px dashed #cfd3cb", borderRadius: 8, textAlign: "center", color: "#737870", fontSize: 12.5 }}>{tx("noLines")}</p>
-        ) : (
-          <>
-            <div className={css.lineRow} style={{ fontSize: 11, color: "#92958e", padding: "0 2px" }}>
-              <span>{tx("lD")}</span>
-              <span>{tx("lP")}</span>
-              <span />
+      <div className={css.detailGrid}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 18, minWidth: 0 }}>
+          <Section id="q-customer" icon={business ? ICONS.company : ICONS.customer} title={sectionTitle["q-customer"]}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,200px),1fr))", gap: 12 }}>
+              {business ? text("company", tx("companyName")) : null}
+              {text("customerFirstName", business ? `${tx("contact")} · ${tx("firstName")}` : tx("firstName"))}
+              {text("customerLastName", business ? `${tx("contact")} · ${tx("lastName")}` : tx("lastName"))}
+              {text("customerEmail", tx("email"), { type: "email" })}
+              {text("customerPhone", tx("phone"), { type: "tel" })}
             </div>
-            {lines.map((line, i) => {
-              const set = (key: keyof LineDraft, value: string) => setLines((current) => current.map((l, j) => (j === i ? { ...l, [key]: value } : l)));
-              const cell: CSSProperties = { height: 36, padding: "0 8px", border: "1px solid #cfd3cb", borderRadius: 6, background: "#ffffff", fontSize: 12.5, color: "#252b28", minWidth: 0, fontVariantNumeric: "tabular-nums" };
-              return (
-                <div key={i} className={css.lineRow}>
-                  <input dir="auto" value={line.description} readOnly={!canEdit} onChange={(event) => set("description", event.target.value)} onBlur={() => saveLines(lines)} style={{ ...cell, padding: "0 10px" }} />
-                  <input dir="auto" inputMode="decimal" aria-label={tx("lP")} value={line.price} readOnly={!canEdit} onChange={(event) => set("price", event.target.value)} onBlur={() => saveLines(lines)} style={cell} />
-                  {canEdit ? (
-                    <button
-                      type="button"
-                      className={css.del}
-                      aria-label={tx("removeLine")}
-                      onClick={() => {
-                        const next = lines.filter((_, j) => j !== i);
-                        setLines(next);
-                        saveLines(next);
-                      }}
-                      style={{ width: 28, height: 28, display: "grid", placeItems: "center", border: 0, borderRadius: 6, background: "transparent", color: "#92958e", padding: 0 }}
-                    >
-                      <Icon d="M6 6l12 12M18 6L6 18" size={14} width={2.2} />
-                    </button>
-                  ) : (
-                    <span />
-                  )}
-                </div>
-              );
-            })}
-            <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 4, paddingTop: 10, borderTop: "1px solid #eceee9", fontSize: 12.5 }}>
+            <label style={fieldLabel}>
+              {tx("needs")}
+              <textarea dir="auto" rows={3} value={draft.needs} readOnly={!canEdit} onChange={(event) => setDraft((d) => ({ ...d, needs: event.target.value }))} onBlur={() => saveText("needs")} style={textArea} />
+            </label>
+          </Section>
+
+          <Section id="q-addresses" icon={ICONS.pin} title={sectionTitle["q-addresses"]}>
+            <QuoteAddresses plan={plan} legacy={quote.address} canEdit={canEdit} onChange={changePlan} />
+          </Section>
+
+          <Section id="q-services" icon={ICONS.services} title={sectionTitle["q-services"]}>
+            <BookingServices plan={plan} serviceName={serviceName} canEdit={canEdit} onOpen={() => setEditing(true)} />
+            {editing ? (
+              <BookingEditor
+                initial={plan}
+                setup={bookingSetup}
+                number={quote.number}
+                canEdit={canEdit}
+                onSave={(next) => adoptPlan(next, { service: mainService(next) })}
+                onClose={() => setEditing(false)}
+              />
+            ) : null}
+          </Section>
+
+          <Section
+            id="q-prices"
+            icon={ICONS.price}
+            title={sectionTitle["q-prices"]}
+            aside={
+              <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, color: "#737870" }}>
+                {tx("valid")}
+                <input dir="auto" type="date" value={draft.validUntil} disabled={!canEdit} onChange={(event) => setDraft((d) => ({ ...d, validUntil: event.target.value }))} onBlur={() => saveText("validUntil")} style={{ ...input, height: 34 }} />
+              </label>
+            }
+          >
+            <QuotePrices lines={lines} services={chosen} serviceName={(key) => serviceName(key)} canEdit={canEdit} vat={vat} onLines={setLines} onCommit={saveLines} />
+          </Section>
+
+          <Section id="q-files" icon={ICONS.files} title={sectionTitle["q-files"]}>
+            <QuoteFiles quote={quote} canEdit={canEdit} onChange={onChange} />
+          </Section>
+
+          <Section id="q-visit" icon={ICONS.visit} title={sectionTitle["q-visit"]}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,160px),1fr))", gap: 12 }}>
+              <label style={fieldLabel}>
+                {tx("vDate")}
+                <input dir="auto" type="date" value={draft.visitDate} disabled={!canEdit} onChange={(event) => setDraft((d) => ({ ...d, visitDate: event.target.value }))} onBlur={() => saveText("visitDate")} style={input} />
+              </label>
+              <label style={fieldLabel}>
+                {tx("vTime")}
+                <input dir="auto" type="time" value={draft.visitTime} disabled={!canEdit} onChange={(event) => setDraft((d) => ({ ...d, visitTime: event.target.value }))} onBlur={() => draft.visitTime && saveText("visitTime")} style={input} />
+              </label>
+              <label style={fieldLabel}>
+                {tx("vWho")}
+                {otherWho ? (
+                  <input
+                    dir="auto"
+                    autoFocus
+                    value={draft.visitBy}
+                    onChange={(event) => setDraft((d) => ({ ...d, visitBy: event.target.value }))}
+                    onBlur={() => {
+                      saveText("visitBy");
+                      setOtherWho(false);
+                    }}
+                    style={input}
+                  />
+                ) : (
+                  <select
+                    value={draft.visitBy}
+                    disabled={!canEdit}
+                    onChange={(event) => {
+                      if (event.target.value === OTHER) {
+                        setDraft((d) => ({ ...d, visitBy: "" }));
+                        setOtherWho(true);
+                        return;
+                      }
+                      setDraft((d) => ({ ...d, visitBy: event.target.value }));
+                      void save({ visitBy: event.target.value });
+                    }}
+                    style={selectStyle}
+                  >
+                    <option value="">{tx("unassigned")}</option>
+                    {whoOptions.map((name) => (
+                      <option key={name} value={name}>
+                        {name}
+                      </option>
+                    ))}
+                    <option value={OTHER}>{tx("vOther")}</option>
+                  </select>
+                )}
+              </label>
+            </div>
+            <label style={fieldLabel}>
+              {tx("vNote")}
+              <input dir="auto" value={draft.visitNote} readOnly={!canEdit} onChange={(event) => setDraft((d) => ({ ...d, visitNote: event.target.value }))} onBlur={() => saveText("visitNote")} style={input} />
+            </label>
+          </Section>
+        </div>
+
+        <aside className={css.aside}>
+          <div style={{ ...card, padding: "18px 20px", display: "flex", flexDirection: "column", gap: 14 }}>
+            <b style={{ fontSize: 14, fontWeight: 650 }}>{tx("summary")}</b>
+            <div style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12.5 }}>
+              <b style={{ fontSize: 13.5, fontWeight: 650 }}>{who}</b>
+              {quote.company && quote.customerName ? <span style={{ color: "#4a514d" }}>{quote.customerName}</span> : null}
+              {quote.customerEmail ? (
+                <span style={{ color: "#4a514d" }}>
+                  <bdi>{quote.customerEmail}</bdi>
+                </span>
+              ) : null}
+              {quote.customerPhone ? (
+                <span style={{ color: "#4a514d" }}>
+                  <bdi>{quote.customerPhone}</bdi>
+                </span>
+              ) : null}
+            </div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+              {chosen.length ? (
+                chosen.map((key) => (
+                  <span key={key} style={{ padding: "4px 10px", borderRadius: 999, background: "#f5f5f0", fontSize: 11.5, fontWeight: 600 }}>
+                    {serviceName(key)}
+                  </span>
+                ))
+              ) : (
+                <small style={{ color: "#92958e", fontSize: 12 }}>{tx("noService")}</small>
+              )}
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 12.5 }}>
+              {[
+                ["A", from],
+                ["B", to],
+              ]
+                .filter(([, value]) => value)
+                .map(([badge, value]) => (
+                  <span key={badge} style={{ display: "flex", alignItems: "flex-start", gap: 8, color: "#4a514d" }}>
+                    <span style={{ width: 20, height: 20, borderRadius: "50%", background: badge === "A" ? "#d71635" : "#252b28", color: "#ffffff", display: "grid", placeItems: "center", fontSize: 10.5, fontWeight: 700, flex: "none" }}>{badge}</span>
+                    <bdi>{value}</bdi>
+                  </span>
+                ))}
+              {!from && !to ? <small style={{ color: "#92958e", fontSize: 12 }}>{tx("noAddress")}</small> : null}
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 6, paddingTop: 12, borderTop: "1px solid #eceee9", fontSize: 12.5 }}>
               <Sum label={tx("net")} value={money(net)} />
               <Sum label={tx("vat", { n: String(vat) })} value={money(gross - net)} />
               <Sum label={tx("gross")} value={money(gross)} strong />
+              {quote.validUntil ? (
+                <small style={{ color: "#737870", fontSize: 11.5 }}>
+                  {tx("valid")} {new Date(`${quote.validUntil}T12:00:00`).toLocaleDateString(loc, { day: "numeric", month: "short", year: "numeric" })}
+                </small>
+              ) : null}
             </div>
-          </>
-        )}
-        <label style={{ ...fieldLabel, maxWidth: 200 }}>
-          {tx("valid")}
-          <input dir="auto" type="date" value={draft.validUntil} disabled={!canEdit} onChange={(event) => setDraft((d) => ({ ...d, validUntil: event.target.value }))} onBlur={() => saveText("validUntil")} style={input} />
-        </label>
-      </div>
+          </div>
 
-      {divider}
-
-      {quote.sentAt ? (
-        <small style={{ fontSize: 11.5, color: "#737870" }}>
-          {tx("sentOn")} {new Date(quote.sentAt).toLocaleDateString(loc, { day: "numeric", month: "short", year: "numeric" })}
-          {quote.customerEmail ? (
-            <>
-              {" · "}
-              <bdi>{quote.customerEmail}</bdi>
-            </>
-          ) : null}
-        </small>
-      ) : null}
-
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-        {canEdit && ["request", "visit", "sent"].includes(quote.status) ? (
-          <button type="button" className={css.red} disabled={busy} onClick={onSend} style={{ ...button, padding: "0 16px", border: "1px solid #d71635", background: "#d71635", color: "#ffffff" }}>
-            <Icon d="M22 2L11 13M22 2l-7 20-4-9-9-4z" size={15} width={2} />
-            {quote.status === "sent" ? tx("resend") : tx("send")}
-          </button>
-        ) : null}
-        {canEdit && quote.status === "sent" ? (
-          <>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void act("accept", (fresh, order) => tx("orderT", { r: order?.reference ?? fresh.order?.reference ?? "" }))}
-              style={{ ...button, border: "1px solid #3f705a", background: "#edf5ed", color: "#2f5a47" }}
-            >
-              {tx("accept")}
+          <div style={{ ...card, padding: "16px 18px", display: "flex", flexDirection: "column", gap: 8 }}>
+            <b style={{ fontSize: 14, fontWeight: 650, marginBottom: 2 }}>{tx("actions")}</b>
+            {quote.sentAt ? (
+              <small style={{ fontSize: 11.5, color: "#737870" }}>
+                {tx("sentOn")} {new Date(quote.sentAt).toLocaleDateString(loc, { day: "numeric", month: "short", year: "numeric" })}
+                {quote.customerEmail ? (
+                  <>
+                    {" · "}
+                    <bdi>{quote.customerEmail}</bdi>
+                  </>
+                ) : null}
+              </small>
+            ) : null}
+            {canEdit && ["request", "visit", "sent"].includes(quote.status) ? (
+              <button type="button" className={css.red} disabled={busy} onClick={onSend} style={{ ...button, justifyContent: "center", border: "1px solid #d71635", background: "#d71635", color: "#ffffff" }}>
+                <Icon d="M22 2L11 13M22 2l-7 20-4-9-9-4z" size={15} width={2} />
+                {quote.status === "sent" ? tx("resend") : tx("send")}
+              </button>
+            ) : null}
+            {canEdit && quote.status === "sent" ? (
+              <>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void act("accept", (fresh, order) => tx("orderT", { r: order?.reference ?? fresh.order?.reference ?? "" }))}
+                  style={{ ...button, justifyContent: "center", border: "1px solid #3f705a", background: "#edf5ed", color: "#2f5a47" }}
+                >
+                  {tx("accept")}
+                </button>
+                <button type="button" disabled={busy} onClick={() => void act("decline", () => tx("declinedT"))} style={{ ...button, justifyContent: "center", color: "#4a514d" }}>
+                  {tx("decline")}
+                </button>
+              </>
+            ) : null}
+            {canEdit && (quote.status === "accepted" || quote.status === "declined") ? (
+              <button type="button" disabled={busy} onClick={() => void act("reopen", () => tx("reopenedT"))} style={{ ...button, justifyContent: "center" }}>
+                {tx("reopen")}
+              </button>
+            ) : null}
+            {quote.order ? (
+              <button type="button" onClick={() => router.push(`/${locale}${ADMIN_PATHS.orders}/${quote.order!.id}`)} style={{ ...button, justifyContent: "center", border: "1px solid #3f705a", background: "#edf5ed", color: "#2f5a47" }}>
+                <Icon d="M1 6h13v10H1zM14 9h4l3 3v4h-7M5.5 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM17.5 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z" size={15} width={2} />
+                {tx("openOrder")} · <bdi>{quote.order.reference}</bdi>
+              </button>
+            ) : null}
+            <button type="button" className={css.line} onClick={() => void onPrint()} style={{ ...button, justifyContent: "center" }}>
+              <Icon d="M6 9V3h12v6M6 18H4v-7h16v7h-2M7 14h10v7H7z" size={15} width={2} />
+              {tx("print")}
             </button>
-            <button type="button" disabled={busy} onClick={() => void act("decline", () => tx("declinedT"))} style={{ ...button, color: "#4a514d" }}>
-              {tx("decline")}
-            </button>
-          </>
-        ) : null}
-        {canEdit && (quote.status === "accepted" || quote.status === "declined") ? (
-          <button type="button" disabled={busy} onClick={() => void act("reopen", () => tx("reopenedT"))} style={button}>
-            {tx("reopen")}
-          </button>
-        ) : null}
-        {quote.order ? (
-          <button type="button" onClick={() => router.push(`/${locale}${ADMIN_PATHS.orders}/${quote.order!.id}`)} style={{ ...button, border: "1px solid #3f705a", background: "#edf5ed", color: "#2f5a47" }}>
-            <Icon d="M1 6h13v10H1zM14 9h4l3 3v4h-7M5.5 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM17.5 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z" size={15} width={2} />
-            {tx("openOrder")} · <bdi>{quote.order.reference}</bdi>
-          </button>
-        ) : null}
-        <button type="button" className={css.line} onClick={() => void onPrint()} style={button}>
-          <Icon d="M6 9V3h12v6M6 18H4v-7h16v7h-2M7 14h10v7H7z" size={15} width={2} />
-          {tx("print")}
-        </button>
-        <span style={{ flex: 1 }} />
-        {canEdit ? (
-          <button type="button" onClick={() => void onDelete()} style={{ minHeight: 36, padding: "0 4px", border: 0, background: "transparent", color: "#b7122b", fontSize: 12, fontWeight: 600 }}>
-            {tx("remove")}
-          </button>
-        ) : null}
+            {canEdit ? (
+              <button type="button" onClick={() => void onDelete()} style={{ minHeight: 34, padding: "0 4px", border: 0, background: "transparent", color: "#b7122b", fontSize: 12, fontWeight: 600 }}>
+                {tx("remove")}
+              </button>
+            ) : null}
+          </div>
+
+          <nav aria-label={tx("jump")} className={css.jumpCard} style={{ ...card, padding: 8 }}>
+            {SECTIONS.map((section) => (
+              <button key={section.id} type="button" className={css.jump} onClick={() => document.getElementById(section.id)?.scrollIntoView({ behavior: "smooth", block: "start" })}>
+                <span style={{ color: "#d71635", display: "grid" }}>
+                  <Icon d={section.icon} size={15} width={2} />
+                </span>
+                {sectionTitle[section.id]}
+              </button>
+            ))}
+          </nav>
+        </aside>
       </div>
-    </>
+    </section>
   );
 }
 
 const sizeOf = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
+const isPdf = (file: QuoteFile) => file.contentType === "application/pdf" || /\.pdf$/i.test(file.name);
+const ACCEPT_PDF = "application/pdf,.pdf";
+const ACCEPT_ANY = "application/pdf,.pdf,.xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv";
+const allowedName = (kind: FileKind, name: string) => (kind === "company" ? /\.pdf$/i.test(name) : /\.(pdf|xlsx|xls|csv)$/i.test(name));
 
 function QuoteFiles({ quote, canEdit, onChange }: { quote: Quote; canEdit: boolean; onChange: (quote: Quote) => void }) {
   const { sdk } = useApi();
@@ -1034,7 +1062,8 @@ function QuoteFiles({ quote, canEdit, onChange }: { quote: Quote; canEdit: boole
   const inputs = useRef<Record<FileKind, HTMLInputElement | null>>({ company: null, attachment: null });
 
   const upload = async (kind: FileKind, file: File) => {
-    if (file.type !== "application/pdf" && !/\.pdf$/i.test(file.name)) return toast(tx("onlyPdf"));
+    const refused = kind === "company" ? tx("onlyPdf") : tx("onlyPdfExcel");
+    if (!allowedName(kind, file.name)) return toast(refused);
     if (file.size > FILE_MAX_BYTES) return toast(tx("tooBig"));
     setBusyKind(kind);
     try {
@@ -1043,25 +1072,42 @@ function QuoteFiles({ quote, canEdit, onChange }: { quote: Quote; canEdit: boole
       const { quote: fresh } = await sdk.http.post<{ quote: Quote }>(`/api/sales-quotes/${quote.id}/files`, form, { query: { kind }, timeoutMs: 120_000 });
       onChange(fresh);
     } catch (error) {
-      toast(error instanceof ApiError && error.status === 413 ? tx("tooBig") : error instanceof ApiError && error.status === 422 ? tx("onlyPdf") : tx("failed"));
+      toast(error instanceof ApiError && error.status === 413 ? tx("tooBig") : error instanceof ApiError && error.status === 422 ? refused : tx("failed"));
     } finally {
       setBusyKind(null);
     }
   };
 
+  const fetchFile = async (file: QuoteFile) => {
+    const path = `/api/sales-quotes/${quote.id}/files/${file.id}`;
+    const get = (token: string) => fetch(`${API_URL}${path}`, { headers: token ? { Authorization: `Bearer ${token}` } : {}, credentials: "include" });
+    let response = await get(sdk.http.getAccessToken());
+    if (response.status === 401) {
+      const renewed = await sdk.http.renewAccessToken();
+      if (renewed) response = await get(renewed);
+    }
+    if (!response.ok) throw new Error(String(response.status));
+    return new Blob([await response.arrayBuffer()], { type: file.contentType || "application/octet-stream" });
+  };
+
   const open = async (file: QuoteFile) => {
+    if (!isPdf(file)) {
+      try {
+        const url = URL.createObjectURL(await fetchFile(file));
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = file.name;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      } catch {
+        toast(tx("failed"));
+      }
+      return;
+    }
     const w = window.open("", "_blank");
     if (!w) return toast(tx("popup"));
     try {
-      const path = `/api/sales-quotes/${quote.id}/files/${file.id}`;
-      const get = (token: string) => fetch(`${API_URL}${path}`, { headers: token ? { Authorization: `Bearer ${token}` } : {}, credentials: "include" });
-      let response = await get(sdk.http.getAccessToken());
-      if (response.status === 401) {
-        const renewed = await sdk.http.renewAccessToken();
-        if (renewed) response = await get(renewed);
-      }
-      if (!response.ok) throw new Error(String(response.status));
-      const url = URL.createObjectURL(new Blob([await response.arrayBuffer()], { type: "application/pdf" }));
+      const url = URL.createObjectURL(await fetchFile(file));
       w.location.href = url;
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
     } catch {
@@ -1083,9 +1129,9 @@ function QuoteFiles({ quote, canEdit, onChange }: { quote: Quote; canEdit: boole
   const group = (kind: FileKind, label: string) => {
     const files = quote.files.filter((file) => file.kind === kind);
     return (
-      <div key={kind} style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+      <div key={kind} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-          <span style={{ fontSize: 11.5, color: "#737870" }}>{label}</span>
+          <span style={{ fontSize: 12, fontWeight: 600, color: "#4a514d" }}>{label}</span>
           {canEdit ? (
             <>
               <input
@@ -1093,7 +1139,7 @@ function QuoteFiles({ quote, canEdit, onChange }: { quote: Quote; canEdit: boole
                   inputs.current[kind] = element;
                 }}
                 type="file"
-                accept="application/pdf,.pdf"
+                accept={kind === "company" ? ACCEPT_PDF : ACCEPT_ANY}
                 hidden
                 onChange={(event) => {
                   const file = event.target.files?.[0];
@@ -1101,75 +1147,62 @@ function QuoteFiles({ quote, canEdit, onChange }: { quote: Quote; canEdit: boole
                   if (file) void upload(kind, file);
                 }}
               />
-              <button type="button" className={css.line} disabled={busyKind !== null} onClick={() => inputs.current[kind]?.click()} style={{ ...button, gap: 6, minHeight: 32, padding: "0 10px" }}>
+              <button type="button" className={css.line} disabled={busyKind !== null} onClick={() => inputs.current[kind]?.click()} style={{ ...button, gap: 6, minHeight: 34, padding: "0 12px" }}>
                 <Icon d="M12 16V4M7 9l5-5 5 5M4 20h16" size={13} width={2.2} />
-                {busyKind === kind ? tx("uploading") : kind === "company" && files.length ? tx("replace") : tx("upload")}
+                {busyKind === kind ? tx("uploading") : kind === "company" ? (files.length ? tx("replace") : tx("upload")) : tx("uploadAny")}
               </button>
             </>
           ) : null}
         </div>
         {files.length === 0 ? (
-          <p style={{ padding: 12, border: "1px dashed #cfd3cb", borderRadius: 8, textAlign: "center", color: "#92958e", fontSize: 12 }}>{tx("noFile")}</p>
+          <p style={{ padding: 14, border: "1px dashed #cfd3cb", borderRadius: 8, textAlign: "center", color: "#92958e", fontSize: 12 }}>{tx("noFile")}</p>
         ) : (
-          files.map((file) => (
-            <div key={file.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 10px", border: "1px solid #eceee9", borderRadius: 8 }}>
-              <span style={{ color: "#d71635", display: "grid", flex: "none" }}>
-                <Icon d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6" size={16} width={1.9} />
-              </span>
-              <button
-                type="button"
-                title={tx("openFile")}
-                onClick={() => void open(file)}
-                style={{ flex: 1, minWidth: 0, padding: 0, border: 0, background: "transparent", textAlign: "start", color: "#252b28", fontSize: 12.5, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
-              >
-                <bdi>{file.name}</bdi>
-              </button>
-              <small style={{ color: "#92958e", fontSize: 11, flex: "none" }}>
-                <bdi>{sizeOf(file.bytes)}</bdi>
-              </small>
-              {canEdit ? (
-                <button
-                  type="button"
-                  className={css.del}
-                  aria-label={tx("removeFile")}
-                  onClick={() => void remove(file)}
-                  style={{ width: 28, height: 28, display: "grid", placeItems: "center", border: 0, borderRadius: 6, background: "transparent", color: "#92958e", padding: 0, flex: "none" }}
-                >
-                  <Icon d="M6 6l12 12M18 6L6 18" size={14} width={2.2} />
-                </button>
-              ) : null}
-            </div>
-          ))
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(min(100%,260px),1fr))", gap: 8 }}>
+            {files.map((file) => {
+              const pdf = isPdf(file);
+              return (
+                <div key={file.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 12px", border: "1px solid #eceee9", borderRadius: 8, background: "#ffffff" }}>
+                  <span style={{ width: 34, height: 34, borderRadius: 8, background: pdf ? "#fff1f3" : "#edf5ed", color: pdf ? "#d71635" : "#2f7a4f", display: "grid", placeItems: "center", flex: "none" }}>
+                    <Icon d={pdf ? ICONS.doc : ICONS.sheet} size={16} width={1.9} />
+                  </span>
+                  <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 1 }}>
+                    <button
+                      type="button"
+                      title={pdf ? tx("openFile") : tx("download")}
+                      onClick={() => void open(file)}
+                      style={{ padding: 0, border: 0, background: "transparent", textAlign: "start", color: "#252b28", fontSize: 12.5, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+                    >
+                      <bdi>{file.name}</bdi>
+                    </button>
+                    <small style={{ color: "#92958e", fontSize: 11 }}>
+                      <bdi>{sizeOf(file.bytes)}</bdi> · {pdf ? tx("openFile") : tx("download")}
+                    </small>
+                  </span>
+                  {canEdit ? (
+                    <button
+                      type="button"
+                      className={css.del}
+                      aria-label={tx("removeFile")}
+                      onClick={() => void remove(file)}
+                      style={{ width: 28, height: 28, display: "grid", placeItems: "center", border: 0, borderRadius: 6, background: "transparent", color: "#92958e", padding: 0, flex: "none" }}
+                    >
+                      <Icon d={ICONS.close} size={14} width={2.2} />
+                    </button>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
         )}
       </div>
     );
   };
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-      <b style={{ fontSize: 13, fontWeight: 650 }}>{tx("files")}</b>
+    <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
       {quote.customerType === "business" ? group("company", tx("companyFile")) : null}
       {group("attachment", tx("attachments"))}
     </div>
-  );
-}
-
-function Sum({ label, value, strong }: { label: ReactNode; value: string; strong?: boolean }) {
-  return (
-    <div style={{ display: "flex", justifyContent: "space-between", gap: 10, ...(strong ? { fontSize: 15, fontWeight: 700, color: "#252b28" } : { color: "#4a514d" }) }}>
-      <span>{label}</span>
-      <span style={{ fontVariantNumeric: "tabular-nums" }}>
-        <bdi>{value}</bdi>
-      </span>
-    </div>
-  );
-}
-
-function Icon({ d, size, width }: { d: string; size: number; width: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={width} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d={d} />
-    </svg>
   );
 }
 
@@ -1180,22 +1213,24 @@ const esc = (value: unknown) =>
 const deDate = (value: string | number | Date) => new Date(typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T12:00:00` : value).toLocaleDateString("de-DE");
 const rate = (value: number) => String(value).replace(".", ",");
 
-/**
- * The German Angebot, as the prototype prints it: logo and title, the
- * customer's address beside the number, date and validity, the priced table
- * with net, VAT and total, and a footer with the company's details from the
- * settings — every line the settings leave empty is simply left out.
- */
-function angebotHtml(q: Quote, co: Company): string {
+function angebotHtml(q: Quote, co: Company, extra: { from: string; to: string; services: string[]; groupName: (key: string) => string }): string {
   const vat = vatOf(q);
   const net = r2(netOf(q.lines));
   const gross = grossOf(q.lines, vat);
-  // The same checked logo the dashboard shows; a path that no longer ships falls back.
   const logo = new URL(logoSrc(co.logo), window.location.origin).href;
   const name = [co.name, co.legalForm && !co.name.includes(co.legalForm) ? co.legalForm : ""].filter(Boolean).join(" ");
-  const rows = q.lines
-    .map((l) => `<tr><td>${esc(l.description || "—")}</td><td class="r">${euroDe(l.qty * l.unitNet)}</td></tr>`)
-    .join("");
+  const row = (l: Line) => `<tr><td>${esc(l.description || "—")}</td><td class="r">${euroDe(l.qty * l.unitNet)}</td></tr>`;
+  const grouped = q.lines.some((l) => l.service && extra.services.includes(l.service));
+  const rows = grouped
+    ? [...extra.services, null]
+        .map((key) => {
+          const lines = q.lines.filter((l) => (key ? l.service === key : !l.service || !extra.services.includes(l.service)));
+          if (lines.length === 0) return "";
+          return `<tr class="g"><td colspan="2">${esc(key ? extra.groupName(key) : "Weitere Positionen")}</td></tr>${lines.map(row).join("")}<tr class="s"><td>Zwischensumme</td><td class="r">${euroDe(netOf(lines))}</td></tr>`;
+        })
+        .join("")
+    : q.lines.map(row).join("");
+  const places = extra.from && extra.to ? `<br>Von: ${esc(extra.from)}<br>Nach: ${esc(extra.to)}` : extra.from ? `<br>Leistungsort: ${esc(extra.from)}` : extra.to ? `<br>Nach: ${esc(extra.to)}` : "";
   const foot = [
     [`<b>${esc(name)}</b>`, esc(co.address), co.managingDirector ? `Geschäftsführung: ${esc(co.managingDirector)}` : ""],
     [esc(co.email), esc(co.phone), esc(co.website)],
@@ -1219,11 +1254,12 @@ header img{height:34px}h1{font-size:24px;margin:0 0 4px}small{color:#737870}p{ma
 .meta td{padding:2px 0;border:0}.meta td:first-child{color:#737870;padding-right:18px}
 table{width:100%;border-collapse:collapse}td{padding:9px 0;border-bottom:1px solid #e3e5de;vertical-align:top}td+td{padding-left:14px}
 .r{text-align:right;white-space:nowrap}.h td{color:#737870;font-size:11px}.t td{border-bottom:0;font-weight:700;font-size:15px;padding-top:12px}
+.g td{padding-top:16px;font-weight:700;font-size:13px;color:#d71635;border-bottom:1px solid #252b28}.s td{color:#4a514d;font-weight:600;border-bottom:2px solid #e3e5de}
 footer{margin-top:40px;padding-top:14px;border-top:1px solid #e3e5de;display:grid;grid-template-columns:repeat(3,1fr);gap:18px;font-size:10.5px;color:#4a514d}
 @media print{body{margin:18mm 16mm}}
 </style></head><body>
 <header>${logo ? `<img src="${esc(logo)}" alt="${esc(co.name)}">` : `<b style="font-size:20px;color:#d71635">${esc(co.name)}</b>`}<div style="text-align:right"><h1>Angebot</h1><small>${esc(q.number)}</small></div></header>
-<div class="grid"><div><small>${esc(name)}${co.address ? ` · ${esc(co.address)}` : ""}</small><p style="margin-top:8px"><b>${esc(q.company || q.customerName)}</b>${q.company && q.customerName ? `<br>${esc(q.customerName)}` : ""}${q.address ? `<br>${esc(q.address)}` : ""}</p></div>
+<div class="grid"><div><small>${esc(name)}${co.address ? ` · ${esc(co.address)}` : ""}</small><p style="margin-top:8px"><b>${esc(q.company || q.customerName)}</b>${q.company && q.customerName ? `<br>${esc(q.customerName)}` : ""}${places}</p></div>
 <table class="meta"><tr><td>Angebotsnr.</td><td>${esc(q.number)}</td></tr><tr><td>Datum</td><td>${deDate(q.sentAt ?? Date.now())}</td></tr>${q.validUntil ? `<tr><td>Gültig bis</td><td><b>${deDate(q.validUntil)}</b></td></tr>` : ""}</table></div>
 <table><tr class="h"><td>Leistung</td><td class="r">Preis (netto)</td></tr>${rows}
 <tr><td>Nettobetrag</td><td class="r">${euroDe(net)}</td></tr>

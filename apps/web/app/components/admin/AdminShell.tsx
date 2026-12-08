@@ -89,6 +89,7 @@ export function AdminShell({
   view,
   crumb,
   pages: subPages,
+  wide,
   children,
 }: {
   /** The section this screen belongs to; highlights it in the sidebar. */
@@ -100,6 +101,7 @@ export function AdminShell({
    * content screens know them; elsewhere only the Homepage link shows).
    */
   pages?: AdminSubPage[];
+  wide?: boolean;
   children: ReactNode;
 }) {
   const { user, loading, isStaff, can, signOut } = useApi();
@@ -448,7 +450,7 @@ export function AdminShell({
               </div>
             </header>
             <main className="a-main">
-              <div className="a-main-in">
+              <div className={wide ? "a-main-in is-wide" : "a-main-in"}>
                 {children}
                 {drafts?.count ? (
                   <div className="a-publish" role="region" aria-label={tx("unsaved")}>

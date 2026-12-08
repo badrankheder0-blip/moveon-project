@@ -1,0 +1,49 @@
+export type OfficeFileExtension = "pdf" | "xlsx" | "xls" | "csv";
+
+export interface OfficeFileFormat {
+  extension: OfficeFileExtension;
+  contentType: string;
+}
+
+export const OFFICE_FILE_FORMATS: Record<OfficeFileExtension, OfficeFileFormat> = {
+  pdf: { extension: "pdf", contentType: "application/pdf" },
+  xlsx: { extension: "xlsx", contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" },
+  xls: { extension: "xls", contentType: "application/vnd.ms-excel" },
+  csv: { extension: "csv", contentType: "text/csv; charset=utf-8" },
+};
+
+export const PDF_AND_EXCEL: readonly OfficeFileExtension[] = ["pdf", "xlsx", "xls", "csv"];
+
+const startsWith = (bytes: Buffer, signature: number[]) => signature.every((byte, i) => bytes[i] === byte);
+
+function looksLikeText(bytes: Buffer): boolean {
+  const sample = bytes.subarray(0, 64 * 1024);
+  for (const byte of sample) {
+    if (byte === 0) return false;
+    if (byte < 0x20 && byte !== 0x09 && byte !== 0x0a && byte !== 0x0d) return false;
+  }
+  return sample.length > 0;
+}
+
+export function detectOfficeFile(bytes: Buffer, originalName: string, allowed: readonly OfficeFileExtension[]): OfficeFileFormat | null {
+  const ext = /\.([a-z0-9]+)$/i.exec(originalName)?.[1]?.toLowerCase() ?? "";
+  let format: OfficeFileFormat | null = null;
+
+  if (startsWith(bytes, [0x25, 0x50, 0x44, 0x46, 0x2d])) format = OFFICE_FILE_FORMATS.pdf;
+  else if (startsWith(bytes, [0x50, 0x4b, 0x03, 0x04]) && bytes.includes("xl/")) format = OFFICE_FILE_FORMATS.xlsx;
+  else if (startsWith(bytes, [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]) && ext === "xls") format = OFFICE_FILE_FORMATS.xls;
+  else if (ext === "csv" && looksLikeText(bytes)) format = OFFICE_FILE_FORMATS.csv;
+
+  if (!format || !allowed.includes(format.extension)) return null;
+  return format;
+}
+
+export function officeFileName(name: string, format: OfficeFileFormat): string {
+  const base = name
+    .normalize("NFC")
+    .replace(/\.[^.]*$/, "")
+    .replace(/[^\p{L}\p{N} ._()-]+/gu, "_")
+    .trim()
+    .slice(0, 80);
+  return `${base || "datei"}.${format.extension}`;
+}

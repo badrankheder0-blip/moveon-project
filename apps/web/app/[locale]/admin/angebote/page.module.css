@@ -38,3 +38,24 @@
   .editorBody { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .editorNav { flex-direction: row; padding: 8px; border-inline-end: 0; border-bottom: 1px solid #e3e5de; }
 }
+
+.qHead, .qRow { display: grid; grid-template-columns: 130px minmax(0, 1.5fr) minmax(0, 1.3fr) 150px 120px 150px; gap: 14px; align-items: center; padding: 12px 18px; }
+.qHead { padding-block: 10px; background: #fafaf7; border-bottom: 1px solid #eef0ea; font-size: 11px; font-weight: 650; color: #737870; }
+.qRow { width: 100%; border: 0; border-bottom: 1px solid #f1f2ee; background: #ffffff; text-align: start; color: #252b28; cursor: pointer; }
+.qRow:hover { background: #fcf7f7; }
+.qRow:last-child { border-bottom: 0; }
+@media (max-width: 1020px) {
+  .qHead { display: none; }
+  .qRow { grid-template-columns: minmax(0, 1fr) auto; }
+  .qRow > .qHide { display: none; }
+}
+
+.detailGrid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; align-items: start; }
+.aside { position: sticky; top: 88px; display: flex; flex-direction: column; gap: 14px; }
+.jump { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: 0; border-radius: 8px; background: transparent; color: #4a514d; font-size: 12.5px; font-weight: 600; text-align: start; }
+.jump:hover { background: #f5f5f0; color: #252b28; }
+@media (max-width: 1100px) {
+  .detailGrid { grid-template-columns: minmax(0, 1fr); }
+  .aside { position: static; order: -1; }
+  .jumpCard { display: none; }
+}
