@@ -15,7 +15,8 @@ import { LOCALE_META } from "@/lib/i18n/config";
 import { useRealtimeEvent } from "@/lib/useRealtime";
 import { useI18n } from "@/lib/i18n/provider";
 
-import { DayDialog, availabilityKey, type AdminDay, type AdminRange } from "./DayDialog";
+import { availabilityKey, type AdminDay, type AdminRange } from "./DayAvailability";
+import { DayPanel } from "./DayPanel";
 
 /**
  * Calendar: every scheduled job by date, as the admin prototype draws it —
@@ -27,17 +28,16 @@ import { DayDialog, availabilityKey, type AdminDay, type AdminRange } from "./Da
  * There is no daily limit — m.on works with many partner companies, so an
  * open day takes every booking. A day shows why it is shut, when it is: a day
  * the office closed (with its reason), a public holiday or Sunday — the last
- * two automatically. Clicking a day opens a small window to close or reopen
- * it (DayDialog).
+ * two automatically.
  */
 
 const TEXT = defineText({
   title: { de: "Kalender", en: "Calendar", ar: "التقويم", tr: "Takvim" },
   sub: {
-    de: "Alle geplanten Einsätze nach Datum. Klicken Sie auf einen Einsatz, um den Auftrag zu öffnen, oder auf einen Tag, um ihn zu schließen.",
-    en: "Every scheduled job by date. Click a job to open the order, or a day to close it for bookings.",
-    ar: "كل المهام المجدولة حسب التاريخ. اضغط على مهمة لفتح طلبها، أو على يوم لإغلاقه أمام الحجوزات.",
-    tr: "Planlanan tüm işler tarihe göre. Siparişi açmak için bir işe, rezervasyona kapatmak için bir güne tıklayın.",
+    de: "Alle geplanten Einsätze und Besichtigungen nach Datum. Klicken Sie auf einen Tag, um die gebuchten Kunden zu sehen, Notizen und Dateien anzulegen oder den Tag zu schließen.",
+    en: "Every scheduled job and site visit by date. Click a day to see its booked customers, add notes and files, or close the day.",
+    ar: "كل المهام وزيارات المعاينة حسب التاريخ. اضغط على أي يوم لترى الزبائن المحجوزين فيه، وتضيف ملاحظة أو ملفاً لكل زبون، أو تغلق اليوم.",
+    tr: "Planlanan tüm işler ve keşif ziyaretleri tarihe göre. Rezervasyonlu müşterileri görmek, not ve dosya eklemek ya da günü kapatmak için bir güne tıklayın.",
   },
   today: { de: "Heute", en: "Today", ar: "اليوم", tr: "Bugün" },
   prevMonth: { de: "Vorheriger Monat", en: "Previous month", ar: "الشهر السابق", tr: "Önceki ay" },
@@ -59,6 +59,8 @@ const TEXT = defineText({
   accepted: { de: "Angenommen", en: "Accepted", ar: "مقبول", tr: "Kabul edildi" },
   rejected: { de: "Abgelehnt", en: "Rejected", ar: "مرفوض", tr: "Reddedildi" },
   allAreas: { de: "Alle Gebiete", en: "All areas", ar: "كل المناطق", tr: "Tüm bölgeler" },
+  visit: { de: "Besichtigung", en: "Visit", ar: "معاينة", tr: "Keşif" },
+  dayCount: { de: "{n} Kunden", en: "{n} customers", ar: "{n} زبائن", tr: "{n} müşteri" },
 });
 
 /** A shut day's background: light diagonal stripes, so it reads as closed at a glance. */
@@ -83,6 +85,16 @@ interface Job {
   /** The service area the pickup address lies in. */
   areaId: string | null;
   areaName: string | null;
+}
+
+interface Visit {
+  id: string;
+  number: string;
+  customerName: string;
+  company: string | null;
+  visitDate: string;
+  visitTime: string | null;
+  visitBy: string | null;
 }
 
 interface Area {
@@ -133,7 +145,7 @@ export default function CalendarPage() {
   useRealtimeEvent("zone.changed", () => { void cache.invalidateQueries({ queryKey: ["admin", "orders", "calendar"] }); });
   const jobs = useQuery({
     queryKey: ["admin", "orders", "calendar", from, to],
-    queryFn: () => sdk.http.get<{ jobs: Job[]; areas?: Area[] }>("/api/orders/calendar", { from, to }),
+    queryFn: () => sdk.http.get<{ jobs: Job[]; areas?: Area[]; visits?: Visit[] }>("/api/orders/calendar", { from, to }),
     refetchInterval: 60_000,
   });
 
@@ -161,6 +173,13 @@ export default function CalendarPage() {
     for (const list of Object.values(out)) list.sort((a, b) => a.time.localeCompare(b.time));
     return out;
   }, [jobs.data, area, response]);
+  const visitsByDate = useMemo(() => {
+    const out: Record<string, Visit[]> = {};
+    if (area || response) return out;
+    for (const visit of jobs.data?.visits ?? []) (out[visit.visitDate] ??= []).push(visit);
+    return out;
+  }, [jobs.data, area, response]);
+  const openQuote = (id: string) => router.push(`/${locale}${ADMIN_PATHS.quotes}?id=${id}`);
 
   const todayKey = dayKey(now);
   const monthTitle = new Date(cal.y, cal.m, 1).toLocaleDateString(loc, { month: "long", year: "numeric" });
@@ -184,7 +203,7 @@ export default function CalendarPage() {
   // Phones list the days with jobs, and the days shut by the office or a holiday (not every Sunday).
   const agenda = grid.filter((d) => {
     const info = dayInfo.get(dayKey(d));
-    return inMonth(d) && ((byDate[dayKey(d)] ?? []).length > 0 || Boolean(info?.blocked || info?.holiday));
+    return inMonth(d) && ((byDate[dayKey(d)] ?? []).length > 0 || (visitsByDate[dayKey(d)] ?? []).length > 0 || Boolean(info?.blocked || info?.holiday));
   });
   const navBtn = { width: 38, height: 38, display: "grid", placeItems: "center", border: "1px solid #e3e5de", borderRadius: 6, background: "#ffffff", color: "#252b28", padding: 0 } as const;
 
@@ -250,6 +269,10 @@ export default function CalendarPage() {
             {grid.map((day) => {
               const key = dayKey(day);
               const items = byDate[key] ?? [];
+              const dayVisits = visitsByDate[key] ?? [];
+              const shownVisits = dayVisits.slice(0, Math.max(0, 3 - Math.min(items.length, 3)));
+              const hidden = items.length + dayVisits.length - Math.min(items.length, 3) - shownVisits.length;
+              const customers = new Set(items.map((entry) => entry.job.id)).size + dayVisits.length;
               const month = inMonth(day);
               const today = key === todayKey;
               const info = dayInfo.get(key);
@@ -276,6 +299,11 @@ export default function CalendarPage() {
                     <span style={{ width: 24, height: 24, display: "grid", placeItems: "center", borderRadius: "50%", background: today ? "#d71635" : "transparent", color: today ? "#ffffff" : month ? "#252b28" : "#c4c7bf", fontSize: 12, fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>
                       {day.getDate()}
                     </span>
+                    {customers ? (
+                      <small title={tx("dayCount", { n: customers })} style={{ minWidth: 20, height: 18, padding: "0 6px", borderRadius: 999, background: "#f1f2ee", color: "#4a514d", fontSize: 10.5, fontWeight: 700, display: "grid", placeItems: "center", fontVariantNumeric: "tabular-nums" }}>
+                        {customers}
+                      </small>
+                    ) : null}
                   </span>
                   {shut ? (
                     <small style={{ fontSize: 10.5, fontWeight: 650, color: info?.blocked && !info.holiday && !info.closed ? "#b7122b" : "#737870", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={shut}>
@@ -315,7 +343,25 @@ export default function CalendarPage() {
                       </button>
                     );
                   })}
-                  {items.length > 3 ? <small style={{ fontSize: 10.5, color: "#737870", padding: "0 6px" }}>{tx("more", { n: items.length - 3 })}</small> : null}
+                  {shownVisits.map((visit) => (
+                    <button
+                      key={visit.id}
+                      type="button"
+                      className={styles.chip}
+                      title={[visit.number, visit.visitTime, visit.visitBy].filter(Boolean).join(" · ")}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        openQuote(visit.id);
+                      }}
+                      style={{ display: "flex", alignItems: "center", gap: 5, width: "100%", minWidth: 0, padding: "3px 6px", border: 0, borderRadius: 4, background: "#eef2fb", color: "#3d5a99", fontSize: 11, fontWeight: 600, textAlign: "start" }}
+                    >
+                      <i style={{ display: "block", width: 5, height: 5, borderRadius: "50%", background: "#3d5a99", flex: "none" }} />
+                      <span style={{ minWidth: 0, overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis" }}>
+                        {tx("visit")} · {(visit.company || visit.customerName).trim().split(/\s+/)[0]}
+                      </span>
+                    </button>
+                  ))}
+                  {hidden > 0 ? <small style={{ fontSize: 10.5, color: "#737870", padding: "0 6px" }}>{tx("more", { n: hidden })}</small> : null}
                 </div>
               );
             })}
@@ -344,6 +390,20 @@ export default function CalendarPage() {
                 <b style={{ fontSize: 13, fontWeight: 650 }}>{day.toLocaleDateString(loc, { weekday: "long", day: "numeric", month: "long" })}</b>
                 <small style={{ fontSize: 11.5, fontWeight: 650, color: "#737870" }}>{shutLabel(dayInfo.get(dayKey(day))) ?? ""}</small>
               </button>
+              {(visitsByDate[dayKey(day)] ?? []).map((visit) => (
+                <button
+                  key={visit.id}
+                  type="button"
+                  onClick={() => openQuote(visit.id)}
+                  style={{ display: "flex", alignItems: "center", gap: 8, width: "100%", minHeight: 44, padding: "8px 10px", border: 0, borderRadius: 6, background: "#eef2fb", color: "#3d5a99", fontSize: 13, fontWeight: 600, textAlign: "start" }}
+                >
+                  <i style={{ display: "block", width: 6, height: 6, borderRadius: "50%", background: "#3d5a99", flex: "none" }} />
+                  <span style={{ flex: 1 }}>
+                    {tx("visit")} · {visit.company || visit.customerName}
+                  </span>
+                  <small style={{ fontSize: 11.5, fontWeight: 500 }}>{visit.visitTime ?? ""}</small>
+                </button>
+              ))}
               {(byDate[dayKey(day)] ?? []).map((entry, i) => {
                 const chip = chipOf(entry);
                 return (
@@ -364,7 +424,7 @@ export default function CalendarPage() {
           {agenda.length === 0 && !jobs.isLoading ? <p style={{ padding: "30px 10px", textAlign: "center", color: "#737870", fontSize: 13 }}>{tx("noJobs")}</p> : null}
         </div>
       </section>
-      {openDay ? <DayDialog key={openDay} date={openDay} canEdit={canEdit} onClose={() => setOpenDay(null)} /> : null}
+      {openDay ? <DayPanel date={openDay} canEditDay={canEdit} onDay={setOpenDay} onClose={() => setOpenDay(null)} /> : null}
     </AdminShell>
   );
 }

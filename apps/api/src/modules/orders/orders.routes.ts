@@ -10,6 +10,7 @@ import { eventsFor } from "./orders.state-machine.js";
 import { feedRoom, publishToMany } from "../../realtime/gateway.js";
 import { notifyTeamOffer } from "../crew/team-offers.js";
 import { sendOrderStageMail, sendQuoteMail, stageForStatus } from "./order-mail.js";
+import { calendarVisits } from "./order-day.routes.js";
 import * as ordersAdmin from "./orders.admin.js";
 import * as ordersService from "./orders.service.js";
 import {
@@ -105,7 +106,11 @@ ordersRouter.get(
   validate({ query: calendarQuerySchema }),
   asyncHandler(async (req, res) => {
     const { from, to } = validatedQuery<z.infer<typeof calendarQuerySchema>>(req);
-    res.json(await ordersAdmin.calendarJobs(from, to));
+    const [jobs, visits] = await Promise.all([
+      ordersAdmin.calendarJobs(from, to),
+      hasPermission(req.user!.id, "quotes.read").then((may) => (may ? calendarVisits(from, to) : [])),
+    ]);
+    res.json({ ...jobs, visits });
   }),
 );
 

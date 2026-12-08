@@ -42,6 +42,7 @@ import { faqRouter } from "./modules/faq/faq.routes.js";
 import { jobsRouter } from "./modules/jobs/jobs.routes.js";
 import { geocodingRouter } from "./modules/geocoding/geocoding.routes.js";
 import { healthRouter } from "./modules/health/health.routes.js";
+import { orderDayRouter } from "./modules/orders/order-day.routes.js";
 import { ordersRouter } from "./modules/orders/orders.routes.js";
 import { paymentsRouter } from "./modules/payments/payments.routes.js";
 import { pricingRouter } from "./modules/pricing/pricing.routes.js";
@@ -129,6 +130,7 @@ export function createServer(): Express {
   app.use("/api/chat", chatRouter);
 
   // Authenticated surfaces.
+  app.use("/api/orders", orderDayRouter);
   app.use("/api/orders", ordersRouter);
   app.use("/api/users", usersRouter);
   app.use("/api/complaints", complaintsRouter);

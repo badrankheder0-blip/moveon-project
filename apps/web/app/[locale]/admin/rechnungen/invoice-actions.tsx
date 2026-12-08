@@ -8,6 +8,8 @@ import { approvalsKey, downloadFrom, type Approval, type ApprovalAnswer } from "
 import { defineText, useText } from "@/lib/admin/text";
 import { ApiError, useApi } from "@/lib/api";
 
+import { DOC_ICON, FileRow, OFFICE_ACCEPT, OFFICE_FILE_MAX_BYTES, SHEET_ICON, Svg, isOfficeName, openOfficeFile, sizeOf } from "@/app/components/admin/office-files";
+
 import type { Invoice, InvoiceFile } from "./invoice-types";
 
 const TEXT = defineText({
@@ -26,7 +28,6 @@ const TEXT = defineText({
   onlyPdfExcel: { de: "Nur PDF- und Excel-Dateien (xlsx, xls, csv) sind möglich.", en: "Only PDF and Excel files (xlsx, xls, csv) can be added.", ar: "يمكن رفع ملفات PDF وExcel فقط (xlsx أو xls أو csv).", tr: "Yalnızca PDF ve Excel dosyaları (xlsx, xls, csv) eklenebilir." },
   tooBig: { de: "Die Datei ist größer als 10 MB.", en: "The file is larger than 10 MB.", ar: "حجم الملف أكبر من عشرة ميغابايت.", tr: "Dosya 10 MB'den büyük." },
   removeQ: { de: "Diese Datei löschen?", en: "Delete this file?", ar: "هل تريد حذف هذا الملف؟", tr: "Bu dosya silinsin mi?" },
-  remove: { de: "Datei entfernen", en: "Remove file", ar: "حذف الملف", tr: "Dosyayı kaldır" },
   close: { de: "Schließen", en: "Close", ar: "إغلاق", tr: "Kapat" },
   failed: { de: "Das hat nicht geklappt. Bitte erneut versuchen.", en: "That didn’t work. Please try again.", ar: "لم تنجح العملية. حاول مرة أخرى.", tr: "Bu işe yaramadı. Lütfen tekrar deneyin." },
   sendTitle: { de: "Rechnung {n} senden", en: "Send invoice {n}", ar: "إرسال الفاتورة {n}", tr: "{n} faturasını gönder" },
@@ -44,47 +45,9 @@ const TEXT = defineText({
   loading: { de: "Wird geladen …", en: "Loading…", ar: "جارٍ التحميل…", tr: "Yükleniyor…" },
 });
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
-const FILE_MAX_BYTES = 10 * 1024 * 1024;
 const ATTACH_MAX_BYTES = 20 * 1024 * 1024;
-const ACCEPT = "application/pdf,.pdf,.xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv";
-
-export const sizeOf = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
-const isPdf = (file: { contentType: string; name: string }) => file.contentType === "application/pdf" || /\.pdf$/i.test(file.name);
-const allowed = (name: string) => /\.(pdf|xlsx|xls|csv)$/i.test(name);
 
 const btn: CSSProperties = { display: "inline-flex", alignItems: "center", gap: 6, minHeight: 32, padding: "0 11px", border: "1px solid #cfd3cb", borderRadius: 6, background: "#ffffff", color: "#252b28", fontSize: 11.5, fontWeight: 600, whiteSpace: "nowrap" };
-
-function Svg({ d, size = 14 }: { d: string; size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d={d} />
-    </svg>
-  );
-}
-
-const DOC = "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6";
-const SHEET = "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h8M12 11v8";
-
-function saveBlob(blob: Blob, name: string) {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = name;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
-}
-
-export async function fetchSigned(sdk: ReturnType<typeof useApi>["sdk"], path: string): Promise<Blob> {
-  const get = (token: string) => fetch(`${API_URL}${path}`, { headers: token ? { Authorization: `Bearer ${token}` } : {}, credentials: "include" });
-  let response = await get(sdk.http.getAccessToken());
-  if (response.status === 401) {
-    const renewed = await sdk.http.renewAccessToken();
-    if (renewed) response = await get(renewed);
-  }
-  if (!response.ok) throw new Error(String(response.status));
-  return response.blob();
-}
 
 export function useInvoiceExport() {
   const { sdk, user } = useApi();
@@ -164,8 +127,8 @@ export function ExportMenu({ invoice, onPrint }: { invoice: Pick<Invoice, "id" |
       </button>
       {open ? (
         <div role="menu" style={{ position: "absolute", insetInlineEnd: 0, top: "calc(100% + 4px)", zIndex: 30, width: 190, padding: 4, background: "#ffffff", border: "1px solid #e3e5de", borderRadius: 8, boxShadow: "0 16px 40px #202a231f" }}>
-          {item(tx("pdfFile"), DOC, () => void download(invoice, "pdf"))}
-          {item(tx("excelFile"), SHEET, () => void download(invoice, "xlsx"))}
+          {item(tx("pdfFile"), DOC_ICON, () => void download(invoice, "pdf"))}
+          {item(tx("excelFile"), SHEET_ICON, () => void download(invoice, "xlsx"))}
           {item(tx("print"), "M6 9V3h12v6M6 18H4v-7h16v7h-2M7 14h10v7H7z", onPrint)}
         </div>
       ) : null}
@@ -198,25 +161,17 @@ export function useInvoiceFiles() {
   const tx = useText(TEXT);
   const open = async (invoiceId: string, file: InvoiceFile) => {
     try {
-      const blob = await fetchSigned(sdk, `/api/invoices/${invoiceId}/files/${file.id}`);
-      if (isPdf(file)) {
-        const url = URL.createObjectURL(new Blob([blob], { type: "application/pdf" }));
-        const win = window.open(url, "_blank");
-        if (!win) saveBlob(blob, file.name);
-        setTimeout(() => URL.revokeObjectURL(url), 60_000);
-      } else {
-        saveBlob(blob, file.name);
-      }
+      await openOfficeFile(sdk, `/api/invoices/${invoiceId}/files/${file.id}`, file);
     } catch {
       toast(tx("downloadFailed"));
     }
   };
   const upload = async (invoiceId: string, file: File): Promise<InvoiceFile[] | null> => {
-    if (!allowed(file.name)) {
+    if (!isOfficeName(file.name)) {
       toast(tx("onlyPdfExcel"));
       return null;
     }
-    if (file.size > FILE_MAX_BYTES) {
+    if (file.size > OFFICE_FILE_MAX_BYTES) {
       toast(tx("tooBig"));
       return null;
     }
@@ -230,37 +185,6 @@ export function useInvoiceFiles() {
     }
   };
   return { open, upload };
-}
-
-export function FileRow({ file, onOpen, onRemove }: { file: { name: string; contentType: string; bytes: number }; onOpen?: () => void; onRemove?: () => void }) {
-  const tx = useText(TEXT);
-  const pdf = isPdf(file);
-  return (
-    <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "9px 11px", border: "1px solid #eceee9", borderRadius: 8, background: "#ffffff" }}>
-      <span style={{ width: 30, height: 30, borderRadius: 7, background: pdf ? "#fff1f3" : "#edf5ed", color: pdf ? "#d71635" : "#2f7a4f", display: "grid", placeItems: "center", flex: "none" }}>
-        <Svg d={pdf ? DOC : SHEET} size={15} />
-      </span>
-      {onOpen ? (
-        <button type="button" onClick={onOpen} style={{ flex: 1, minWidth: 0, padding: 0, border: 0, background: "transparent", textAlign: "start", color: "#252b28", fontSize: 12.5, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-          <bdi>{file.name}</bdi>
-        </button>
-      ) : (
-        <span style={{ flex: 1, minWidth: 0, fontSize: 12.5, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-          <bdi>{file.name}</bdi>
-        </span>
-      )}
-      {file.bytes > 0 ? (
-        <small style={{ color: "#92958e", fontSize: 11, flex: "none" }}>
-          <bdi>{sizeOf(file.bytes)}</bdi>
-        </small>
-      ) : null}
-      {onRemove ? (
-        <button type="button" aria-label={tx("remove")} onClick={onRemove} style={{ width: 28, height: 28, display: "grid", placeItems: "center", border: 0, borderRadius: 6, background: "transparent", color: "#92958e", padding: 0, flex: "none" }}>
-          <Svg d="M6 6l12 12M18 6L6 18" />
-        </button>
-      ) : null}
-    </div>
-  );
 }
 
 export function FilesDialog({ invoice, canWrite, onClose, onChanged }: { invoice: Invoice; canWrite: boolean; onClose: () => void; onChanged: () => void }) {
@@ -305,7 +229,7 @@ export function FilesDialog({ invoice, canWrite, onClose, onChanged }: { invoice
       <p style={{ fontSize: 12.5, color: "#737870" }}>{tx("filesHint")}</p>
       {canWrite ? (
         <>
-          <input ref={input} type="file" accept={ACCEPT} multiple hidden onChange={(event) => {
+          <input ref={input} type="file" accept={OFFICE_ACCEPT} multiple hidden onChange={(event) => {
             const picked = event.target.files;
             void add(picked).finally(() => {
               if (input.current) input.current.value = "";

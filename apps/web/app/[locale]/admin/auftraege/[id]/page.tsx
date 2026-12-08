@@ -9,6 +9,7 @@ import { BookingInfo } from "@/app/components/admin/orders/BookingInfo";
 import { teamLabel, useFleet, vehicleLabel } from "@/app/components/admin/orders/fleet";
 import styles from "@/app/components/admin/orders/orders.module.css";
 import { PRICE_TEXT, PricePanel, usePriceLabels, type LineSave } from "@/app/components/admin/orders/PricePanel";
+import { OrderRecords } from "@/app/components/admin/orders/OrderRecords";
 import { orderPrintHtml } from "@/app/components/admin/orders/print";
 import type { Invoice, OrderDetail } from "@/app/components/admin/orders/types";
 import { SERVICE_COLOURS, SERVICE_TEXT, STATUS_TEXT, ORDER_STATUSES, dateTag, money, type OrderStatus } from "@/lib/admin/format";
@@ -43,6 +44,7 @@ const TEXT = defineText({
   unassigned: { de: "Nicht zugewiesen", en: "Not assigned", ar: "غير معيّن", tr: "Atanmadı" },
   notes: { de: "Interne Notizen", en: "Internal notes", ar: "ملاحظات داخلية", tr: "Dahili notlar" },
   notesPh: { de: "Nur Ihr Team sieht diese Notizen.", en: "Only your team sees these notes.", ar: "لا يرى هذه الملاحظات إلا فريقك.", tr: "Bu notları yalnızca ekibiniz görür." },
+  records: { de: "Notizen & Dateien", en: "Notes & files", ar: "الملاحظات والملفات", tr: "Notlar ve dosyalar" },
   rqTitle: { de: "Der Kunde wünscht einen neuen Termin", en: "The customer asked for a new date", ar: "طلب الزبون موعداً جديداً", tr: "Müşteri yeni bir tarih istedi" },
   rqText: { de: "Neuer Termin: {d}", en: "New date: {d}", ar: "الموعد الجديد: {d}", tr: "Yeni tarih: {d}" },
   rqOk: { de: "Annehmen", en: "Approve", ar: "موافقة", tr: "Onayla" },
@@ -86,8 +88,6 @@ const TEXT = defineText({
   invoice: { de: "Rechnung", en: "Invoice", ar: "الفاتورة", tr: "Fatura" },
   noInvoice: { de: "Noch keine Rechnung.", en: "No invoice yet.", ar: "لا توجد فاتورة بعد.", tr: "Henüz fatura yok." },
   createInvoice: { de: "Rechnung erstellen", en: "Create invoice", ar: "إنشاء فاتورة", tr: "Fatura oluştur" },
-  invoiceCreated: { de: "Rechnung {n} erstellt.", en: "Invoice {n} created.", ar: "تم إنشاء الفاتورة {n}.", tr: "{n} numaralı fatura oluşturuldu." },
-  invoiceFailed: { de: "Die Rechnung konnte nicht erstellt werden.", en: "The invoice could not be created.", ar: "تعذّر إنشاء الفاتورة.", tr: "Fatura oluşturulamadı." },
   invoiceOpen: { de: "In Rechnungen öffnen", en: "Open in Invoices", ar: "فتح في الفواتير", tr: "Faturalarda aç" },
   invoiceDue: { de: "fällig {d}", en: "due {d}", ar: "تستحق في {d}", tr: "vade {d}" },
   iv_draft: { de: "Entwurf", en: "Draft", ar: "مسودة", tr: "Taslak" },
@@ -119,12 +119,6 @@ const TEXT = defineText({
   offer_accepted: { de: "Angenommen", en: "Accepted", ar: "مقبول", tr: "Kabul edildi" },
   offer_rejected: { de: "Abgelehnt", en: "Rejected", ar: "مرفوض", tr: "Reddedildi" },
   offer_withdrawn: { de: "Zurückgezogen", en: "Withdrawn", ar: "أُلغي العرض", tr: "Geri çekildi" },
-  invoicePending: {
-    de: "Zur Freigabe an den Inhaber gesendet. Die Rechnung wird erst nach der Freigabe erstellt.",
-    en: "Sent to the owner for approval. The invoice is only created once approved.",
-    ar: "أُرسل الطلب إلى المالك للموافقة. لن تُنشأ الفاتورة إلا بعد الموافقة.",
-    tr: "Onay için sahibine gönderildi. Fatura ancak onaylandıktan sonra oluşturulur.",
-  },
 });
 
 /** The status select's colours, per status (the prototype's `stv`). */
@@ -263,16 +257,6 @@ function Detail({ id, detail }: { id: string; detail: UseQueryResult<OrderDetail
         .catch(() => [] as Invoice[]),
     enabled: !!order,
   });
-  const createInvoice = useMutation({
-    // 201 with the invoice, or 202 with an approval request when the owner has to approve it first.
-    mutationFn: () => sdk.http.post<{ invoice?: Invoice; approval?: { id: string } }>("/api/invoices", { orderId: id }),
-    onSuccess: (r) => {
-      toast(r.invoice ? tx("invoiceCreated", { n: r.invoice.number }) : tx("invoicePending"));
-      void invoices.refetch();
-    },
-    onError: (error) => toast(error instanceof ApiError && error.status < 500 && error.status !== 404 ? error.message : tx("invoiceFailed")),
-  });
-
   const [notes, setNotes] = useState("");
   // The last price save, so "Send quote" waits for lines typed a moment ago.
   const lastSave = useRef<Promise<unknown>>(Promise.resolve());
@@ -600,8 +584,7 @@ function Detail({ id, detail }: { id: string; detail: UseQueryResult<OrderDetail
                   <button
                     type="button"
                     className={styles.lineBtn}
-                    disabled={createInvoice.isPending}
-                    onClick={() => createInvoice.mutate()}
+                    onClick={() => router.push(`/${locale}${ADMIN_PATHS.invoices}/neu?orderId=${id}`)}
                     style={{ alignSelf: "flex-start", display: "inline-flex", alignItems: "center", gap: 7, minHeight: 36, padding: "0 13px", border: "1px solid #d71635", borderRadius: 6, background: "#ffffff", color: "#252b28", fontSize: 12, fontWeight: 550 }}
                   >
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -625,6 +608,11 @@ function Detail({ id, detail }: { id: string; detail: UseQueryResult<OrderDetail
               rows={4}
               style={{ width: "100%", padding: "10px 12px", border: "1px solid #cfd3cb", borderRadius: 6, background: "#ffffff", fontSize: 13, resize: "vertical", lineHeight: 1.5 }}
             />
+          </div>
+
+          <div style={{ ...card, padding: "18px 20px", display: "flex", flexDirection: "column", gap: 12 }}>
+            <h3 style={{ fontSize: 13.5, fontWeight: 650 }}>{tx("records")}</h3>
+            <OrderRecords orderId={id} canWrite={canWrite} />
           </div>
         </div>
       </div>

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 
 import { AdminShell, useToast } from "@/app/components/admin/AdminShell";
+import { FileRow } from "@/app/components/admin/office-files";
 import { useMyApprovals, type ApprovalAnswer } from "@/lib/admin/approvals";
 import { money } from "@/lib/admin/format";
 import { ADMIN_PATHS } from "@/lib/admin/nav";
@@ -14,7 +15,7 @@ import { LOCALE_META } from "@/lib/i18n/config";
 import { useI18n } from "@/lib/i18n/provider";
 
 import { ICONS, Icon, Section, Sum, button, card, fieldLabel, input, parseNum, r2, selectStyle, textArea } from "../../angebote/quote-shared";
-import { FileRow, useInvoiceFiles } from "../invoice-actions";
+import { useInvoiceFiles } from "../invoice-actions";
 import type { Invoice } from "../invoice-types";
 
 const TEXT = defineText({
