@@ -36,12 +36,14 @@ const sizeText = (bytes: number) =>
 
 export function JobApplicationForm({
   slug,
+  cvRequired,
   locale,
   text: t,
   privacyHref,
   jobsHref,
 }: {
   slug: string;
+  cvRequired: boolean;
   locale: Locale;
   text: JobsText;
   privacyHref: string;
@@ -110,7 +112,7 @@ export function JobApplicationForm({
     setTried(true);
     if (REQUIRED.some((field) => !values[field].trim())) return setError(t.errFill);
     if (!EMAIL.test(values.email.trim())) return setError(t.errEmail);
-    if (!cv) return setError(t.errCv);
+    if (!cv && cvRequired) return setError(t.errCv);
     if (!consent) return setError(t.errConsent);
 
     const form = new FormData();
@@ -118,7 +120,7 @@ export function JobApplicationForm({
     form.append("locale", locale);
     form.append("consent", "true");
     if (honeypot.current?.value) form.append("website", honeypot.current.value);
-    form.append("cv", cv, cv.name);
+    if (cv) form.append("cv", cv, cv.name);
     for (const file of attachments) form.append("attachments", file, file.name);
 
     setSending(true);
@@ -192,7 +194,7 @@ export function JobApplicationForm({
               <div className="is-wide mp-file">
                 <span>
                   {t.cv}
-                  <em aria-hidden="true"> *</em>
+                  {cvRequired ? <em aria-hidden="true"> *</em> : <small> ({t.optional})</small>}
                 </span>
                 <small>{t.cvHint}</small>
                 {cv ? (

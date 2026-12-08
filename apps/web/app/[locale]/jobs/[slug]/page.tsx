@@ -1,3 +1,4 @@
+import { benefitLabel, employmentTypeLabel, jobExperienceText, jobFacts, jobLanguageName, languageLevelLabel, licenceLabel } from "@mon/core";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -30,14 +31,23 @@ export default async function JobPage({ params }: { params: { locale: Locale; sl
   const t = jobsText(params.locale);
   const href = (path: string) => siteHref(params.locale, path);
   const applyHref = href(`/jobs/${job.slug}/bewerben`);
-  const type = t[job.employmentType];
+  const type = employmentTypeLabel(job.employmentType, params.locale);
+  const facts = jobFacts(job, params.locale);
+  const experience = jobExperienceText(job.experienceYears, params.locale);
+  const needs = [
+    ...(experience ? [experience] : []),
+    ...job.licences.map((licence) => licenceLabel(licence, params.locale)),
+    ...job.languages.map((language) => `${jobLanguageName(language.code, params.locale)} · ${languageLevelLabel(language.level, params.locale)}`),
+  ];
+  const benefits = job.benefits.map((benefit) => benefitLabel(benefit, params.locale));
+  const contact = job.contactName || job.contactPhone || job.contactEmail;
 
   const sections = [
-    { title: t.description, html: job.description },
-    { title: t.tasks, html: job.tasks },
-    { title: t.requirements, html: job.requirements },
-    { title: t.offer, html: job.offer },
-  ].filter((section) => section.html.trim());
+    { title: t.description, html: job.description, chips: [] as string[], red: false },
+    { title: t.tasks, html: job.tasks, chips: [] as string[], red: false },
+    { title: t.requirements, html: job.requirements, chips: needs, red: false },
+    { title: t.offer, html: job.offer, chips: benefits, red: true },
+  ].filter((section) => section.html.trim() || section.chips.length);
 
   return (
     <>
@@ -61,24 +71,26 @@ export default async function JobPage({ params }: { params: { locale: Locale; sl
             {sections.map((section) => (
               <div key={section.title} className="mp-job-part" data-rv="1">
                 <h2>{section.title}</h2>
-                {/* Sanitised by the API when the posting was saved. */}
-                <div className="mp-rich" dir="auto" dangerouslySetInnerHTML={{ __html: section.html }} />
+                {section.html.trim() ? <div className="mp-rich" dir="auto" dangerouslySetInnerHTML={{ __html: section.html }} /> : null}
+                {section.chips.length ? (
+                  <ul className={section.red ? "mp-job-chips is-red" : "mp-job-chips"}>
+                    {section.chips.map((chip) => (
+                      <li key={chip}>{chip}</li>
+                    ))}
+                  </ul>
+                ) : null}
               </div>
             ))}
           </div>
 
           <aside className="mp-job-aside" data-rv="2">
             <dl>
-              {job.location ? (
-                <div>
-                  <dt>{t.location}</dt>
-                  <dd>{job.location}</dd>
+              {facts.map((fact) => (
+                <div key={fact.key}>
+                  <dt>{fact.label}</dt>
+                  <dd dir="auto">{fact.value}</dd>
                 </div>
-              ) : null}
-              <div>
-                <dt>{t.type}</dt>
-                <dd>{type}</dd>
-              </div>
+              ))}
             </dl>
             <b>{t.asideTitle}</b>
             <p>{t.asideText}</p>
@@ -86,6 +98,22 @@ export default async function JobPage({ params }: { params: { locale: Locale; sl
               {t.applyNow}
               <Arrow size={15} />
             </Link>
+            {contact ? (
+              <div className="mp-job-contact">
+                <small>{t.contactTitle}</small>
+                {job.contactName ? <strong dir="auto">{job.contactName}</strong> : null}
+                {job.contactPhone ? (
+                  <a href={`tel:${job.contactPhone.replace(/[^\d+]/g, "")}`} dir="ltr">
+                    {job.contactPhone}
+                  </a>
+                ) : null}
+                {job.contactEmail ? (
+                  <a href={`mailto:${job.contactEmail}`} dir="ltr">
+                    {job.contactEmail}
+                  </a>
+                ) : null}
+              </div>
+            ) : null}
           </aside>
         </div>
       </section>

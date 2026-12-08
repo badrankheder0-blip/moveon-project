@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { env } from "@mon/config";
@@ -79,4 +79,13 @@ export function readJobFile(storedName: string): Promise<Buffer> {
     return Promise.reject(new Error("Unexpected stored file name"));
   }
   return readFile(join(env.JOB_FILES_DIR, storedName));
+}
+
+export async function deleteJobFile(storedName: string): Promise<void> {
+  if (!/^[0-9a-f-]{36}\.(pdf|docx?|jpg|png)$/.test(storedName)) throw new Error("Unexpected stored file name");
+  try {
+    await unlink(join(env.JOB_FILES_DIR, storedName));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
 }

@@ -1,9 +1,12 @@
-import { relations } from "drizzle-orm";
+import { relations, sql } from "drizzle-orm";
 import {
   boolean,
+  check,
+  date,
   index,
   integer,
   jsonb,
+  numeric,
   pgEnum,
   pgTable,
   text,
@@ -11,6 +14,22 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+
+export type JobSalaryUnit = "hour" | "month" | "year";
+export type JobContractKind = "permanent" | "fixed_term";
+export type JobLanguageLevel = "basic" | "good" | "fluent" | "native";
+export interface JobLanguageRequirement {
+  code: string;
+  level: JobLanguageLevel;
+}
+export type JobApplicationStatus = "received" | "reviewing" | "interview" | "offer" | "hired" | "rejected";
+export interface JobApplicationNote {
+  id: string;
+  text: string;
+  at: string;
+  byId: string;
+  byName: string;
+}
 
 /**
  * Job postings and the applications sent for them.
@@ -26,7 +45,15 @@ import {
  * would drift apart within a month.
  */
 
-export const employmentTypeEnum = pgEnum("employment_type", ["full_time", "part_time", "mini_job"]);
+export const employmentTypeEnum = pgEnum("employment_type", [
+  "full_time",
+  "part_time",
+  "mini_job",
+  "working_student",
+  "apprenticeship",
+  "internship",
+  "freelance",
+]);
 
 export const jobs = pgTable(
   "jobs",
@@ -48,9 +75,32 @@ export const jobs = pgTable(
 
     location: text("location").notNull().default(""),
     employmentType: employmentTypeEnum("employment_type").notNull().default("full_time"),
+    category: text("category").notNull().default(""),
+
+    startNow: boolean("start_now").notNull().default(false),
+    startDate: date("start_date", { mode: "string" }),
+    weeklyHours: text("weekly_hours").notNull().default(""),
+    workingTimes: text("working_times").notNull().default(""),
+    salaryMin: numeric("salary_min", { precision: 10, scale: 2 }),
+    salaryMax: numeric("salary_max", { precision: 10, scale: 2 }),
+    salaryUnit: text("salary_unit").$type<JobSalaryUnit>().notNull().default("hour"),
+    contractKind: text("contract_kind").$type<JobContractKind>(),
+    contractMonths: integer("contract_months"),
+    openings: integer("openings"),
+    experienceYears: integer("experience_years"),
+    licences: jsonb("licences").$type<string[]>().notNull().default([]),
+    languages: jsonb("languages").$type<JobLanguageRequirement[]>().notNull().default([]),
+    benefits: jsonb("benefits").$type<string[]>().notNull().default([]),
+
+    applyBy: date("apply_by", { mode: "string" }),
+    cvRequired: boolean("cv_required").notNull().default(true),
+    contactName: text("contact_name").notNull().default(""),
+    contactPhone: text("contact_phone").notNull().default(""),
+    contactEmail: text("contact_email").notNull().default(""),
 
     /** Off hides the posting from the website without losing it. */
     isActive: boolean("is_active").notNull().default(true),
+    pausedUntil: date("paused_until", { mode: "string" }),
     sortOrder: integer("sort_order").notNull().default(0),
 
     /**
@@ -66,6 +116,8 @@ export const jobs = pgTable(
   (table) => [
     index("jobs_sort_idx").on(table.sortOrder),
     uniqueIndex("jobs_slug_idx").on(table.slug),
+    check("jobs_salary_unit_valid", sql`${table.salaryUnit} in ('hour', 'month', 'year')`),
+    check("jobs_contract_kind_valid", sql`${table.contractKind} is null or ${table.contractKind} in ('permanent', 'fixed_term')`),
   ],
 );
 
@@ -102,6 +154,10 @@ export const jobApplications = pgTable(
 
     files: jsonb("files").$type<JobApplicationFile[]>().notNull().default([]),
 
+    status: text("status").$type<JobApplicationStatus>().notNull().default("received"),
+    interviewAt: timestamp("interview_at", { withTimezone: true }),
+    notes: jsonb("notes").$type<JobApplicationNote[]>().notNull().default([]),
+
     /** When the applicant agreed to the privacy notice (DSGVO). */
     consentAt: timestamp("consent_at", { withTimezone: true }).notNull(),
     /** Set when someone in the office first opened it. */
@@ -109,7 +165,13 @@ export const jobApplications = pgTable(
 
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [index("job_applications_job_idx").on(table.jobId, table.createdAt)],
+  (table) => [
+    index("job_applications_job_idx").on(table.jobId, table.createdAt),
+    check(
+      "job_applications_status_valid",
+      sql`${table.status} in ('received', 'reviewing', 'interview', 'offer', 'hired', 'rejected')`,
+    ),
+  ],
 );
 
 export const jobsRelations = relations(jobs, ({ many }) => ({

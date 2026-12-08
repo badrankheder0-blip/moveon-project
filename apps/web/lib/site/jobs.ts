@@ -1,3 +1,5 @@
+import type { ContractKind, EmploymentType, JobBenefit, JobLanguage, JobLicence, SalaryUnit } from "@mon/core";
+
 import type { Locale } from "@/lib/i18n/config";
 
 /**
@@ -8,8 +10,6 @@ import type { Locale } from "@/lib/i18n/config";
  * rather than an error page, as the CMS reads do.
  */
 
-export type EmploymentType = "full_time" | "part_time" | "mini_job";
-
 export interface JobSummary {
   id: string;
   slug: string;
@@ -17,6 +17,14 @@ export interface JobSummary {
   summary: string;
   location: string;
   employmentType: EmploymentType;
+  category: string;
+  startNow: boolean;
+  startDate: string | null;
+  weeklyHours: string;
+  salaryMin: string | null;
+  salaryMax: string | null;
+  salaryUnit: SalaryUnit;
+  applyBy: string | null;
 }
 
 export interface JobDetails extends JobSummary {
@@ -25,6 +33,18 @@ export interface JobDetails extends JobSummary {
   tasks: string;
   requirements: string;
   offer: string;
+  workingTimes: string;
+  contractKind: ContractKind | null;
+  contractMonths: number | null;
+  openings: number | null;
+  experienceYears: number | null;
+  licences: JobLicence[];
+  languages: JobLanguage[];
+  benefits: JobBenefit[];
+  cvRequired: boolean;
+  contactName: string;
+  contactPhone: string;
+  contactEmail: string;
 }
 
 function apiBase(): string {
@@ -58,9 +78,8 @@ const TEXT = {
   de: {
     home: "Startseite",
     jobs: "Jobs",
-    full_time: "Vollzeit",
-    part_time: "Teilzeit",
-    mini_job: "Minijob",
+    contactTitle: "Ihr Ansprechpartner",
+    optional: "optional",
     details: "Details",
     applyNow: "Jetzt bewerben",
     allJobs: "Alle Stellen",
@@ -111,9 +130,8 @@ const TEXT = {
   en: {
     home: "Home",
     jobs: "Jobs",
-    full_time: "Full-time",
-    part_time: "Part-time",
-    mini_job: "Mini-job",
+    contactTitle: "Your contact",
+    optional: "optional",
     details: "Details",
     applyNow: "Apply now",
     allJobs: "All roles",
@@ -164,9 +182,8 @@ const TEXT = {
   ar: {
     home: "الرئيسية",
     jobs: "الوظائف",
-    full_time: "دوام كامل",
-    part_time: "دوام جزئي",
-    mini_job: "عمل مصغّر (Minijob)",
+    contactTitle: "جهة التواصل",
+    optional: "اختياري",
     details: "التفاصيل",
     applyNow: "قدّم الآن",
     allJobs: "كل الوظائف",
@@ -217,9 +234,8 @@ const TEXT = {
   tr: {
     home: "Ana sayfa",
     jobs: "Kariyer",
-    full_time: "Tam zamanlı",
-    part_time: "Yarı zamanlı",
-    mini_job: "Mini iş",
+    contactTitle: "İletişim kişiniz",
+    optional: "isteğe bağlı",
     details: "Detaylar",
     applyNow: "Hemen başvurun",
     allJobs: "Tüm pozisyonlar",

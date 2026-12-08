@@ -1,7 +1,8 @@
+import { employmentTypeLabel, jobSalaryText, jobStartNowLabel } from "@mon/core";
 import type { Metadata } from "next";
 
 import type { Locale } from "@/lib/i18n/config";
-import { fetchJobs, jobsText } from "@/lib/site/jobs";
+import { fetchJobs } from "@/lib/site/jobs";
 import { loadPage, pageMetadata } from "@/app/components/mon/blocks/content";
 import { PageHero } from "@/app/components/mon/blocks/PageHero";
 import { RolesBlock } from "@/app/components/mon/blocks/Roles";
@@ -27,13 +28,13 @@ export async function generateMetadata({ params }: { params: { locale: Locale } 
 export default async function JobsPage({ params }: { params: { locale: Locale } }) {
   const [page, jobs] = await Promise.all([loadPage(params.locale, SECTION), fetchJobs()]);
   const { c } = page;
-  const t = jobsText(params.locale);
 
   const roles = jobs.map((job) => ({
     title: job.title,
     text: job.summary,
-    type: t[job.employmentType],
+    type: employmentTypeLabel(job.employmentType, params.locale),
     place: job.location,
+    extra: [job.startNow ? jobStartNowLabel(params.locale) : "", jobSalaryText(job, params.locale, true)].filter(Boolean),
     href: siteHref(params.locale, `/jobs/${job.slug}`),
     applyHref: siteHref(params.locale, `/jobs/${job.slug}/bewerben`),
   }));

@@ -16,7 +16,7 @@ export function RolesBlock({
   eyebrow: string;
   title: string;
   apply: string;
-  roles: { title: string; text: string; type: string; place: string; href: string; applyHref: string }[];
+  roles: { title: string; text: string; type: string; place: string; extra: string[]; href: string; applyHref: string }[];
 }) {
   if (!roles.length) return null;
 
@@ -48,6 +48,11 @@ export function RolesBlock({
                   </span>
                 ) : null}
                 <span>{role.type}</span>
+                {role.extra.map((item) => (
+                  <span key={item} className="is-extra">
+                    {item}
+                  </span>
+                ))}
               </div>
               <Link href={role.applyHref} className="mp-role-apply">
                 {apply}

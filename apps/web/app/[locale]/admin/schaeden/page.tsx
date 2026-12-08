@@ -5,7 +5,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 
-import { AdminShell, useToast } from "@/app/components/admin/AdminShell";
+import { AdminShell } from "@/app/components/admin/AdminShell";
+import { Flash } from "@/app/components/admin/Flash";
 import { DateRangePicker, inDayRange, type DayRange } from "@/app/components/admin/DateRange";
 import { ExportButton } from "@/app/components/admin/ExportButton";
 import { FilterBar, FilterSelect, SearchField, matchesText } from "@/app/components/admin/FilterSelect";
@@ -304,16 +305,6 @@ export default function DamageCasesPage() {
       </section>
     </AdminShell>
   );
-}
-
-function Flash({ message, onDone }: { message: string | null; onDone: () => void }) {
-  const toast = useToast();
-  useEffect(() => {
-    if (!message) return;
-    toast(message);
-    onDone();
-  }, [message, toast, onDone]);
-  return null;
 }
 
 function NewCase({ tx, busy, rtl, onCancel, onCreate }: { tx: Tx; busy: boolean; rtl: boolean; onCancel: () => void; onCreate: (body: Record<string, unknown>) => void }) {

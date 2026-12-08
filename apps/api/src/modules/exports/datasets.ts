@@ -1,4 +1,4 @@
-import { AUDIT_KINDS, type Permission } from "@mon/core";
+import { APPLICATION_STATUSES, applicationStatusLabel, AUDIT_KINDS, type Permission } from "@mon/core";
 import { db, schema } from "@mon/db";
 import { and, asc, desc, eq, gte, ilike, isNotNull, isNull, lt, ne, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
@@ -683,7 +683,7 @@ const catalog: Dataset = {
   },
 };
 
-const applicationFilters = z.object({ jobId: z.string().uuid().optional() });
+const applicationFilters = z.object({ jobId: z.string().uuid().optional(), status: z.enum(APPLICATION_STATUSES).optional() });
 
 const applications: Dataset = {
   page: "jobs",
@@ -694,19 +694,21 @@ const applications: Dataset = {
     { key: "job", label: w("Stelle", "Job", "الوظيفة", "İlan") },
     { key: "firstName", label: w("Vorname", "First name", "الاسم الأول", "Ad") },
     { key: "lastName", label: w("Nachname", "Last name", "اسم العائلة", "Soyad") },
+    C.status,
+    { key: "interviewAt", label: w("Gespräch", "Interview", "المقابلة", "Görüşme"), type: "datetime" },
     C.email,
     C.phone,
     { key: "address", label: w("Adresse", "Address", "العنوان", "Adres") },
     { key: "message", label: w("Nachricht", "Message", "الرسالة", "Mesaj") },
     { key: "files", label: w("Dateien", "Files", "الملفات", "Dosyalar"), type: "number" },
   ],
-  async rows(filters) {
-    const { jobId } = applicationFilters.parse(filters);
+  async rows(filters, lang) {
+    const { jobId, status } = applicationFilters.parse(filters);
     const a = schema.jobApplications;
     const rows = await db
       .select()
       .from(a)
-      .where(jobId ? eq(a.jobId, jobId) : undefined)
+      .where(and(jobId ? eq(a.jobId, jobId) : undefined, status ? eq(a.status, status) : undefined))
       .orderBy(desc(a.createdAt))
       .limit(EXPORT_MAX_ROWS + 1);
     return rows.map((r) => ({
@@ -714,6 +716,8 @@ const applications: Dataset = {
       job: r.jobTitle,
       firstName: r.firstName,
       lastName: r.lastName,
+      status: applicationStatusLabel(r.status, lang),
+      interviewAt: r.interviewAt ? iso(r.interviewAt) : null,
       email: r.email,
       phone: r.phone,
       address: r.address,

@@ -1,229 +1,167 @@
 "use client";
 
+import { EMPLOYMENT_TYPES, employmentTypeLabel, jobDay, jobState, type EmploymentType, type JobState, type Locale } from "@mon/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 
-import { AdminShell, useToast } from "@/app/components/admin/AdminShell";
-import { ExportButton } from "@/app/components/admin/ExportButton";
+import { AdminShell } from "@/app/components/admin/AdminShell";
 import { FilterBar, FilterSelect, SearchField, matchesText } from "@/app/components/admin/FilterSelect";
-import { dateTag } from "@/lib/admin/format";
-import { defineText, useText, type TextFn } from "@/lib/admin/text";
+import { Flash } from "@/app/components/admin/Flash";
+import { useText } from "@/lib/admin/text";
 import { useApi } from "@/lib/api";
+import { LOCALE_META } from "@/lib/i18n/config";
 import { useI18n } from "@/lib/i18n/provider";
 
-import { RichTextEditor } from "./RichTextEditor";
+import { ICONS, Icon, card } from "../angebote/quote-shared";
+import { Applications } from "./Applications";
+import { JobEditor } from "./JobEditor";
+import { TEXT, type Tx } from "./job-text";
+import { applicationsKey, jobsKey, STATE_PILL, type Application, type Job, type JobsResponse } from "./job-types";
 
-/**
- * Job postings and applications (Website → Stellen & Bewerbungen).
- *
- * The postings on the website's Jobs page: add, edit, switch off and delete
- * them, with the details page's sections written in a small rich-text editor.
- * Unlike most website screens this is not a draft: a saved posting is on the
- * website at once, because a job ad is one self-contained thing, not part of
- * a page whose pieces have to change together.
- *
- * Under the list, the applications sent for the chosen posting: the
- * applicant's details and message, and their CV and attachments to download.
- * Opening one marks it read. The office's notification mail links here with
- * ?job=…&application=….
- */
+type Tab = "jobs" | "apps";
+type AppsFilter = "all" | "new" | "any" | "none";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
-
-const TEXT = defineText({
-  title: { de: "Stellen & Bewerbungen", en: "Jobs & applications", ar: "الوظائف وطلبات التوظيف", tr: "İlanlar ve başvurular" },
-  sub: {
-    de: "Die Stellen auf der Jobs-Seite der Website. Änderungen sind nach dem Speichern sofort online.",
-    en: "The roles on the website's Jobs page. Changes go live as soon as you save.",
-    ar: "الوظائف المعروضة في صفحة الوظائف على الموقع. التغييرات تظهر فوراً بعد الحفظ.",
-    tr: "Web sitesinin Kariyer sayfasındaki ilanlar. Değişiklikler kaydettiğiniz anda yayına girer.",
-  },
-  add: { de: "Neue Stelle", en: "Add new job", ar: "إضافة وظيفة", tr: "Yeni ilan" },
-  colJob: { de: "Stelle", en: "Job", ar: "الوظيفة", tr: "İlan" },
-  colPlace: { de: "Standort", en: "Location", ar: "المكان", tr: "Konum" },
-  colType: { de: "Art", en: "Type", ar: "النوع", tr: "Tür" },
-  colActive: { de: "Online", en: "Live", ar: "منشورة", tr: "Yayında" },
-  colApps: { de: "Bewerbungen", en: "Applications", ar: "طلبات التوظيف", tr: "Başvurular" },
-  full_time: { de: "Vollzeit", en: "Full-time", ar: "دوام كامل", tr: "Tam zamanlı" },
-  lState: { de: "Status", en: "Status", ar: "الحالة", tr: "Durum" },
-  lAll: { de: "Alle", en: "All", ar: "الكل", tr: "Tümü" },
-  lOnline: { de: "Online", en: "Online", ar: "منشورة", tr: "Yayında" },
-  lPaused: { de: "Pausiert", en: "Paused", ar: "موقوفة", tr: "Duraklatıldı" },
-  lType: { de: "Art", en: "Type", ar: "النوع", tr: "Tür" },
-  lPlace: { de: "Ort", en: "Place", ar: "المكان", tr: "Yer" },
-  lApps: { de: "Bewerbungen", en: "Applications", ar: "الطلبات", tr: "Başvurular" },
-  lWithNew: { de: "Mit neuen Bewerbungen", en: "With new applications", ar: "فيها طلبات جديدة", tr: "Yeni başvurusu olan" },
-  lWithAny: { de: "Mit Bewerbungen", en: "With applications", ar: "فيها طلبات", tr: "Başvurusu olan" },
-  lWithout: { de: "Ohne Bewerbungen", en: "Without applications", ar: "بلا طلبات", tr: "Başvurusu olmayan" },
-  lSearch: { de: "Titel oder Text", en: "Title or text", ar: "العنوان أو النص", tr: "Başlık veya metin" },
-  lNone: { de: "Keine Stelle passt zu diesen Filtern.", en: "No job matches these filters.", ar: "لا توجد وظيفة تطابق هذه الفلاتر.", tr: "Bu filtrelere uyan ilan yok." },
-  part_time: { de: "Teilzeit", en: "Part-time", ar: "دوام جزئي", tr: "Yarı zamanlı" },
-  mini_job: { de: "Minijob", en: "Mini-job", ar: "ميني جوب", tr: "Mini iş" },
-  newN: { de: "{n} neu", en: "{n} new", ar: "{n} جديد", tr: "{n} yeni" },
-  edit: { de: "Bearbeiten", en: "Edit", ar: "تعديل", tr: "Düzenle" },
-  view: { de: "Ansehen", en: "View", ar: "عرض", tr: "Görüntüle" },
-  del: { de: "Löschen", en: "Delete", ar: "حذف", tr: "Sil" },
-  delAsk: {
-    de: "„{title}“ von der Website löschen? Eingegangene Bewerbungen bleiben hier erhalten.",
-    en: "Delete “{title}” from the website? Applications already received stay here.",
-    ar: "حذف «{title}» من الموقع؟ طلبات التوظيف التي وصلت تبقى محفوظة هنا.",
-    tr: "“{title}” web sitesinden silinsin mi? Gelen başvurular burada kalır.",
-  },
-  cancel: { de: "Abbrechen", en: "Cancel", ar: "إلغاء", tr: "İptal" },
-  save: { de: "Speichern", en: "Save", ar: "حفظ", tr: "Kaydet" },
-  saving: { de: "Speichert…", en: "Saving…", ar: "جارٍ الحفظ…", tr: "Kaydediliyor…" },
-  saved: { de: "Gespeichert. Die Stelle ist auf der Website aktualisiert.", en: "Saved. The job is updated on the website.", ar: "تم الحفظ وتحديث الوظيفة على الموقع.", tr: "Kaydedildi. İlan web sitesinde güncellendi." },
-  deleted: { de: "Die Stelle wurde gelöscht.", en: "The job was deleted.", ar: "تم حذف الوظيفة.", tr: "İlan silindi." },
-  saveFailed: { de: "Das konnte nicht gespeichert werden.", en: "That could not be saved.", ar: "تعذّر الحفظ.", tr: "Kaydedilemedi." },
-  loadFailed: { de: "Die Stellen konnten nicht geladen werden.", en: "The jobs could not be loaded.", ar: "تعذّر تحميل الوظائف.", tr: "İlanlar yüklenemedi." },
-  none: { de: "Noch keine Stellen. Legen Sie die erste mit „Neue Stelle“ an.", en: "No jobs yet. Create the first one with “Add new job”.", ar: "لا توجد وظائف بعد. أضف أول وظيفة من «إضافة وظيفة».", tr: "Henüz ilan yok. İlkini “Yeni ilan” ile oluşturun." },
-  editTitle: { de: "Stelle bearbeiten", en: "Edit job", ar: "تعديل الوظيفة", tr: "İlanı düzenle" },
-  newTitle: { de: "Neue Stelle", en: "New job", ar: "وظيفة جديدة", tr: "Yeni ilan" },
-  fTitle: { de: "Stellentitel", en: "Job title", ar: "عنوان الوظيفة", tr: "İlan başlığı" },
-  fTitlePh: { de: "z. B. Umzugshelfer (m/w/d)", en: "e.g. Mover (m/f/d)", ar: "مثلاً: Umzugshelfer (m/w/d)", tr: "ör. Umzugshelfer (m/w/d)" },
-  fSummary: { de: "Kurzbeschreibung", en: "Short description", ar: "وصف قصير", tr: "Kısa açıklama" },
-  fSummaryHint: { de: "Eine Zeile unter dem Titel in der Liste.", en: "One line under the title in the list.", ar: "سطر واحد تحت العنوان في القائمة.", tr: "Listede başlığın altındaki tek satır." },
-  fPlace: { de: "Standort", en: "Location", ar: "المكان", tr: "Konum" },
-  fType: { de: "Anstellungsart", en: "Employment type", ar: "نوع الدوام", tr: "Çalışma şekli" },
-  fActive: { de: "Auf der Website anzeigen", en: "Show on the website", ar: "إظهار على الموقع", tr: "Web sitesinde göster" },
-  fDetails: { de: "Details (Seite der Stelle)", en: "Full details (the job's page)", ar: "التفاصيل (صفحة الوظيفة)", tr: "Detaylar (ilan sayfası)" },
-  fDetailsHint: {
-    de: "Leere Abschnitte werden auf der Website nicht angezeigt. Stellentexte erscheinen in allen Sprachen der Website so, wie Sie sie hier schreiben.",
-    en: "Empty sections are not shown on the website. Job texts appear in every site language exactly as you write them here.",
-    ar: "الأقسام الفارغة لا تظهر على الموقع. نصوص الوظيفة تظهر بكل لغات الموقع كما تكتبها هنا.",
-    tr: "Boş bölümler web sitesinde gösterilmez. İlan metinleri sitenin tüm dillerinde burada yazdığınız gibi görünür.",
-  },
-  sDescription: { de: "Über die Stelle", en: "About the role", ar: "عن الوظيفة", tr: "Pozisyon hakkında" },
-  sTasks: { de: "Ihre Aufgaben", en: "Tasks", ar: "المهام", tr: "Görevler" },
-  sRequirements: { de: "Ihr Profil (Anforderungen)", en: "Requirements", ar: "المتطلبات", tr: "Gereksinimler" },
-  sOffer: { de: "Das bieten wir", en: "What we offer", ar: "ما نقدّمه", tr: "Sunduklarımız" },
-  linkAsk: { de: "Adresse des Links (https://…)", en: "Link address (https://…)", ar: "عنوان الرابط (https://…)", tr: "Bağlantı adresi (https://…)" },
-  titleMissing: { de: "Geben Sie einen Stellentitel ein.", en: "Enter a job title.", ar: "أدخل عنوان الوظيفة.", tr: "Bir ilan başlığı girin." },
-  appsFor: { de: "Bewerbungen: {title}", en: "Applications: {title}", ar: "طلبات التوظيف: {title}", tr: "Başvurular: {title}" },
-  appsPick: { de: "Wählen Sie oben eine Stelle, um ihre Bewerbungen zu sehen.", en: "Choose a job above to see its applications.", ar: "اختر وظيفة من الأعلى لعرض طلبات التوظيف الخاصة بها.", tr: "Başvurularını görmek için yukarıdan bir ilan seçin." },
-  appsNone: { de: "Für diese Stelle sind noch keine Bewerbungen eingegangen.", en: "No applications for this job yet.", ar: "لا توجد طلبات توظيف لهذه الوظيفة بعد.", tr: "Bu ilan için henüz başvuru yok." },
-  appsLoadFailed: { de: "Die Bewerbungen konnten nicht geladen werden.", en: "The applications could not be loaded.", ar: "تعذّر تحميل طلبات التوظيف.", tr: "Başvurular yüklenemedi." },
-  isNew: { de: "Neu", en: "New", ar: "جديد", tr: "Yeni" },
-  phone: { de: "Telefon", en: "Phone", ar: "الهاتف", tr: "Telefon" },
-  email: { de: "E-Mail", en: "Email", ar: "البريد الإلكتروني", tr: "E-posta" },
-  address: { de: "Adresse", en: "Address", ar: "العنوان", tr: "Adres" },
-  message: { de: "Nachricht", en: "Message", ar: "الرسالة", tr: "Mesaj" },
-  lang: { de: "Sprache", en: "Language", ar: "اللغة", tr: "Dil" },
-  files: { de: "Unterlagen", en: "Documents", ar: "المستندات", tr: "Belgeler" },
-  cv: { de: "Lebenslauf", en: "CV", ar: "السيرة الذاتية", tr: "Özgeçmiş" },
-  attachment: { de: "Anlage", en: "Attachment", ar: "مرفق", tr: "Ek" },
-  download: { de: "Herunterladen", en: "Download", ar: "تنزيل", tr: "İndir" },
-  dlFailed: { de: "Die Datei konnte nicht heruntergeladen werden.", en: "The file could not be downloaded.", ar: "تعذّر تنزيل الملف.", tr: "Dosya indirilemedi." },
-  deletedJobs: { de: "Gelöschte Stellen mit Bewerbungen", en: "Deleted jobs with applications", ar: "وظائف محذوفة لديها طلبات توظيف", tr: "Başvurusu olan silinmiş ilanlar" },
-  showApps: { de: "Bewerbungen", en: "Applications", ar: "طلبات التوظيف", tr: "Başvurular" },
-});
-
-type Tx = TextFn<typeof TEXT>;
-type EmploymentType = "full_time" | "part_time" | "mini_job";
-
-interface Job {
-  id: string;
-  slug: string;
-  title: string;
-  summary: string;
-  description: string;
-  tasks: string;
-  requirements: string;
-  offer: string;
-  location: string;
-  employmentType: EmploymentType;
-  isActive: boolean;
-  applications: number;
-  unread: number;
+interface Route {
+  tab: Tab;
+  edit: string | null;
+  job: string;
+  application: string | null;
 }
 
-interface Application {
-  id: string;
-  jobTitle: string;
-  firstName: string;
-  lastName: string;
-  address: string | null;
-  phone: string;
-  email: string;
-  message: string | null;
-  locale: string;
-  readAt: string | null;
-  createdAt: string;
-  files: { index: number; kind: "cv" | "attachment"; name: string; bytes: number }[];
+const UP = "M18 15l-6-6-6 6";
+const DOWN = "M6 9l6 6 6-6";
+
+function readRoute(): Route {
+  const params = new URLSearchParams(window.location.search);
+  const application = params.get("application");
+  const job = params.get("job");
+  return {
+    tab: params.get("tab") === "apps" || application ? "apps" : "jobs",
+    edit: params.get("edit"),
+    job: job ?? "all",
+    application,
+  };
 }
 
-type Draft = Pick<Job, "title" | "summary" | "description" | "tasks" | "requirements" | "offer" | "location" | "employmentType" | "isActive">;
+function hrefOf(route: Route): string {
+  const params = new URLSearchParams();
+  if (route.edit) params.set("edit", route.edit);
+  else if (route.tab === "apps") {
+    params.set("tab", "apps");
+    if (route.job !== "all") params.set("job", route.job);
+    if (route.application) params.set("application", route.application);
+  }
+  const query = params.toString();
+  return query ? `?${query}` : window.location.pathname;
+}
 
-const EMPTY: Draft = { title: "", summary: "", description: "", tasks: "", requirements: "", offer: "", location: "", employmentType: "full_time", isActive: true };
-const TYPES: EmploymentType[] = ["full_time", "part_time", "mini_job"];
-
-const sizeText = (bytes: number) =>
-  bytes >= 1024 * 1024 ? `${(bytes / (1024 * 1024)).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+const orderBtn: CSSProperties = { width: 26, height: 22, display: "grid", placeItems: "center", padding: 0, border: "1px solid #e3e5de", borderRadius: 5, background: "#ffffff", color: "#4a514d" };
 
 export default function JobsAdminPage() {
   const { sdk } = useApi();
   const { locale } = useI18n();
   const tx = useText(TEXT);
-  const toast = useToast();
   const client = useQueryClient();
+  const rtl = LOCALE_META[locale].dir === "rtl";
 
-  const [editing, setEditing] = useState<{ id: string | null; draft: Draft } | null>(null);
-  const [deleting, setDeleting] = useState<Job | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [selected, setSelected] = useState<{ id: string; title: string } | null>(null);
-  const [openApp, setOpenApp] = useState<string | null>(null);
-  const [stateFilter, setStateFilter] = useState<"all" | "online" | "paused">("all");
+  const [flash, setFlash] = useState<string | null>(null);
+  const clearFlash = useCallback(() => setFlash(null), []);
+  const [route, setRoute] = useState<Route>({ tab: "jobs", edit: null, job: "all", application: null });
+  const [stateFilter, setStateFilter] = useState<"all" | JobState>("all");
   const [typeFilter, setTypeFilter] = useState<"all" | EmploymentType>("all");
   const [placeFilter, setPlaceFilter] = useState("all");
-  const [appsFilter, setAppsFilter] = useState<"all" | "new" | "any" | "none">("all");
+  const [categoryFilter, setCategoryFilter] = useState("all");
+  const [appsFilter, setAppsFilter] = useState<AppsFilter>("all");
   const [query, setQuery] = useState("");
+  const [pausing, setPausing] = useState<Job | null>(null);
+  const [deleting, setDeleting] = useState<Job | null>(null);
+  const [busy, setBusy] = useState(false);
 
-  const jobs = useQuery({
-    queryKey: ["admin", "jobs"],
-    queryFn: () => sdk.http.get<{ items: Job[]; deleted: { id: string; title: string; total: number }[] }>("/api/jobs/admin"),
-  });
-
-  // The notification mail links to ?job=…&application=….
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const job = params.get("job");
-    if (job) setSelected({ id: job, title: "" });
-    const app = params.get("application");
-    if (app) setOpenApp(app);
+    const sync = () => setRoute(readRoute());
+    sync();
+    window.addEventListener("popstate", sync);
+    return () => window.removeEventListener("popstate", sync);
   }, []);
 
-  // Fill in the chosen posting's title once the list has loaded.
-  useEffect(() => {
-    if (!selected || selected.title || !jobs.data) return;
-    const found = jobs.data.items.find((job) => job.id === selected.id) ?? jobs.data.deleted.find((job) => job.id === selected.id);
-    if (found) setSelected({ id: found.id, title: found.title });
-  }, [jobs.data, selected]);
+  const go = (next: Partial<Route>, replace = false) => {
+    const target: Route = { tab: "jobs", edit: null, job: "all", application: null, ...next };
+    setRoute(target);
+    if (replace) window.history.replaceState(null, "", hrefOf(target));
+    else window.history.pushState(null, "", hrefOf(target));
+    window.scrollTo({ top: 0 });
+  };
 
-  const refresh = () => client.invalidateQueries({ queryKey: ["admin", "jobs"] });
+  const jobs = useQuery({ queryKey: jobsKey, queryFn: () => sdk.http.get<JobsResponse>("/api/jobs/admin") });
+  const apps = useQuery({ queryKey: applicationsKey, queryFn: () => sdk.http.get<{ items: Application[] }>("/api/jobs/admin/applications") });
 
-  const save = async () => {
-    if (!editing) return;
-    if (!editing.draft.title.trim()) return toast(tx("titleMissing"));
+  const allJobs = useMemo(() => jobs.data?.items ?? [], [jobs.data]);
+  const allApps = useMemo(() => apps.data?.items ?? [], [apps.data]);
+  const today = jobs.data?.today ?? "";
+  const places = [...new Set(allJobs.map((job) => job.location.trim()).filter(Boolean))].sort();
+  const categories = [...new Set(allJobs.map((job) => job.category.trim()).filter(Boolean))].sort();
+  const filtered = stateFilter !== "all" || typeFilter !== "all" || placeFilter !== "all" || categoryFilter !== "all" || appsFilter !== "all" || query.trim() !== "";
+
+  const matching = allJobs.filter(
+    (job) =>
+      (typeFilter === "all" || job.employmentType === typeFilter) &&
+      (placeFilter === "all" || job.location.trim() === placeFilter) &&
+      (categoryFilter === "all" || job.category.trim() === categoryFilter) &&
+      (appsFilter === "all" || (appsFilter === "new" ? job.unread > 0 : appsFilter === "any" ? job.applications > 0 : job.applications === 0)) &&
+      matchesText(query, job.title, job.summary, job.location, job.category),
+  );
+  const rows = matching.filter((job) => stateFilter === "all" || job.state === stateFilter);
+
+  const kpis = [
+    { label: tx("kOnline"), value: allJobs.filter((j) => j.state === "online").length },
+    { label: tx("kPaused"), value: allJobs.filter((j) => j.state !== "online").length },
+    { label: tx("kNew"), value: allApps.filter((a) => !a.readAt).length },
+    { label: tx("kInterviews"), value: allApps.filter((a) => a.status === "interview").length },
+  ];
+
+  const refresh = () => client.invalidateQueries({ queryKey: jobsKey, exact: true });
+
+  const place = (job: Job) =>
+    client.setQueryData<JobsResponse>(jobsKey, (old) => {
+      if (!old) return old;
+      const known = old.items.find((j) => j.id === job.id);
+      const merged: Job = { ...job, applications: known?.applications ?? 0, unread: known?.unread ?? 0, state: jobState(job, old.today) };
+      const items = known ? old.items.map((j) => (j.id === job.id ? merged : j)) : [...old.items, merged].sort((a, b) => a.sortOrder - b.sortOrder);
+      return { ...old, items };
+    });
+
+  const resume = async (job: Job) => {
+    try {
+      const { job: saved } = await sdk.http.patch<{ job: Job }>(`/api/jobs/admin/${job.id}`, { isActive: true });
+      place(saved);
+      setFlash(saved.applyBy && today && saved.applyBy < today ? tx("resumedExpired") : tx("resumed"));
+    } catch {
+      setFlash(tx("saveFailed"));
+    }
+  };
+
+  const pause = async (job: Job, until: string | null) => {
     setBusy(true);
     try {
-      if (editing.id) await sdk.http.patch(`/api/jobs/admin/${editing.id}`, editing.draft);
-      else await sdk.http.post("/api/jobs/admin", editing.draft);
-      setEditing(null);
-      toast(tx("saved"));
-      await refresh();
+      const { job: saved } = await sdk.http.patch<{ job: Job }>(`/api/jobs/admin/${job.id}`, { isActive: false, pausedUntil: until });
+      place(saved);
+      setPausing(null);
+      setFlash(tx("paused"));
     } catch {
-      toast(tx("saveFailed"));
+      setFlash(tx("saveFailed"));
     } finally {
       setBusy(false);
     }
   };
 
-  const toggle = async (job: Job) => {
+  const duplicate = async (job: Job) => {
     try {
-      await sdk.http.patch(`/api/jobs/admin/${job.id}`, { isActive: !job.isActive });
-      await refresh();
+      const { job: copy } = await sdk.http.post<{ job: Job }>(`/api/jobs/admin/${job.id}/duplicate`);
+      await client.refetchQueries({ queryKey: jobsKey, exact: true });
+      go({ edit: copy.id });
+      setFlash(tx("duplicated"));
     } catch {
-      toast(tx("saveFailed"));
+      setFlash(tx("saveFailed"));
     }
   };
 
@@ -233,192 +171,36 @@ export default function JobsAdminPage() {
     try {
       await sdk.http.delete(`/api/jobs/admin/${deleting.id}`);
       setDeleting(null);
-      toast(tx("deleted"));
       await refresh();
+      if (route.edit) go({});
+      setFlash(tx("deleted"));
     } catch {
-      toast(tx("saveFailed"));
+      setFlash(tx("saveFailed"));
     } finally {
       setBusy(false);
     }
   };
 
-  const allJobs = jobs.data?.items ?? [];
-  const places = [...new Set(allJobs.map((job) => job.location.trim()).filter(Boolean))].sort();
-  const matching = allJobs.filter(
-    (job) =>
-      (typeFilter === "all" || job.employmentType === typeFilter) &&
-      (placeFilter === "all" || job.location.trim() === placeFilter) &&
-      (appsFilter === "all" || (appsFilter === "new" ? job.unread > 0 : appsFilter === "any" ? job.applications > 0 : job.applications === 0)) &&
-      matchesText(query, job.title, job.summary, job.location),
-  );
-  const items = matching.filter((job) => stateFilter === "all" || (stateFilter === "online" ? job.isActive : !job.isActive));
+  const move = async (job: Job, step: -1 | 1) => {
+    const ids = allJobs.map((j) => j.id);
+    const from = ids.indexOf(job.id);
+    const to = from + step;
+    if (from < 0 || to < 0 || to >= ids.length) return;
+    [ids[from], ids[to]] = [ids[to]!, ids[from]!];
+    client.setQueryData<JobsResponse>(jobsKey, (old) =>
+      old ? { ...old, items: ids.map((id, index) => ({ ...old.items.find((j) => j.id === id)!, sortOrder: index + 1 })) } : old,
+    );
+    try {
+      await sdk.http.post("/api/jobs/admin/order", { ids });
+    } catch {
+      setFlash(tx("saveFailed"));
+      await refresh();
+    }
+  };
 
-  return (
-    <AdminShell view="jobs">
-      <section style={{ display: "flex", flexDirection: "column", gap: 18 }}>
-        <div className="a-page-head">
-          <div>
-            <h1>{tx("title")}</h1>
-            <p>{tx("sub")}</p>
-          </div>
-          <button type="button" className="a-btn" onClick={() => setEditing({ id: null, draft: { ...EMPTY } })}>
-            + {tx("add")}
-          </button>
-        </div>
-
-        {jobs.isError ? <div className="a-note is-error">{tx("loadFailed")}</div> : null}
-
-        <FilterBar>
-          <FilterSelect
-            label={tx("lState")}
-            value={stateFilter}
-            onChange={setStateFilter}
-            options={[
-              { value: "all", label: tx("lAll"), count: matching.length },
-              { value: "online", label: tx("lOnline"), count: matching.filter((job) => job.isActive).length },
-              { value: "paused", label: tx("lPaused"), count: matching.filter((job) => !job.isActive).length },
-            ]}
-          />
-          <FilterSelect
-            label={tx("lType")}
-            value={typeFilter}
-            onChange={setTypeFilter}
-            options={[{ value: "all", label: tx("lAll") }, ...TYPES.map((value) => ({ value, label: tx(value), count: allJobs.filter((job) => job.employmentType === value).length }))]}
-          />
-          <FilterSelect
-            label={tx("lPlace")}
-            value={placeFilter}
-            onChange={setPlaceFilter}
-            options={[{ value: "all", label: tx("lAll") }, ...places.map((value) => ({ value, label: value, count: allJobs.filter((job) => job.location.trim() === value).length }))]}
-          />
-          <FilterSelect
-            label={tx("lApps")}
-            value={appsFilter}
-            onChange={setAppsFilter}
-            options={[
-              { value: "all", label: tx("lAll") },
-              { value: "new", label: tx("lWithNew"), count: allJobs.filter((job) => job.unread > 0).length },
-              { value: "any", label: tx("lWithAny"), count: allJobs.filter((job) => job.applications > 0).length },
-              { value: "none", label: tx("lWithout"), count: allJobs.filter((job) => job.applications === 0).length },
-            ]}
-          />
-          <SearchField value={query} onChange={setQuery} placeholder={tx("lSearch")} />
-        </FilterBar>
-
-        <div className="a-card is-flush">
-          <div className="a-table-wrap">
-            <table className="a-table">
-              <thead>
-                <tr>
-                  <th>{tx("colJob")}</th>
-                  <th>{tx("colPlace")}</th>
-                  <th>{tx("colType")}</th>
-                  <th>{tx("colActive")}</th>
-                  <th>{tx("colApps")}</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {jobs.isLoading
-                  ? [0, 1, 2].map((i) => (
-                      <tr key={i}>
-                        <td colSpan={6}>
-                          <div className="a-skel" style={{ height: 22, borderRadius: 6 }} />
-                        </td>
-                      </tr>
-                    ))
-                  : items.map((job) => (
-                      <tr key={job.id} style={selected?.id === job.id ? { background: "#fbfbf8" } : undefined}>
-                        <td style={{ minWidth: 220 }}>
-                          <b dir="auto">{job.title}</b>
-                          <small dir="auto">{job.summary}</small>
-                        </td>
-                        <td>{job.location || "—"}</td>
-                        <td>{tx(job.employmentType)}</td>
-                        <td>
-                          <button type="button" role="switch" aria-checked={job.isActive} aria-label={tx("colActive")} className="a-switch is-green" onClick={() => void toggle(job)} />
-                        </td>
-                        <td>
-                          <button type="button" className="a-link-btn" onClick={() => setSelected({ id: job.id, title: job.title })}>
-                            {job.applications}
-                            {job.unread ? <span className="a-pill is-new">{tx("newN", { n: job.unread })}</span> : null}
-                          </button>
-                        </td>
-                        <td>
-                          <div style={{ display: "flex", gap: 12, justifyContent: "flex-end", whiteSpace: "nowrap" }}>
-                            <button type="button" className="a-link-btn" onClick={() => setSelected({ id: job.id, title: job.title })}>
-                              {tx("showApps")}
-                            </button>
-                            {job.isActive ? (
-                              <a className="a-link-btn" href={`/${locale}/jobs/${job.slug}`} target="_blank" rel="noreferrer">
-                                {tx("view")}
-                              </a>
-                            ) : null}
-                            <button
-                              type="button"
-                              className="a-link-btn"
-                              onClick={() =>
-                                setEditing({
-                                  id: job.id,
-                                  draft: {
-                                    title: job.title,
-                                    summary: job.summary,
-                                    description: job.description,
-                                    tasks: job.tasks,
-                                    requirements: job.requirements,
-                                    offer: job.offer,
-                                    location: job.location,
-                                    employmentType: job.employmentType,
-                                    isActive: job.isActive,
-                                  },
-                                })
-                              }
-                            >
-                              {tx("edit")}
-                            </button>
-                            <button type="button" className="a-link-btn" style={{ color: "#7a1020" }} onClick={() => setDeleting(job)}>
-                              {tx("del")}
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-              </tbody>
-            </table>
-          </div>
-          {!jobs.isLoading && !items.length ? <p className="a-empty" style={{ padding: 22 }}>{tx(allJobs.length ? "lNone" : "none")}</p> : null}
-        </div>
-
-        {jobs.data?.deleted.length ? (
-          <div className="a-card">
-            <div className="a-card-head">
-              <h2>{tx("deletedJobs")}</h2>
-            </div>
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-              {jobs.data.deleted.map((job) => (
-                <button key={job.id} type="button" className="a-btn is-ghost" onClick={() => setSelected({ id: job.id, title: job.title })}>
-                  {job.title} · {job.total}
-                </button>
-              ))}
-            </div>
-          </div>
-        ) : null}
-
-        <Applications selected={selected} openApp={openApp} setOpenApp={setOpenApp} tx={tx} onRead={refresh} />
-      </section>
-
-      {editing ? (
-        <JobEditor
-          key={editing.id ?? "new"}
-          editing={editing}
-          busy={busy}
-          tx={tx}
-          onChange={(draft) => setEditing({ ...editing, draft })}
-          onCancel={() => setEditing(null)}
-          onSave={() => void save()}
-        />
-      ) : null}
-
+  const dialogs = (
+    <>
+      {pausing ? <PauseDialog job={pausing} tx={tx} today={today} busy={busy} onCancel={() => setPausing(null)} onPause={(until) => void pause(pausing, until)} /> : null}
       {deleting ? (
         <div className="a-modal-bg" role="presentation" onClick={(event) => event.target === event.currentTarget && setDeleting(null)}>
           <div className="a-modal" role="dialog" aria-modal="true" aria-label={tx("del")}>
@@ -435,236 +217,347 @@ export default function JobsAdminPage() {
           </div>
         </div>
       ) : null}
+    </>
+  );
+
+  if (route.edit) {
+    const current = route.edit === "new" ? null : allJobs.find((j) => j.id === route.edit) ?? null;
+    return (
+      <AdminShell view="jobs" wide>
+        <Flash message={flash} onDone={clearFlash} />
+        {route.edit === "new" || current ? (
+          <JobEditor
+            key={route.edit}
+            job={current}
+            tx={tx}
+            categories={categories}
+            onBack={(dirty) => {
+              if (dirty && !window.confirm(tx("leaveQ"))) return;
+              go({});
+            }}
+            onSaved={(saved, created) => {
+              place(saved);
+              setFlash(created ? tx("created") : tx("saved"));
+              if (created) go({ edit: saved.id }, true);
+            }}
+            onDuplicate={(job) => void duplicate(job)}
+            onDelete={setDeleting}
+            onShowApplications={(job) => go({ tab: "apps", job: job.id })}
+          />
+        ) : jobs.isLoading ? (
+          <div className="a-skel" style={{ height: 320, borderRadius: 10 }} />
+        ) : (
+          <div style={{ ...card, padding: 32, display: "flex", flexDirection: "column", alignItems: "center", gap: 14 }}>
+            <p style={{ color: "#737870", fontSize: 13 }}>{tx("notFound")}</p>
+            <button type="button" className="a-btn is-ghost" onClick={() => go({})}>
+              {tx("back")}
+            </button>
+          </div>
+        )}
+        {dialogs}
+      </AdminShell>
+    );
+  }
+
+  return (
+    <AdminShell view="jobs" wide>
+      <Flash message={flash} onDone={clearFlash} />
+      <section style={{ display: "flex", flexDirection: "column", gap: 18 }}>
+        <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
+          <div style={{ maxWidth: 720 }}>
+            <h1 style={{ fontSize: 30, fontWeight: 600, letterSpacing: rtl ? 0 : "-0.9px", lineHeight: 1.2 }}>{tx("title")}</h1>
+            <p style={{ color: "#737870", fontSize: 13, marginTop: 6 }}>{tx("sub")}</p>
+          </div>
+          <button type="button" className="a-btn" style={{ flex: "none", borderRadius: 6, fontSize: 12 }} onClick={() => go({ edit: "new" })}>
+            <Icon d={ICONS.plus} size={14} width={2.4} />
+            {tx("add")}
+          </button>
+        </div>
+
+        {jobs.isError ? <div className="a-note is-error">{tx("loadFailed")}</div> : null}
+
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 12 }}>
+          {kpis.map((k) => (
+            <div key={k.label} style={{ ...card, padding: "16px 18px", display: "flex", flexDirection: "column", gap: 6 }}>
+              <small style={{ fontSize: 11.5, color: "#737870" }}>{k.label}</small>
+              <b style={{ fontSize: 24, fontWeight: 650, fontVariantNumeric: "tabular-nums" }}>{jobs.isLoading || apps.isLoading ? "—" : k.value}</b>
+            </div>
+          ))}
+        </div>
+
+        <div className="a-tabs" role="tablist">
+          <button type="button" role="tab" aria-selected={route.tab === "jobs"} onClick={() => go({})}>
+            {tx("tabJobs")} · {allJobs.length}
+          </button>
+          <button type="button" role="tab" aria-selected={route.tab === "apps"} onClick={() => go({ tab: "apps" })}>
+            {tx("tabApps")} · {allApps.length}
+            {kpis[2]!.value ? (
+              <span className="a-pill is-new" style={{ marginInlineStart: 8 }}>
+                {tx("newN", { n: kpis[2]!.value })}
+              </span>
+            ) : null}
+          </button>
+        </div>
+
+        {route.tab === "apps" ? (
+          <Applications
+            tx={tx}
+            jobs={allJobs}
+            deleted={jobs.data?.deleted ?? []}
+            items={allApps}
+            loading={apps.isLoading}
+            failed={apps.isError}
+            jobFilter={route.job}
+            setJobFilter={(job) => go({ tab: "apps", job }, true)}
+            openApp={route.application}
+            setOpenApp={(application) => go({ tab: "apps", job: route.job, application }, true)}
+          />
+        ) : (
+          <>
+            <FilterBar>
+              <FilterSelect
+                label={tx("lState")}
+                value={stateFilter}
+                onChange={setStateFilter}
+                options={[
+                  { value: "all", label: tx("lAll"), count: matching.length },
+                  ...(["online", "paused", "expired"] as const).map((value) => ({ value, label: tx(`st_${value}`), count: matching.filter((job) => job.state === value).length })),
+                ]}
+              />
+              <FilterSelect
+                label={tx("lType")}
+                value={typeFilter}
+                onChange={setTypeFilter}
+                options={[
+                  { value: "all", label: tx("lAll") },
+                  ...EMPLOYMENT_TYPES.filter((value) => allJobs.some((job) => job.employmentType === value)).map((value) => ({
+                    value,
+                    label: employmentTypeLabel(value, locale),
+                    count: allJobs.filter((job) => job.employmentType === value).length,
+                  })),
+                ]}
+              />
+              <FilterSelect
+                label={tx("lCategory")}
+                value={categoryFilter}
+                onChange={setCategoryFilter}
+                options={[{ value: "all", label: tx("lAll") }, ...categories.map((value) => ({ value, label: value, count: allJobs.filter((job) => job.category.trim() === value).length }))]}
+              />
+              <FilterSelect
+                label={tx("lPlace")}
+                value={placeFilter}
+                onChange={setPlaceFilter}
+                options={[{ value: "all", label: tx("lAll") }, ...places.map((value) => ({ value, label: value, count: allJobs.filter((job) => job.location.trim() === value).length }))]}
+              />
+              <FilterSelect
+                label={tx("lApps")}
+                value={appsFilter}
+                onChange={setAppsFilter}
+                options={[
+                  { value: "all", label: tx("lAll") },
+                  { value: "new", label: tx("lWithNew"), count: allJobs.filter((job) => job.unread > 0).length },
+                  { value: "any", label: tx("lWithAny"), count: allJobs.filter((job) => job.applications > 0).length },
+                  { value: "none", label: tx("lWithout"), count: allJobs.filter((job) => job.applications === 0).length },
+                ]}
+              />
+              <SearchField value={query} onChange={setQuery} placeholder={tx("lSearch")} />
+            </FilterBar>
+
+            <JobsTable
+              tx={tx}
+              rows={rows}
+              all={allJobs}
+              loading={jobs.isLoading}
+              ordering={!filtered}
+              locale={locale}
+              onMove={(job, step) => void move(job, step)}
+              onEdit={(job) => go({ edit: job.id })}
+              onApps={(job) => go({ tab: "apps", job: job.id })}
+              onDuplicate={(job) => void duplicate(job)}
+              onDelete={setDeleting}
+              onSwitch={(job, on) => (on ? setPausing(job) : void resume(job))}
+            />
+            {filtered && allJobs.length > 1 ? <small style={{ color: "#737870", fontSize: 11.5 }}>{tx("orderHint")}</small> : null}
+          </>
+        )}
+      </section>
+      {dialogs}
     </AdminShell>
   );
 }
 
-function JobEditor({
-  editing,
-  busy,
+function JobsTable({
   tx,
-  onChange,
-  onCancel,
-  onSave,
+  rows,
+  all,
+  loading,
+  ordering,
+  locale,
+  onMove,
+  onEdit,
+  onApps,
+  onDuplicate,
+  onDelete,
+  onSwitch,
 }: {
-  editing: { id: string | null; draft: Draft };
-  busy: boolean;
   tx: Tx;
-  onChange: (draft: Draft) => void;
-  onCancel: () => void;
-  onSave: () => void;
+  rows: Job[];
+  all: Job[];
+  loading: boolean;
+  ordering: boolean;
+  locale: Locale;
+  onMove: (job: Job, step: -1 | 1) => void;
+  onEdit: (job: Job) => void;
+  onApps: (job: Job) => void;
+  onDuplicate: (job: Job) => void;
+  onDelete: (job: Job) => void;
+  onSwitch: (job: Job, on: boolean) => void;
 }) {
-  const { draft } = editing;
-  const set = <K extends keyof Draft>(key: K, value: Draft[K]) => onChange({ ...draft, [key]: value });
-  const linkPrompt = () => window.prompt(tx("linkAsk"), "https://");
-  const two: CSSProperties = { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: 14 };
-
   return (
-    <div className="a-modal-bg" role="presentation">
-      <div className="a-modal" role="dialog" aria-modal="true" aria-label={editing.id ? tx("editTitle") : tx("newTitle")} style={{ width: "min(860px, 100%)" }}>
-        <h2>{editing.id ? tx("editTitle") : tx("newTitle")}</h2>
-
-        <label className="a-field">
-          <span>{tx("fTitle")} *</span>
-          <input className="a-input" dir="auto" value={draft.title} placeholder={tx("fTitlePh")} maxLength={160} onChange={(event) => set("title", event.target.value)} />
-        </label>
-        <label className="a-field">
-          <span>{tx("fSummary")}</span>
-          <input className="a-input" dir="auto" value={draft.summary} maxLength={400} onChange={(event) => set("summary", event.target.value)} />
-          <small>{tx("fSummaryHint")}</small>
-        </label>
-        <div style={two}>
-          <label className="a-field">
-            <span>{tx("fPlace")}</span>
-            <input className="a-input" dir="auto" value={draft.location} maxLength={120} onChange={(event) => set("location", event.target.value)} />
-          </label>
-          <label className="a-field">
-            <span>{tx("fType")}</span>
-            <select className="a-input" value={draft.employmentType} onChange={(event) => set("employmentType", event.target.value as EmploymentType)}>
-              {TYPES.map((type) => (
-                <option key={type} value={type}>
-                  {tx(type)}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 13 }}>
-          <button type="button" role="switch" aria-checked={draft.isActive} aria-label={tx("fActive")} className="a-switch is-green" onClick={() => set("isActive", !draft.isActive)} />
-          {tx("fActive")}
-        </div>
-
-        <div style={{ display: "flex", flexDirection: "column", gap: 4, paddingTop: 6, borderTop: "1px solid #eceee9" }}>
-          <b style={{ fontSize: 14, fontWeight: 650 }}>{tx("fDetails")}</b>
-          <small style={{ fontSize: 11.5, color: "#737870" }}>{tx("fDetailsHint")}</small>
-        </div>
-        <RichTextEditor label={tx("sDescription")} value={draft.description} onChange={(html) => set("description", html)} linkPrompt={linkPrompt} />
-        <RichTextEditor label={tx("sTasks")} value={draft.tasks} onChange={(html) => set("tasks", html)} linkPrompt={linkPrompt} />
-        <RichTextEditor label={tx("sRequirements")} value={draft.requirements} onChange={(html) => set("requirements", html)} linkPrompt={linkPrompt} />
-        <RichTextEditor label={tx("sOffer")} value={draft.offer} onChange={(html) => set("offer", html)} linkPrompt={linkPrompt} />
-
-        <div className="a-modal-foot">
-          <button type="button" className="a-btn is-ghost" onClick={onCancel}>
-            {tx("cancel")}
-          </button>
-          <button type="button" className="a-btn" disabled={busy} onClick={onSave}>
-            {busy ? tx("saving") : tx("save")}
-          </button>
-        </div>
+    <div className="a-card is-flush">
+      <div className="a-table-wrap">
+        <table className="a-table">
+          <thead>
+            <tr>
+              {ordering ? <th style={{ width: 70 }}>{tx("colOrder")}</th> : null}
+              <th>{tx("colJob")}</th>
+              <th>{tx("colPlace")}</th>
+              <th>{tx("colType")}</th>
+              <th>{tx("colState")}</th>
+              <th>{tx("colDeadline")}</th>
+              <th>{tx("colApps")}</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {loading
+              ? [0, 1, 2].map((i) => (
+                  <tr key={i}>
+                    <td colSpan={8}>
+                      <div className="a-skel" style={{ height: 22, borderRadius: 6 }} />
+                    </td>
+                  </tr>
+                ))
+              : rows.map((job) => {
+                  const on = job.state === "online" || (job.state === "expired" && job.isActive);
+                  const index = all.findIndex((j) => j.id === job.id);
+                  return (
+                    <tr key={job.id}>
+                      {ordering ? (
+                        <td>
+                          <div style={{ display: "flex", gap: 4 }}>
+                            <button type="button" style={{ ...orderBtn, opacity: index === 0 ? 0.35 : 1 }} disabled={index === 0} aria-label={tx("moveUp")} onClick={() => onMove(job, -1)}>
+                              <Icon d={UP} size={13} width={2.4} />
+                            </button>
+                            <button type="button" style={{ ...orderBtn, opacity: index === all.length - 1 ? 0.35 : 1 }} disabled={index === all.length - 1} aria-label={tx("moveDown")} onClick={() => onMove(job, 1)}>
+                              <Icon d={DOWN} size={13} width={2.4} />
+                            </button>
+                          </div>
+                        </td>
+                      ) : null}
+                      <td style={{ minWidth: 220 }}>
+                        <button type="button" className="a-link-btn" style={{ fontWeight: 650, color: "#252b28", textAlign: "start" }} dir="auto" onClick={() => onEdit(job)}>
+                          {job.title}
+                        </button>
+                        <small dir="auto" style={{ display: "block" }}>
+                          {job.category ? <span className="a-pill is-grey" style={{ marginInlineEnd: 6 }}>{job.category}</span> : null}
+                          {job.summary}
+                        </small>
+                      </td>
+                      <td>{job.location || "—"}</td>
+                      <td style={{ whiteSpace: "nowrap" }}>{employmentTypeLabel(job.employmentType, locale)}</td>
+                      <td>
+                        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                          <button type="button" role="switch" aria-checked={on} aria-label={on ? tx("pause") : tx("resume")} className="a-switch is-green" onClick={() => onSwitch(job, on)} />
+                          <span style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+                            <span className={`a-pill ${STATE_PILL[job.state]}`}>{tx(`st_${job.state}`)}</span>
+                            {job.state === "paused" && job.pausedUntil ? <small style={{ fontSize: 11 }}>{tx("untilDay", { day: jobDay(job.pausedUntil, locale) })}</small> : null}
+                          </span>
+                        </div>
+                      </td>
+                      <td style={{ whiteSpace: "nowrap" }}>{job.applyBy ? jobDay(job.applyBy, locale) : "—"}</td>
+                      <td>
+                        <button type="button" className="a-link-btn" onClick={() => onApps(job)}>
+                          {job.applications}
+                          {job.unread ? <span className="a-pill is-new" style={{ marginInlineStart: 6 }}>{tx("newN", { n: job.unread })}</span> : null}
+                        </button>
+                      </td>
+                      <td>
+                        <div style={{ display: "flex", gap: 12, justifyContent: "flex-end", whiteSpace: "nowrap" }}>
+                          {job.state === "online" ? (
+                            <a className="a-link-btn" href={`/${locale}/jobs/${job.slug}`} target="_blank" rel="noreferrer">
+                              {tx("view")}
+                            </a>
+                          ) : null}
+                          <button type="button" className="a-link-btn" onClick={() => onEdit(job)}>
+                            {tx("edit")}
+                          </button>
+                          <button type="button" className="a-link-btn" onClick={() => onDuplicate(job)}>
+                            {tx("duplicate")}
+                          </button>
+                          <button type="button" className="a-link-btn" style={{ color: "#7a1020" }} onClick={() => onDelete(job)}>
+                            {tx("del")}
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+          </tbody>
+        </table>
       </div>
+      {!loading && !rows.length ? <p className="a-empty" style={{ padding: 22 }}>{tx(all.length ? "lNone" : "none")}</p> : null}
     </div>
   );
 }
 
-function Applications({
-  selected,
-  openApp,
-  setOpenApp,
-  tx,
-  onRead,
-}: {
-  selected: { id: string; title: string } | null;
-  openApp: string | null;
-  setOpenApp: (id: string | null) => void;
-  tx: Tx;
-  onRead: () => void;
-}) {
-  const { sdk } = useApi();
-  const { locale } = useI18n();
-  const toast = useToast();
-  const client = useQueryClient();
-  const loc = dateTag(locale);
-
-  const apps = useQuery({
-    queryKey: ["admin", "jobs", selected?.id, "applications"],
-    queryFn: () => sdk.http.get<{ items: Application[] }>(`/api/jobs/admin/${selected!.id}/applications`),
-    enabled: Boolean(selected),
-  });
-
-  // Opening an application marks it read.
-  useEffect(() => {
-    const app = apps.data?.items.find((a) => a.id === openApp);
-    if (!app || app.readAt) return;
-    void sdk.http
-      .post(`/api/jobs/admin/applications/${app.id}/read`)
-      .then(() => {
-        void client.invalidateQueries({ queryKey: ["admin", "jobs", selected?.id, "applications"] });
-        onRead();
-      })
-      .catch(() => undefined);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [openApp, apps.data]);
-
-  const download = async (app: Application, index: number, name: string) => {
-    try {
-      const path = `/api/jobs/admin/applications/${app.id}/files/${index}`;
-      const get = (token: string) => fetch(`${API_URL}${path}`, { headers: token ? { Authorization: `Bearer ${token}` } : {}, credentials: "include" });
-      let response = await get(sdk.http.getAccessToken());
-      if (response.status === 401) {
-        const renewed = await sdk.http.renewAccessToken();
-        if (renewed) response = await get(renewed);
-      }
-      if (!response.ok) throw new Error(String(response.status));
-      const url = URL.createObjectURL(await response.blob());
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = name;
-      document.body.appendChild(link);
-      link.click();
-      setTimeout(() => {
-        URL.revokeObjectURL(url);
-        link.remove();
-      }, 500);
-    } catch {
-      toast(tx("dlFailed"));
-    }
-  };
+function PauseDialog({ job, tx, today, busy, onCancel, onPause }: { job: Job; tx: Tx; today: string; busy: boolean; onCancel: () => void; onPause: (until: string | null) => void }) {
+  const [mode, setMode] = useState<"open" | "until">("open");
+  const [day, setDay] = useState("");
+  const [tried, setTried] = useState(false);
+  const missing = mode === "until" && (!day || (today !== "" && day <= today));
 
   return (
-    <div className="a-card" id="applications">
-      <div className="a-card-head">
-        <h2>{selected ? tx("appsFor", { title: selected.title || "…" }) : tx("colApps")}</h2>
-        <ExportButton
-          dataset="applications"
-          filters={selected ? { jobId: selected.id } : {}}
-          title={selected ? tx("appsFor", { title: selected.title || "…" }) : tx("colApps")}
-          fileName="applications"
-        />
-      </div>
-      {!selected ? (
-        <p className="a-empty">{tx("appsPick")}</p>
-      ) : apps.isError ? (
-        <div className="a-note is-error">{tx("appsLoadFailed")}</div>
-      ) : apps.isLoading ? (
-        <div className="a-skel" style={{ height: 60, borderRadius: 8 }} />
-      ) : !apps.data?.items.length ? (
-        <p className="a-empty">{tx("appsNone")}</p>
-      ) : (
-        apps.data.items.map((app) => {
-          const open = openApp === app.id;
-          return (
-            <div key={app.id}>
-              <button type="button" className="a-row-btn" aria-expanded={open} onClick={() => setOpenApp(open ? null : app.id)}>
-                <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}>
-                  <b style={{ fontSize: 13.5, fontWeight: 600 }} dir="auto">
-                    {app.firstName} {app.lastName}
-                  </b>
-                  <small style={{ fontSize: 11.5, color: "#737870" }}>
-                    {new Date(app.createdAt).toLocaleString(loc, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })} · {app.email}
-                  </small>
-                </span>
-                {!app.readAt ? <span className="a-pill is-new">{tx("isNew")}</span> : null}
-                <span className="a-pill is-grey">{app.files.length} ⧉</span>
-              </button>
-              {open ? (
-                <div style={{ display: "flex", flexDirection: "column", gap: 12, padding: "4px 2px 18px", fontSize: 13 }}>
-                  <dl style={{ display: "grid", gridTemplateColumns: "max-content 1fr", gap: "6px 16px" }}>
-                    <dt style={{ color: "#737870" }}>{tx("phone")}</dt>
-                    <dd dir="ltr" style={{ textAlign: "start" }}>
-                      <a href={`tel:${app.phone}`}>{app.phone}</a>
-                    </dd>
-                    <dt style={{ color: "#737870" }}>{tx("email")}</dt>
-                    <dd dir="ltr" style={{ textAlign: "start" }}>
-                      <a href={`mailto:${app.email}`}>{app.email}</a>
-                    </dd>
-                    {app.address ? (
-                      <>
-                        <dt style={{ color: "#737870" }}>{tx("address")}</dt>
-                        <dd dir="auto">{app.address}</dd>
-                      </>
-                    ) : null}
-                    <dt style={{ color: "#737870" }}>{tx("lang")}</dt>
-                    <dd>{app.locale.toUpperCase()}</dd>
-                  </dl>
-                  {app.message ? (
-                    <div>
-                      <small style={{ color: "#737870", fontSize: 11.5, fontWeight: 600 }}>{tx("message")}</small>
-                      <p dir="auto" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", lineHeight: 1.55, marginTop: 4 }}>
-                        {app.message}
-                      </p>
-                    </div>
-                  ) : null}
-                  <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                    <small style={{ color: "#737870", fontSize: 11.5, fontWeight: 600 }}>{tx("files")}</small>
-                    {app.files.map((file) => (
-                      <div key={file.index} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 12px", border: "1px solid #e3e5de", borderRadius: 8 }}>
-                        <span className={`a-pill ${file.kind === "cv" ? "is-red" : "is-grey"}`}>{tx(file.kind === "cv" ? "cv" : "attachment")}</span>
-                        <span dir="auto" style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                          {file.name}
-                        </span>
-                        <small style={{ color: "#737870" }}>{sizeText(file.bytes)}</small>
-                        <button type="button" className="a-link-btn" onClick={() => void download(app, file.index, file.name)}>
-                          {tx("download")}
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              ) : null}
+    <div className="a-modal-bg" role="presentation" onClick={(event) => event.target === event.currentTarget && onCancel()}>
+      <div className="a-modal" role="dialog" aria-modal="true" aria-label={tx("pauseTitle")}>
+        <h2>{tx("pauseTitle")}</h2>
+        <p style={{ fontSize: 13.5, color: "#4a514d" }}>{tx("pauseText", { title: job.title })}</p>
+        <div role="radiogroup" style={{ display: "flex", flexDirection: "column", gap: 10, fontSize: 13 }}>
+          <label style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <input type="radio" name="pause-mode" checked={mode === "open"} onChange={() => setMode("open")} />
+            {tx("pauseOpen")}
+          </label>
+          <label style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <input type="radio" name="pause-mode" checked={mode === "until"} onChange={() => setMode("until")} />
+            {tx("pauseUntil")}
+          </label>
+          {mode === "until" ? (
+            <input type="date" className="a-input" aria-label={tx("pauseUntil")} min={today || undefined} value={day} onChange={(e) => setDay(e.target.value)} style={{ maxWidth: 220, marginInlineStart: 24 }} />
+          ) : null}
+          {tried && missing ? (
+            <div className="a-note is-error" role="alert">
+              {tx("pauseDayMissing")}
             </div>
-          );
-        })
-      )}
+          ) : null}
+        </div>
+        <div className="a-modal-foot">
+          <button type="button" className="a-btn is-ghost" onClick={onCancel}>
+            {tx("cancel")}
+          </button>
+          <button
+            type="button"
+            className="a-btn"
+            disabled={busy}
+            onClick={() => {
+              setTried(true);
+              if (missing) return;
+              onPause(mode === "until" ? day : null);
+            }}
+          >
+            {tx("pauseConfirm")}
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

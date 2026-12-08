@@ -1,3 +1,4 @@
+import { employmentTypeLabel } from "@mon/core";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
@@ -38,7 +39,7 @@ export default async function JobApplyPage({ params }: { params: { locale: Local
           { label: job.title, href: href(`/jobs/${job.slug}`) },
           { label: t.applyEyebrow.charAt(0) + t.applyEyebrow.slice(1).toLocaleLowerCase(params.locale), href: href(`/jobs/${job.slug}/bewerben`) },
         ]}
-        eyebrow={[t.applyEyebrow, t[job.employmentType], job.location].filter(Boolean).join(" · ")}
+        eyebrow={[t.applyEyebrow, employmentTypeLabel(job.employmentType, params.locale), job.location].filter(Boolean).join(" · ")}
         title={job.title}
         sub={job.summary || t.applySub}
       />
@@ -56,6 +57,7 @@ export default async function JobApplyPage({ params }: { params: { locale: Local
       ) : null}
       <JobApplicationForm
         slug={job.slug}
+        cvRequired={job.cvRequired}
         locale={params.locale}
         text={t}
         privacyHref={href("/datenschutz")}

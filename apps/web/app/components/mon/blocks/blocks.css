@@ -246,6 +246,7 @@
 .mp-role .mp-role-apply { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 18px; border-radius: 10px; background: var(--m-red); color: #ffffff; font-size: 14px; font-weight: 700; white-space: nowrap; text-decoration: none; }
 .mp-role .mp-role-apply:hover { background: var(--m-red-d); }
 .mp-role-link { color: inherit; text-decoration: none; }
+.mp-role-tags span.is-extra { background: #eef6f1; color: #1d6b45; }
 .mp-role-link:hover { color: var(--m-red); }
 
 /* One job posting: its sections, with the facts and "Apply now" beside them. */
@@ -272,6 +273,14 @@
 .mp-job-aside b { font-family: var(--m-head); font-size: 20px; font-weight: 700; }
 .mp-job-aside p { color: var(--m-muted); font-size: 14.5px; line-height: 1.6; }
 .mp-job-aside .mp-btn { justify-content: center; }
+.mp-job-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.mp-job-chips li { padding: 8px 14px; border-radius: 999px; background: #f4f5f2; font-size: 14px; font-weight: 600; line-height: 1.3; }
+.mp-job-chips.is-red li { background: #fff1f3; color: var(--m-red-d); }
+.mp-job-contact { display: flex; flex-direction: column; gap: 4px; padding-top: 14px; border-top: 1px solid var(--m-line); font-size: 14px; }
+.mp-job-contact small { color: var(--m-muted); font-size: 12.5px; }
+.mp-job-contact strong { font-weight: 700; }
+.mp-job-contact a { color: var(--m-red-d); text-decoration: none; font-weight: 600; overflow-wrap: anywhere; text-align: start; }
+.mp-job-contact a:hover { text-decoration: underline; }
 
 /* ── Moving plan: the checklist ─────────────────────────────────────── */
 .mp-check-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
