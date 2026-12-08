@@ -170,6 +170,89 @@ catalogRouter.patch(
   }),
 );
 
+const categoryBody = z.object({
+  kind: z.enum(["furniture", "cleaning", "special"]),
+  category: z.string().trim().min(1).max(80),
+});
+
+async function moveCategory(kind: "furniture" | "cleaning" | "special", from: string, to: string) {
+  return db.transaction(async (tx) => {
+    const moving = await tx
+      .select({ id: catalogItems.id, name: catalogItems.name })
+      .from(catalogItems)
+      .where(and(eq(catalogItems.kind, kind), eq(catalogItems.category, from)))
+      .for("update");
+    if (moving.length === 0) throw AppError.notFound("Category");
+    const staying = await tx
+      .select({ name: catalogItems.name })
+      .from(catalogItems)
+      .where(and(eq(catalogItems.kind, kind), eq(catalogItems.category, to)));
+    const taken = new Set(staying.map((item) => item.name.toLowerCase()));
+    const clashes = moving.filter((item) => taken.has(item.name.toLowerCase())).map((item) => item.name);
+    if (clashes.length) throw AppError.conflict("CONFLICT", `"${to}" already has: ${clashes.join(", ")}. Rename or retire those first.`);
+    await tx
+      .update(catalogItems)
+      .set({ category: to, updatedAt: new Date() })
+      .where(and(eq(catalogItems.kind, kind), eq(catalogItems.category, from)));
+    return moving.length;
+  });
+}
+
+catalogRouter.post(
+  "/categories/rename",
+  requireAuth,
+  requirePermission("catalog.write"),
+  validate({ body: categoryBody.extend({ to: z.string().trim().min(1).max(80) }) }),
+  asyncHandler(async (req, res) => {
+    const { kind, category, to } = req.body as z.infer<typeof categoryBody> & { to: string };
+    if (category === to) {
+      res.json({ moved: 0 });
+      return;
+    }
+    const moved = await moveCategory(kind, category, to);
+    await recordAudit({
+      actor: { id: req.user!.id, email: req.user!.email },
+      action: "catalog.category_renamed",
+      entityType: "catalog_category",
+      entityId: `${kind}:${category}`,
+      changes: { category: { from: category, to }, items: moved },
+      requestId: req.requestId,
+    });
+    res.json({ moved });
+  }),
+);
+
+catalogRouter.post(
+  "/categories/remove",
+  requireAuth,
+  requirePermission("catalog.write"),
+  validate({ body: categoryBody.extend({ moveTo: z.string().trim().min(1).max(80).nullable() }) }),
+  asyncHandler(async (req, res) => {
+    const { kind, category, moveTo } = req.body as z.infer<typeof categoryBody> & { moveTo: string | null };
+    let moved = 0;
+    let retired = 0;
+    if (moveTo && moveTo !== category) {
+      moved = await moveCategory(kind, category, moveTo);
+    } else {
+      const rows = await db
+        .update(catalogItems)
+        .set({ isActive: false, updatedAt: new Date() })
+        .where(and(eq(catalogItems.kind, kind), eq(catalogItems.category, category), eq(catalogItems.isActive, true)))
+        .returning({ id: catalogItems.id });
+      retired = rows.length;
+    }
+    await recordAudit({
+      actor: { id: req.user!.id, email: req.user!.email },
+      action: "catalog.category_removed",
+      entityType: "catalog_category",
+      entityId: `${kind}:${category}`,
+      changes: { moveTo, moved, retired },
+      requestId: req.requestId,
+    });
+    res.json({ moved, retired });
+  }),
+);
+
 /**
  * Deactivates rather than deletes. A hard delete would orphan the item ids
  * stored inside historical quotes and orders, making old invoices

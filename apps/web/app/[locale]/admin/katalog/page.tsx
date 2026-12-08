@@ -71,6 +71,29 @@ const TEXT = defineText({
   fActive: { de: "Aktiv", en: "Active", ar: "مفعّلة", tr: "Aktif" },
   fRetired: { de: "Stillgelegt", en: "Retired", ar: "موقوفة", tr: "Kullanımdan kalkmış" },
   fAllStates: { de: "Alle", en: "All", ar: "الكل", tr: "Tümü" },
+  manageCats: { de: "Kategorien verwalten", en: "Manage categories", ar: "إدارة الفئات", tr: "Kategorileri yönet" },
+  manageCatsSub: {
+    de: "Umbenennen gilt für alle Gegenstände der Kategorie. Beim Löschen ziehen die Gegenstände in eine andere Kategorie um oder werden stillgelegt.",
+    en: "Renaming applies to every item in the category. Deleting moves its items to another category or retires them.",
+    ar: "تغيير الاسم ينطبق على كل أغراض الفئة. عند الحذف تُنقل أغراضها إلى فئة أخرى أو تُوقف.",
+    tr: "Yeniden adlandırma kategorideki tüm eşyalara uygulanır. Silmek eşyaları başka bir kategoriye taşır veya kullanımdan kaldırır.",
+  },
+  catItems: { de: "{a} aktiv · {r} stillgelegt", en: "{a} active · {r} retired", ar: "{a} مفعّلة · {r} موقوفة", tr: "{a} aktif · {r} kaldırılmış" },
+  catRename: { de: "Name der Kategorie", en: "Category name", ar: "اسم الفئة", tr: "Kategori adı" },
+  catDelete: { de: "Kategorie löschen", en: "Delete category", ar: "حذف الفئة", tr: "Kategoriyi sil" },
+  catMoveTo: { de: "Die Gegenstände …", en: "Its items …", ar: "أغراض هذه الفئة…", tr: "Eşyaları …" },
+  catRetireAll: { de: "stilllegen", en: "retire them", ar: "توقف كلها", tr: "kullanımdan kaldır" },
+  catMoveInto: { de: "verschieben nach „{c}“", en: "move to “{c}”", ar: "تُنقل إلى «{c}»", tr: "“{c}” kategorisine taşı" },
+  catConfirm: { de: "Löschen", en: "Delete", ar: "حذف", tr: "Sil" },
+  catCancel: { de: "Abbrechen", en: "Cancel", ar: "إلغاء", tr: "İptal" },
+  catMerge: {
+    de: "„{c}“ gibt es schon. Alle Gegenstände dorthin verschieben?",
+    en: "“{c}” already exists. Move every item there?",
+    ar: "الفئة «{c}» موجودة. نقل كل الأغراض إليها؟",
+    tr: "“{c}” zaten var. Tüm eşyalar oraya taşınsın mı?",
+  },
+  catDone: { de: "Kategorie gespeichert.", en: "Category saved.", ar: "تم حفظ الفئة.", tr: "Kategori kaydedildi." },
+  catRemoved: { de: "Kategorie gelöscht.", en: "Category deleted.", ar: "تم حذف الفئة.", tr: "Kategori silindi." },
   needName: { de: "Gib einen Namen und eine Kategorie ein.", en: "Enter a name and a category.", ar: "أدخل اسماً وفئة.", tr: "Bir ad ve kategori girin." },
   nameExists: { de: "Diesen Gegenstand gibt es schon in dieser Kategorie.", en: "That item already exists in this category.", ar: "هذا الغرض موجود مسبقاً في هذه الفئة.", tr: "Bu kalem bu kategoride zaten var." },
   badNumber: { de: "Gib einen Betrag mit höchstens zwei Nachkommastellen ein.", en: "Enter an amount with at most two decimals.", ar: "أدخل مبلغاً بخانتين عشريتين كحد أقصى.", tr: "En fazla iki ondalık basamaklı bir tutar girin." },
@@ -285,6 +308,35 @@ export default function CatalogPage() {
           <span style={{ marginInlineStart: "auto", fontSize: 12.5, color: "#737870" }}>{tx("count", { n: shown.length })}</span>
         </FilterBar>
 
+        {kind !== "special" ? (
+          <CategoryManager
+            kind={kind}
+            items={items.filter((item) => item.kind === kind)}
+            onRename={async (category, to) => {
+              try {
+                await sdk.http.post("/api/catalog/categories/rename", { kind, category, to });
+                if (categoryFilter === category) setCategoryFilter(to);
+                toast(tx("catDone"));
+              } catch (caught) {
+                failed(caught);
+              } finally {
+                void refresh();
+              }
+            }}
+            onRemove={async (category, moveTo) => {
+              try {
+                await sdk.http.post("/api/catalog/categories/remove", { kind, category, moveTo });
+                if (categoryFilter === category) setCategoryFilter("all");
+                toast(tx("catRemoved"));
+              } catch (caught) {
+                failed(caught);
+              } finally {
+                void refresh();
+              }
+            }}
+          />
+        ) : null}
+
         <div style={{ ...card, padding: "18px 20px", display: "flex", flexDirection: "column", gap: 10 }}>
           <div style={{ display: "flex", gap: 10, alignItems: "flex-end", flexWrap: "wrap" }}>
             <label style={{ ...label, flex: "1 1 200px" }}>
@@ -464,3 +516,120 @@ const ghost: CSSProperties = {
   fontSize: 12,
   whiteSpace: "nowrap",
 };
+
+function CategoryManager({
+  kind,
+  items,
+  onRename,
+  onRemove,
+}: {
+  kind: Kind;
+  items: Item[];
+  onRename: (category: string, to: string) => Promise<void>;
+  onRemove: (category: string, moveTo: string | null) => Promise<void>;
+}) {
+  const tx = useText(TEXT);
+  const [open, setOpen] = useState(false);
+  const [removing, setRemoving] = useState<string | null>(null);
+  const [target, setTarget] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const categories = [...new Set(items.map((item) => item.category))].sort((a, b) => a.localeCompare(b));
+
+  const rename = async (category: string, raw: string) => {
+    const to = raw.trim();
+    if (!to || to === category) return;
+    const existing = categories.find((entry) => entry.toLowerCase() === to.toLowerCase() && entry !== category);
+    if (existing && !window.confirm(tx("catMerge", { c: existing }))) return;
+    setBusy(true);
+    await onRename(category, existing ?? to);
+    setBusy(false);
+  };
+
+  const remove = async (category: string) => {
+    setBusy(true);
+    await onRemove(category, target || null);
+    setBusy(false);
+    setRemoving(null);
+    setTarget("");
+  };
+
+  return (
+    <div style={{ ...card, overflow: "hidden" }}>
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((value) => !value)}
+        style={{ width: "100%", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, padding: "14px 20px", border: 0, background: "#ffffff", textAlign: "start" }}
+      >
+        <span style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+          <b style={{ fontSize: 14, fontWeight: 600, color: "#252b28" }}>
+            {tx("manageCats")} <span style={{ color: "#92958e", fontWeight: 500 }}>({categories.length})</span>
+          </b>
+          <small style={{ fontSize: 12, color: "#737870" }}>{tx("manageCatsSub")}</small>
+        </span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#737870" strokeWidth="2" strokeLinecap="round" aria-hidden="true" style={{ transform: open ? "rotate(180deg)" : "none", flex: "none" }}>
+          <path d="M6 9l6 6 6-6" />
+        </svg>
+      </button>
+      {open ? (
+        <div style={{ borderTop: "1px solid #eef0ea" }}>
+          {categories.map((category) => {
+            const active = items.filter((item) => item.category === category && item.isActive).length;
+            const retired = items.filter((item) => item.category === category && !item.isActive).length;
+            return (
+              <div key={`${kind}-${category}`} style={{ display: "flex", flexDirection: "column", gap: 10, padding: "12px 20px", borderBottom: "1px solid #f1f3ee" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+                  <input
+                    defaultValue={category}
+                    aria-label={tx("catRename")}
+                    disabled={busy}
+                    maxLength={80}
+                    onBlur={(event) => void rename(category, event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") (event.target as HTMLInputElement).blur();
+                    }}
+                    style={{ ...input, flex: "1 1 220px", maxWidth: 340, fontWeight: 600 }}
+                  />
+                  <span style={{ fontSize: 12, color: "#737870" }}>{tx("catItems", { a: active, r: retired })}</span>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => {
+                      setRemoving(removing === category ? null : category);
+                      setTarget("");
+                    }}
+                    style={{ ...ghost, marginInlineStart: "auto", color: "#b7122b", borderColor: "#f0c9cf" }}
+                  >
+                    {tx("catDelete")}
+                  </button>
+                </div>
+                {removing === category ? (
+                  <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", padding: "10px 12px", background: "#fff6f7", border: "1px solid #f3d3d8", borderRadius: 8 }}>
+                    <span style={{ fontSize: 12.5, color: "#4a514d" }}>{tx("catMoveTo")}</span>
+                    <select value={target} onChange={(event) => setTarget(event.target.value)} style={{ ...input, width: "auto", height: 36 }}>
+                      <option value="">{tx("catRetireAll")}</option>
+                      {categories
+                        .filter((entry) => entry !== category)
+                        .map((entry) => (
+                          <option key={entry} value={entry}>
+                            {tx("catMoveInto", { c: entry })}
+                          </option>
+                        ))}
+                    </select>
+                    <button type="button" disabled={busy} onClick={() => void remove(category)} style={{ ...ghost, background: "#d71635", borderColor: "#d71635", color: "#ffffff" }}>
+                      {tx("catConfirm")}
+                    </button>
+                    <button type="button" disabled={busy} onClick={() => setRemoving(null)} style={ghost}>
+                      {tx("catCancel")}
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+            );
+          })}
+        </div>
+      ) : null}
+    </div>
+  );
+}

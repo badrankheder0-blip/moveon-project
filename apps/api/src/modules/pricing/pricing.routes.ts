@@ -6,14 +6,14 @@ import { z } from "zod";
 import { AppError } from "../../lib/errors.js";
 import { asyncHandler } from "../../middleware/error-handler.js";
 import { requireAuth } from "../../middleware/require-auth.js";
-import { requirePermission } from "../../middleware/require-permission.js";
+import { requireAnyPermission, requirePermission } from "../../middleware/require-permission.js";
 import { validate, validatedParams } from "../../middleware/validate.js";
 import { recordAudit } from "../audit/audit.service.js";
 import { formatMoney } from "@mon/core";
 
 import { invalidateRateCardCache, loadHolidayDates, loadRateCard } from "../quotes/quotes.service.js";
 
-const { priceSettings } = schema;
+const { priceItems, priceSettings } = schema;
 
 export const pricingRouter: Router = Router();
 
@@ -59,6 +59,15 @@ pricingRouter.get(
       loadHolidayDates(),
     ]);
     res.json({ rates, holidayDates: [...holidays] });
+  }),
+);
+
+pricingRouter.get(
+  "/items",
+  requireAnyPermission("pricing.read", "quotes.read", "payments.read"),
+  asyncHandler(async (_req, res) => {
+    const items = await db.select().from(priceItems).orderBy(asc(priceItems.service), asc(priceItems.group), asc(priceItems.sortOrder), asc(priceItems.name));
+    res.json({ items });
   }),
 );
 

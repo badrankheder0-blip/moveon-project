@@ -17,6 +17,7 @@ import { approvalsRouter } from "./modules/approvals/approvals.routes.js";
 import { exportsRouter } from "./modules/exports/exports.routes.js";
 import { configRouter } from "./modules/config/config.routes.js";
 import "./modules/pricing/pricing.publisher.js";
+import "./modules/pricing/price-items.publisher.js";
 import { customersRouter } from "./modules/customers/customers.routes.js";
 import { crewRouter } from "./modules/crew/crew.routes.js";
 import { fleetRouter } from "./modules/crew/fleet.routes.js";

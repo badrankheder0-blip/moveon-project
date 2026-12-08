@@ -47,6 +47,27 @@ export const priceSettings = pgTable(
   },
 );
 
+export type PriceItemGroup = "workers" | "vehicles" | "assembly" | "fees" | "other";
+export type PriceItemUnit = "fixed" | "hour" | "hour_person" | "day" | "km" | "m3" | "m2" | "piece" | "floor" | "percent";
+
+export const priceItems = pgTable(
+  "price_items",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    service: text("service").notNull(),
+    group: text("item_group").$type<PriceItemGroup>().notNull(),
+    name: text("name").notNull(),
+    amount: money("amount").notNull(),
+    unit: text("unit").$type<PriceItemUnit>().notNull(),
+    note: text("note"),
+    isActive: boolean("is_active").notNull().default(true),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("price_items_service_idx").on(table.service)],
+);
+
 /**
  * Individual items a customer can select instead of giving a total area:
  * furniture pieces for moving/disposal, room types for cleaning.
