@@ -300,6 +300,8 @@ salesQuotesRouter.patch(
     await db.transaction(async (tx) => {
       const [before] = await tx.select().from(salesQuotes).where(eq(salesQuotes.id, id)).for("update");
       if (!before) throw AppError.notFound("Quote");
+      if (patch.visitDate && before.status === "request") patch.status = "visit";
+      if (patch.visitDate === null && before.status === "visit") patch.status = "request";
       await tx.update(salesQuotes).set({ ...patch, updatedAt: new Date() }).where(eq(salesQuotes.id, id));
       await recordAudit({
         actor: actorOf(req),

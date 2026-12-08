@@ -68,7 +68,6 @@ const TEXT = defineText({
   vWho: { de: "Wer besichtigt", en: "Who visits", ar: "من يقوم بالمعاينة", tr: "Keşfi kim yapacak" },
   vOther: { de: "Jemand anderes …", en: "Someone else…", ar: "شخص آخر…", tr: "Başka biri…" },
   vNote: { de: "Hinweis zur Besichtigung", en: "Note for the visit", ar: "ملاحظة للمعاينة", tr: "Keşif notu" },
-  bookVisit: { de: "Besichtigung einplanen", en: "Book site visit", ar: "تثبيت موعد المعاينة", tr: "Keşif randevusu ver" },
   unassigned: { de: "Nicht zugewiesen", en: "Not assigned", ar: "غير معيّن", tr: "Atanmadı" },
   lines: { de: "Angebot", en: "Quote", ar: "عرض السعر", tr: "Teklif" },
   lD: { de: "Beschreibung", en: "Description", ar: "الوصف", tr: "Açıklama" },
@@ -93,7 +92,6 @@ const TEXT = defineText({
   fromLead: { de: "Aus einer Website-Nachricht", en: "From a website message", ar: "من رسالة على الموقع", tr: "Bir web sitesi mesajından" },
   created: { de: "Angebot aus der Nachricht erstellt.", en: "Quote created from the message.", ar: "تم إنشاء عرض من الرسالة.", tr: "Mesajdan teklif oluşturuldu." },
   needDate: { de: "Wählen Sie zuerst ein Datum für die Besichtigung.", en: "Choose a date for the visit first.", ar: "اختر تاريخ المعاينة أولاً.", tr: "Önce keşif için bir tarih seçin." },
-  visitSet: { de: "Besichtigung eingeplant.", en: "Site visit booked.", ar: "تم تثبيت موعد المعاينة.", tr: "Keşif randevusu verildi." },
   needLines: { de: "Fügen Sie vor dem Senden mindestens eine Position hinzu.", en: "Add at least one line before sending.", ar: "أضف بنداً واحداً على الأقل قبل الإرسال.", tr: "Göndermeden önce en az bir kalem ekleyin." },
   needEmail: { de: "Tragen Sie zuerst die E-Mail des Kunden ein.", en: "Add the customer’s email first.", ar: "أضف بريد الزبون أولاً.", tr: "Önce müşterinin e-postasını ekleyin." },
   sentT: { de: "Angebot an {email} gesendet.", en: "Quote sent to {email}.", ar: "تم إرسال العرض إلى {email}.", tr: "Teklif {email} adresine gönderildi." },
@@ -574,10 +572,6 @@ function Detail({
     }
   };
 
-  const onVisit = () => {
-    if (!draft.visitDate) return toast(tx("needDate"));
-    void act("visit", () => tx("visitSet"), { visitDate: draft.visitDate });
-  };
   const onSend = () => {
     if (parsed.length === 0) return toast(tx("needLines"));
     if (!draft.customerEmail.trim()) return toast(tx("needEmail"));
@@ -777,12 +771,6 @@ function Detail({
           {tx("vNote")}
           <input dir="auto" value={draft.visitNote} readOnly={!canEdit} onChange={(event) => setDraft((d) => ({ ...d, visitNote: event.target.value }))} onBlur={() => saveText("visitNote")} style={input} />
         </label>
-        {canEdit && quote.status === "request" ? (
-          <button type="button" className={css.dark} disabled={busy} onClick={onVisit} style={{ ...button, alignSelf: "flex-start", minHeight: 38, border: "1px solid #252b28" }}>
-            <Icon d="M4 5h16v15H4zM4 10h16M9 3v4M15 3v4" size={15} width={2} />
-            {tx("bookVisit")}
-          </button>
-        ) : null}
       </div>
 
       {divider}
