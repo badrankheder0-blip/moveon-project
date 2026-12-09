@@ -232,6 +232,13 @@
       "when": 1796742129408,
       "tag": "0032_job_details",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1796809778825,
+      "tag": "0033_insurance_applications",
+      "breakpoints": true
     }
   ]
 }

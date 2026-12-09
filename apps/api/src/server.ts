@@ -26,6 +26,7 @@ import { salesQuotesRouter } from "./modules/sales-quotes/sales-quotes.routes.js
 import { invoicesRouter } from "./modules/invoices/invoices.routes.js";
 import { reportsRouter } from "./modules/reports/reports.routes.js";
 import { claimsRouter } from "./modules/claims/claims.routes.js";
+import { insuranceRouter } from "./modules/insurance/insurance.routes.js";
 import { notificationsRouter } from "./modules/notifications/notifications.routes.js";
 import { messageTemplatesRouter } from "./modules/messages/messages.routes.js";
 import { servicesRouter } from "./modules/services/services.routes.js";
@@ -157,6 +158,7 @@ export function createServer(): Express {
   app.use("/api/exports", exportsRouter);
   app.use("/api/admin/reports", reportsRouter);
   app.use("/api/claims", claimsRouter);
+  app.use("/api/insurance-applications", insuranceRouter);
   app.use("/api/notifications", notificationsRouter);
   app.use("/api/message-templates", messageTemplatesRouter);
   app.use("/api/services", servicesRouter);
