@@ -3,7 +3,7 @@
 import { holidayLabel } from "./holiday-label";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type CSSProperties } from "react";
 
 import { AdminShell } from "@/app/components/admin/AdminShell";
 import styles from "@/app/components/admin/orders/orders.module.css";
@@ -61,7 +61,41 @@ const TEXT = defineText({
   allAreas: { de: "Alle Gebiete", en: "All areas", ar: "كل المناطق", tr: "Tüm bölgeler" },
   visit: { de: "Besichtigung", en: "Visit", ar: "معاينة", tr: "Keşif" },
   dayCount: { de: "{n} Kunden", en: "{n} customers", ar: "{n} زبائن", tr: "{n} müşteri" },
+  view: { de: "Ansicht", en: "View", ar: "طريقة العرض", tr: "Görünüm" },
+  viewMonth: { de: "Monat", en: "Month", ar: "شهر", tr: "Ay" },
+  viewWeek: { de: "Woche", en: "Week", ar: "أسبوع", tr: "Hafta" },
+  viewDay: { de: "Tag", en: "Day", ar: "يوم", tr: "Gün" },
+  prevWeek: { de: "Vorherige Woche", en: "Previous week", ar: "الأسبوع السابق", tr: "Önceki hafta" },
+  nextWeek: { de: "Nächste Woche", en: "Next week", ar: "الأسبوع التالي", tr: "Sonraki hafta" },
+  prevDay: { de: "Vorheriger Tag", en: "Previous day", ar: "اليوم السابق", tr: "Önceki gün" },
+  nextDay: { de: "Nächster Tag", en: "Next day", ar: "اليوم التالي", tr: "Sonraki gün" },
+  dayNotes: { de: "Notizen, Dateien & Schließen", en: "Notes, files & closing", ar: "الملاحظات والملفات وإغلاق اليوم", tr: "Notlar, dosyalar ve kapatma" },
+  noJobsDay: { de: "An diesem Tag ist nichts geplant.", en: "Nothing is planned on this day.", ar: "لا شيء مجدول في هذا اليوم.", tr: "Bu gün planlanmış bir şey yok." },
+  noTime: { de: "ohne Uhrzeit", en: "no time", ar: "بدون وقت", tr: "saat yok" },
+  showDay: { de: "Tagesansicht: {d}", en: "Day view: {d}", ar: "تفاصيل يوم {d}", tr: "Gün görünümü: {d}" },
 });
+
+type View = "month" | "week" | "day";
+
+const VIEWS: readonly View[] = ["month", "week", "day"];
+
+interface DayEntry {
+  job: Job;
+  time: string;
+  second: boolean;
+}
+
+interface Chip {
+  label: string;
+  title: string;
+  bg: string;
+  fg: string;
+  dot: string;
+}
+
+const atMidnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+const mondayOf = (d: Date) => addDays(d, -((d.getDay() + 6) % 7));
 
 /** A shut day's background: light diagonal stripes, so it reads as closed at a glance. */
 const SHUT_BG = "repeating-linear-gradient(135deg,#f6f6f2 0 6px,#efefe9 6px 12px)";
@@ -127,19 +161,29 @@ export default function CalendarPage() {
   const loc = dateTag(locale);
 
   const now = new Date();
-  const [cal, setCal] = useState({ y: now.getFullYear(), m: now.getMonth() });
+  const [view, setView] = useState<View>("month");
+  const [anchor, setAnchor] = useState(() => atMidnight(new Date()));
+  const cal = { y: anchor.getFullYear(), m: anchor.getMonth() };
 
   const grid = useMemo(() => {
     const first = new Date(cal.y, cal.m, 1);
     const offset = (first.getDay() + 6) % 7;
     const start = new Date(cal.y, cal.m, 1 - offset);
     const days = Array.from({ length: 42 }, (_, i) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + i));
-    // Five rows when the sixth would be all next month.
     return days.slice(35).every((d) => d.getMonth() !== cal.m) ? days.slice(0, 35) : days;
-  }, [cal]);
+  }, [cal.y, cal.m]);
 
-  const from = dayKey(grid[0]!);
-  const to = dayKey(grid[grid.length - 1]!);
+  const span = useMemo(() => {
+    if (view === "month") return grid;
+    if (view === "week") {
+      const start = mondayOf(anchor);
+      return Array.from({ length: 7 }, (_, i) => addDays(start, i));
+    }
+    return [anchor];
+  }, [view, anchor, grid]);
+
+  const from = dayKey(span[0]!);
+  const to = dayKey(span[span.length - 1]!);
   const cache = useQueryClient();
   useRealtimeEvent("order.team_offer_decided", () => { void cache.invalidateQueries({ queryKey: ["admin", "orders", "calendar"] }); });
   useRealtimeEvent("zone.changed", () => { void cache.invalidateQueries({ queryKey: ["admin", "orders", "calendar"] }); });
@@ -183,9 +227,20 @@ export default function CalendarPage() {
 
   const todayKey = dayKey(now);
   const monthTitle = new Date(cal.y, cal.m, 1).toLocaleDateString(loc, { month: "long", year: "numeric" });
+  const title =
+    view === "month"
+      ? monthTitle
+      : view === "week"
+        ? `${span[0]!.toLocaleDateString(loc, { day: "numeric", month: "short" })} – ${span[6]!.toLocaleDateString(loc, { day: "numeric", month: "short", year: "numeric" })}`
+        : anchor.toLocaleDateString(loc, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  const showDay = (day: Date) => {
+    setAnchor(atMidnight(day));
+    setView("day");
+  };
   const weekdays = Array.from({ length: 7 }, (_, i) => new Date(2026, 9, 19 + i).toLocaleDateString(loc, { weekday: "short" }));
   const open = (id: string) => router.push(`/${locale}${ADMIN_PATHS.orders}/${id}`);
-  const shift = (delta: number) => setCal((c) => ({ y: new Date(c.y, c.m + delta, 1).getFullYear(), m: new Date(c.y, c.m + delta, 1).getMonth() }));
+  const shift = (delta: number) => setAnchor((a) => (view === "month" ? new Date(a.getFullYear(), a.getMonth() + delta, 1) : addDays(a, delta * (view === "week" ? 7 : 1))));
+  const [prevLabel, nextLabel] = view === "month" ? [tx("prevMonth"), tx("nextMonth")] : view === "week" ? [tx("prevWeek"), tx("nextWeek")] : [tx("prevDay"), tx("nextDay")];
 
   const chipOf = (entry: { job: Job; time: string; second: boolean }) => {
     const colours = CHIP[entry.job.status];
@@ -215,7 +270,22 @@ export default function CalendarPage() {
           <p style={{ color: "#737870", fontSize: 13, marginTop: 6 }}>{tx("sub")}</p>
         </div>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
-          <h2 style={{ fontSize: 19, fontWeight: 600, letterSpacing: rtl ? 0 : "-0.3px" }}>{monthTitle}</h2>
+          <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+            <h2 style={{ fontSize: 19, fontWeight: 600, letterSpacing: rtl ? 0 : "-0.3px" }}>{title}</h2>
+            <div role="group" aria-label={tx("view")} style={{ display: "inline-flex", padding: 3, border: "1px solid #e3e5de", borderRadius: 9, background: "#ffffff" }}>
+              {VIEWS.map((option) => (
+                <button
+                  key={option}
+                  type="button"
+                  aria-pressed={view === option}
+                  onClick={() => setView(option)}
+                  style={{ minHeight: 32, padding: "0 14px", border: 0, borderRadius: 7, background: view === option ? "#252b28" : "transparent", color: view === option ? "#ffffff" : "#4a514d", fontSize: 12.5, fontWeight: 600 }}
+                >
+                  {tx(option === "month" ? "viewMonth" : option === "week" ? "viewWeek" : "viewDay")}
+                </button>
+              ))}
+            </div>
+          </div>
           <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
             <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, fontWeight: 600, color: "#4a514d" }}>
               {tx("area")}
@@ -242,13 +312,13 @@ export default function CalendarPage() {
               </select>
             </label>
             <div style={{ display: "flex", gap: 6 }}>
-              <button type="button" className={styles.navBtn} aria-label={tx("prevMonth")} title={tx("prevMonth")} onClick={() => shift(-1)} style={navBtn}>
+              <button type="button" className={styles.navBtn} aria-label={prevLabel} title={prevLabel} onClick={() => shift(-1)} style={navBtn}>
                 <Chevron d={rtl ? "M9 18l6-6-6-6" : "M15 18l-6-6 6-6"} />
               </button>
-              <button type="button" className={styles.navBtn} onClick={() => setCal({ y: now.getFullYear(), m: now.getMonth() })} style={{ minHeight: 38, padding: "0 14px", border: "1px solid #e3e5de", borderRadius: 6, background: "#ffffff", color: "#252b28", fontSize: 12, fontWeight: 600 }}>
+              <button type="button" className={styles.navBtn} onClick={() => setAnchor(atMidnight(new Date()))} style={{ minHeight: 38, padding: "0 14px", border: "1px solid #e3e5de", borderRadius: 6, background: "#ffffff", color: "#252b28", fontSize: 12, fontWeight: 600 }}>
                 {tx("today")}
               </button>
-              <button type="button" className={styles.navBtn} aria-label={tx("nextMonth")} title={tx("nextMonth")} onClick={() => shift(1)} style={navBtn}>
+              <button type="button" className={styles.navBtn} aria-label={nextLabel} title={nextLabel} onClick={() => shift(1)} style={navBtn}>
                 <Chevron d={rtl ? "M15 18l-6-6 6-6" : "M9 18l6-6-6-6"} />
               </button>
             </div>
@@ -257,6 +327,14 @@ export default function CalendarPage() {
 
         {jobs.isError || availability.isError ? <div className="a-note is-error">{tx("loadFailed")}</div> : null}
 
+        {view === "week" ? (
+          <WeekView days={span} byDate={byDate} visitsByDate={visitsByDate} dayInfo={dayInfo} shutLabel={shutLabel} chipOf={chipOf} todayKey={todayKey} loc={loc} tx={tx} onJob={open} onVisit={openQuote} onDayPanel={setOpenDay} onDayView={showDay} />
+        ) : null}
+        {view === "day" ? (
+          <DayView day={anchor} byDate={byDate} visitsByDate={visitsByDate} dayInfo={dayInfo} shutLabel={shutLabel} chipOf={chipOf} loc={loc} tx={tx} serviceName={serviceName} onJob={open} onVisit={openQuote} onDayPanel={setOpenDay} />
+        ) : null}
+        {view === "month" ? (
+        <>
         <div className={styles.wideOnly} style={{ flexDirection: "column", background: "#ffffff", border: "1px solid #e3e5de", borderRadius: 10, overflow: "hidden", boxShadow: "0 12px 36px #202a2308" }}>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(7,minmax(0,1fr))", background: "#fafaf7" }}>
             {weekdays.map((label) => (
@@ -361,7 +439,19 @@ export default function CalendarPage() {
                       </span>
                     </button>
                   ))}
-                  {hidden > 0 ? <small style={{ fontSize: 10.5, color: "#737870", padding: "0 6px" }}>{tx("more", { n: hidden })}</small> : null}
+                  {hidden > 0 ? (
+                    <button
+                      type="button"
+                      aria-label={tx("showDay", { d: dateLabel })}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        showDay(day);
+                      }}
+                      style={{ alignSelf: "flex-start", padding: "1px 6px", border: 0, borderRadius: 4, background: "transparent", color: "#d71635", fontSize: 10.5, fontWeight: 650 }}
+                    >
+                      {tx("more", { n: hidden })}
+                    </button>
+                  ) : null}
                 </div>
               );
             })}
@@ -380,6 +470,35 @@ export default function CalendarPage() {
               style={{ height: 38, padding: "0 10px", border: "1px solid #cfd3cb", borderRadius: 6, background: "#ffffff", fontSize: 13, color: "#252b28" }}
             />
           </label>
+          <div style={{ background: "#ffffff", border: "1px solid #e3e5de", borderRadius: 10, overflow: "hidden" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(7,minmax(0,1fr))", background: "#fafaf7" }}>
+              {weekdays.map((label) => (
+                <span key={label} style={{ padding: "8px 0", fontSize: 10.5, fontWeight: 650, color: "#737870", textAlign: "center" }}>
+                  {label}
+                </span>
+              ))}
+            </div>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(7,minmax(0,1fr))" }}>
+              {grid.map((day) => {
+                const key = dayKey(day);
+                const count = new Set((byDate[key] ?? []).map((entry) => entry.job.id)).size + (visitsByDate[key] ?? []).length;
+                const shut = shutLabel(dayInfo.get(key));
+                const today = key === todayKey;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    aria-label={tx("showDay", { d: day.toLocaleDateString(loc, { weekday: "long", day: "numeric", month: "long" }) })}
+                    onClick={() => showDay(day)}
+                    style={{ minHeight: 50, display: "flex", flexDirection: "column", alignItems: "center", gap: 3, padding: "6px 0", border: 0, borderTop: "1px solid #eef0ea", background: shut ? SHUT_BG : "#ffffff", opacity: inMonth(day) ? 1 : 0.45 }}
+                  >
+                    <span style={{ width: 24, height: 24, display: "grid", placeItems: "center", borderRadius: "50%", background: today ? "#d71635" : "transparent", color: today ? "#ffffff" : "#252b28", fontSize: 12, fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>{day.getDate()}</span>
+                    {count ? <small style={{ minWidth: 18, padding: "0 5px", borderRadius: 999, background: "#252b28", color: "#ffffff", fontSize: 10, fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>{count}</small> : null}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
           {agenda.map((day) => (
             <div key={dayKey(day)} style={{ background: dayInfo.get(dayKey(day))?.blocked || dayInfo.get(dayKey(day))?.holiday ? SHUT_BG : "#ffffff", border: "1px solid #e3e5de", borderRadius: 10, padding: "12px 14px", display: "flex", flexDirection: "column", gap: 8 }}>
               <button
@@ -423,9 +542,204 @@ export default function CalendarPage() {
           ))}
           {agenda.length === 0 && !jobs.isLoading ? <p style={{ padding: "30px 10px", textAlign: "center", color: "#737870", fontSize: 13 }}>{tx("noJobs")}</p> : null}
         </div>
+        </>
+        ) : null}
       </section>
       {openDay ? <DayPanel date={openDay} canEditDay={canEdit} onDay={setOpenDay} onClose={() => setOpenDay(null)} /> : null}
     </AdminShell>
+  );
+}
+
+type CalendarTx = ReturnType<typeof useText<typeof TEXT>>;
+
+interface ViewProps {
+  byDate: Record<string, DayEntry[]>;
+  visitsByDate: Record<string, Visit[]>;
+  dayInfo: Map<string, AdminDay>;
+  shutLabel: (info: AdminDay | undefined) => string | null;
+  chipOf: (entry: DayEntry) => Chip;
+  loc: string;
+  tx: CalendarTx;
+  onJob: (id: string) => void;
+  onVisit: (id: string) => void;
+  onDayPanel: (key: string) => void;
+}
+
+type Timed = { kind: "job"; time: string; entry: DayEntry } | { kind: "visit"; time: string; visit: Visit };
+
+function timeline(entries: DayEntry[], visits: Visit[]): Timed[] {
+  const items: Timed[] = [...visits.map((visit): Timed => ({ kind: "visit", time: visit.visitTime?.slice(0, 5) ?? "", visit })), ...entries.map((entry): Timed => ({ kind: "job", time: entry.time, entry }))];
+  return items.sort((a, b) => (a.time || "99").localeCompare(b.time || "99"));
+}
+
+const VISIT_CHIP = { bg: "#eef2fb", fg: "#3d5a99" };
+
+function WeekView({ days, todayKey, onDayView, ...props }: ViewProps & { days: Date[]; todayKey: string; onDayView: (day: Date) => void }) {
+  const { byDate, visitsByDate, dayInfo, shutLabel, chipOf, loc, tx, onJob, onVisit, onDayPanel } = props;
+  const chipButton = (item: Timed, i: number, big: boolean) => {
+    if (item.kind === "visit") {
+      return (
+        <button
+          key={`v-${item.visit.id}`}
+          type="button"
+          className={styles.chip}
+          title={[item.visit.number, item.visit.visitTime, item.visit.visitBy].filter(Boolean).join(" · ")}
+          onClick={(event) => {
+            event.stopPropagation();
+            onVisit(item.visit.id);
+          }}
+          style={{ display: "flex", flexDirection: "column", alignItems: "stretch", gap: 2, width: "100%", minWidth: 0, padding: big ? "8px 10px" : "5px 7px", border: 0, borderInlineStart: "3px solid #3d5a99", borderRadius: 5, background: VISIT_CHIP.bg, color: VISIT_CHIP.fg, fontSize: big ? 13 : 11.5, fontWeight: 600, textAlign: "start" }}
+        >
+          <small style={{ fontSize: 10.5, fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>{item.time || tx("noTime")}</small>
+          <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: big ? "normal" : "nowrap" }}>
+            {tx("visit")} · {item.visit.company || item.visit.customerName}
+          </span>
+        </button>
+      );
+    }
+    const chip = chipOf(item.entry);
+    return (
+      <button
+        key={`${item.entry.job.id}-${i}`}
+        type="button"
+        className={styles.chip}
+        title={chip.title}
+        onClick={(event) => {
+          event.stopPropagation();
+          onJob(item.entry.job.id);
+        }}
+        style={{ display: "flex", flexDirection: "column", alignItems: "stretch", gap: 2, width: "100%", minWidth: 0, padding: big ? "8px 10px" : "5px 7px", border: 0, borderInlineStart: `3px solid ${chip.dot}`, borderRadius: 5, background: chip.bg, color: chip.fg, fontSize: big ? 13 : 11.5, fontWeight: 600, textAlign: "start" }}
+      >
+        <small style={{ fontSize: 10.5, fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>{item.entry.second ? tx("secondDay") : item.time || tx("noTime")}</small>
+        <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: big ? "normal" : "nowrap" }}>{chip.label}</span>
+      </button>
+    );
+  };
+
+  return (
+    <>
+      <div className={styles.wideOnly} style={{ flexDirection: "column", background: "#ffffff", border: "1px solid #e3e5de", borderRadius: 10, overflow: "hidden", boxShadow: "0 12px 36px #202a2308" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(7,minmax(0,1fr))" }}>
+          {days.map((day) => {
+            const key = dayKey(day);
+            const info = dayInfo.get(key);
+            const shut = shutLabel(info);
+            const today = key === todayKey;
+            const items = timeline(byDate[key] ?? [], visitsByDate[key] ?? []);
+            const dateLabel = day.toLocaleDateString(loc, { weekday: "long", day: "numeric", month: "long" });
+            return (
+              <div key={key} style={{ display: "flex", flexDirection: "column", minWidth: 0, borderInlineEnd: "1px solid #eef0ea", background: shut ? SHUT_BG : "#ffffff" }}>
+                <button
+                  type="button"
+                  aria-label={tx("showDay", { d: dateLabel })}
+                  onClick={() => onDayView(day)}
+                  style={{ display: "flex", alignItems: "center", gap: 8, padding: "10px 12px", border: 0, borderBottom: "1px solid #eef0ea", background: "#fafaf7", textAlign: "start", color: "#252b28" }}
+                >
+                  <span style={{ fontSize: 11, fontWeight: 650, color: "#737870" }}>{day.toLocaleDateString(loc, { weekday: "short" })}</span>
+                  <span style={{ width: 28, height: 28, display: "grid", placeItems: "center", borderRadius: "50%", background: today ? "#d71635" : "transparent", color: today ? "#ffffff" : "#252b28", fontSize: 14, fontWeight: 650, fontVariantNumeric: "tabular-nums" }}>{day.getDate()}</span>
+                </button>
+                <div
+                  role="button"
+                  tabIndex={0}
+                  aria-label={tx("openDay", { d: dateLabel })}
+                  onClick={() => onDayPanel(key)}
+                  onKeyDown={(event) => {
+                    if (event.target !== event.currentTarget) return;
+                    if (event.key === "Enter" || event.key === " ") {
+                      event.preventDefault();
+                      onDayPanel(key);
+                    }
+                  }}
+                  className={styles.dayCell}
+                  style={{ flex: 1, minHeight: 440, display: "flex", flexDirection: "column", gap: 6, padding: 8, cursor: "pointer" }}
+                >
+                  {shut ? <small style={{ fontSize: 10.5, fontWeight: 650, color: info?.blocked && !info.holiday && !info.closed ? "#b7122b" : "#737870" }}>{shut}</small> : null}
+                  {items.map((item, i) => chipButton(item, i, false))}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+      <div className={styles.narrowOnly} style={{ flexDirection: "column", gap: 10 }}>
+        {days.map((day) => {
+          const key = dayKey(day);
+          const info = dayInfo.get(key);
+          const items = timeline(byDate[key] ?? [], visitsByDate[key] ?? []);
+          return (
+            <div key={key} style={{ background: info?.blocked || info?.holiday ? SHUT_BG : "#ffffff", border: `1px solid ${key === todayKey ? "#d71635" : "#e3e5de"}`, borderRadius: 10, padding: "12px 14px", display: "flex", flexDirection: "column", gap: 8 }}>
+              <button type="button" onClick={() => onDayView(day)} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, padding: 0, border: 0, background: "transparent", color: "#252b28", textAlign: "start" }}>
+                <b style={{ fontSize: 13, fontWeight: 650 }}>{day.toLocaleDateString(loc, { weekday: "long", day: "numeric", month: "long" })}</b>
+                <small style={{ fontSize: 11.5, fontWeight: 650, color: "#737870" }}>{shutLabel(info) ?? ""}</small>
+              </button>
+              {items.length ? items.map((item, i) => chipButton(item, i, true)) : <small style={{ fontSize: 12, color: "#aeb3a9" }}>—</small>}
+            </div>
+          );
+        })}
+      </div>
+    </>
+  );
+}
+
+function DayView({ day, serviceName, ...props }: ViewProps & { day: Date; serviceName: (key: string) => string }) {
+  const { byDate, visitsByDate, dayInfo, shutLabel, chipOf, tx, onJob, onVisit, onDayPanel } = props;
+  const key = dayKey(day);
+  const info = dayInfo.get(key);
+  const shut = shutLabel(info);
+  const items = timeline(byDate[key] ?? [], visitsByDate[key] ?? []);
+  const row: CSSProperties = { display: "grid", gridTemplateColumns: "72px minmax(0,1fr)", gap: 14, alignItems: "start", width: "100%", padding: "12px 16px", border: 0, borderBottom: "1px solid #eef0ea", background: "transparent", textAlign: "start", color: "#252b28" };
+  return (
+    <div style={{ background: shut ? SHUT_BG : "#ffffff", border: "1px solid #e3e5de", borderRadius: 10, overflow: "hidden", boxShadow: "0 12px 36px #202a2308" }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap", padding: "12px 16px", borderBottom: "1px solid #e3e5de", background: "#fafaf7" }}>
+        <span style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+          <b style={{ fontSize: 14, fontWeight: 650 }}>{tx("dayCount", { n: new Set((byDate[key] ?? []).map((entry) => entry.job.id)).size + (visitsByDate[key] ?? []).length })}</b>
+          {shut ? <small style={{ fontSize: 11.5, fontWeight: 650, color: info?.blocked && !info.holiday && !info.closed ? "#b7122b" : "#737870" }}>{shut}</small> : null}
+        </span>
+        <button type="button" className={styles.navBtn} onClick={() => onDayPanel(key)} style={{ minHeight: 36, padding: "0 14px", border: "1px solid #e3e5de", borderRadius: 6, background: "#ffffff", color: "#252b28", fontSize: 12, fontWeight: 600 }}>
+          {tx("dayNotes")}
+        </button>
+      </div>
+      {items.length === 0 ? <p style={{ padding: "40px 16px", textAlign: "center", color: "#737870", fontSize: 13 }}>{tx("noJobsDay")}</p> : null}
+      {items.map((item, i) => {
+        if (item.kind === "visit") {
+          const visit = item.visit;
+          return (
+            <button key={`v-${visit.id}`} type="button" className={styles.chip} onClick={() => onVisit(visit.id)} style={row}>
+              <b style={{ fontSize: 14, fontWeight: 700, fontVariantNumeric: "tabular-nums", color: VISIT_CHIP.fg }}>{item.time || "—"}</b>
+              <span style={{ display: "flex", flexDirection: "column", gap: 3, paddingInlineStart: 12, borderInlineStart: "3px solid #3d5a99" }}>
+                <b style={{ fontSize: 13.5, fontWeight: 650 }}>
+                  {tx("visit")} · {visit.company || visit.customerName}
+                </b>
+                <small style={{ fontSize: 12, color: "#737870" }}>
+                  <bdi>{visit.number}</bdi>
+                  {visit.visitBy ? ` · ${visit.visitBy}` : ""}
+                </small>
+              </span>
+            </button>
+          );
+        }
+        const { job, second } = item.entry;
+        const chip = chipOf(item.entry);
+        return (
+          <button key={`${job.id}-${i}`} type="button" className={styles.chip} title={chip.title} onClick={() => onJob(job.id)} style={row}>
+            <b style={{ fontSize: 14, fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>{second ? tx("secondDay") : item.time || "—"}</b>
+            <span style={{ display: "flex", flexDirection: "column", gap: 3, paddingInlineStart: 12, borderInlineStart: `3px solid ${chip.dot}` }}>
+              <b style={{ fontSize: 13.5, fontWeight: 650 }}>
+                {serviceName(job.serviceType)} · {job.contactName}
+              </b>
+              <small style={{ fontSize: 12, color: "#737870" }}>
+                <bdi>{job.reference}</bdi> · {[job.teamName, job.teamArea].filter(Boolean).join(" · ") || tx("noTeam")} · {job.areaName ?? tx("noArea")}
+              </small>
+              {job.offerStatus ? (
+                <small style={{ alignSelf: "flex-start", padding: "2px 8px", borderRadius: 999, background: job.offerStatus === "accepted" ? "#edf5ed" : job.offerStatus === "rejected" ? "#fff1f3" : "#fbf4e4", color: job.offerStatus === "accepted" ? "#2f7a4f" : job.offerStatus === "rejected" ? "#b7122b" : "#7a5a00", fontSize: 11, fontWeight: 650 }}>
+                  {tx("teamResponse")}: {tx(job.offerStatus)}
+                </small>
+              ) : null}
+            </span>
+          </button>
+        );
+      })}
+    </div>
   );
 }
 
