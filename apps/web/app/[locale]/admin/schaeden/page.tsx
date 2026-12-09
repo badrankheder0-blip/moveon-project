@@ -1,6 +1,6 @@
 "use client";
 
-import type { DamageNoticeStatus } from "@mon/core";
+import { insurance, type DamageNoticeStatus } from "@mon/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
@@ -18,12 +18,18 @@ import { LOCALE_META } from "@/lib/i18n/config";
 import { useI18n } from "@/lib/i18n/provider";
 
 import { ICONS, Icon, button, card, fieldLabel, input, selectStyle, textArea } from "../angebote/quote-shared";
+import { ApplicationWizard } from "./antrag/ApplicationWizard";
+import { TEXT as APP_TEXT } from "./antrag/antrag-text";
+import { STATUS_COLOURS as APP_COLOURS, applicationsKey, type ApplicationSummary } from "./antrag/antrag-types";
+import { NewCaseChooser } from "./antrag/NewCaseChooser";
 import { CaseFileView } from "./CaseFile";
 import { OrderPicker, SourceTag } from "./case-parts";
 import { TEXT, type Tx } from "./case-text";
 import { KINDS, SOLUTIONS, SOURCES, STATUSES, STATUS_COLOURS, claimsKey, type Claim, type Kind, type OrderHit, type Solution, type Source, type Status } from "./case-types";
 
 type DocsFilter = "all" | "complete" | "missing";
+type CaseType = "all" | "damage" | "applications";
+type Entry = { type: "claim"; claim: Claim; at: string } | { type: "application"; application: ApplicationSummary; at: string };
 const NOTICE: DamageNoticeStatus[] = ["on_time", "late", "missing", "unknown"];
 const NOTICE_COLOURS: Record<DamageNoticeStatus, [string, string]> = {
   on_time: ["#edf5ed", "#2f7a4f"],
@@ -61,9 +67,18 @@ export default function DamageCasesPage() {
   const [query, setQuery] = useState("");
   const [range, setRange] = useState<DayRange>({ from: "", to: "" });
   const [selId, setSelId] = useState<string | null>(null);
+  const [caseType, setCaseType] = useState<CaseType>("all");
+  const [chooser, setChooser] = useState(false);
+  const [appOpen, setAppOpen] = useState<string | null>(null);
+  const [wizardKey, setWizardKey] = useState(0);
+  const ax = useText(APP_TEXT);
 
   useEffect(() => {
-    const sync = () => setSelId(new URLSearchParams(window.location.search).get("id"));
+    const sync = () => {
+      const params = new URLSearchParams(window.location.search);
+      setSelId(params.get("id"));
+      setAppOpen(params.get("application"));
+    };
     sync();
     window.addEventListener("popstate", sync);
     return () => window.removeEventListener("popstate", sync);
@@ -75,11 +90,27 @@ export default function DamageCasesPage() {
     window.scrollTo({ top: 0 });
   };
 
+  const openApplication = (id: string) => {
+    setWizardKey((n) => n + 1);
+    setAppOpen(id);
+    window.history.pushState(null, "", `?application=${id}`);
+  };
+  const closeApplication = useCallback(() => {
+    setAppOpen(null);
+    window.history.pushState(null, "", window.location.pathname);
+  }, []);
+  const appCreated = useCallback((id: string) => window.history.replaceState(null, "", `?application=${id}`), []);
+
   const claims = useQuery({
     queryKey: claimsKey,
     queryFn: () => sdk.http.get<{ claims: Claim[] }>("/api/claims"),
   });
   const list = useMemo(() => claims.data?.claims ?? [], [claims.data]);
+  const applications = useQuery({
+    queryKey: applicationsKey,
+    queryFn: () => sdk.http.get<{ applications: ApplicationSummary[] }>("/api/insurance-applications"),
+  });
+  const appList = useMemo(() => applications.data?.applications ?? [], [applications.data]);
 
   const adopt = (claim: Claim) =>
     client.setQueryData<{ claims: Claim[] }>(claimsKey, (old) => {
@@ -117,8 +148,17 @@ export default function DamageCasesPage() {
         matchesText(query, c.caseNumber, c.item, c.customerName, c.orderReference, c.description, c.caseFile.insurer?.claimNumber, c.caseFile.insurer?.name),
     );
     const count = <V extends string>(pick: (c: Claim) => V, value: V) => list.filter((c) => pick(c) === value).length;
-    return { kpis, rows, count };
-  }, [list, status, source, solution, kind, docs, notice, query, range, tx]);
+    const damageOnly = status !== "all" || source !== "all" || solution !== "all" || kind !== "all" || docs !== "all" || notice !== "all";
+    const apps =
+      caseType === "damage" || damageOnly
+        ? []
+        : appList.filter((a) => inDayRange(a.createdAt, range) && matchesText(query, a.number, a.companyName, a.createdByName));
+    const entries: Entry[] = [
+      ...(caseType === "applications" ? [] : rows.map((claim): Entry => ({ type: "claim", claim, at: claim.createdAt }))),
+      ...apps.map((application): Entry => ({ type: "application", application, at: application.createdAt })),
+    ].sort((a, b) => b.at.localeCompare(a.at));
+    return { kpis, rows, count, entries };
+  }, [list, appList, caseType, status, source, solution, kind, docs, notice, query, range, tx]);
 
   const current = selId && selId !== "new" ? list.find((c) => c.id === selId) ?? null : null;
   const day = (iso: string) => formatDate(iso, locale, { day: "numeric", month: "short", year: "numeric" });
@@ -181,7 +221,7 @@ export default function DamageCasesPage() {
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
             <ExportButton dataset="claims" filters={status === "all" ? {} : { status }} title={tx("title")} fileName="claims" />
             {canWrite ? (
-              <button type="button" className="a-btn" style={{ flex: "none", borderRadius: 6, fontSize: 12 }} onClick={() => select("new")}>
+              <button type="button" className="a-btn" style={{ flex: "none", borderRadius: 6, fontSize: 12 }} onClick={() => setChooser(true)}>
                 <Icon d={ICONS.plus} size={14} width={2.4} />
                 {tx("newCase")}
               </button>
@@ -203,6 +243,16 @@ export default function DamageCasesPage() {
         </div>
 
         <FilterBar>
+          <FilterSelect
+            label={ax("fType")}
+            value={caseType}
+            onChange={setCaseType}
+            options={[
+              { value: "all", label: ax("fTypeAll"), count: list.length + appList.length },
+              { value: "damage", label: ax("fTypeDamage"), count: list.length },
+              { value: "applications", label: ax("fTypeApps"), count: appList.length },
+            ]}
+          />
           <FilterSelect label={tx("fStatus")} value={status} onChange={setStatus} options={[{ value: "all", label: tx("fAll"), count: list.length }, ...STATUSES.map((value) => ({ value, label: tx(`st_${value}`), count: view.count((c) => c.status, value) }))]} />
           <FilterSelect label={tx("fKind")} value={kind} onChange={setKind} options={[{ value: "all", label: tx("fAllKinds") }, ...KINDS.map((value) => ({ value, label: tx(`k_${value}`), count: view.count(kindOf, value) }))]} />
           <FilterSelect label={tx("fSource")} value={source} onChange={setSource} options={[{ value: "all", label: tx("fAllSources") }, ...SOURCES.map((value) => ({ value, label: tx(`src_${value}`), count: view.count((c) => c.source, value) }))]} />
@@ -244,7 +294,12 @@ export default function DamageCasesPage() {
                         </td>
                       </tr>
                     ))
-                  : view.rows.map((c) => {
+                  : view.entries.map((entry) => {
+                      if (entry.type === "application") {
+                        const a = entry.application;
+                        return <ApplicationRow key={a.id} a={a} day={day} ax={ax} locale={locale} onOpen={() => openApplication(a.id)} />;
+                      }
+                      const c = entry.claim;
                       const done = c.assessment.required.length - c.assessment.missing.length;
                       const share = c.assessment.required.length ? done / c.assessment.required.length : 1;
                       return (
@@ -299,11 +354,69 @@ export default function DamageCasesPage() {
               </tbody>
             </table>
           </div>
-          {!claims.isLoading && view.rows.length === 0 ? <p style={{ padding: "36px 12px", textAlign: "center", color: "#737870", fontSize: 13 }}>{tx(list.length > 0 ? "fNone" : "none")}</p> : null}
+          {!claims.isLoading && view.entries.length === 0 ? <p style={{ padding: "36px 12px", textAlign: "center", color: "#737870", fontSize: 13 }}>{tx(list.length + appList.length > 0 ? "fNone" : "none")}</p> : null}
           <style>{`.c-row:hover td{background:#fcfcfa}`}</style>
         </div>
       </section>
+      {chooser ? (
+        <NewCaseChooser
+          onCancel={() => setChooser(false)}
+          onPick={(picked) => {
+            setChooser(false);
+            if (picked === "damage") select("new");
+            else openApplication("new");
+          }}
+        />
+      ) : null}
+      {appOpen ? <ApplicationWizard key={wizardKey} applicationId={appOpen === "new" ? null : appOpen} onClose={closeApplication} onCreated={appCreated} /> : null}
     </AdminShell>
+  );
+}
+
+function ApplicationRow({ a, day, ax, locale, onOpen }: { a: ApplicationSummary; day: (iso: string) => string; ax: ReturnType<typeof useText<typeof APP_TEXT>>; locale: keyof typeof LOCALE_META; onOpen: () => void }) {
+  const done = a.progress.required - a.progress.missing;
+  const share = a.progress.required ? done / a.progress.required : 0;
+  const products = a.products.map((product) => insurance.PRODUCT_OPTIONS.find((option) => option.key === product)?.label[locale] ?? product);
+  return (
+    <tr data-application={a.number} onClick={onOpen} style={{ cursor: "pointer" }} className="c-row">
+      <td style={td}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 3, minWidth: 0 }}>
+          <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <button type="button" onClick={onOpen} style={{ padding: 0, border: 0, background: "transparent", fontWeight: 700, color: "#d71635", fontSize: 12.5 }}>
+              <bdi>{a.number}</bdi>
+            </button>
+            <span style={pill(["#fff1f3", "#d71635"])}>{ax("typeTag")}</span>
+          </span>
+          <span dir="auto" style={{ fontWeight: 600, maxWidth: 280, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", textAlign: "start" }}>
+            {a.companyName || ax("noCompany")}
+          </span>
+          <small style={{ color: "#92958e", fontSize: 11 }}>
+            {day(a.createdAt)}
+            {a.createdByName ? ` · ${a.createdByName}` : ""}
+          </small>
+        </div>
+      </td>
+      <td style={td}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 4, maxWidth: 260 }}>
+          {products.length ? products.map((name) => <span key={name} style={pill(["#f3f4f1", "#4a514d"])}>{name}</span>) : <span style={{ color: "#92958e" }}>—</span>}
+        </div>
+      </td>
+      <td style={td}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 5, width: 110 }}>
+          <span style={{ fontSize: 11.5, fontWeight: 650, color: a.progress.missing ? "#b7122b" : "#2f7a4f" }}>
+            <bdi>{done}/{a.progress.required}</bdi>
+          </span>
+          <span style={{ height: 5, borderRadius: 3, background: "#eef0ea", overflow: "hidden" }}>
+            <span style={{ display: "block", height: "100%", width: `${Math.round(share * 100)}%`, background: share === 1 ? "#3f9a68" : "#d71635" }} />
+          </span>
+        </div>
+      </td>
+      <td style={td}>{a.startDate ? <bdi>{ax("startsOn", { date: insurance.formatDateDE(a.startDate) })}</bdi> : <span style={{ color: "#92958e" }}>—</span>}</td>
+      <td style={{ ...td, textAlign: "end", color: "#92958e" }}>—</td>
+      <td style={td}>
+        <span style={pill(APP_COLOURS[a.status])}>{ax(`st_${a.status}`)}</span>
+      </td>
+    </tr>
   );
 }
 
