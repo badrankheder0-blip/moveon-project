@@ -20,9 +20,10 @@ import {
   consumeQuote,
   incrementDiscountUse,
   loadUsableQuote,
+  reviewReasonsFor,
 } from "../quotes/quotes.service.js";
 import { assertServedAddresses } from "../zones/zones.service.js";
-import { queueMovingQuote } from "./order-quote.js";
+import { queueOrderQuote } from "./order-quote.js";
 import { assertTransition, type OrderStatus } from "./orders.state-machine.js";
 
 const { orders, quotes, teams } = schema;
@@ -152,7 +153,7 @@ export async function createOrder(
     }
 
     const reference = await nextReference(tx);
-    const confirmMove = quote.serviceType === "moving" && quote.breakdown.lines.length > 0;
+    const autoConfirm = quote.breakdown.lines.length > 0 && reviewReasonsFor(quoteInput, quote.breakdown).length === 0;
 
     const [created] = await tx
       .insert(orders)
@@ -160,8 +161,8 @@ export async function createOrder(
         reference,
         userId,
         quoteId: quote.id,
-        status: confirmMove ? "confirmed" : "quoted",
-        confirmedAt: confirmMove ? new Date() : null,
+        status: autoConfirm ? "confirmed" : "quoted",
+        confirmedAt: autoConfirm ? new Date() : null,
         serviceType: quote.serviceType,
         customerType: quote.customerType,
 
@@ -213,7 +214,7 @@ export async function createOrder(
 
     await consumeQuote(tx, quote.id, userId);
     if (team) await setTeamOffer(tx, created.id, team, pickupZone?.name ?? null);
-    if (confirmMove) await queueMovingQuote(tx, created);
+    if (autoConfirm) await queueOrderQuote(tx, created);
 
     if (quoteInput.discountCode) {
       await incrementDiscountUse(tx, quoteInput.discountCode);

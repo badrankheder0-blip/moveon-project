@@ -39,8 +39,8 @@ const PROTOTYPE_RATES: Record<(typeof RATE_KEYS)[number], string> = {
 
 const rates = buildRateCard(Object.entries(PROTOTYPE_RATES).map(([key, value]) => ({ key, value })));
 
-const sofa: CatalogItemRate = { id: "sofa", price: 4500, disposalPrice: 3000, assemblyPrice: 0, disassemblyPrice: 0, volumeM3: 2.5 };
-const wardrobe: CatalogItemRate = { id: "wardrobe", price: 6000, disposalPrice: 4000, assemblyPrice: 0, disassemblyPrice: 0, volumeM3: 2 };
+const sofa: CatalogItemRate = { id: "sofa", name: "Sofa", price: 4500, disposalPrice: 3000, assemblyPrice: 0, disassemblyPrice: 0, volumeM3: 2.5 };
+const wardrobe: CatalogItemRate = { id: "wardrobe", name: "Wardrobe", price: 6000, disposalPrice: 4000, assemblyPrice: 0, disassemblyPrice: 0, volumeM3: 2 };
 const catalog = new Map([
   [sofa.id, sofa],
   [wardrobe.id, wardrobe],
@@ -188,5 +188,17 @@ describe("calculatePrice, version 2 (the booking prototype's model)", () => {
 
   it("leaves a clearance by area to the team", () => {
     expect(() => calculatePrice({ ...move(), serviceType: "disposal" }, { rates, catalog, distanceKm: 0 })).toThrow(PricingError);
+  });
+
+  it("quotes each disposal item from the catalogue and rejects missing disposal prices", () => {
+    const input = { ...move(), serviceType: "disposal", calculationMethod: "items", selectedItems: { sofa: 2, wardrobe: 1 } } as const;
+    const result = calculatePrice(input, { rates, catalog, distanceKm: 0 });
+    expect(result.totalGross).toBe("100.00");
+    expect(result.lines).toEqual([
+      { key: "line.disposal_item", amount: "60.00", params: { name: "Sofa", count: 2 } },
+      { key: "line.disposal_item", amount: "40.00", params: { name: "Wardrobe", count: 1 } },
+    ]);
+    const missing = new Map(catalog).set("sofa", { ...sofa, disposalPrice: 0 });
+    expect(() => calculatePrice(input, { rates, catalog: missing, distanceKm: 0 })).toThrow(/No disposal price/);
   });
 });

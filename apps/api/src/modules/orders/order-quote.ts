@@ -16,8 +16,15 @@ type Order = typeof orders.$inferSelect;
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type QuoteDocument = typeof orderQuoteDocuments.$inferSelect;
 
-export function hasMovingQuote(order: Order): boolean {
-  return order.serviceType === "moving" && Boolean(order.priceBreakdown?.lines.length);
+const TITLES: Record<Order["serviceType"], string> = {
+  moving: "Umzugsangebot",
+  cleaning: "Reinigungsangebot",
+  disposal: "Angebot für Entrümpelung",
+  renovation: "Renovierungsangebot",
+};
+
+export function hasPricedOrderQuote(order: Order): boolean {
+  return Boolean(order.priceBreakdown?.lines.length);
 }
 
 async function renderQuote(order: Order, issuedAt: Date, tx?: Tx) {
@@ -26,10 +33,10 @@ async function renderQuote(order: Order, issuedAt: Date, tx?: Tx) {
     loadPdfBrandLogo(),
   ]);
   const price = priceView(order);
-  const title = `Umzugsangebot ${order.reference}`;
+  const title = TITLES[order.serviceType];
   const { doc, done } = startPdf({
     margins: { top: 42, right: 50, bottom: 96, left: 50 },
-    info: { Title: title, Author: company.name, CreationDate: issuedAt },
+    info: { Title: `${title} ${order.reference}`, Author: company.name, CreationDate: issuedAt },
   });
   registerPdfBrandFonts(doc);
   const left = doc.page.margins.left;
@@ -41,12 +48,12 @@ async function renderQuote(order: Order, issuedAt: Date, tx?: Tx) {
   const dates = [time, dayDe(order.scheduledSecondDate)].filter(Boolean).join("\n");
 
   drawPdfBrandHeader(doc, {
-    logo, companyName: company.name, title: "Umzugsangebot", subtitle: `${order.reference} · ${issued}`,
+    logo, companyName: company.name, title, subtitle: `${order.reference} · ${issued}`,
   });
 
   const details = [
     [["Kontaktperson", order.contactName], ["Termin", dates]],
-    [["Abholung", order.originAddress], ["Zieladresse", order.destinationAddress]],
+    [[order.serviceType === "moving" || order.serviceType === "disposal" ? "Abholung" : "Einsatzort", order.originAddress], ["Zieladresse", order.destinationAddress]],
   ] as const;
   const gutter = 24;
   const colWidth = (width - gutter) / 2;
@@ -142,13 +149,13 @@ function mailSnapshot(order: Order): QuoteDocument["mail"] {
   return { contactName, contactFirstName, contactEmail, locale, scheduledDate, scheduledTime, totalGross, depositAmount };
 }
 
-export async function queueMovingQuote(tx: Tx, order: Order): Promise<void> {
+export async function queueOrderQuote(tx: Tx, order: Order): Promise<void> {
   const now = new Date();
   const file = await renderQuote(order, now, tx);
   await tx.insert(orderQuoteDocuments).values({ orderId: order.id, ...file, mail: mailSnapshot(order), sendAfter: now });
 }
 
-export async function movingQuoteFile(order: Order): Promise<{ filename: string; data: Buffer }> {
+export async function orderQuoteFile(order: Order): Promise<{ filename: string; data: Buffer }> {
   const [saved] = await db
     .select({ filename: orderQuoteDocuments.filename, data: orderQuoteDocuments.data })
     .from(orderQuoteDocuments)
@@ -158,7 +165,7 @@ export async function movingQuoteFile(order: Order): Promise<{ filename: string;
   return saved ?? renderQuote(order, order.createdAt);
 }
 
-export async function sendMovingQuoteAgain(order: Order, context: RequestContext): Promise<boolean> {
+export async function sendOrderQuoteAgain(order: Order, context: RequestContext): Promise<boolean> {
   const file = await renderQuote(order, new Date());
   const sent = await sendQuoteMail(order, { filename: file.filename, content: file.data, contentType: "application/pdf" });
   if (!sent) return false;
@@ -174,7 +181,7 @@ export async function sendMovingQuoteAgain(order: Order, context: RequestContext
 
 const RETRY_DELAY = 15 * 60_000;
 
-export async function deliverMovingQuote(order: Order): Promise<void> {
+export async function deliverOrderQuote(order: Order): Promise<void> {
   if (order.status === "cancelled" || order.status === "completed") return;
   try {
     const now = new Date();
@@ -201,16 +208,16 @@ export async function deliverMovingQuote(order: Order): Promise<void> {
       status: order.status,
     });
   } catch (err) {
-    logger.error({ err, orderId: order.id, reference: order.reference }, "Automatic moving quote could not be sent");
+    logger.error({ err, orderId: order.id, reference: order.reference }, "Automatic order quote could not be sent");
   }
 }
 
-export async function retryMovingQuotes(now: Date): Promise<void> {
+export async function retryOrderQuotes(now: Date): Promise<void> {
   const pending = await db.select({ order: orders })
     .from(orderQuoteDocuments)
     .innerJoin(orders, eq(orders.id, orderQuoteDocuments.orderId))
     .where(and(isNull(orderQuoteDocuments.sentAt), isNotNull(orderQuoteDocuments.sendAfter), lte(orderQuoteDocuments.sendAfter, now), eq(orders.status, "confirmed")))
     .orderBy(orderQuoteDocuments.sendAfter)
     .limit(25);
-  for (const { order } of pending) await deliverMovingQuote(order);
+  for (const { order } of pending) await deliverOrderQuote(order);
 }

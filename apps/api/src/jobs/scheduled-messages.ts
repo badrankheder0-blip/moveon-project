@@ -1,7 +1,7 @@
 import { logger } from "../lib/logger.js";
 import { redis } from "../lib/redis.js";
 import { runScheduledMessages } from "../modules/messages/messages.service.js";
-import { retryMovingQuotes } from "../modules/orders/order-quote.js";
+import { retryOrderQuotes } from "../modules/orders/order-quote.js";
 
 /**
  * The clock behind Customer messages: every enabled message on the
@@ -32,7 +32,7 @@ async function tick(): Promise<void> {
     if (run.reminder || run.reviewRequest || run.paymentReminder || run.notifications) {
       logger.info(run, "Scheduled customer messages sent");
     }
-    await retryMovingQuotes(now);
+    await retryOrderQuotes(now);
   } catch (error) {
     logger.error({ err: error }, "Scheduled customer messages failed");
   }

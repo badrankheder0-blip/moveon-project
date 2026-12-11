@@ -129,6 +129,7 @@ export default function AccountOrderPage() {
   ];
 
   const price = priceLines(order);
+  const downloadableQuote = price.lines.length > 0 && (order.status !== "quoted" || Boolean(order.quoteSentAt));
   const numberTag = dateLocale(locale);
   const fmtParams = (params: Record<string, unknown>) =>
     Object.fromEntries(
@@ -372,7 +373,7 @@ export default function AccountOrderPage() {
         </div>
       </div>
 
-      {upcoming || invoice || (order.serviceType === "moving" && price.lines.length > 0) ? (
+      {upcoming || invoice || downloadableQuote ? (
         <div className="ac-actions">
           {upcoming ? (
             <button
@@ -399,7 +400,7 @@ export default function AccountOrderPage() {
               {tx("downloadInvoice")}
             </a>
           ) : null}
-          {order.serviceType === "moving" && price.lines.length > 0 ? (
+          {downloadableQuote ? (
             <button type="button" className="ac-act" disabled={downloadingQuote} onClick={() => void downloadQuote()}>
               <Icon d={IC.download} size={16} sw={1.9} />
               {tx("downloadQuote")}

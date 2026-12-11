@@ -52,8 +52,8 @@ interface Copy {
 const COPY: Record<Locale, Record<OrderStage, Copy>> = {
   de: {
     offer: {
-      subject: (r) => `Ihr Umzugsangebot ${r}`,
-      heading: "Ihr Umzugsangebot ist da",
+      subject: (r) => `Ihr Angebot ${r}`,
+      heading: "Ihr Angebot ist da",
       intro: "Das Angebot finden Sie als PDF im Anhang und in Ihrem Kundenkonto.",
       button: "Auftrag ansehen",
       labels: { reference: "Referenz", date: "Termin", total: "Gesamtpreis", deposit: "Anzahlung", fee: "Stornogebühr" },
@@ -93,8 +93,8 @@ const COPY: Record<Locale, Record<OrderStage, Copy>> = {
   },
   en: {
     offer: {
-      subject: (r) => `Your moving quote ${r}`,
-      heading: "Your moving quote is ready",
+      subject: (r) => `Your quote ${r}`,
+      heading: "Your quote is ready",
       intro: "Download your quote from the PDF attachment or from your account.",
       button: "View order",
       labels: { reference: "Reference", date: "Date", total: "Total", deposit: "Deposit", fee: "Fee" },
@@ -134,8 +134,8 @@ const COPY: Record<Locale, Record<OrderStage, Copy>> = {
   },
   ar: {
     offer: {
-      subject: (r) => `عرض سعر النقل ${r}`,
-      heading: "عرض سعر النقل جاهز",
+      subject: (r) => `عرض السعر ${r}`,
+      heading: "عرض السعر جاهز",
       intro: "يمكنك تنزيل عرض السعر بصيغة PDF من مرفقات هذا البريد أو من حسابك.",
       button: "عرض الطلب",
       labels: { reference: "رقم الطلب", date: "الموعد", total: "المجموع", deposit: "العربون", fee: "رسوم الإلغاء" },
@@ -175,8 +175,8 @@ const COPY: Record<Locale, Record<OrderStage, Copy>> = {
   },
   tr: {
     offer: {
-      subject: (r) => `Taşınma teklifiniz ${r}`,
-      heading: "Taşınma teklifiniz hazır",
+      subject: (r) => `Teklifiniz ${r}`,
+      heading: "Teklifiniz hazır",
       intro: "Teklifinizi e-posta ekinden veya hesabınızdan PDF olarak indirebilirsiniz.",
       button: "Siparişi görüntüle",
       labels: { reference: "Referans", date: "Tarih", total: "Toplam", deposit: "Ön ödeme", fee: "İptal ücreti" },

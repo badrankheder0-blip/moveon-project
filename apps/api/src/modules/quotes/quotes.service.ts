@@ -132,6 +132,7 @@ async function loadCatalog(
       row.id,
       {
         id: row.id,
+        name: row.name,
         price: parseMoney(row.price),
         disposalPrice: parseMoney(row.disposalPrice),
         assemblyPrice: parseMoney(row.assemblyPrice),
@@ -214,7 +215,7 @@ export interface CreateQuoteResult {
  * Returning the reasons rather than a bare boolean means the operator opening
  * the quote sees what tripped it.
  */
-function reviewReasonsFor(input: QuoteInput, breakdown: PriceBreakdown): string[] {
+export function reviewReasonsFor(input: QuoteInput, breakdown: PriceBreakdown): string[] {
   const reasons: string[] = [];
 
   if (input.calculationMethod === "area" && (input.areaSqm ?? 0) > 200) {

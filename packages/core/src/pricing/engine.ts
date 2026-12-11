@@ -35,6 +35,7 @@ export const VOLUME_PER_SQM = 0.3;
 
 export interface CatalogItemRate {
   id: string;
+  name: string;
   price: Cents;
   disposalPrice: Cents;
   assemblyPrice: Cents;
@@ -286,8 +287,13 @@ function priceDisposal(input: QuoteInput, context: PricingContext, lines: PriceL
   const selected = Object.entries(input.selectedItems ?? {}).filter(([, quantity]) => quantity > 0);
   if (selected.length === 0) throw new PricingError("At least one item must be selected.", "MISSING_ITEMS");
 
-  const amount = sum(selected.map(([id, quantity]) => multiply(requireCatalogItem(context, id).disposalPrice, quantity)));
-  lines.push(line("line.selected_items", amount, { count: selected.length }));
+  for (const [id, count] of selected) {
+    const item = requireCatalogItem(context, id);
+    if (item.disposalPrice <= 0) {
+      throw new PricingError(`No disposal price is set for ${item.name}.`, "INVALID_INPUT");
+    }
+    lines.push(line("line.disposal_item", multiply(item.disposalPrice, count), { name: item.name, count }));
+  }
 }
 
 // ── helpers ────────────────────────────────────────────────────────────────

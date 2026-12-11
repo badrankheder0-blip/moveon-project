@@ -25,7 +25,7 @@ import {
   type CommonFlow,
   type FlowStepConfig,
 } from "@/lib/booking/catalog";
-import { cleaningNotes, commonAnswerLines, movingNotes, orderAnswers, requestJobs } from "@/lib/booking/handover";
+import { cleaningNotes, commonAnswerLines, disposalNotes, movingNotes, orderAnswers, requestJobs } from "@/lib/booking/handover";
 import {
   INITIAL_PLAN,
   PHASES,
@@ -89,7 +89,7 @@ import { joinName, splitName } from "@/lib/name";
 const STORAGE_KEY = "mon.planner.v1";
 
 interface Booked {
-  orders: Array<{ service: "moving" | "cleaning"; reference: string; date: string }>;
+  orders: Array<{ service: ReturnType<typeof pricedJobs>[number]["service"]; reference: string; date: string }>;
   request: string | null;
 }
 
@@ -469,7 +469,7 @@ export function Planner({
         const state = quotes.stateOf(job.id);
         if (state?.status !== "ready") throw new Error("unpriced");
 
-        const slot = job.service === "moving" ? plan.moving.slot : jobsFor(plan, "cleaning").find((entry) => entry.id === job.id)?.slot;
+        const slot = job.service === "moving" ? plan.moving.slot : jobsFor(plan, job.service).find((entry) => entry.id === job.id)?.slot;
         if (!slot?.date || slot.window === null) throw new Error("unscheduled");
 
         // The office's own questions — this service's and everyone's — land in `orders.answers`.
@@ -491,7 +491,7 @@ export function Planner({
               notes:
                 job.service === "moving"
                   ? movingNotes(plan, (room) => roomDisplayName(room, (type) => t(`plan.room.${type}`)))
-                  : cleaningNotes(plan, job.id),
+                  : job.service === "cleaning" ? cleaningNotes(plan, job.id) : disposalNotes(plan, job.id),
               ...(Object.keys(answers).length ? { answers } : {}),
             })
           ).reference;

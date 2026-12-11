@@ -1729,6 +1729,7 @@ export const MESSAGES = {
   // Every special item quoted from now on. The six keys below it stay for the
   // breakdowns already stored against old orders, which still have to render.
   "line.special": { de: "Sonderhandling · {name}", en: "Special handling · {name}", ar: "عناية خاصة · {name}", tr: "Özel taşıma · {name}" },
+  "line.disposal_item": { de: "Entsorgung · {count} × {name}", en: "Disposal · {count} × {name}", ar: "التخلّص من الأغراض · {count} × {name}", tr: "İmha · {count} × {name}" },
   "line.special_piano": { de: "Sonderhandling · Klavier", en: "Special handling · Piano", ar: "عناية خاصة · بيانو", tr: "Özel taşıma · Piyano" },
   "line.special_safe": { de: "Sonderhandling · Tresor", en: "Special handling · Safe", ar: "عناية خاصة · خزنة", tr: "Özel taşıma · Kasa" },
   "line.special_aquarium": { de: "Sonderhandling · Aquarium", en: "Special handling · Aquarium", ar: "عناية خاصة · حوض أسماك", tr: "Özel taşıma · Akvaryum" },
@@ -5278,10 +5279,10 @@ export const MESSAGES = {
     tr: "Çatı penceresi",
   },
   "plan.cleaning.windowsQuote": {
-    de: "Die Fensterreinigung bepreist das Team nach Anzahl, Größe und Zugang – du bekommst das Angebot mit der Bestätigung.",
-    en: "The team prices window cleaning by count, size and access — you’ll get the quote with your confirmation.",
-    ar: "يسعّر الفريق تنظيف النوافذ حسب العدد والحجم وسهولة الوصول — ستحصل على السعر مع التأكيد.",
-    tr: "Ekip pencere temizliğini sayı, boyut ve erişime göre fiyatlar — teklifi onayla birlikte alırsınız.",
+    de: "Der Rechner bepreist Standardfenster und Balkontüren. Groß- und Dachfenster prüft das Team separat.",
+    en: "Standard windows and patio doors are priced in the calculator. The team reviews large and roof windows separately.",
+    ar: "تحسب الحاسبة سعر تنظيف النوافذ العادية وأبواب الشرفات. يراجع الفريق النوافذ الكبيرة ونوافذ السقف بشكل منفصل.",
+    tr: "Standart pencereler ve balkon kapıları hesaplayıcıda fiyatlandırılır. Büyük pencereleri ve çatı pencerelerini ekip ayrıca değerlendirir.",
   },
   "plan.disposal.title": {
     de: "Was sollen wir abholen?",
@@ -5290,11 +5291,15 @@ export const MESSAGES = {
     tr: "Neyi toplayalım?",
   },
   "plan.disposal.sub": {
-    de: "Gib die Mengen an. Was du nicht brauchst, bleibt auf null.",
-    en: "Add the quantities. Leave anything you don’t need at zero.",
-    ar: "أضف الكميات. اترك ما لا تحتاجه عند الصفر.",
-    tr: "Miktarları ekleyin. İhtiyacınız olmayanları sıfırda bırakın.",
+    de: "Wählen Sie die Gegenstände aus dem Katalog und geben Sie deren Anzahl an.",
+    en: "Choose the items from the catalogue and enter how many to collect.",
+    ar: "اختر الأغراض من الكتالوج وحدّد عدد القطع التي تريد التخلّص منها.",
+    tr: "Eşyaları katalogdan seçin ve kaç adet alınacağını belirtin.",
   },
+  "plan.disposal.addItem": { de: "Gegenstand hinzufügen", en: "Add item", ar: "إضافة غرض", tr: "Eşya ekle" },
+  "plan.disposal.chooseItem": { de: "Gegenstand auswählen", en: "Choose an item", ar: "اختر غرضاً", tr: "Eşya seçin" },
+  "plan.disposal.catalogUnavailable": { de: "Der Abholkatalog ist derzeit nicht verfügbar.", en: "The collection catalogue is currently unavailable.", ar: "كتالوج التخلّص من الأغراض غير متاح حالياً.", tr: "Toplama kataloğu şu anda kullanılamıyor." },
+  "plan.disposal.legacyCounts": { de: "In Ihrem Entwurf gespeichert: {items}. Wählen Sie die einzelnen Gegenstände für die Preisberechnung.", en: "Saved in your draft: {items}. Choose the individual items to get a price.", ar: "المحفوظ في مسودتك: {items}. اختر الأغراض بالتحديد ليتم حساب السعر.", tr: "Taslağınızda kayıtlı: {items}. Fiyatı hesaplamak için eşyaları tek tek seçin." },
   "plan.disposal.largeFurniture": {
     de: "Große Möbel",
     en: "Large furniture",
@@ -5350,10 +5355,10 @@ export const MESSAGES = {
     tr: { one: "Toplanacak {count} eşya", other: "Toplanacak {count} eşya" },
   },
   "plan.disposal.quoteNote": {
-    de: "Das Abholangebot bestätigt das Team.",
-    en: "Collection quote confirmed by the team.",
-    ar: "يؤكد الفريق سعر الجمع.",
-    tr: "Toplama teklifini ekip onaylar.",
+    de: "Die Abholkosten fließen in den Gesamtpreis ein.",
+    en: "Collection costs are included in the total.",
+    ar: "تدخل تكلفة التخلّص من الأغراض ضمن السعر الإجمالي.",
+    tr: "Toplama bedeli toplam fiyata dahildir.",
   },
   "plan.disposal.notes": {
     de: "Sonst noch etwas?",

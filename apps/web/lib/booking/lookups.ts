@@ -85,6 +85,7 @@ export interface CatalogEntry {
   /** Decimal strings, as the API returns money. Only compared with zero here. */
   assemblyPrice: string;
   disassemblyPrice: string;
+  disposalPrice: string;
   volumeM3: string | null;
 }
 

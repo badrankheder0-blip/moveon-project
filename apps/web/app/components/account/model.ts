@@ -204,7 +204,7 @@ export function trackOf(order: Trackable, locale: Locale, pending: string, today
     ["trDay", date ? day(date, locale) : "", s === "completed" || (confirmed && Boolean(date) && date! <= today), IC.truck],
     ["trDone", "", s === "completed", IC.homeCheck],
   ];
-  if (order.serviceType === "moving" && confirmed && date && !order.team && s !== "completed") {
+  if (confirmed && date && !order.team && s !== "completed") {
     const crewStep = raw.findIndex(([label]) => label === "trCrew");
     raw.splice(crewStep, 1);
   }

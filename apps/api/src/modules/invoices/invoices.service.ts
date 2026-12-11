@@ -109,6 +109,7 @@ const LINE_DE: Record<string, [label: string, detail?: string]> = {
   "line.base_rate": ["Grundpreis {service}"],
   "line.area": ["Fläche", "{sqm} m²"],
   "line.selected_items": ["Möbel und Gegenstände", "{count} Positionen"],
+  "line.disposal_item": ["Entsorgung · {name}", "{count} Stück"],
   "line.travel": ["Fahrstrecke", "{km} km"],
   "line.travel_long_distance": ["Zuschlag Fernumzug", "{km} km"],
   "line.floor_surcharge": ["Etagenzuschlag", "{floors} Etagen ohne Aufzug"],
@@ -166,7 +167,7 @@ function fillGerman(template: string, params: Record<string, string | number>): 
       return "";
     }
     if (name === "service") return SERVICE_DE[String(value)] ?? String(value);
-    if (name === "code") return String(value);
+    if (name === "code" || name === "name") return String(value);
     return germanNumber(value, name === "rate");
   });
   return missing ? null : text;

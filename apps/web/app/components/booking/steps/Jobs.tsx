@@ -3,11 +3,13 @@
 import { useState, type ReactNode } from "react";
 
 import { useI18n } from "@/lib/i18n/provider";
+import { useFurnitureCatalog } from "@/lib/booking/lookups";
 import {
   CLEAN_WINDOWS,
   DISPOSAL_TYPES,
   RENOVATION_WORK,
   disposalCount,
+  disposalItems,
   jobErrors,
   jobsFor,
   updateJob,
@@ -31,6 +33,8 @@ import {
   describedBy,
   focusRing,
   inputClass,
+  selectClass,
+  selectStyle,
   textButton,
 } from "../ui";
 
@@ -263,54 +267,67 @@ function CleaningForm({ job }: { job: JobRef<"cleaning"> }) {
 
 // ── Junk removal ────────────────────────────────────────────────────────
 
-const DISPOSAL_ICON = {
-  largeFurniture: "sofa",
-  smallFurniture: "chair",
-  largeElectronics: "washer",
-  smallElectronics: "tv",
-} as const;
-
 export function DisposalStep() {
   return <JobShell service="disposal">{(job) => <DisposalForm job={job} />}</JobShell>;
 }
 
 function DisposalForm({ job }: { job: JobRef<"disposal"> }) {
-  const { t } = useI18n();
+  const { t, formatCurrency } = useI18n();
   const { dispatch, fieldRequired } = usePlanner();
+  const catalog = useFurnitureCatalog();
   const error = useJobError(job);
   const details = job.details;
   const notesRequired = fieldRequired("disposal.notes");
+  const items = disposalItems(details);
+  const available = (catalog.data ?? []).filter((entry) => Number(entry.disposalPrice) > 0);
+  const legacyCounts = DISPOSAL_TYPES.filter((kind) => details.counts?.[kind] > 0)
+    .map((kind) => `${t(`plan.disposal.${kind}`)} × ${details.counts[kind]}`);
 
   const patch = (change: Partial<DisposalDetails>) =>
     dispatch({ type: "patch", patch: (current) => updateJob<"disposal">(current, job.id, { details: change }) });
 
+  const setCount = (id: string, name: string, count: number) =>
+    patch({ items: { ...details.items, [id]: { name, count } } });
+
   return (
     <Section title={t("plan.disposal.title")} sub={t("plan.disposal.sub")}>
-      {DISPOSAL_TYPES.map((kind) => {
-        const count = details.counts[kind];
-        return (
-          <div
-            key={kind}
-            className={`flex items-center gap-3 rounded-lg border p-3 ${count > 0 ? "border-brand-red bg-red-50" : "border-border-default"}`}
-          >
-            <span className="text-brand-red">
-              <Icon name={DISPOSAL_ICON[kind]} size={19} />
-            </span>
-            <span className="flex min-w-0 flex-1 flex-col">
-              <span className="text-body-sm font-bold text-text-heading">{t(`plan.disposal.${kind}`)}</span>
-              <span className="text-caption text-text-default">{t(`plan.disposal.${kind}Hint`)}</span>
-            </span>
-            <Counter
-              value={count}
-              max={200}
-              label={t(`plan.disposal.${kind}`)}
-              decreaseLabel={t("plan.decrease", { values: { name: t(`plan.disposal.${kind}`) } })}
-              increaseLabel={t("plan.increase", { values: { name: t(`plan.disposal.${kind}`) } })}
-              onChange={(value) => patch({ counts: { ...details.counts, [kind]: value } })}
-            />
-          </div>
-        );
-      })}
+      {legacyCounts.length > 0 && items.length === 0 ? (
+        <Note tone="warm">{t("plan.disposal.legacyCounts", { values: { items: legacyCounts.join(" · ") } })}</Note>
+      ) : null}
+      <Field id={`${job.id}-item`} label={t("plan.disposal.addItem")}>
+        <select
+          id={`${job.id}-item`}
+          className={selectClass}
+          style={selectStyle}
+          value=""
+          disabled={available.length === 0}
+          onChange={(event) => {
+            const entry = available.find(({ id }) => id === event.target.value);
+            if (entry) setCount(entry.id, entry.name, 1);
+          }}
+        >
+          <option value="" disabled>{t("plan.disposal.chooseItem")}</option>
+          {available.map((entry) => (
+            <option key={entry.id} value={entry.id} disabled={Boolean(details.items?.[entry.id]?.count)}>
+              {entry.name} · {formatCurrency(Number(entry.disposalPrice))}
+            </option>
+          ))}
+        </select>
+      </Field>
+      {catalog.isError || (catalog.isSuccess && available.length === 0) ? <ErrorText>{t("plan.disposal.catalogUnavailable")}</ErrorText> : null}
+      {items.map(([id, item]) => (
+        <div key={id} className="flex items-center gap-3 rounded-lg border border-border-default p-3">
+          <span className="me-auto text-body-sm font-semibold text-text-heading">{item.name}</span>
+          <Counter
+            value={item.count}
+            max={200}
+            label={item.name}
+            decreaseLabel={t("plan.decrease", { values: { name: item.name } })}
+            increaseLabel={t("plan.increase", { values: { name: item.name } })}
+            onChange={(count) => setCount(id, item.name, count)}
+          />
+        </div>
+      ))}
       <ErrorText>{error("counts")}</ErrorText>
 
       <div className="flex flex-wrap items-center justify-between gap-2 text-body-sm">

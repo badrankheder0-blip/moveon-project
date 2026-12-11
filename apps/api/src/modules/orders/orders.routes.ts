@@ -9,8 +9,8 @@ import { validate, validatedParams, validatedQuery } from "../../middleware/vali
 import { eventsFor } from "./orders.state-machine.js";
 import { feedRoom, publishToMany } from "../../realtime/gateway.js";
 import { notifyTeamOffer } from "../crew/team-offers.js";
-import { sendOrderStageMail, sendQuoteMail, stageForStatus } from "./order-mail.js";
-import { deliverMovingQuote, hasMovingQuote, movingQuoteFile, sendMovingQuoteAgain } from "./order-quote.js";
+import { sendOrderStageMail, stageForStatus } from "./order-mail.js";
+import { deliverOrderQuote, hasPricedOrderQuote, orderQuoteFile, sendOrderQuoteAgain } from "./order-quote.js";
 import { calendarVisits } from "./order-day.routes.js";
 import * as ordersAdmin from "./orders.admin.js";
 import * as ordersService from "./orders.service.js";
@@ -59,9 +59,9 @@ ordersRouter.post(
       { id: order.id, reference: order.reference, status: order.status },
     );
 
-    if (order.serviceType === "moving" && order.status === "confirmed") {
+    if (order.status === "confirmed") {
       // The PDF and pending send already committed with the booking.
-      void deliverMovingQuote(order);
+      void deliverOrderQuote(order);
     } else {
       await sendOrderStageMail(order, "submitted");
     }
@@ -76,9 +76,10 @@ ordersRouter.get(
   validate({ params: idParam }),
   asyncHandler(async (req, res) => {
     const order = await ordersService.getOrderById(validatedParams<{ id: string }>(req).id);
-    if (order.userId !== req.user!.id || !hasMovingQuote(order)) throw AppError.notFound("Quote");
+    if (order.userId !== req.user!.id || !hasPricedOrderQuote(order)) throw AppError.notFound("Quote");
+    if (order.status === "quoted" && !(await ordersAdmin.quoteSentAt(order.id))) throw AppError.notFound("Quote");
 
-    const file = await movingQuoteFile(order);
+    const file = await orderQuoteFile(order);
     res.set("Cache-Control", "private, no-store").attachment(file.filename).send(file.data);
   }),
 );
@@ -223,17 +224,15 @@ ordersRouter.post(
     if (order.status === "cancelled" || order.status === "completed") {
       throw AppError.conflict("INVALID_STATE_TRANSITION", `An order that is ${order.status} cannot be quoted again.`);
     }
-    if ((order.priceBreakdown?.lines ?? []).length === 0) {
+    if (!hasPricedOrderQuote(order)) {
       throw AppError.unprocessable("Add at least one price line before sending the quote.");
     }
 
-    const moving = hasMovingQuote(order);
-    const sent = moving ? await sendMovingQuoteAgain(order, contextOf(req)) : await sendQuoteMail(order);
+    const sent = await sendOrderQuoteAgain(order, contextOf(req));
     if (!sent) {
       throw new AppError("SERVICE_UNAVAILABLE", 503, "The quote email could not be sent. Try again in a moment.");
     }
 
-    if (!moving) await ordersAdmin.markQuoteSent(order, contextOf(req));
     res.json(await ordersAdmin.orderDetail(order, true));
   }),
 );

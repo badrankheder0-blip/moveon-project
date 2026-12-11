@@ -406,7 +406,7 @@ function columnsFor(order: Order, answers: Record<string, string | null>): Parti
 // ── Reads ─────────────────────────────────────────────────────────────────
 
 /** When the latest quote email went out, from the audit trail that recorded it. */
-async function quoteSentAt(orderId: string): Promise<string | null> {
+export async function quoteSentAt(orderId: string): Promise<string | null> {
   const [row] = await db
     .select({ at: auditLogs.createdAt })
     .from(auditLogs)
@@ -471,11 +471,9 @@ export async function orderDetail(order: Order, staff: boolean) {
     resolveItems(order.selectedItems),
     // The office's view only: areas and the assignment history.
     staff ? orderRouting(order) : Promise.resolve(null),
-    order.serviceType === "moving"
-      ? db.select({ id: orderQuoteDocuments.id }).from(orderQuoteDocuments)
-          .where(and(eq(orderQuoteDocuments.orderId, order.id), isNull(orderQuoteDocuments.sentAt), isNotNull(orderQuoteDocuments.sendAfter)))
-          .limit(1)
-      : Promise.resolve([]),
+    db.select({ id: orderQuoteDocuments.id }).from(orderQuoteDocuments)
+      .where(and(eq(orderQuoteDocuments.orderId, order.id), isNull(orderQuoteDocuments.sentAt), isNotNull(orderQuoteDocuments.sendAfter)))
+      .limit(1),
   ]);
 
   const { internalNotes, ...rest } = order;
