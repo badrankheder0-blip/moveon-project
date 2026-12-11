@@ -269,10 +269,10 @@ export const LEGAL_CONTENT: ContentSeed[] = [
     tr: "§ 4 İptal",
   }, "text"),
   row(T, "4.body", "§ 4 — body", 17, {
-    de: "Bis 5 Werktage vor dem vereinbarten Termin ist die Stornierung kostenfrei. Danach können anteilige Kosten für bereits reservierte Kapazitäten anfallen.",
-    en: "Cancellation is free of charge up to 5 working days before the agreed date. After that, a proportionate charge may apply for capacity already reserved.",
-    ar: "الإلغاء مجاني حتى 5 أيام عمل قبل الموعد المتّفق عليه. وبعد ذلك قد تُفرض تكاليف نسبية عن الطاقة المحجوزة.",
-    tr: "Kararlaştırılan tarihten 5 iş günü öncesine kadar iptal ücretsizdir. Sonrasında, ayrılmış kapasite için orantılı bir ücret doğabilir.",
+    de: "Sie können mit mindestens 48 Stunden Vorlauf vor Beginn der Leistung kostenlos stornieren. Bei einer Stornierung mit weniger als 48 Stunden Vorlauf kann eine Pauschale von 50 € anfallen. Es steht Ihnen ausdrücklich frei, nachzuweisen, dass kein oder ein wesentlich geringerer Schaden entstanden ist. Gesetzliche Widerrufsrechte bleiben unberührt.",
+    en: "You can cancel free of charge at least 48 hours before the service starts. If you cancel with less notice, a flat fee of €50 may apply. You may show that no loss occurred or that the actual loss was substantially lower. Statutory rights of withdrawal remain unaffected.",
+    ar: "يمكنك الإلغاء مجاناً قبل بدء الخدمة بـ48 ساعة على الأقل. إذا ألغيت في وقت أقرب إلى الموعد، فقد تُفرض رسوم قدرها 50 يورو. يحق لك إثبات أن الشركة لم تتكبّد أي خسارة أو أن خسارتها الفعلية أقل من المبلغ بكثير. ويظل حق العدول المقرّر قانوناً سارياً.",
+    tr: "Hizmetin başlangıcına en az 48 saat kala ücretsiz iptal edebilirsiniz. Daha kısa süre kala iptalde 50 € sabit ücret uygulanabilir. Hiç zarar oluşmadığını veya gerçek zararın önemli ölçüde daha düşük olduğunu kanıtlayabilirsiniz. Yasal cayma hakları saklıdır.",
   }),
   row(T, "5.title", "§ 5 — title", 18, {
     de: "§ 5 Haftung",

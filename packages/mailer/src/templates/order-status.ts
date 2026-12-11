@@ -12,7 +12,7 @@ import { renderHtml, renderText, type LayoutBlock, type LayoutInput } from "./la
  * us, and telling them their order is "quoted" describes our bookkeeping rather
  * than their situation.
  */
-export type OrderStage = "submitted" | "confirmed" | "completed" | "cancelled";
+export type OrderStage = "submitted" | "offer" | "confirmed" | "completed" | "cancelled";
 
 export interface OrderStatusPayload {
   stage: OrderStage;
@@ -51,6 +51,13 @@ interface Copy {
 
 const COPY: Record<Locale, Record<OrderStage, Copy>> = {
   de: {
+    offer: {
+      subject: (r) => `Ihr Umzugsangebot ${r}`,
+      heading: "Ihr Umzugsangebot ist da",
+      intro: "Das Angebot finden Sie als PDF im Anhang und in Ihrem Kundenkonto.",
+      button: "Auftrag ansehen",
+      labels: { reference: "Referenz", date: "Termin", total: "Gesamtpreis", deposit: "Anzahlung", fee: "Stornogebühr" },
+    },
     submitted: {
       subject: (r) => `Anfrage ${r} erhalten`,
       heading: "Wir haben Ihre Anfrage erhalten",
@@ -85,6 +92,13 @@ const COPY: Record<Locale, Record<OrderStage, Copy>> = {
     },
   },
   en: {
+    offer: {
+      subject: (r) => `Your moving quote ${r}`,
+      heading: "Your moving quote is ready",
+      intro: "Download your quote from the PDF attachment or from your account.",
+      button: "View order",
+      labels: { reference: "Reference", date: "Date", total: "Total", deposit: "Deposit", fee: "Fee" },
+    },
     submitted: {
       subject: (r) => `Request ${r} received`,
       heading: "We've received your request",
@@ -119,6 +133,13 @@ const COPY: Record<Locale, Record<OrderStage, Copy>> = {
     },
   },
   ar: {
+    offer: {
+      subject: (r) => `عرض سعر النقل ${r}`,
+      heading: "عرض سعر النقل جاهز",
+      intro: "يمكنك تنزيل عرض السعر بصيغة PDF من مرفقات هذا البريد أو من حسابك.",
+      button: "عرض الطلب",
+      labels: { reference: "رقم الطلب", date: "الموعد", total: "المجموع", deposit: "العربون", fee: "رسوم الإلغاء" },
+    },
     submitted: {
       subject: (r) => `استلمنا طلبك ${r}`,
       heading: "استلمنا طلبك",
@@ -153,6 +174,13 @@ const COPY: Record<Locale, Record<OrderStage, Copy>> = {
     },
   },
   tr: {
+    offer: {
+      subject: (r) => `Taşınma teklifiniz ${r}`,
+      heading: "Taşınma teklifiniz hazır",
+      intro: "Teklifinizi e-posta ekinden veya hesabınızdan PDF olarak indirebilirsiniz.",
+      button: "Siparişi görüntüle",
+      labels: { reference: "Referans", date: "Tarih", total: "Toplam", deposit: "Ön ödeme", fee: "İptal ücreti" },
+    },
     submitted: {
       subject: (r) => `${r} talebiniz alındı`,
       heading: "Talebinizi aldık",

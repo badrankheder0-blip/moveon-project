@@ -68,33 +68,29 @@ export const KNOWLEDGE: KnowledgeSeed[] = [
         keywords: ["storno", "stornierung", "stornieren", "absagen", "abbrechen", "kündigen", "gebühr", "rücktritt"],
         question: "Bis wann kann ich kostenlos stornieren?",
         answer:
-          "Bis 12 Stunden vor dem Termin ist die Stornierung kostenlos. Danach werden der " +
-          "Grundpreis sowie eine Bearbeitungsgebühr von 3 % einbehalten. Stornieren kannst " +
-          "du selbst unter „Meine Aufträge“ — die genaue Gebühr wird dir dabei angezeigt.",
+          "Ab 48 Stunden Vorlauf ist die Stornierung kostenlos. Bei weniger als 48 Stunden beträgt die Stornogebühr 50 €. " +
+          "Sie sehen den Betrag unter „Meine Aufträge“, bevor Sie die Stornierung bestätigen.",
       },
       en: {
         keywords: ["cancel", "cancellation", "cancelling", "call off", "fee", "withdraw", "refund"],
         question: "Until when can I cancel free of charge?",
         answer:
-          "Cancellation is free until 12 hours before the appointment. After that the base " +
-          "rate plus a 3% handling fee is retained. You can cancel yourself under " +
-          "\"My Orders\", and the exact fee is shown to you before you confirm.",
+          "Cancellation is free with at least 48 hours’ notice. With less notice, the cancellation fee is €50. " +
+          "You’ll see the amount in My Orders before you confirm.",
       },
       ar: {
         keywords: ["الغاء", "إلغاء", "الغي", "ألغي", "رسوم", "تراجع", "استرداد", "كنسل"],
         question: "حتى متى يمكنني الإلغاء مجانًا؟",
         answer:
-          "الإلغاء مجاني حتى 12 ساعة قبل الموعد. بعد ذلك يُحتجز السعر الأساسي إضافةً إلى " +
-          "رسوم معالجة بنسبة 3٪. يمكنك الإلغاء بنفسك من «طلباتي»، وسيُعرض لك المبلغ الدقيق " +
-          "قبل التأكيد.",
+          "الإلغاء مجاني قبل الموعد بـ48 ساعة على الأقل. إذا بقي أقل من 48 ساعة، فرسوم الإلغاء 50 يورو. " +
+          "بيظهر لك المبلغ في «طلباتي» قبل تأكيد الإلغاء.",
       },
       tr: {
         keywords: ["iptal", "iptal etmek", "vazgeç", "ücret", "iade"],
         question: "Ne zamana kadar ücretsiz iptal edebilirim?",
         answer:
-          "İptal, randevudan 12 saat öncesine kadar ücretsizdir. Sonrasında taban ücret ve " +
-          "%3 işlem ücreti tahsil edilir. İptali \"Siparişlerim\" bölümünden kendiniz " +
-          "yapabilirsiniz; kesin tutar onaylamadan önce gösterilir.",
+          "Randevuya en az 48 saat kala iptal ücretsizdir. Daha kısa sürede iptal ücreti 50 €’dur. " +
+          "Onaylamadan önce tutarı Siparişlerim bölümünde görürsünüz.",
       },
     },
   },

@@ -171,7 +171,9 @@ export function DayPanel({ date, canEditDay, onDay, onClose }: { date: string; c
       document.body.style.overflow = overflow;
     };
   }, []);
-  useEffect(() => body.current?.scrollTo({ top: 0 }), [date]);
+  useEffect(() => {
+    body.current?.scrollTo({ top: 0 });
+  }, [date]);
 
   const title = new Date(`${date}T12:00:00`).toLocaleDateString(loc, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
   const orders = day.data?.orders ?? [];

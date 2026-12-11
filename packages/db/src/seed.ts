@@ -166,8 +166,7 @@ const FAQ: ReadonlyArray<{
     category: "booking",
     question: "Bis wann kann ich kostenlos stornieren?",
     answer:
-      "Bis 12 Stunden vor dem Termin ist die Stornierung kostenlos. Danach werden der " +
-      "Grundpreis sowie eine Bearbeitungsgebühr von 3 % einbehalten.",
+      "Ab 48 Stunden Vorlauf ist die Stornierung kostenlos. Bei weniger als 48 Stunden beträgt die Stornogebühr 50 €.",
   },
   {
     locale: "de",

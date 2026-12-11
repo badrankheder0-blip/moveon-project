@@ -19,6 +19,7 @@ const locale = z.enum(["de", "en", "ar", "tr"]).default("de");
 export const registerSchema = z.object({
   email,
   password,
+  customerType: z.enum(["private", "business"]),
   fullName: z.string().trim().min(2, "Please provide your name.").max(120),
   /** The halves of `fullName` when the form asked for them apart. */
   firstName: z.string().trim().min(1).max(60).optional(),

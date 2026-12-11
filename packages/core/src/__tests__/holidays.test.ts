@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { easterSunday, publicHolidaysNRW } from "../holidays.js";
+import { easterSunday, publicHolidayOn, publicHolidaysNRW } from "../holidays.js";
 
 /**
  * The legacy app hardcoded eleven dates for 2026 only, so every 2027 holiday
@@ -53,4 +53,27 @@ describe("NRW public holidays", () => {
     const dates = publicHolidaysNRW(2028).map((h) => h.date);
     expect([...dates].sort()).toEqual(dates);
   });
+});
+
+describe("booking date lookup", () => {
+  it.each([
+    "2026-01-01",
+    "2026-04-03",
+    "2026-04-06",
+    "2026-05-01",
+    "2026-05-14",
+    "2026-05-25",
+    "2026-10-03",
+    "2026-12-25",
+    "2026-12-26",
+    "2027-01-01",
+    "2027-03-26",
+  ])("recognizes %s as a public holiday", (date) => {
+    expect(publicHolidayOn(date)?.date).toBe(date);
+  });
+
+  it.each(["2026-12-24", "2027-03-25", "", "9999-01-01"])(
+    "returns no holiday for %j",
+    (date) => expect(publicHolidayOn(date)).toBeUndefined(),
+  );
 });

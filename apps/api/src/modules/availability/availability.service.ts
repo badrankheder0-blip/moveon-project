@@ -5,6 +5,7 @@ import {
   compare,
   firstDayOfMonth,
   lastDayOfMonth,
+  publicHolidayOn,
   publicHolidaysBetween,
   toCalendarDate,
   weekday,
@@ -90,6 +91,14 @@ export async function getMonthAvailability(year: number, month: number): Promise
   return classifyRange(from, to, rules, snapshot);
 }
 
+/** Public holidays are closed for direct bookings and dates proposed to the office. */
+export function assertNotPublicHoliday(day: string): void {
+  const holiday = publicHolidayOn(day);
+  if (holiday) {
+    throw AppError.conflict("SLOT_TAKEN", "That date is a public holiday.", { day, reason: holiday.name });
+  }
+}
+
 /**
  * Re-checks, inside the caller's transaction, that every day of a booking is
  * still open. Throws `409 SLOT_TAKEN` with the reason when one is shut.
@@ -113,11 +122,11 @@ export async function assertDaysOpen(
   }
 
   for (const day of ordered) {
-    const holiday = publicHolidaysBetween(day, day).get(day);
-    if (weekday(day) === rules.closedWeekday || holiday) {
+    assertNotPublicHoliday(day);
+    if (weekday(day) === rules.closedWeekday) {
       throw AppError.conflict("SLOT_TAKEN", "That date is not available.", {
         day,
-        reason: holiday ? holiday.name : "closed",
+        reason: "closed",
       });
     }
 

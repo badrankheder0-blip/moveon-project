@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 
+import { AccountTypeFields } from "@/app/components/account/AccountTypeFields";
 import { ApiError, useApi } from "@/lib/api";
 import { useI18n } from "@/lib/i18n/provider";
-import { PAY_METHODS } from "@/lib/booking/plan";
+import { PAY_METHODS, isBusiness, type CustomerType } from "@/lib/booking/plan";
 import { usePlanner } from "../context";
 import {
   Checkbox,
@@ -44,9 +45,10 @@ function nameOr(contact: { firstName: string; lastName: string }, fullName: stri
 export function AuthPanel({ intro }: { intro?: string }) {
   const { t, locale } = useI18n();
   const { user, signIn, signUp, signOut } = useApi();
-  const { dispatch } = usePlanner();
+  const { plan, dispatch } = usePlanner();
   const [mode, setMode] = useState<"signup" | "signin">("signup");
   const [form, setForm] = useState({ firstName: "", lastName: "", email: "", phone: "", password: "", confirm: "" });
+  const [customerType, setCustomerType] = useState<CustomerType | "">("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -73,6 +75,8 @@ export function AuthPanel({ intro }: { intro?: string }) {
     event.preventDefault();
     setError("");
 
+    if (mode === "signup" && !customerType) return setError(t("plan.error.accountTypeRequired"));
+    if (mode === "signup" && customerType !== plan.customerType) return setError(t("plan.error.accountTypeMismatch"));
     if (mode === "signup") {
       if (!form.firstName.trim()) return setError(t("plan.error.firstName"));
       if (!form.lastName.trim()) return setError(t("plan.error.lastName"));
@@ -84,10 +88,11 @@ export function AuthPanel({ intro }: { intro?: string }) {
 
     try {
       const signed =
-        mode === "signup"
+        mode === "signup" && customerType
           ? await signUp({
               email: form.email.trim(),
               password: form.password,
+              customerType,
               fullName: joinName(form.firstName, form.lastName),
               firstName: form.firstName.trim(),
               lastName: form.lastName.trim(),
@@ -98,7 +103,7 @@ export function AuthPanel({ intro }: { intro?: string }) {
 
       dispatch({
         type: "patch",
-        patch: (current) => ({
+        patch: (current) => isBusiness(current) ? {} : ({
           contact: {
             ...nameOr(current.contact, signed.fullName),
             email: signed.email,
@@ -147,6 +152,7 @@ export function AuthPanel({ intro }: { intro?: string }) {
         ))}
       </div>
 
+      {mode === "signup" ? <AccountTypeFields value={customerType} onChange={(type) => { setCustomerType(type); setError(""); }} /> : null}
       <div className="grid gap-4 md:grid-cols-2">
         {mode === "signup" ? (
           <>
@@ -205,6 +211,9 @@ export function BusinessAccountStep() {
   const { user } = useApi();
   const phoneRequired = fieldRequired("account.phone");
   const phoneError = errors.companyPhone ? t(errors.companyPhone) : undefined;
+  const emailError = errors.email ? t(errors.email) : undefined;
+  const setContact = (patch: Partial<typeof plan.contact>) =>
+    dispatch({ type: "patch", patch: (current) => ({ contact: { ...current.contact, ...patch } }) });
 
   return (
     <div className="flex flex-col gap-5">
@@ -229,6 +238,40 @@ export function BusinessAccountStep() {
             {...describedBy("company-name", errors.company)}
           />
         </Field>
+      </Section>
+
+      <Section title={t("plan.business.contactTitle")}>
+        <div className="grid gap-4 md:grid-cols-2">
+          {(["firstName", "lastName"] as const).map((key) => {
+            const id = `company-${key}`;
+            const error = errors[key] ? t(errors[key]!) : undefined;
+            return (
+              <Field key={id} id={id} label={fieldLabel(`account.${key}`, t(`plan.contact.${key}`))} required error={error}>
+                <input
+                  id={id}
+                  autoComplete={key === "firstName" ? "given-name" : "family-name"}
+                  maxLength={60}
+                  className={inputClass}
+                  value={plan.contact[key]}
+                  onChange={(event) => setContact({ [key]: event.target.value })}
+                  {...describedBy(id, error)}
+                />
+              </Field>
+            );
+          })}
+        </div>
+        <Field id="company-email" label={fieldLabel("account.email", t("plan.contact.email"))} required error={emailError}>
+          <input
+            id="company-email"
+            type="email"
+            dir="ltr"
+            autoComplete="email"
+            className={inputClass}
+            value={plan.contact.email}
+            onChange={(event) => setContact({ email: event.target.value })}
+            {...describedBy("company-email", emailError)}
+          />
+        </Field>
         {fieldShown("account.phone") ? (
           <Field
             id="company-phone"
@@ -244,7 +287,7 @@ export function BusinessAccountStep() {
               autoComplete="tel"
               className={inputClass}
               value={plan.contact.phone}
-              onChange={(event) => dispatch({ type: "patch", patch: (current) => ({ contact: { ...current.contact, phone: event.target.value } }) })}
+              onChange={(event) => setContact({ phone: event.target.value })}
               {...describedBy("company-phone", phoneError)}
             />
           </Field>

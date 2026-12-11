@@ -64,7 +64,7 @@ console.log("3. anonymous socket    :", refused);
 const email = `rt-${Date.now()}@test.de`;
 const customer = await api("/api/auth/register", {
   method: "POST",
-  body: { email, password: "a-long-enough-password", fullName: "Realtime Kunde" },
+  body: { email, password: "a-long-enough-password", fullName: "Realtime Kunde", customerType: "private" },
 });
 
 const quote = await api("/api/quotes", {

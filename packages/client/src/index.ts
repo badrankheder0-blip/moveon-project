@@ -7,6 +7,7 @@ export type {
   AuthUser,
   CreateUserInput,
   CreateUserResult,
+  CustomerType,
   ListOrdersQuery,
   ListUsersQuery,
   ManagedUser,

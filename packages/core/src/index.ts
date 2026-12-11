@@ -1,6 +1,7 @@
 export type * from "./domain-types.js";
 export { WINDOW_TYPES } from "./domain-types.js";
 export * from "./calendar-date.js";
+export * from "./booking-cancellation.js";
 export * from "./holidays.js";
 export * from "./money.js";
 export * from "./locale.js";

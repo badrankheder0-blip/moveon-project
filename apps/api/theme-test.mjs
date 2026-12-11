@@ -34,7 +34,7 @@ console.log("1. signed in as admin\n");
 const email = `theme-${Date.now()}@test.de`;
 const customer = await api("/api/auth/register", {
   method: "POST",
-  body: { email, password: "a-long-enough-password", fullName: "Theme Test" },
+  body: { email, password: "a-long-enough-password", fullName: "Theme Test", customerType: "private" },
 });
 
 const refused = await fetch(`${API}/api/site/settings/color.brand`, {

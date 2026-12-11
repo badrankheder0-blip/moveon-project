@@ -1,11 +1,13 @@
 "use client";
 
 import { PASSWORD_MIN_LENGTH } from "@mon/core";
+import type { CustomerType } from "@mon/client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 
 import { AuError, AuField, AuSubmit, AuthCard, FIELD_ICON, nextDestination, useCarriedQuery } from "@/app/components/account/AuthCard";
+import { AccountTypeFields } from "@/app/components/account/AccountTypeFields";
 import { TermsDialog, type TermsDoc } from "@/app/components/account/TermsDialog";
 import { Icon } from "@/app/components/account/Icon";
 import { IC } from "@/app/components/account/model";
@@ -33,6 +35,7 @@ export default function SignupPage() {
   const query = useCarriedQuery();
 
   const [form, setForm] = useState({ first: "", last: "", email: "", email2: "", pass: "", pass2: "" });
+  const [customerType, setCustomerType] = useState<CustomerType | "">("");
   const [doc, setDoc] = useState<TermsDoc | null>(null);
   const [terms, setTerms] = useState(false);
   const [error, setError] = useState("");
@@ -49,6 +52,7 @@ export default function SignupPage() {
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    if (!customerType) return setError(tx("signupAccountType"));
     const first = form.first.trim();
     const last = form.last.trim();
     const name = `${first} ${last}`;
@@ -81,6 +85,7 @@ export default function SignupPage() {
         lastName: last,
         email,
         password: form.pass,
+        customerType,
         locale,
         ...(quoteId ? { quoteId } : {}),
       });
@@ -108,6 +113,7 @@ export default function SignupPage() {
 
   return (
     <AuthCard tab="signup" title={tx("signupTitle")} sub={tx("signupSub")} onSubmit={(event) => void submit(event)} busy={busy}>
+      <AccountTypeFields value={customerType} onChange={(type) => { setCustomerType(type); setError(""); }} />
       <div className="au-pair">
         <AuField label={tx("fFirstName")} icon={FIELD_ICON.name} type="text" dir="auto" autoComplete="given-name" value={form.first} onChange={(event) => set("first")(event.target.value)} />
         <AuField label={tx("fLastName")} icon={FIELD_ICON.name} type="text" dir="auto" autoComplete="family-name" value={form.last} onChange={(event) => set("last")(event.target.value)} />

@@ -27,7 +27,7 @@ async function api(path, { method = "GET", body, token } = {}) {
 const email = `poll-${Date.now()}@test.de`;
 const auth = await api("/api/auth/register", {
   method: "POST",
-  body: { email, password: "a-long-enough-password", fullName: "Poll Test" },
+  body: { email, password: "a-long-enough-password", fullName: "Poll Test", customerType: "private" },
 });
 
 const quote = await api("/api/quotes", {

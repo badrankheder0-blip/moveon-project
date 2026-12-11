@@ -64,9 +64,7 @@ export const users = pgTable(
     // squared and shrunk (the API checks the bytes and the size).
     avatar: text("avatar"),
     profileAddress: jsonb("profile_address").$type<ProfileAddress>(),
-    // Private person or company, as the profile sets it. A company keeps its
-    // name and tax number (Steuernummer or USt-IdNr.) here; a private account
-    // has both null.
+    // Private person or company, selected at registration.
     customerType: customerTypeEnum("customer_type").notNull().default("private"),
     companyName: text("company_name"),
     taxNumber: text("tax_number"),

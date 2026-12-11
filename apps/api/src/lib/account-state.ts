@@ -13,6 +13,7 @@ import { db, schema } from "@mon/db";
 
 export interface AccountAccess {
   role: Role;
+  customerType: typeof schema.users.$inferSelect.customerType;
   /**
    * The pages a "Selected pages" member was given, or null when the role
    * decides on its own (owners, full admins, customers, and members created
@@ -44,6 +45,7 @@ export async function effectiveAccess(userId: string): Promise<AccountAccess | n
   const [row] = await db
     .select({
       role: schema.users.role,
+      customerType: schema.users.customerType,
       status: schema.users.status,
       pagePermissions: schema.users.pagePermissions,
     })
@@ -65,6 +67,7 @@ export async function effectiveAccess(userId: string): Promise<AccountAccess | n
 
   return {
     role: row.role,
+    customerType: row.customerType,
     pagePermissions,
     permissions: effectivePermissions(row.role, pagePermissions),
   };

@@ -109,6 +109,7 @@ export interface OrderDetail {
   totalGross: string;
   depositAmount: string;
   paidAmount: string;
+  cancellationFee: string | null;
   discountCode: string | null;
   notes: string | null;
   locale: string;

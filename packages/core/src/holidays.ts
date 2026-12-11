@@ -76,6 +76,13 @@ export function publicHolidaysNRW(year: number): Holiday[] {
   return holidays.sort((left, right) => (left.date < right.date ? -1 : 1));
 }
 
+/** The NRW public holiday on an ISO day, if any. */
+export function publicHolidayOn(day: string): Holiday | undefined {
+  const year = Number(day.slice(0, 4));
+  if (!isSupportedYear(year)) return undefined;
+  return publicHolidaysNRW(year).find((holiday) => holiday.date === day);
+}
+
 /**
  * The NRW holidays between two days, inclusive, by day. Availability adds
  * these to the blocked days itself, so a holiday is closed in any year
@@ -103,7 +110,11 @@ export function publicHolidaysForRange(fromYear: number, toYear: number): Holida
 }
 
 function assertSupportedYear(year: number): void {
-  if (!Number.isInteger(year) || year < 1900 || year > 2200) {
+  if (!isSupportedYear(year)) {
     throw new RangeError(`Year out of supported range (1900-2200): ${year}`);
   }
+}
+
+function isSupportedYear(year: number): boolean {
+  return Number.isInteger(year) && year >= 1900 && year <= 2200;
 }

@@ -157,6 +157,7 @@ interface ApiContextValue extends AuthState {
   signUp: (input: {
     email: string;
     password: string;
+    customerType: AuthUser["customerType"];
     fullName: string;
     firstName?: string;
     lastName?: string;

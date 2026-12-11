@@ -1,4 +1,4 @@
-import type { QuoteInput } from "@mon/core";
+import { publicHolidayOn, type QuoteInput } from "@mon/core";
 
 import {
   answerProblem,
@@ -1103,6 +1103,9 @@ export function validateStep(plan: Plan, step: StepId, context: ValidationContex
     case "account":
       if (!context.signedIn) errors.auth = "plan.error.businessSignIn";
       if (!plan.company.trim()) errors.company = "plan.error.company";
+      if (!plan.contact.firstName.trim()) errors.firstName = "plan.error.firstName";
+      if (!plan.contact.lastName.trim()) errors.lastName = "plan.error.lastName";
+      if (!EMAIL.test(plan.contact.email.trim())) errors.email = "plan.error.email";
       if (required("account.phone") && plan.contact.phone.replace(/\D/g, "").length < 6) errors.companyPhone = "plan.error.phone";
       break;
 
@@ -1200,6 +1203,7 @@ export function validateStep(plan: Plan, step: StepId, context: ValidationContex
       const today = todayIso();
       for (const task of scheduleTasks(plan)) {
         if (!task.slot.date || task.slot.date <= today) errors[`date.${task.id}`] = "plan.error.date";
+        else if (publicHolidayOn(task.slot.date)) errors[`date.${task.id}`] = "plan.error.publicHoliday";
         else if (task.slot.window === null) errors[`window.${task.id}`] = "plan.error.window";
       }
 

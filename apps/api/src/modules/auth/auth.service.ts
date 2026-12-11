@@ -33,6 +33,7 @@ export interface AuthResult {
     fullName: string;
     role: UserRole;
     locale: string;
+    customerType: typeof users.$inferSelect.customerType;
     /** What the screens may offer: the role's grants, or a member's pages'. */
     permissions: readonly Permission[];
     /** A "Selected pages" member's pages; null when the role decides. */
@@ -43,6 +44,7 @@ export interface AuthResult {
 export interface RegisterInput {
   email: string;
   password: string;
+  customerType: typeof users.$inferSelect.customerType;
   fullName: string;
   firstName?: string | undefined;
   lastName?: string | undefined;
@@ -74,6 +76,7 @@ export async function register(
       lastName: input.lastName?.trim() || null,
       phone: input.phone?.trim() ?? null,
       locale: input.locale ?? "de",
+      customerType: input.customerType,
       role: "customer",
     })
     .returning();
@@ -355,6 +358,7 @@ async function issueSession(
       fullName: user.fullName,
       role: user.role,
       locale: user.locale,
+      customerType: user.customerType,
       permissions: effectivePermissions(user.role, pagePermissions),
       pagePermissions,
     },
@@ -420,6 +424,7 @@ export async function getProfile(userId: string) {
       phone: users.phone,
       role: users.role,
       locale: users.locale,
+      customerType: users.customerType,
       pagePermissions: users.pagePermissions,
     })
     .from(users)

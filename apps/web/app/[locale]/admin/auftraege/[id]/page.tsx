@@ -171,7 +171,7 @@ export default function OrderDetailPage() {
 
 function Detail({ id, detail }: { id: string; detail: UseQueryResult<OrderDetail> }) {
   const { sdk, can } = useApi();
-  const { locale } = useI18n();
+  const { locale, t } = useI18n();
   const tx = useText(TEXT);
   const px = useText(PRICE_TEXT);
   const sx = useText(SERVICE_TEXT);
@@ -552,6 +552,11 @@ function Detail({ id, detail }: { id: string; detail: UseQueryResult<OrderDetail
           ) : null}
 
           <PricePanel order={order} editable={canWrite} onSave={saveLines} />
+          {order.status === "cancelled" && Number(order.cancellationFee) > 0 ? (
+            <p style={{ ...card, padding: "14px 20px", fontSize: 13 }}>
+              {t("orders.cancellationFee", { values: { amount: money(order.cancellationFee) } })}
+            </p>
+          ) : null}
 
           <div style={{ ...card, padding: "18px 20px", display: "flex", flexDirection: "column", gap: 10 }}>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>

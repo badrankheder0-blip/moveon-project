@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 
+import { assertBookingAccountType } from "../../lib/booking-account.js";
 import { asyncHandler } from "../../middleware/error-handler.js";
 import { optionalAuth } from "../../middleware/require-auth.js";
 import { hasPermission } from "../../middleware/require-permission.js";
@@ -24,6 +25,7 @@ quotesRouter.post(
   validate({ body: createQuoteSchema }),
   asyncHandler(async (req, res) => {
     const { input } = req.body;
+    if (req.user?.role === "customer") assertBookingAccountType(req.user.customerType, input.customerType);
 
     // Distance is resolved server-side. The client cannot assert a shorter
     // trip to lower the price.

@@ -21,35 +21,31 @@ const LANGS = [
 
 /** The photo's side in pixels once squared: sharp at the sidebar's and the profile's sizes. */
 const AVATAR_SIDE = 256;
+const AVATAR_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
 /**
  * The chosen picture, cropped to its centre square and shrunk to a JPEG data
  * URL, so the API stores a few dozen KB whatever the camera made.
  */
-function squarePhoto(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const url = URL.createObjectURL(file);
+async function squarePhoto(file: File): Promise<string> {
+  const url = URL.createObjectURL(file);
+  try {
     const img = new Image();
-    img.onload = () => {
-      URL.revokeObjectURL(url);
-      const side = Math.min(img.naturalWidth, img.naturalHeight);
-      if (!side) return reject(new Error("empty"));
-      const canvas = document.createElement("canvas");
-      canvas.width = AVATAR_SIDE;
-      canvas.height = AVATAR_SIDE;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) return reject(new Error("canvas"));
-      ctx.fillStyle = "#ffffff";
-      ctx.fillRect(0, 0, AVATAR_SIDE, AVATAR_SIDE);
-      ctx.drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, AVATAR_SIDE, AVATAR_SIDE);
-      resolve(canvas.toDataURL("image/jpeg", 0.86));
-    };
-    img.onerror = () => {
-      URL.revokeObjectURL(url);
-      reject(new Error("decode"));
-    };
     img.src = url;
-  });
+    await img.decode();
+    const side = Math.min(img.naturalWidth, img.naturalHeight);
+    const canvas = document.createElement("canvas");
+    canvas.width = AVATAR_SIDE;
+    canvas.height = AVATAR_SIDE;
+    const ctx = canvas.getContext("2d");
+    if (!side || !ctx) throw new Error("Could not crop the profile photo");
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, AVATAR_SIDE, AVATAR_SIDE);
+    ctx.drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, AVATAR_SIDE, AVATAR_SIDE);
+    return canvas.toDataURL("image/jpeg", 0.86);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }
 
 interface PersonalForm {
@@ -101,7 +97,7 @@ export default function AccountProfilePage() {
 
   const [pf, setPf] = useState<PersonalForm | null>(null);
   const [photoBusy, setPhotoBusy] = useState(false);
-  const [photoErr, setPhotoErr] = useState("");
+  const [photoFeedback, setPhotoFeedback] = useState<{ text: string; error?: boolean } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [pfErr, setPfErr] = useState("");
   const [pfBusy, setPfBusy] = useState(false);
@@ -113,33 +109,27 @@ export default function AccountProfilePage() {
     if (profile.data && !pf) setPf(formOf(profile.data, locale));
   }, [profile.data, pf, locale]);
 
-  function keep(updated: Profile) {
-    queryClient.setQueryData(accountKeys.profile, (previous: Profile | undefined) => (previous ? { ...previous, ...updated } : updated));
-  }
-
-  async function savePhoto(avatar: string | null) {
+  async function savePhoto(file: File | null) {
     setPhotoBusy(true);
-    setPhotoErr("");
+    setPhotoFeedback(null);
     try {
-      keep(await sdk.http.patch<Profile>("/api/users/me", { avatar }));
-      say(tx(avatar ? "pfPhotoSaved" : "pfPhotoRemoved"));
+      if (file && !(file.type ? AVATAR_TYPES.includes(file.type) : /\.(jpe?g|png|webp)$/i.test(file.name))) {
+        setPhotoFeedback({ text: tx("pfPhotoErr"), error: true });
+        return;
+      }
+      const avatar = file ? await squarePhoto(file) : null;
+      const updated = await sdk.http.patch<Profile>("/api/users/me", { avatar });
+      const queryKey = accountKeys.profile(updated.id);
+      await queryClient.cancelQueries({ queryKey });
+      queryClient.setQueryData(queryKey, (previous: Profile | undefined) =>
+        previous ? { ...previous, avatar: updated.avatar } : updated,
+      );
+      setPhotoFeedback({ text: tx(file ? "pfPhotoSaved" : "pfPhotoRemoved") });
     } catch {
-      setPhotoErr(avatar ? tx("pfPhotoErr") : tx("errGeneric"));
+      setPhotoFeedback({ text: tx(file ? "pfPhotoErr" : "errGeneric"), error: true });
     } finally {
       setPhotoBusy(false);
     }
-  }
-
-  async function pickPhoto(file: File | undefined) {
-    if (!file) return;
-    if (!/^image\//.test(file.type)) return setPhotoErr(tx("pfPhotoErr"));
-    let photo: string;
-    try {
-      photo = await squarePhoto(file);
-    } catch {
-      return setPhotoErr(tx("pfPhotoErr"));
-    }
-    await savePhoto(photo);
   }
 
   async function savePersonal() {
@@ -154,7 +144,6 @@ export default function AccountProfilePage() {
     const business = pf.type === "business";
     const company = pf.company.trim();
     const taxNo = pf.taxNo.trim();
-    if (business && (!company || !taxNo)) return setPfErr(tx("pfCompanyErr"));
     setPfBusy(true);
     setPfErr("");
     try {
@@ -163,11 +152,12 @@ export default function AccountProfilePage() {
         lastName: last,
         phone: phone ? phone : null,
         profileAddress: filled ? address : null,
-        customerType: pf.type,
-        ...(business ? { companyName: company, taxNumber: taxNo } : {}),
+        ...(business ? { companyName: company || null, taxNumber: taxNo || null } : {}),
         ...(isLocale(pf.lang) ? { locale: pf.lang } : {}),
       });
-      keep(updated);
+      queryClient.setQueryData(accountKeys.profile(updated.id), (previous: Profile | undefined) =>
+        previous ? { ...previous, ...updated, avatar: previous.avatar } : updated,
+      );
       await refreshUser();
       if (isLocale(pf.lang) && pf.lang !== locale) {
         // The page reloads in the new language; the message waits for it.
@@ -241,7 +231,7 @@ export default function AccountProfilePage() {
           <b className="ac-panel-title">{tx("pfPersonal")}</b>
           <small>{tx("pfPersonalSub")}</small>
         </div>
-        <div className="ac-pf-photo is-wide">
+        <div id="profile-photo" className="ac-pf-photo is-wide">
           <span className="ac-pf-av" aria-hidden="true">
             {profile.data?.avatar ? (
               // eslint-disable-next-line @next/next/no-img-element
@@ -263,29 +253,25 @@ export default function AccountProfilePage() {
               ) : null}
             </span>
             <small>{tx("pfPhotoHint")}</small>
-            {photoErr ? <small className="ac-err">{photoErr}</small> : null}
+            <small role="status" className={photoFeedback?.error ? "ac-err" : undefined}>
+              {photoBusy ? tx("pfPhotoSaving") : photoFeedback?.text}
+            </small>
           </span>
           <input
             ref={fileRef}
             type="file"
-            accept="image/jpeg,image/png,image/webp"
+            accept={AVATAR_TYPES.join(",")}
             hidden
             onChange={(event) => {
               const file = event.target.files?.[0];
               event.target.value = "";
-              void pickPhoto(file);
+              if (file) void savePhoto(file);
             }}
           />
         </div>
         <div className="ac-fl is-wide">
-          <span id="pf-type">{tx("pfType")}</span>
-          <div className="ac-seg" role="group" aria-labelledby="pf-type" style={{ alignSelf: "flex-start" }}>
-            {(["private", "business"] as const).map((type) => (
-              <button key={type} type="button" aria-pressed={pf.type === type} onClick={() => setPf({ ...pf, type })}>
-                {tx(type === "private" ? "pfPrivate" : "pfBusiness")}
-              </button>
-            ))}
-          </div>
+          <span>{tx("pfType")}</span>
+          <b>{tx(pf.type === "private" ? "pfPrivate" : "pfBusiness")}</b>
         </div>
         {pf.type === "business" ? (
           <>

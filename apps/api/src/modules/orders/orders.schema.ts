@@ -28,6 +28,11 @@ export const changeStatusSchema = z.object({
   reason: z.string().trim().max(500).optional(),
 });
 
+export const cancelOrderSchema = z.object({
+  reason: z.string().trim().max(500).optional(),
+  acceptedFee: z.string().regex(/^\d{1,10}\.\d{2}$/).optional(),
+});
+
 const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Expected YYYY-MM-DD.");
 
 /** The dashboard's filters, shared by the list and its export. */

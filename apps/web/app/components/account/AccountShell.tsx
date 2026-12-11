@@ -132,13 +132,15 @@ export function AccountShell({ children }: { children: ReactNode }) {
       <section className="ac" data-screen-label="My account">
         <aside className="ac-aside">
           <div className="ac-who">
-            {profile.data?.avatar ? (
-              // A data URL the profile saved; next/image has nothing to optimise here.
-              // eslint-disable-next-line @next/next/no-img-element
-              <img className="ac-ini is-photo" src={profile.data.avatar} alt="" />
-            ) : (
-              <span className="ac-ini">{initials(name)}</span>
-            )}
+            <Link className="ac-avatar-link" href={`${base}/profil#profile-photo`} aria-label={tx("pfPhotoEdit")}>
+              {profile.data?.avatar ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img className="ac-ini is-photo" src={profile.data.avatar} alt="" />
+              ) : (
+                <span className="ac-ini" aria-hidden="true">{initials(name)}</span>
+              )}
+              <span className="ac-avatar-icon"><Icon d={IC.camera} size={12} /></span>
+            </Link>
             <span className="ac-who-t">
               <b>{name}</b>
               <small>{user.email}</small>

@@ -24,13 +24,13 @@ const CUSTOMER_CARDS: Array<{ type: CustomerType; image: string; fallback: strin
  * words are the Booking site screen's (`welcome.<type>.*`), the catalogue's
  * where the office left a slot empty.
  */
-export function CustomerTypeCards({ onPick }: { onPick: (type: CustomerType) => void }) {
+export function CustomerTypeCards({ allowedType, onPick }: { allowedType?: CustomerType | undefined; onPick: (type: CustomerType) => void }) {
   const { t } = useI18n();
   const { plan, images } = usePlanner();
 
   return (
     <div className="grid gap-6 md:grid-cols-2">
-      {CUSTOMER_CARDS.map((card) => {
+      {CUSTOMER_CARDS.filter((card) => !allowedType || card.type === allowedType).map((card) => {
         const selected = plan.customerType === card.type;
         const copy = (part: string) => plannerCopy(images, `welcome.${card.type}.${part}`, t(`plan.welcome.${card.type}.${part}`));
 

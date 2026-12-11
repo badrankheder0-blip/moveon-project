@@ -180,7 +180,9 @@ export interface Step {
 
 /** The detail the tracker reads. The list rows carry less, so most are optional. */
 export type Trackable = Pick<OrderSummary, "status" | "createdAt" | "scheduledDate"> & {
+  serviceType?: OrderSummary["serviceType"];
   quoteSentAt?: string | null;
+  quoteDeliveryPending?: boolean;
   confirmedAt?: string | null;
   team?: { name: string } | null;
 };
@@ -192,15 +194,20 @@ export type Trackable = Pick<OrderSummary, "status" | "createdAt" | "scheduledDa
 export function trackOf(order: Trackable, locale: Locale, pending: string, today = todayIso()): Step[] {
   const s = order.status;
   const confirmed = s === "confirmed" || s === "completed";
+  const quoteSent = Boolean(order.quoteSentAt) || (confirmed && !order.quoteDeliveryPending);
   const date = order.scheduledDate;
   const raw: [AcKey, string, boolean, string][] = [
     ["trReceived", day(order.createdAt, locale), true, IC.inbox],
-    ["trQuote", order.quoteSentAt ? day(order.quoteSentAt, locale) : confirmed ? "" : pending, Boolean(order.quoteSentAt) || confirmed, IC.euro],
+    ["trQuote", order.quoteSentAt ? day(order.quoteSentAt, locale) : quoteSent ? "" : pending, quoteSent, IC.euro],
     ["trConfirmed", order.confirmedAt ? day(order.confirmedAt, locale) : "", confirmed, IC.calCheck],
     ["trCrew", order.team?.name ?? "", Boolean(order.team) || s === "completed", IC.users],
     ["trDay", date ? day(date, locale) : "", s === "completed" || (confirmed && Boolean(date) && date! <= today), IC.truck],
     ["trDone", "", s === "completed", IC.homeCheck],
   ];
+  if (order.serviceType === "moving" && confirmed && date && !order.team && s !== "completed") {
+    const crewStep = raw.findIndex(([label]) => label === "trCrew");
+    raw.splice(crewStep, 1);
+  }
   const cancelled = s === "cancelled";
   const current = cancelled ? -1 : raw.findIndex((step) => !step[2]);
   return raw.map(([label, sub, isDone, icon], i) => {
@@ -244,6 +251,7 @@ export interface AccountOrder extends OrderDetail {
   team: { id: string; name: string } | null;
   dateRequests?: DateRequest[];
   quoteSentAt?: string | null;
+  quoteDeliveryPending?: boolean;
   price?: PriceView;
   answers?: Record<string, { value: string; byTeam?: boolean }> | null;
 }

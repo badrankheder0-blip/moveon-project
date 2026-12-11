@@ -7,6 +7,8 @@ import { db, schema } from "@mon/db";
 import type { QuoteLine } from "@mon/db/schema";
 import { and, eq, like, or, sql } from "drizzle-orm";
 
+import { assertBookingAccountType } from "../../lib/booking-account.js";
+import { AppError } from "../../lib/errors.js";
 import { setTeamOffer } from "../crew/team-offers.js";
 import type { ZoneRow } from "../zones/zones.service.js";
 
@@ -99,8 +101,8 @@ export function guessService(text: string): OrderService {
  * company's own keys (`company.*`) taking precedence over the website's brand
  * and contact details when they are set.
  */
-export async function companyDetails() {
-  const rows = await db
+export async function companyDetails(executor: Tx | typeof db = db) {
+  const rows = await executor
     .select({ key: siteSettings.key, value: siteSettings.value })
     .from(siteSettings)
     .where(or(like(siteSettings.key, "brand.%"), like(siteSettings.key, "contact.%"), like(siteSettings.key, "company.%")));
@@ -129,17 +131,21 @@ export async function companyDetails() {
 /**
  * The customer account an accepted quote's order belongs to.
  *
- * Orders always have an owner. A customer who already has an account gets the
- * order in it; otherwise an account is opened for their email with a password
- * nobody knows, which they take over by signing in with a code or resetting it.
+ * A signed-in website request keeps its original owner. Staff quotes without
+ * an account link use the contact email, creating a customer account if needed.
  */
 async function customerFor(tx: Tx, quote: SalesQuoteRow, email: string, locale: string): Promise<string> {
   const [existing] = await tx
-    .select({ id: users.id })
+    .select({ id: users.id, customerType: users.customerType, role: users.role })
     .from(users)
-    .where(sql`lower(${users.email}) = ${email}`)
+    .where(quote.customerUserId ? eq(users.id, quote.customerUserId) : sql`lower(${users.email}) = ${email}`)
+    .for("share")
     .limit(1);
-  if (existing) return existing.id;
+  if (existing) {
+    if (existing.role !== "customer") throw AppError.unprocessable("The quote needs a customer account.");
+    assertBookingAccountType(existing.customerType, quote.customerType);
+    return existing.id;
+  }
 
   const [created] = await tx
     .insert(users)
@@ -148,6 +154,7 @@ async function customerFor(tx: Tx, quote: SalesQuoteRow, email: string, locale: 
       passwordHash: await hashPassword(randomBytes(32).toString("base64url")),
       fullName: quote.customerName.trim() || quote.company?.trim() || email,
       phone: quote.customerPhone ?? null,
+      customerType: quote.customerType,
       role: "customer",
       locale,
     })

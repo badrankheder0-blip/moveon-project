@@ -5,7 +5,9 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 
 import type { PriceBreakdown, QuoteInput } from "@mon/core";
+import type { CustomerType } from "@mon/client";
 
+import { AccountTypeFields } from "@/app/components/account/AccountTypeFields";
 import { ApiError, useApi } from "@/lib/api";
 import { useI18n } from "@/lib/i18n/provider";
 import { CalcHeader, primaryButton, QuoteSummary } from "./CalcChrome";
@@ -109,6 +111,7 @@ export function BookingConfirmation() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [customerType, setCustomerType] = useState<CustomerType | "">("");
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
 
@@ -174,6 +177,8 @@ export function BookingConfirmation() {
     if (!(caught instanceof ApiError)) return t("error.generic");
 
     switch (caught.code) {
+      case "ACCOUNT_TYPE_MISMATCH":
+        return t("plan.error.accountTypeMismatch");
       case "EMAIL_TAKEN":
         return (
           <>
@@ -224,6 +229,9 @@ export function BookingConfirmation() {
 
     if (!quote || !scheduledDate) return;
 
+    const bookingAccountType = user?.customerType ?? customerType;
+    if (!bookingAccountType) return setError(t("plan.error.accountTypeRequired"));
+    if (bookingAccountType !== quote.customerType) return setError(t("plan.error.accountTypeMismatch"));
     if (!consent) {
       setError(t("calc.confirm.consentRequired"));
       return;
@@ -244,6 +252,7 @@ export function BookingConfirmation() {
         await signUp({
           email: email.trim(),
           password,
+          customerType: bookingAccountType,
           fullName: joinName(firstName, lastName),
           firstName: firstName.trim(),
           lastName: lastName.trim(),
@@ -396,6 +405,7 @@ export function BookingConfirmation() {
                 noValidate
                 className="flex flex-col gap-6 rounded-xl border border-border-subtle bg-surface-card p-6 sm:p-8"
               >
+                {!user ? <AccountTypeFields value={customerType} onChange={(type) => { setCustomerType(type); setError(null); }} /> : null}
                 <div className="grid gap-4 sm:grid-cols-2">
                   <TextField
                     id="booking-first-name"

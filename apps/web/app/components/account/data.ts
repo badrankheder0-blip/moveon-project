@@ -19,12 +19,34 @@ export const accountKeys = {
   invoices: ["invoices", "mine"] as const,
   claims: ["account", "claims"] as const,
   reviews: ["reviews", "mine"] as const,
-  profile: ["account", "profile"] as const,
+  profile: (userId?: string) => ["account", "profile", userId] as const,
 };
 
 /** The customer's bookings, newest first, kept current. */
 export function useMyOrders() {
   return useLiveOrders({ limit: 100 });
+}
+
+export interface MyBookingRequest {
+  id: string;
+  reference: string;
+  number: string;
+  status: "request" | "visit" | "sent" | "accepted" | "declined";
+  company: string | null;
+  visitDate: string | null;
+  createdAt: string;
+  orderId: string | null;
+  totalGross: string | null;
+}
+
+export function useMyBookingRequests() {
+  const { sdk, user } = useApi();
+  return useQuery({
+    queryKey: ["account", "booking-requests", user?.id],
+    queryFn: () => sdk.http.get<{ items: MyBookingRequest[] }>("/api/requests/mine"),
+    enabled: Boolean(user),
+    refetchInterval: 30_000,
+  });
 }
 
 export function useMyNotifications() {
@@ -130,7 +152,7 @@ export interface SavedAddress {
 export function useProfile() {
   const { sdk, user } = useApi();
   return useQuery({
-    queryKey: accountKeys.profile,
+    queryKey: accountKeys.profile(user?.id),
     queryFn: () => sdk.http.get<Profile>("/api/users/me"),
     enabled: Boolean(user),
   });

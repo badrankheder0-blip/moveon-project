@@ -64,6 +64,8 @@ COPY --from=build --chown=api:nodejs /app/package.json ./package.json
 COPY --from=build --chown=api:nodejs /app/apps/api/dist ./apps/api/dist
 COPY --from=build --chown=api:nodejs /app/apps/api/node_modules ./apps/api/node_modules
 COPY --from=build --chown=api:nodejs /app/apps/api/package.json ./apps/api/package.json
+COPY --from=build --chown=api:nodejs /app/apps/api/assets/quote-fonts ./apps/api/assets/quote-fonts
+COPY --chown=api:nodejs apps/web/public/images/brand/logo-lockup.png ./apps/web/public/images/brand/logo-lockup.png
 COPY --from=build --chown=api:nodejs /app/packages ./packages
 
 USER api

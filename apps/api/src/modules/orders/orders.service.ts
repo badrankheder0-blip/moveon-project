@@ -1,6 +1,7 @@
 import { env } from "@mon/config";
 import {
   addDays,
+  bookingCancellationTerms,
   requiresSecondDay,
   toCalendarDate,
   toInstant,
@@ -10,6 +11,7 @@ import { db, schema } from "@mon/db";
 import { and, asc, desc, eq, gte, ilike, inArray, lte, or, sql, type SQL } from "drizzle-orm";
 
 import { AppError } from "../../lib/errors.js";
+import { assertBookingAccountType } from "../../lib/booking-account.js";
 import { setTeamOffer } from "../crew/team-offers.js";
 import { recordAudit, type AuditActor } from "../audit/audit.service.js";
 import { assertDaysOpen } from "../availability/availability.service.js";
@@ -20,6 +22,7 @@ import {
   loadUsableQuote,
 } from "../quotes/quotes.service.js";
 import { assertServedAddresses } from "../zones/zones.service.js";
+import { queueMovingQuote } from "./order-quote.js";
 import { assertTransition, type OrderStatus } from "./orders.state-machine.js";
 
 const { orders, quotes, teams } = schema;
@@ -102,6 +105,14 @@ export async function createOrder(
 
   return db.transaction(async (tx) => {
     const quote = await loadUsableQuote(tx, input.quoteId, userId);
+    const [account] = await tx
+      .select({ customerType: schema.users.customerType })
+      .from(schema.users)
+      .where(eq(schema.users.id, userId))
+      .for("share")
+      .limit(1);
+    if (!account) throw AppError.unauthenticated();
+    assertBookingAccountType(account.customerType, quote.customerType);
     const quoteInput = quote.input;
 
     // Guards against the quote having changed between the check and the lock.
@@ -141,6 +152,7 @@ export async function createOrder(
     }
 
     const reference = await nextReference(tx);
+    const confirmMove = quote.serviceType === "moving" && quote.breakdown.lines.length > 0;
 
     const [created] = await tx
       .insert(orders)
@@ -148,7 +160,8 @@ export async function createOrder(
         reference,
         userId,
         quoteId: quote.id,
-        status: "quoted",
+        status: confirmMove ? "confirmed" : "quoted",
+        confirmedAt: confirmMove ? new Date() : null,
         serviceType: quote.serviceType,
         customerType: quote.customerType,
 
@@ -200,6 +213,7 @@ export async function createOrder(
 
     await consumeQuote(tx, quote.id, userId);
     if (team) await setTeamOffer(tx, created.id, team, pickupZone?.name ?? null);
+    if (confirmMove) await queueMovingQuote(tx, created);
 
     if (quoteInput.discountCode) {
       await incrementDiscountUse(tx, quoteInput.discountCode);
@@ -242,7 +256,7 @@ export async function createOrder(
 export async function changeStatus(
   orderId: string,
   nextStatus: OrderStatus,
-  context: RequestContext & { reason?: string | undefined },
+  context: RequestContext & { reason?: string | undefined; customerCancellation?: { acceptedFee?: string | undefined } },
 ) {
   return db.transaction(async (tx) => {
     const [order] = await tx
@@ -268,9 +282,13 @@ export async function changeStatus(
     if (nextStatus === "completed") patch.completedAt = now;
 
     if (nextStatus === "cancelled") {
+      const fee = context.customerCancellation ? customerCancellationFee(order, now) : "0.00";
+      if (context.customerCancellation && (context.customerCancellation.acceptedFee ?? "0.00") !== fee) {
+        throw AppError.conflict("CANCELLATION_FEE_CHANGED", "Confirm the current cancellation fee before cancelling.", { fee });
+      }
       patch.cancelledAt = now;
       patch.cancellationReason = context.reason ?? null;
-      patch.cancellationFee = calculateCancellationFee(order);
+      patch.cancellationFee = fee;
     }
 
     const [updated] = await tx
@@ -286,7 +304,10 @@ export async function changeStatus(
         entityType: "order",
         entityId: orderId,
         entityLabel: order.reference,
-        changes: { status: { from: order.status, to: nextStatus } },
+        changes: {
+          status: { from: order.status, to: nextStatus },
+          ...(nextStatus === "cancelled" ? { cancellationFee: { from: order.cancellationFee, to: updated!.cancellationFee } } : {}),
+        },
         ipAddress: context.ipAddress,
         requestId: context.requestId,
       },
@@ -575,34 +596,15 @@ function assertLeadTimeRespected(date: CalendarDate, time: string): void {
   }
 }
 
-/**
- * Cancellation fee per the published terms: free until 12 hours before the
- * job, after which the base rate plus a 3% handling fee is retained.
- *
- * Implemented here rather than restated in the assistant prompt and the terms
- * page, which is how those three drifted apart in the legacy app.
- */
-const FREE_CANCELLATION_WINDOW_HOURS = 12;
-const HANDLING_FEE_PERCENT = 3;
+export function previewCustomerCancellation(order: typeof orders.$inferSelect) {
+  assertTransition(order.status, "cancelled");
+  return { fee: customerCancellationFee(order, new Date()) };
+}
 
-function calculateCancellationFee(order: typeof orders.$inferSelect): string | null {
-  if (!order.scheduledDate) return null;
-
-  const startsAt = toInstant(
-    toCalendarDate(order.scheduledDate),
-    order.scheduledTime ?? "09:00",
-    env.BUSINESS_TIMEZONE,
-  );
-
-  const hoursUntil = (startsAt.getTime() - Date.now()) / 3_600_000;
-
-  if (hoursUntil >= FREE_CANCELLATION_WINDOW_HOURS) {
-    return "0.00";
+function customerCancellationFee(order: typeof orders.$inferSelect, now: Date): string {
+  const terms = bookingCancellationTerms(order.scheduledDate, order.scheduledTime, env.BUSINESS_TIMEZONE, now);
+  if (terms.started) {
+    throw AppError.conflict("CANCELLATION_WINDOW_CLOSED", "The appointment has already started.");
   }
-
-  const baseLine = order.priceBreakdown.lines.find((line) => line.key === "line.base_rate");
-  const base = Number.parseFloat(baseLine?.amount ?? "0");
-  const handling = (Number.parseFloat(order.totalGross) * HANDLING_FEE_PERCENT) / 100;
-
-  return (Math.round((base + handling) * 100) / 100).toFixed(2);
+  return terms.fee;
 }

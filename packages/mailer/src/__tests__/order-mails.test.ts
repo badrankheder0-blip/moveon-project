@@ -14,11 +14,17 @@ const order = {
 
 describe("order status emails", () => {
   it("carries the reference in the subject at every stage", () => {
-    for (const stage of ["submitted", "confirmed", "completed", "cancelled"] as const) {
+    for (const stage of ["submitted", "offer", "confirmed", "completed", "cancelled"] as const) {
       const mail = renderTemplate("order-status", { ...order, stage }, "de");
       expect(mail.subject).toContain("UP-2026-000142");
       expect(mail.text).toContain("UP-2026-000142");
     }
+  });
+
+  it.each(["de", "en", "ar", "tr"] as const)("mentions the attached offer PDF in %s", (locale) => {
+    const mail = renderTemplate("order-status", { ...order, stage: "offer" }, locale);
+    expect(mail.text).toContain("PDF");
+    expect(mail.html).toContain(order.url);
   });
 
   it("describes a new order as received, not as 'quoted'", () => {

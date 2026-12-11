@@ -27,9 +27,12 @@ export type ErrorCode =
   | "NOT_FOUND"
   // 409
   | "CONFLICT"
+  | "ACCOUNT_TYPE_MISMATCH"
   | "EMAIL_TAKEN"
   | "SLOT_TAKEN"
   | "INVALID_STATE_TRANSITION"
+  | "CANCELLATION_FEE_CHANGED"
+  | "CANCELLATION_WINDOW_CLOSED"
   | "QUOTE_EXPIRED"
   | "QUOTE_ALREADY_USED"
   // 413, 415 — an upload that is too big, or not a file type the site serves

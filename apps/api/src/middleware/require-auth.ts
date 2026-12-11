@@ -45,6 +45,7 @@ declare global {
       user?: {
         id: string;
         role: UserRole;
+        customerType: "private" | "business";
         email: string;
         sessionId: string;
       };
@@ -117,6 +118,7 @@ export async function requireAuth(
     req.user = {
       id: claims.sub,
       role: access.role,
+      customerType: access.customerType,
       email: claims.email,
       sessionId: claims.sid,
     };
@@ -160,6 +162,7 @@ export async function optionalAuth(
       req.user = {
         id: claims.sub,
         role: access.role,
+        customerType: access.customerType,
         email: claims.email,
         sessionId: claims.sid,
       };

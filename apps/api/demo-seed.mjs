@@ -31,7 +31,7 @@ let auth;
 try {
   auth = await api("/api/auth/register", {
     method: "POST",
-    body: { email, password, fullName: "Marcus Vance", phone: "+49 176 1234567" },
+    body: { email, password, fullName: "Marcus Vance", phone: "+49 176 1234567", customerType: "private" },
   });
   console.log("created customer:", email);
 } catch {

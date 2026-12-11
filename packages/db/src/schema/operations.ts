@@ -124,12 +124,20 @@ export const salesQuotes = pgTable(
     declinedAt: timestamp("declined_at", { withTimezone: true }),
     /** The booking an accepted quote became. */
     orderId: uuid("order_id").references(() => orders.id, { onDelete: "set null" }),
+    /** The signed-in customer who submitted the website request. */
+    customerUserId: uuid("customer_user_id").references(() => users.id, { onDelete: "set null" }),
+    /** The public ANF reference the website shows on submission. */
+    requestReference: text("request_reference"),
     leadId: uuid("lead_id").references(() => leads.id, { onDelete: "set null" }),
     createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [uniqueIndex("sales_quotes_number_idx").on(table.number), index("sales_quotes_status_idx").on(table.status)],
+  (table) => [
+    uniqueIndex("sales_quotes_number_idx").on(table.number),
+    index("sales_quotes_status_idx").on(table.status),
+    index("sales_quotes_customer_user_created_idx").on(table.customerUserId, table.createdAt),
+  ],
 );
 
 const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => "bytea" });
@@ -277,6 +285,28 @@ export const orderFiles = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [index("order_files_order_idx").on(table.orderId)],
+);
+
+/** PDF snapshots of offers, kept separately from the office's editable files. */
+export const orderQuoteDocuments = pgTable(
+  "order_quote_documents",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orderId: uuid("order_id").notNull().references(() => orders.id, { onDelete: "cascade" }),
+    filename: text("filename").notNull(),
+    data: bytea("data").notNull(),
+    mail: jsonb("mail").$type<Pick<typeof orders.$inferSelect,
+      "contactName" | "contactFirstName" | "contactEmail" | "locale" | "scheduledDate" | "scheduledTime" | "totalGross" | "depositAmount"
+    >>().notNull(),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    /** Set for automatic offers. A worker moves it forward when claiming a send. */
+    sendAfter: timestamp("send_after", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("order_quote_documents_order_idx").on(table.orderId, table.createdAt),
+    index("order_quote_documents_pending_idx").on(table.sendAfter).where(sql`${table.sentAt} is null and ${table.sendAfter} is not null`),
+  ],
 );
 
 /** The last invoice and quote number issued per year, kept gap-free. */

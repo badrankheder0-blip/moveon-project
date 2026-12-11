@@ -1,19 +1,21 @@
 import { randomInt } from "node:crypto";
 
 import { db, schema } from "@mon/db";
-import { eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { Router } from "express";
 import { z } from "zod";
 
 import { AppError } from "../../lib/errors.js";
+import { assertBookingAccountType } from "../../lib/booking-account.js";
 import { logger } from "../../lib/logger.js";
 import { mailer } from "../../lib/mailer.js";
 import { asyncHandler } from "../../middleware/error-handler.js";
 import { requestRateLimit } from "../../middleware/rate-limit.js";
-import { optionalAuth } from "../../middleware/require-auth.js";
+import { optionalAuth, requireAuth } from "../../middleware/require-auth.js";
 import { validate } from "../../middleware/validate.js";
 import { recordAudit } from "../audit/audit.service.js";
-import { businessDay, defaultVatRate, guessService, nextQuoteNumber } from "../sales-quotes/sales-quotes.service.js";
+import { assertNotPublicHoliday } from "../availability/availability.service.js";
+import { businessDay, defaultVatRate, guessService, nextQuoteNumber, quoteTotals } from "../sales-quotes/sales-quotes.service.js";
 import { assertServedAddresses } from "../zones/zones.service.js";
 import { nameParts } from "../../lib/names.js";
 
@@ -66,6 +68,11 @@ const requestBody = z.object({
     .min(1)
     .max(12),
   notes: z.string().trim().max(4000).optional(),
+}).superRefine((body, ctx) => {
+  if (body.customerType !== "business") return;
+  const contact = nameParts({ first: body.contactFirstName, last: body.contactLastName, full: body.contactName });
+  if (!contact.first) ctx.addIssue({ code: "custom", path: ["contactFirstName"], message: "Enter the first name of the company contact." });
+  if (!contact.last) ctx.addIssue({ code: "custom", path: ["contactLastName"], message: "Enter the last name of the company contact." });
 });
 
 type RequestBody = z.infer<typeof requestBody>;
@@ -78,6 +85,43 @@ const SERVICE_NAME: Record<BuiltinJob, string> = {
   disposal: "Entrümpelung",
   visit: "Besichtigung (Geschäftskunde)",
 };
+
+/** Website requests belong to the signed-in account, regardless of the contact email. */
+requestsRouter.get(
+  "/mine",
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const { salesQuotes, orders } = schema;
+    const userId = req.user!.id;
+    const rows = await db.select({
+      id: salesQuotes.id,
+      requestReference: salesQuotes.requestReference,
+      number: salesQuotes.number,
+      status: salesQuotes.status,
+      company: salesQuotes.company,
+      visitDate: salesQuotes.visitDate,
+      createdAt: salesQuotes.createdAt,
+      orderId: orders.id,
+      lines: salesQuotes.lines,
+      vatRate: salesQuotes.vatRate,
+    })
+      .from(salesQuotes)
+      .leftJoin(orders, and(eq(orders.id, salesQuotes.orderId), eq(orders.userId, userId)))
+      .where(eq(salesQuotes.customerUserId, userId))
+      .orderBy(desc(salesQuotes.createdAt))
+      .limit(100);
+
+    res.json({
+      items: rows.map(({ requestReference, lines, vatRate, ...quote }) => ({
+        ...quote,
+        reference: requestReference ?? quote.number,
+        totalGross: ["sent", "accepted"].includes(quote.status) && lines.length > 0
+          ? quoteTotals(lines, vatRate).gross.toFixed(2)
+          : null,
+      })),
+    });
+  }),
+);
 
 /**
  * The German names of the custom services a request names, from the
@@ -111,6 +155,12 @@ requestsRouter.post(
   validate({ body: requestBody }),
   asyncHandler(async (req, res) => {
     const body = req.body as RequestBody;
+    const customer = req.user?.role === "customer" ? req.user : undefined;
+    if (body.customerType === "business" && !customer) throw AppError.unauthenticated("Sign in with a company account.");
+    if (customer) assertBookingAccountType(customer.customerType, body.customerType);
+    for (const job of body.jobs) {
+      if (job.date) assertNotPublicHoliday(job.date);
+    }
 
     // Every address must lie in a service area, as for a booking: a request
     // from somewhere no team serves is refused (OUTSIDE_SERVICE_AREA) and
@@ -164,7 +214,7 @@ requestsRouter.post(
     );
 
     const contact = nameParts({ first: body.contactFirstName, last: body.contactLastName, full: body.contactName });
-    const quote = await storeAsQuoteRequest(body, reference, jobBlocks, req.user ? { id: req.user.id, email: req.user.email } : null);
+    const quote = await storeAsQuoteRequest(body, reference, jobBlocks, customer ?? null);
 
     const payload = {
       reference,
@@ -236,6 +286,8 @@ async function storeAsQuoteRequest(
         number: await nextQuoteNumber(tx),
         status: "request",
         source: "website",
+        requestReference: reference,
+        customerUserId: actor?.id ?? null,
         ...(() => {
           const name = nameParts({ first: body.contactFirstName, last: body.contactLastName, full: body.contactName });
           return { customerName: name.full, customerFirstName: name.first, customerLastName: name.last };

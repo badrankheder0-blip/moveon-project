@@ -10,6 +10,7 @@ import { eventsFor } from "./orders.state-machine.js";
 import { feedRoom, publishToMany } from "../../realtime/gateway.js";
 import { notifyTeamOffer } from "../crew/team-offers.js";
 import { sendOrderStageMail, sendQuoteMail, stageForStatus } from "./order-mail.js";
+import { deliverMovingQuote, hasMovingQuote, movingQuoteFile, sendMovingQuoteAgain } from "./order-quote.js";
 import { calendarVisits } from "./order-day.routes.js";
 import * as ordersAdmin from "./orders.admin.js";
 import * as ordersService from "./orders.service.js";
@@ -21,6 +22,7 @@ import {
   decideDateChangeSchema,
   listOrdersSchema,
   updateOrderSchema,
+  cancelOrderSchema,
 } from "./orders.schema.js";
 
 export const ordersRouter: Router = Router();
@@ -57,14 +59,27 @@ ordersRouter.post(
       { id: order.id, reference: order.reference, status: order.status },
     );
 
-    // "We've received your request" — the row is `quoted`, but to the customer
-    // they have just submitted something and are waiting on us. Awaited so a
-    // failure is logged against this request rather than becoming an unhandled
-    // rejection, and non-fatal: the booking is already saved.
-    await sendOrderStageMail(order, "submitted");
-
+    if (order.serviceType === "moving" && order.status === "confirmed") {
+      // The PDF and pending send already committed with the booking.
+      void deliverMovingQuote(order);
+    } else {
+      await sendOrderStageMail(order, "submitted");
+    }
     if (order.teamId) void notifyTeamOffer(order.id);
     res.status(201).json(order);
+  }),
+);
+
+/** The booking owner's own offer, using the exact PDF attached to the email. */
+ordersRouter.get(
+  "/:id/quote.pdf",
+  validate({ params: idParam }),
+  asyncHandler(async (req, res) => {
+    const order = await ordersService.getOrderById(validatedParams<{ id: string }>(req).id);
+    if (order.userId !== req.user!.id || !hasMovingQuote(order)) throw AppError.notFound("Quote");
+
+    const file = await movingQuoteFile(order);
+    res.set("Cache-Control", "private, no-store").attachment(file.filename).send(file.data);
   }),
 );
 
@@ -212,12 +227,13 @@ ordersRouter.post(
       throw AppError.unprocessable("Add at least one price line before sending the quote.");
     }
 
-    const sent = await sendQuoteMail(order);
+    const moving = hasMovingQuote(order);
+    const sent = moving ? await sendMovingQuoteAgain(order, contextOf(req)) : await sendQuoteMail(order);
     if (!sent) {
       throw new AppError("SERVICE_UNAVAILABLE", 503, "The quote email could not be sent. Try again in a moment.");
     }
 
-    await ordersAdmin.markQuoteSent(order, contextOf(req));
+    if (!moving) await ordersAdmin.markQuoteSent(order, contextOf(req));
     res.json(await ordersAdmin.orderDetail(order, true));
   }),
 );
@@ -303,26 +319,33 @@ ordersRouter.patch(
   }),
 );
 
-/**
- * A customer may cancel their own order; the fee is computed server-side.
- * Staff holding `orders.cancel` may cancel on anyone's behalf.
- */
+/** Shows the fee before the owner is asked to confirm a cancellation. */
+ordersRouter.get(
+  "/:id/cancel",
+  validate({ params: idParam }),
+  asyncHandler(async (req, res) => {
+    const order = await ordersService.getOrderById(validatedParams<{ id: string }>(req).id);
+    if (order.userId !== req.user!.id) throw AppError.notFound("Order");
+    res.set("Cache-Control", "private, no-store").json(ordersService.previewCustomerCancellation(order));
+  }),
+);
+
+/** Staff holding `orders.cancel` may also cancel on the customer's behalf. */
 ordersRouter.post(
   "/:id/cancel",
-  validate({ params: idParam, body: z.object({ reason: z.string().trim().max(500).optional() }) }),
+  validate({ params: idParam, body: cancelOrderSchema }),
   asyncHandler(async (req, res) => {
     const existing = await ordersService.getOrderById(validatedParams<{ id: string }>(req).id);
 
-    if (
-      existing.userId !== req.user!.id &&
-      !(await hasPermission(req.user!.id, "orders.cancel"))
-    ) {
+    const isOwner = existing.userId === req.user!.id;
+    if (!isOwner && !(await hasPermission(req.user!.id, "orders.cancel"))) {
       throw AppError.notFound("Order");
     }
 
     const order = await ordersService.changeStatus(validatedParams<{ id: string }>(req).id, "cancelled", {
       actor: { id: req.user!.id, email: req.user!.email },
       reason: req.body.reason,
+      ...(isOwner ? { customerCancellation: { acceptedFee: req.body.acceptedFee } } : {}),
       ipAddress: req.ip,
       requestId: req.requestId,
     });

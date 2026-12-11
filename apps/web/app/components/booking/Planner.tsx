@@ -69,7 +69,7 @@ import { CustomServiceStep, StepQuestions } from "./steps/Questions";
 import { ReviewStep } from "./steps/Review";
 import { ScheduleStep } from "./steps/Schedule";
 import { CustomerTypeCards, ServicesStep } from "./steps/Start";
-import { BackIcon, Dialog, ForwardIcon, Icon, focusRing, primaryButton, secondaryButton, textButton } from "./ui";
+import { BackIcon, Dialog, ErrorText, ForwardIcon, Icon, focusRing, primaryButton, secondaryButton, textButton } from "./ui";
 import { joinName, splitName } from "@/lib/name";
 
 /**
@@ -143,6 +143,7 @@ export function Planner({
 }) {
   const { t, locale } = useI18n();
   const { sdk, user, loading: sessionLoading } = useApi();
+  const accountType = user?.role === "customer" ? user.customerType : undefined;
   const { onlyInsideAreas } = useSiteSettings();
   const areaLabel = useServiceAreaLabel();
   const { catalog, common } = useCatalog(services);
@@ -183,10 +184,15 @@ export function Planner({
   // visitor picks the services themselves.
   const deepLinked = useRef(false);
   useEffect(() => {
-    if (!restored || deepLinked.current) return;
+    if (!restored || sessionLoading || deepLinked.current) return;
     deepLinked.current = true;
     const type = params.get("type");
     if (type !== "private" && type !== "business") return;
+    if (accountType && type !== accountType) {
+      setNotice(t("plan.error.accountTypeMismatch"));
+      router.replace(`/${locale}/rechner?step=type`, { scroll: false });
+      return;
+    }
     const ids = (params.get("services") ?? "").split(",").map((id) => SITE_SERVICE_KEYS[id.trim()] ?? id.trim());
     const wanted = ids.filter((key): key is ServiceKey => (SERVICE_KEYS as readonly string[]).includes(key));
     const wantedCustom = ids.filter((key, index) => ids.indexOf(key) === index && catalog?.some((service) => service.key === key && !service.isBuiltin));
@@ -203,7 +209,7 @@ export function Planner({
     router.replace(`/${locale}/rechner?step=services`, { scroll: false });
     // Once, on arriving with the link.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [restored]);
+  }, [restored, sessionLoading]);
 
   useEffect(() => {
     if (!restored) return;
@@ -255,7 +261,8 @@ export function Planner({
   const context: ValidationContext = { signedIn: Boolean(user), catalog, onlyInsideAreas, common };
   const steps = flow(plan, context);
   const requested = params.get("step") as StepId | null;
-  const welcome = !plan.customerType || !requested || requested === ("type" as StepId);
+  const mismatchedAccount = Boolean(accountType && plan.customerType && plan.customerType !== accountType);
+  const welcome = mismatchedAccount || !plan.customerType || !requested || requested === ("type" as StepId);
   const step: StepId = requested && steps.includes(requested) ? requested : steps[0]!;
   const index = steps.indexOf(step);
   const requestOnly = isRequestOnly(plan);
@@ -330,6 +337,7 @@ export function Planner({
   }, [restored, sessionLoading, step, welcome]);
 
   function pickCustomer(type: CustomerType) {
+    if (accountType && type !== accountType) return;
     // The start screen's own questions (Booking site → Customer type) come first.
     const unanswered = commonQuestions(common, "type").some((asked) => answerProblem(asked.question, plan.answers[asked.key]));
     if (unanswered) {
@@ -353,6 +361,7 @@ export function Planner({
       dispatch({ type: "patch", patch: { customerType: type } });
     }
     setAttempted({});
+    setNotice("");
     navigate("services");
   }
 
@@ -384,6 +393,8 @@ export function Planner({
   function describe(caught: unknown): string {
     if (!(caught instanceof ApiError)) return t("error.generic");
     switch (caught.code) {
+      case "ACCOUNT_TYPE_MISMATCH":
+        return t("plan.error.accountTypeMismatch");
       case "SLOT_TAKEN":
         return t("plan.submit.slotTaken");
       // The server's own service-area check: an address outside every zone.
@@ -551,7 +562,7 @@ export function Planner({
     addressLabel: (key: string) => (key === "to" ? "B" : key === "from" || key === "service" ? "A" : "•"),
   };
 
-  if (!restored) return <div className="min-h-screen bg-surface-page" aria-busy="true" />;
+  if (!restored || sessionLoading) return <div className="min-h-screen bg-surface-page" aria-busy="true" />;
 
   if (welcome) {
     return (
@@ -571,7 +582,8 @@ export function Planner({
               <p className="max-w-xs text-body-sm text-text-heading">{plannerCopy(images, "steps.type.lead", t("plan.welcome.lead"))}</p>
             </div>
 
-            <CustomerTypeCards onPick={pickCustomer} />
+            <ErrorText>{mismatchedAccount ? t("plan.error.accountTypeMismatch") : notice}</ErrorText>
+            <CustomerTypeCards allowedType={accountType} onPick={pickCustomer} />
 
             {/* Booking site → Customer type: questions asked before anything else. */}
             <StepQuestions
@@ -1167,7 +1179,7 @@ function Confirmation({ booked, onRestart }: { booked: Booked; onRestart: () => 
       </div>
 
       <div className="flex flex-wrap justify-center gap-3">
-        {booked.orders.length > 0 ? (
+        {user && (booked.orders.length > 0 || booked.request) ? (
           <Link href={`/${locale}/konto/auftraege`} className={primaryButton}>
             {t("plan.done.myOrders")}
             <ForwardIcon />

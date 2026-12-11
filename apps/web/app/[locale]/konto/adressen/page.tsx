@@ -34,7 +34,7 @@ export default function AccountAddressesPage() {
     setBusy(true);
     try {
       const updated = await sdk.http.patch<Profile>("/api/users/me", { savedAddresses: next });
-      queryClient.setQueryData(accountKeys.profile, (previous: Profile | undefined) =>
+      queryClient.setQueryData(accountKeys.profile(updated.id), (previous: Profile | undefined) =>
         previous ? { ...previous, savedAddresses: updated.savedAddresses ?? next } : previous,
       );
       if (message) say(message);

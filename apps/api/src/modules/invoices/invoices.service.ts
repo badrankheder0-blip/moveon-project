@@ -180,7 +180,7 @@ interface LooseLine {
   label?: string;
 }
 
-export function lineLabel(line: LooseLine): string {
+export function lineLabel(line: LooseLine, { showUnitRate = true } = {}): string {
   const params = line.params ?? {};
   const own = line.label ?? (typeof params.label === "string" ? params.label : undefined);
   if (own) return own;
@@ -189,7 +189,8 @@ export function lineLabel(line: LooseLine): string {
   if (!words) return line.key.replace(/^line\./, "").replace(/_/g, " ");
 
   const label = fillGerman(words[0], params) ?? words[0].replace(/\s*\{\w+\}/g, "");
-  const detail = words[1] ? (words[1].includes("{") ? fillGerman(words[1], params) : words[1]) : null;
+  const template = showUnitRate ? words[1] : words[1]?.replace(" × {rate} €", "");
+  const detail = template ? fillGerman(template, params) : null;
   return detail ? `${label} (${detail})` : label;
 }
 

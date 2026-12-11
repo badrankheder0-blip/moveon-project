@@ -1,9 +1,10 @@
 import type { PriceBreakdown, PriceLine } from "@mon/core";
 import { db, schema } from "@mon/db";
-import { and, asc, desc, eq, gte, inArray, lte, ne, notInArray, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lte, ne, notInArray, or, sql } from "drizzle-orm";
 
 import { AppError } from "../../lib/errors.js";
 import { recordAudit } from "../audit/audit.service.js";
+import { assertNotPublicHoliday } from "../availability/availability.service.js";
 import { setTeamOffer, teamOfferHistory } from "../crew/team-offers.js";
 import { listZones, pickZone, postcodeIn, type ZoneRow } from "../zones/zones.service.js";
 import type { RequestContext } from "./orders.service.js";
@@ -440,7 +441,8 @@ async function resolveItems(selected: Record<string, number> | null) {
  * view minus what belongs to the office: the internal notes never leave it.
  */
 export async function orderDetail(order: Order, staff: boolean) {
-  const [team, vehicle, requests, sentAt, items, routing] = await Promise.all([
+  const { orderQuoteDocuments } = schema;
+  const [team, vehicle, requests, sentAt, items, routing, pendingQuote] = await Promise.all([
     order.teamId
       ? db.select({ id: teams.id, name: teams.name, area: teams.area, colour: teams.colour }).from(teams).where(eq(teams.id, order.teamId)).limit(1)
       : Promise.resolve([]),
@@ -469,6 +471,11 @@ export async function orderDetail(order: Order, staff: boolean) {
     resolveItems(order.selectedItems),
     // The office's view only: areas and the assignment history.
     staff ? orderRouting(order) : Promise.resolve(null),
+    order.serviceType === "moving"
+      ? db.select({ id: orderQuoteDocuments.id }).from(orderQuoteDocuments)
+          .where(and(eq(orderQuoteDocuments.orderId, order.id), isNull(orderQuoteDocuments.sentAt), isNotNull(orderQuoteDocuments.sendAfter)))
+          .limit(1)
+      : Promise.resolve([]),
   ]);
 
   const { internalNotes, ...rest } = order;
@@ -480,6 +487,7 @@ export async function orderDetail(order: Order, staff: boolean) {
     vehicle: vehicle[0] ?? null,
     dateRequests: requests,
     quoteSentAt: sentAt,
+    quoteDeliveryPending: pendingQuote.length > 0,
     items,
     price: priceView(order),
   };
@@ -721,7 +729,7 @@ export async function updateOrder(orderId: string, input: OrderUpdate, context: 
 }
 
 /** Records that the quote went out; the email itself is sent after commit. */
-export async function markQuoteSent(order: Order, context: RequestContext) {
+export async function markQuoteSent(order: Order, context: RequestContext, tx?: Parameters<Parameters<typeof db.transaction>[0]>[0]) {
   await recordAudit({
     actor: context.actor,
     action: "order.quote_sent",
@@ -731,7 +739,7 @@ export async function markQuoteSent(order: Order, context: RequestContext) {
     changes: { totalGross: order.totalGross, to: order.contactEmail },
     ipAddress: context.ipAddress,
     requestId: context.requestId,
-  });
+  }, tx);
 }
 
 /**
@@ -750,6 +758,7 @@ export async function requestDateChange(
 
   const today = new Date().toISOString().slice(0, 10);
   if (input.date <= today) throw AppError.unprocessable("The new date must be in the future.");
+  checkRescheduledDays(order, input.date);
 
   return db.transaction(async (tx) => {
     const [open] = await tx
@@ -785,6 +794,15 @@ export async function requestDateChange(
 
     return row!;
   });
+}
+
+function checkRescheduledDays(order: Order, date: string): string | undefined {
+  assertNotPublicHoliday(date);
+  if (!order.scheduledSecondDate || !order.scheduledDate) return undefined;
+
+  const secondDate = addDaysTo(order.scheduledSecondDate, daysBetween(order.scheduledDate, date));
+  assertNotPublicHoliday(secondDate);
+  return secondDate;
 }
 
 /**
@@ -826,12 +844,11 @@ export async function decideDateChange(
     let updated = order;
 
     if (approve) {
+      const secondDate = checkRescheduledDays(order, request.requestedDate);
       const patch: Partial<typeof orders.$inferInsert> = { scheduledDate: request.requestedDate, updatedAt: now };
       const start = request.requestedTime ? startOf(request.requestedTime) : null;
       if (start) patch.scheduledTime = start;
-      if (order.scheduledSecondDate && order.scheduledDate) {
-        patch.scheduledSecondDate = addDaysTo(order.scheduledSecondDate, daysBetween(order.scheduledDate, request.requestedDate));
-      }
+      if (secondDate) patch.scheduledSecondDate = secondDate;
       if (note) patch.internalNotes = order.internalNotes ? `${order.internalNotes}\n${note}` : note;
       // A date the team typed in earlier would otherwise keep showing over the moved one.
       if (order.answers && ["dates.date", "dates.win", "dates.second"].some((key) => key in order.answers!)) {

@@ -25,6 +25,7 @@ import { ApiClient, type ApiClientOptions } from "./http.js";
 export type UserRole = Role;
 export type OrderStatus = "quoted" | "confirmed" | "cancelled" | "completed";
 export type ServiceType = "moving" | "disposal" | "cleaning";
+export type CustomerType = "private" | "business";
 
 export interface AuthUser {
   id: string;
@@ -32,6 +33,7 @@ export interface AuthUser {
   fullName: string;
   role: UserRole;
   locale: string;
+  customerType: CustomerType;
 }
 
 export interface AuthResult {
@@ -126,6 +128,7 @@ export class MonSdk {
     register: (body: {
       email: string;
       password: string;
+      customerType: CustomerType;
       fullName: string;
       firstName?: string;
       lastName?: string;
@@ -236,8 +239,10 @@ export class MonSdk {
     changeStatus: (id: string, status: OrderStatus, reason?: string): Promise<OrderSummary> =>
       this.http.patch(`/api/orders/${id}/status`, { status, ...(reason ? { reason } : {}) }),
 
-    cancel: (id: string, reason?: string): Promise<OrderSummary> =>
-      this.http.post(`/api/orders/${id}/cancel`, reason ? { reason } : {}),
+    cancellationFee: (id: string): Promise<{ fee: string }> => this.http.get(`/api/orders/${id}/cancel`),
+
+    cancel: (id: string, reason?: string, acceptedFee?: string): Promise<OrderSummary> =>
+      this.http.post(`/api/orders/${id}/cancel`, { ...(reason ? { reason } : {}), ...(acceptedFee !== undefined ? { acceptedFee } : {}) }),
   };
 
   /**

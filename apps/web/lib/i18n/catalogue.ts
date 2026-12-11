@@ -480,10 +480,10 @@ export const MESSAGES = {
     tr: "{reference} siparişi iptal edilsin mi?",
   },
   "orders.cancelBody": {
-    de: "Bis 12 Stunden vor dem Termin ist die Stornierung kostenlos. Danach werden der Grundpreis sowie eine Bearbeitungsgebühr von 3 % einbehalten.",
-    en: "Cancellation is free until 12 hours before the appointment. After that the base rate plus a 3% handling fee is retained.",
-    ar: "الإلغاء مجاني حتى 12 ساعة قبل الموعد. بعد ذلك يُحتجز السعر الأساسي إضافةً إلى رسوم معالجة 3٪.",
-    tr: "İptal, randevudan 12 saat öncesine kadar ücretsizdir. Sonrasında taban ücret ve %3 işlem ücreti tahsil edilir.",
+    de: "Ab 48 Stunden Vorlauf ist die Stornierung kostenlos. Bei weniger als 48 Stunden beträgt die Stornogebühr 50 €.",
+    en: "Cancellation is free with at least 48 hours’ notice. With less notice, the cancellation fee is €50.",
+    ar: "الإلغاء مجاني قبل الموعد بـ48 ساعة على الأقل. إذا بقي أقل من 48 ساعة، فرسوم الإلغاء 50 يورو.",
+    tr: "Randevuya en az 48 saat kala iptal ücretsizdir. Daha kısa sürede iptal ücreti 50 €’dur.",
   },
   "orders.cancelConfirm": {
     de: "Ja, stornieren", en: "Yes, cancel", ar: "نعم، ألغِ", tr: "Evet, iptal et",
@@ -2304,10 +2304,10 @@ export const MESSAGES = {
     ar: "سياسة الخصوصية", tr: "Gizlilik Politikası",
   },
   "calc.confirm.cancellation": {
-    de: "Bis 48 Stunden vor dem Umzugstermin ist die Stornierung kostenlos.",
-    en: "Cancellation is free up to 48 hours before the scheduled moving date.",
-    ar: "الإلغاء مجاني حتى 48 ساعة قبل موعد النقل.",
-    tr: "Taşınma tarihinden 48 saat öncesine kadar iptal ücretsizdir.",
+    de: "Ab 48 Stunden Vorlauf ist die Stornierung kostenlos. Bei weniger als 48 Stunden beträgt die Stornogebühr 50 €.",
+    en: "Cancellation is free with at least 48 hours’ notice. With less notice, the cancellation fee is €50.",
+    ar: "الإلغاء مجاني قبل الموعد بـ48 ساعة على الأقل. إذا بقي أقل من 48 ساعة، فرسوم الإلغاء 50 يورو.",
+    tr: "Randevuya en az 48 saat kala iptal ücretsizdir. Daha kısa sürede iptal ücreti 50 €’dur.",
   },
   "calc.confirm.consentRequired": {
     de: "Bitte bestätigen Sie AGB und Datenschutzerklärung.",
@@ -3127,10 +3127,10 @@ export const MESSAGES = {
     de: "Auf Angebot zurücksetzen", en: "Back to quote", ar: "إعادة إلى عرض السعر", tr: "Teklife geri al",
   },
   "adminOrders.cancelBody": {
-    de: "Der Kunde wird per E-Mail informiert. Eine Stornogebühr nach den AGB wird automatisch berechnet. Ein stornierter Auftrag kann nicht wieder aufgenommen werden.",
-    en: "The customer is emailed. Any cancellation fee under the terms is calculated automatically. A cancelled order cannot be reopened.",
-    ar: "سيتم إبلاغ العميل بالبريد الإلكتروني. تُحتسب أي رسوم إلغاء وفق الشروط تلقائيًا. لا يمكن إعادة فتح طلب ملغى.",
-    tr: "Müşteriye e-posta gönderilir. Koşullara göre iptal ücreti otomatik hesaplanır. İptal edilen sipariş yeniden açılamaz.",
+    de: "Der Kunde wird per E-Mail informiert. Die Stornierung durch das Büro ist für den Kunden gebührenfrei. Ein stornierter Auftrag kann nicht wieder aufgenommen werden.",
+    en: "The customer is emailed. Cancellations by the office are free for the customer. A cancelled order cannot be reopened.",
+    ar: "يُبلَّغ الزبون بالبريد الإلكتروني. الإلغاء من الإدارة مجاني للزبون. لا يمكن إعادة فتح الطلب بعد إلغائه.",
+    tr: "Müşteriye e-posta gönderilir. Ofis tarafından yapılan iptaller müşteri için ücretsizdir. İptal edilen sipariş yeniden açılamaz.",
   },
   "adminOrders.cancelReason": {
     de: "Grund (optional, wird am Auftrag gespeichert)",
@@ -5452,10 +5452,16 @@ export const MESSAGES = {
     tr: "Pazar günleri, resmi tatiller ve kapalı olduğumuz günler seçilemez.",
   },
   "plan.schedule.preferredNote": {
-    de: "Wunschtermine · Bestätigung durch das Team",
-    en: "Preferred dates · subject to confirmation",
-    ar: "مواعيد مفضلة · بانتظار التأكيد",
-    tr: "Tercih edilen tarihler · onaya tabi",
+    de: "Das Team bestätigt deinen Wunschtermin. Sonntage und Feiertage sind nicht wählbar.",
+    en: "The team will confirm your preferred date. Sundays and public holidays are unavailable.",
+    ar: "يؤكّد الفريق الموعد الذي تختاره. لا تتوفر مواعيد أيام الأحد والعطل الرسمية.",
+    tr: "Ekibimiz tercih ettiğiniz tarihi onaylar. Pazar günleri ve resmî tatiller seçilemez.",
+  },
+  "plan.schedule.publicHoliday": {
+    de: "Geschlossen am Feiertag",
+    en: "Closed for a public holiday",
+    ar: "مغلق بسبب عطلة رسمية",
+    tr: "Resmî tatil nedeniyle kapalı",
   },
   "plan.schedule.window": {
     de: "Ankunftsfenster",
@@ -5890,16 +5896,22 @@ export const MESSAGES = {
     tr: "Kurumsal hesabınız",
   },
   "plan.business.accountSub": {
-    de: "Diese Angaben nutzen wir für deine Anfrage.",
-    en: "These details will be reused for your request.",
-    ar: "سنستخدم هذه البيانات لطلبك.",
-    tr: "Bu bilgiler talebiniz için kullanılacak.",
+    de: "Hier bist du angemeldet. Die Ansprechperson für die Anfrage gibst du unten an.",
+    en: "You’re signed in. Enter your company’s contact person below.",
+    ar: "أنت مسجّل الدخول. أدخل أدناه بيانات الشخص المسؤول عن طلب الشركة.",
+    tr: "Oturumunuz açık. Şirketinizin irtibat kişisini aşağıya girin.",
   },
   "plan.business.companyTitle": {
     de: "Firma",
     en: "Company",
     ar: "الشركة",
     tr: "Şirket",
+  },
+  "plan.business.contactTitle": {
+    de: "Ansprechperson",
+    en: "Contact person",
+    ar: "الشخص المسؤول للتواصل",
+    tr: "İrtibat kişisi",
   },
   "plan.business.company": {
     de: "Firmenname",
@@ -6693,6 +6705,12 @@ export const MESSAGES = {
     ar: "اختر تاريخاً مستقبلياً.",
     tr: "Gelecekte bir tarih seçin.",
   },
+  "plan.error.publicHoliday": {
+    de: "An Feiertagen sind keine Termine möglich. Wähle einen anderen Tag.",
+    en: "We’re closed on public holidays. Choose a different day.",
+    ar: "لا تتوفر مواعيد في العطل الرسمية. اختر يوماً آخر.",
+    tr: "Resmî tatillerde randevu alınamaz. Başka bir gün seçin.",
+  },
   "plan.error.window": {
     de: "Wähle ein Ankunftsfenster.",
     en: "Choose an arrival window.",
@@ -6710,6 +6728,18 @@ export const MESSAGES = {
     en: "Enter your first name.",
     ar: "أدخل الاسم الأول.",
     tr: "Adınızı girin.",
+  },
+  "plan.error.accountTypeRequired": {
+    de: "Wähle für dein neues Konto Privat oder Firma.",
+    en: "Choose Private or Company for your new account.",
+    ar: "اختر لحسابك الجديد حساباً خاصاً أو حساب شركة.",
+    tr: "Yeni hesabınız için Bireysel veya Şirket türünü seçin.",
+  },
+  "plan.error.accountTypeMismatch": {
+    de: "Der Buchungstyp muss zum Konto passen. Nutze für eine andere Buchungsart ein passendes Konto.",
+    en: "The booking type must match your account. Use the corresponding account for a different booking type.",
+    ar: "لازم يطابق نوع الحجز نوع حسابك. استخدم الحساب المناسب إذا بدك تحجز بنوع مختلف.",
+    tr: "Rezervasyon türü hesabınızla eşleşmelidir. Farklı türde rezervasyon için uygun hesabı kullanın.",
   },
   "plan.error.lastName": {
     de: "Gib deinen Nachnamen ein.",

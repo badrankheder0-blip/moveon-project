@@ -52,7 +52,7 @@ const TEST_DATE = (() => {
 
 console.log("── Auth ──────────────────────────────────────────────");
 const reg = await call("POST", "/api/auth/register", {
-  body: { email: `smoke-${stamp}@test.de`, password: "a-long-enough-password", fullName: "Smoke Test" },
+  body: { email: `smoke-${stamp}@test.de`, password: "a-long-enough-password", fullName: "Smoke Test", customerType: "private" },
   expect: [201],
 });
 customerToken = reg.json?.accessToken ?? "";

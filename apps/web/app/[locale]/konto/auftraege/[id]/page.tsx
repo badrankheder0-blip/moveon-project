@@ -1,11 +1,13 @@
 "use client";
 
+import { publicHolidayOn } from "@mon/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState, type ChangeEvent } from "react";
 
 import { useAccountText, useFlash } from "@/app/components/account/AccountShell";
+import { fetchSigned, saveBlob } from "@/app/components/admin/office-files";
 import { accountKeys, useMyClaims, useMyInvoices, useMyReviews } from "@/app/components/account/data";
 import { Icon, Truck } from "@/app/components/account/Icon";
 import {
@@ -55,6 +57,9 @@ export default function AccountOrderPage() {
   const order = (detail.data as AccountOrder | undefined) ?? null;
 
   const [cancelling, setCancelling] = useState(false);
+  const [cancelPrompt, setCancelPrompt] = useState<{ fee: string; changed?: boolean } | null>(null);
+  const [cancelClosed, setCancelClosed] = useState(false);
+  const [downloadingQuote, setDownloadingQuote] = useState(false);
   const [change, setChange] = useState<{ date: string; time: string; note: string; err: string; busy: boolean } | null>(null);
 
   const back = (
@@ -90,6 +95,8 @@ export default function AccountOrderPage() {
   const steps = trackOf(order, locale, tx("pending"), today);
   const at = truckIndex(steps);
   const upcoming = tabOf(order, today) === "up";
+  const cancelAllowed = upcoming && !cancelClosed;
+  const cancelledWithFee = order.status === "cancelled" && Number(order.cancellationFee) > 0;
   const invoice = invoices.data?.invoices.find((entry) => entry.orderId === order.id) ?? null;
 
   // The latest date-change request decides the note under the title.
@@ -141,17 +148,59 @@ export default function AccountOrderPage() {
     return text === caption || /\{\w+\}/.test(text) ? "" : text;
   };
 
-  async function cancel() {
-    if (!order || !window.confirm(tx("confirmCancel"))) return;
+  function showCancellationError(caught: unknown) {
+    if (caught instanceof ApiError && caught.code === "CANCELLATION_WINDOW_CLOSED") {
+      setCancelPrompt(null);
+      setCancelClosed(true);
+      say(tx("cancelClosed"), true);
+    } else {
+      say(tx("errGeneric"), true);
+    }
+  }
+
+  async function openCancellation() {
+    if (!order || cancelling) return;
     setCancelling(true);
     try {
-      await sdk.orders.cancel(order.id);
+      setCancelPrompt(await sdk.orders.cancellationFee(order.id));
+      setChange(null);
+    } catch (caught) {
+      showCancellationError(caught);
+    } finally {
+      setCancelling(false);
+    }
+  }
+
+  async function cancel() {
+    if (!order || !cancelPrompt || cancelling) return;
+    setCancelling(true);
+    try {
+      await sdk.orders.cancel(order.id, undefined, cancelPrompt.fee);
+      setCancelPrompt(null);
       say(tx("cancelledMsg"));
       await Promise.all([detail.refetch(), queryClient.invalidateQueries({ queryKey: ["orders"] })]);
     } catch (caught) {
-      say(caught instanceof ApiError && caught.code === "INVALID_STATE_TRANSITION" ? caught.message : tx("errGeneric"), true);
+      if (caught instanceof ApiError && caught.code === "CANCELLATION_FEE_CHANGED") {
+        const current = caught.details as { fee: string };
+        setCancelPrompt({ fee: current.fee, changed: true });
+      } else {
+        showCancellationError(caught);
+      }
     } finally {
       setCancelling(false);
+    }
+  }
+
+  async function downloadQuote() {
+    if (!order) return;
+    setDownloadingQuote(true);
+    try {
+      const file = await fetchSigned(sdk, `/api/orders/${order.id}/quote.pdf`);
+      saveBlob(file, `Angebot-${order.reference}.pdf`);
+    } catch {
+      say(tx("quoteDownloadFailed"), true);
+    } finally {
+      setDownloadingQuote(false);
     }
   }
 
@@ -159,6 +208,10 @@ export default function AccountOrderPage() {
     if (!order || !change) return;
     if (!change.date || change.date <= today) {
       setChange({ ...change, err: tx("chooseDate") });
+      return;
+    }
+    if (publicHolidayOn(change.date)) {
+      setChange({ ...change, err: t("plan.error.publicHoliday") });
       return;
     }
     setChange({ ...change, busy: true, err: "" });
@@ -172,7 +225,12 @@ export default function AccountOrderPage() {
       say(tx("changeSent"));
       await detail.refetch();
     } catch (caught) {
-      setChange({ ...change, busy: false, err: caught instanceof ApiError && caught.status === 422 ? tx("chooseDate") : tx("errGeneric") });
+      let err = tx("errGeneric");
+      if (caught instanceof ApiError) {
+        if (caught.code === "SLOT_TAKEN") err = t("plan.error.publicHoliday");
+        if (caught.status === 422) err = tx("chooseDate");
+      }
+      setChange({ ...change, busy: false, err });
     }
   }
 
@@ -204,6 +262,11 @@ export default function AccountOrderPage() {
           {note.text}
         </p>
       ) : null}
+      {cancelledWithFee ? (
+        <p className="ac-note" style={{ background: "#fff1f3" }}>
+          {t("orders.cancellationFee", { values: { amount: money(order.cancellationFee, locale) } })}
+        </p>
+      ) : null}
 
       <div className="ac-track" data-rv="1">
         <b className="ac-label">{tx("tracking")}</b>
@@ -214,7 +277,7 @@ export default function AccountOrderPage() {
           {steps.map((step, i) => {
             const lit = step.done || step.current;
             return (
-              <li key={step.label}>
+              <li key={step.label} aria-current={step.current ? "step" : undefined}>
                 <span
                   className="ac-dot"
                   style={{
@@ -309,21 +372,22 @@ export default function AccountOrderPage() {
         </div>
       </div>
 
-      {upcoming || invoice ? (
+      {upcoming || invoice || (order.serviceType === "moving" && price.lines.length > 0) ? (
         <div className="ac-actions">
           {upcoming ? (
             <button
               type="button"
               className="ac-act is-red"
-              onClick={() =>
+              onClick={() => {
+                setCancelPrompt(null);
                 setChange({
                   date: order.scheduledDate && order.scheduledDate > today ? order.scheduledDate : tomorrow,
                   time: TIME_WINDOWS.includes(currentWindow) ? currentWindow : TIME_WINDOWS[0]!,
                   note: "",
                   err: "",
                   busy: false,
-                })
-              }
+                });
+              }}
             >
               <Icon d={IC.calendar} size={16} sw={1.9} />
               {tx("changeDate")}
@@ -335,12 +399,42 @@ export default function AccountOrderPage() {
               {tx("downloadInvoice")}
             </a>
           ) : null}
-          {upcoming ? (
-            <button type="button" className="ac-act is-cancel" disabled={cancelling} onClick={() => void cancel()}>
+          {order.serviceType === "moving" && price.lines.length > 0 ? (
+            <button type="button" className="ac-act" disabled={downloadingQuote} onClick={() => void downloadQuote()}>
+              <Icon d={IC.download} size={16} sw={1.9} />
+              {tx("downloadQuote")}
+            </button>
+          ) : null}
+          {cancelAllowed ? (
+            <button type="button" className="ac-act is-cancel" disabled={cancelling || cancelPrompt !== null} onClick={() => void openCancellation()}>
               {tx("cancelBooking")}
             </button>
           ) : null}
         </div>
+      ) : null}
+
+      {cancelAllowed && cancelPrompt ? (
+        <section className="ac-panel is-red" aria-labelledby="cancel-title">
+          <div className="ac-panel-head">
+            <h2 id="cancel-title" className="ac-panel-title">{tx("cancelBooking")}</h2>
+            {cancelPrompt.changed ? <p role="alert">{tx("cancelFeeChanged")}</p> : null}
+            <p>
+              {Number(cancelPrompt.fee) > 0
+                ? tx("confirmCancelWithFee", { amount: money(cancelPrompt.fee, locale) })
+                : tx("confirmCancelFree")}
+            </p>
+          </div>
+          <div className="ac-btns">
+            <button type="button" className="ac-btn-line" disabled={cancelling} autoFocus onClick={() => setCancelPrompt(null)}>
+              {tx("keepBooking")}
+            </button>
+            <button type="button" className="ac-btn-red" disabled={cancelling} onClick={() => void cancel()}>
+              {Number(cancelPrompt.fee) > 0
+                ? tx("cancelAcceptFee", { amount: money(cancelPrompt.fee, locale) })
+                : t("orders.cancelConfirm")}
+            </button>
+          </div>
+        </section>
       ) : null}
 
       {change ? (

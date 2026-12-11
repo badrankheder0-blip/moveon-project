@@ -1,6 +1,6 @@
 import { toLocale } from "@mon/core";
 import { env } from "@mon/config";
-import type { OrderStage } from "@mon/mailer";
+import type { MailAttachment, OrderStage } from "@mon/mailer";
 
 import { logger } from "../../lib/logger.js";
 import { mailer } from "../../lib/mailer.js";
@@ -127,19 +127,17 @@ export async function sendOrderStageMail(
 /**
  * The office's new price, sent to the customer.
  *
- * There is no quote template in `@mon/mailer` yet, so this is the order-status
- * email for the stage the order is at, carrying the new total and the link to
- * the account where the lines are listed. Unlike the stage emails the caller
- * is told whether it went out, because "Send quote" is the whole action.
+ * The caller is told whether it went out so it can record the sent offer.
  */
-export async function sendQuoteMail(order: OrderMailSubject & { status: string }): Promise<boolean> {
+export async function sendQuoteMail(order: OrderMailSubject & { status: string }, attachment?: MailAttachment): Promise<boolean> {
   const locale = toLocale(order.locale);
-  const stage: OrderStage = order.status === "confirmed" ? "confirmed" : "submitted";
+  const stage: OrderStage = attachment ? "offer" : order.status === "confirmed" ? "confirmed" : "submitted";
 
   const sent = await mailer.trySend({
     template: "order-status",
     to: order.contactEmail,
     locale,
+    ...(attachment ? { attachments: [attachment] } : {}),
     payload: {
       stage,
       reference: order.reference,

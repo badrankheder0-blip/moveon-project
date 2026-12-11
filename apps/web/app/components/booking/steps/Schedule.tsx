@@ -1,5 +1,6 @@
 "use client";
 
+import { publicHolidayOn } from "@mon/core";
 import { useMemo, useState } from "react";
 
 import { useI18n } from "@/lib/i18n/provider";
@@ -194,7 +195,7 @@ function MonthGrid({
   onChange: (iso: string) => void;
   busy?: boolean;
 }) {
-  const { t, locale } = useI18n();
+  const { t, locale, formatDate } = useI18n();
 
   const weekdays = useMemo(() => {
     const format = new Intl.DateTimeFormat(locale, { weekday: "short", timeZone: "UTC" });
@@ -233,8 +234,10 @@ function MonthGrid({
         {Array.from({ length }, (_, index) => {
           const day = index + 1;
           const iso = `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-          const selectable = open(iso);
-          const chosen = iso === value;
+          const holiday = publicHolidayOn(iso);
+          const holidayLabel = holiday ? `${t("plan.schedule.publicHoliday")} (${holiday.name})` : undefined;
+          const selectable = !holiday && open(iso);
+          const chosen = selectable && iso === value;
           const mark = selectable ? marker?.(iso) : null;
 
           return (
@@ -243,13 +246,17 @@ function MonthGrid({
               type="button"
               disabled={!selectable}
               aria-pressed={chosen}
+              aria-label={holidayLabel ? `${formatDate(iso)} · ${holidayLabel}` : undefined}
+              title={holidayLabel}
               onClick={() => onChange(iso)}
               className={`flex h-10 flex-col items-center justify-center rounded-md text-body-sm ${focusRing} ${
                 chosen
                   ? "bg-brand-red font-bold text-text-on-brand"
                   : selectable
                     ? "font-semibold text-text-heading hover:bg-red-50"
-                    : "cursor-not-allowed text-text-faint"
+                    : holiday
+                      ? "cursor-not-allowed bg-surface-sunken text-text-default"
+                      : "cursor-not-allowed text-text-faint"
               }`}
             >
               {day}
@@ -311,7 +318,7 @@ function PreferredMonth({ value, onChange }: { value: string; onChange: (iso: st
       year={cursor.year}
       month={cursor.month}
       value={value}
-      // Any working day after today; Sunday is the company's closed day.
+      // The grid also excludes public holidays.
       open={(iso) => iso > today && new Date(`${iso}T00:00:00Z`).getUTCDay() !== 0}
       onShift={(by) => setCursor((current) => shiftCursor(current, by))}
       onChange={onChange}

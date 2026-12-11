@@ -188,15 +188,16 @@ usersRouter.patch(
         ? { firstName: body.firstName, lastName: body.lastName, fullName: `${body.firstName} ${body.lastName}` }
         : {};
 
-    // A company is saved with its name and tax number; a private account keeps neither.
-    if (body.customerType === "business" && (!body.companyName || !body.taxNumber)) {
-      throw AppError.unprocessable("A company account needs its name and tax number.");
+    const { customerType, companyName, taxNumber, ...profile } = body;
+    const storedType = req.user!.customerType;
+    if (customerType !== undefined && customerType !== storedType) {
+      throw AppError.conflict("ACCOUNT_TYPE_MISMATCH", "The account type is fixed at registration.");
     }
-    const company = body.customerType === "private" ? { companyName: null, taxNumber: null } : {};
+    const company = storedType === "business" ? { companyName, taxNumber } : {};
 
     const [updated] = await db
       .update(users)
-      .set({ ...body, ...names, ...company, ...(savedAddresses ? { savedAddresses } : {}), updatedAt: new Date() })
+      .set({ ...profile, ...names, ...company, ...(savedAddresses ? { savedAddresses } : {}), updatedAt: new Date() })
       .where(eq(users.id, req.user!.id))
       .returning(profileColumns);
 
