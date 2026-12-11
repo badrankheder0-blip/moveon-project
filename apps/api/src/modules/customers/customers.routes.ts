@@ -340,13 +340,17 @@ customersRouter.patch(
     const body = req.body as AccountBody;
 
     const [before] = await db
-      .select({ id: users.id, role: users.role, email: users.email, status: users.status })
+      .select({ id: users.id, role: users.role, email: users.email, status: users.status, customerType: users.customerType })
       .from(users)
       .where(eq(users.id, id))
       .limit(1);
 
     // A staff account is not a customer's: it is changed under Admin users.
     if (!before || before.role !== "customer") throw AppError.notFound("Customer");
+
+    if (body.customerType !== before.customerType) {
+      throw AppError.conflict("ACCOUNT_TYPE_MISMATCH", "The account type is fixed at registration.");
+    }
 
     const values = accountValues(body);
     const passwordHash = body.password ? await hashPassword(body.password) : undefined;

@@ -426,6 +426,7 @@ export function CustomerDialog({
                     key={type}
                     type="button"
                     aria-pressed={draft.type === type}
+                    disabled={!isNew}
                     onClick={() => set({ type })}
                     style={{ minHeight: 34, padding: "0 16px", border: 0, borderRadius: 7, background: draft.type === type ? "#ffffff" : "transparent", color: draft.type === type ? "#1d2220" : "#737870", fontSize: 12.5, fontWeight: 650, boxShadow: draft.type === type ? "0 2px 8px #1d22201a" : "none" }}
                   >

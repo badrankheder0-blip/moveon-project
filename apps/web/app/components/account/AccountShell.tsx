@@ -153,7 +153,11 @@ export function AccountShell({ children }: { children: ReactNode }) {
               const here = item.path === "" ? route === "/konto" : route === `/konto${item.path}` || route.startsWith(`/konto${item.path}/`);
               const badge = badges[item.key] ?? 0;
               return (
-                <Link key={item.key} href={href} aria-current={here ? "page" : undefined}>
+                <Link key={item.key} href={href} aria-current={here ? "page" : undefined} onClick={(event) => {
+                  if (pathname !== href || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+                  event.preventDefault();
+                  window.location.assign(href);
+                }}>
                   <Icon d={item.icon} />
                   <span>{tx(item.label)}</span>
                   {badge > 0 ? <span className="ac-badge">{badge}</span> : null}

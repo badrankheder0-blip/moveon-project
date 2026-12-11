@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Fragment, createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { permissionFor } from "@/lib/access/staff-routes";
@@ -125,12 +125,12 @@ export function AdminShell({
   const publishing = usePublishing();
   const rtl = LOCALE_META[locale].dir === "rtl";
   const href = (path: string) => `/${locale}${path}`;
-  // Clicking a sidebar entry always opens that section from its start: when
-  // the link points at the page already shown (only its filters, page number
-  // or tab differ), the page is remounted so its own state starts over too.
-  const [freshKey, setFreshKey] = useState(0);
-  const fresh = (target: string) => () => {
-    if (target.split(/[?#]/)[0] === pathname) setFreshKey((key) => key + 1);
+  const fresh = (target: string) => (event: ReactMouseEvent<HTMLAnchorElement>) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+    if (target.split(/[?#]/)[0] === pathname) {
+      event.preventDefault();
+      window.location.assign(target);
+    }
     setDrawer(false);
   };
 
@@ -459,7 +459,7 @@ export function AdminShell({
             </header>
             <main className="a-main">
               <div className={wide ? "a-main-in is-wide" : "a-main-in"}>
-                <Fragment key={freshKey}>{children}</Fragment>
+                {children}
                 {drafts?.count ? (
                   <div className="a-publish" role="region" aria-label={tx("unsaved")}>
                     <span>
