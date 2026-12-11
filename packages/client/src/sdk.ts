@@ -60,6 +60,7 @@ export interface OrderSummary {
   scheduledDate: string | null;
   totalGross: string;
   paidAmount: string;
+  cancellationFee: string | null;
   createdAt: string;
 }
 

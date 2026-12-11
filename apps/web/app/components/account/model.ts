@@ -189,19 +189,24 @@ export type Trackable = Pick<OrderSummary, "status" | "createdAt" | "scheduledDa
 
 /**
  * Received → Quote sent → Confirmed → Crew assigned → Service day → Completed.
- * The current step is the first one not done; a cancelled booking has none.
+ * The current step is the first one not done — except that a confirmed
+ * booking stays on "Confirmed" until the service day; a cancelled one has none.
  */
 export function trackOf(order: Trackable, locale: Locale, pending: string, today = todayIso()): Step[] {
   const s = order.status;
   const confirmed = s === "confirmed" || s === "completed";
   const quoteSent = Boolean(order.quoteSentAt) || (confirmed && !order.quoteDeliveryPending);
   const date = order.scheduledDate;
+  const dayReached = s === "completed" || (confirmed && Boolean(date) && date! <= today);
+  // A confirmed booking waits at "Confirmed" until its day comes: the truck
+  // parks there (the third step), even when a crew is already assigned.
+  const waiting = confirmed && !dayReached;
   const raw: [AcKey, string, boolean, string][] = [
     ["trReceived", day(order.createdAt, locale), true, IC.inbox],
     ["trQuote", order.quoteSentAt ? day(order.quoteSentAt, locale) : quoteSent ? "" : pending, quoteSent, IC.euro],
     ["trConfirmed", order.confirmedAt ? day(order.confirmedAt, locale) : "", confirmed, IC.calCheck],
-    ["trCrew", order.team?.name ?? "", Boolean(order.team) || s === "completed", IC.users],
-    ["trDay", date ? day(date, locale) : "", s === "completed" || (confirmed && Boolean(date) && date! <= today), IC.truck],
+    ["trCrew", order.team?.name ?? "", s === "completed" || (Boolean(order.team) && dayReached), IC.users],
+    ["trDay", date ? day(date, locale) : "", dayReached, IC.truck],
     ["trDone", "", s === "completed", IC.homeCheck],
   ];
   if (confirmed && date && !order.team && s !== "completed") {
@@ -209,7 +214,7 @@ export function trackOf(order: Trackable, locale: Locale, pending: string, today
     raw.splice(crewStep, 1);
   }
   const cancelled = s === "cancelled";
-  const current = cancelled ? -1 : raw.findIndex((step) => !step[2]);
+  const current = cancelled ? -1 : waiting ? raw.findIndex(([label]) => label === "trConfirmed") : raw.findIndex((step) => !step[2]);
   return raw.map(([label, sub, isDone, icon], i) => {
     const done = !cancelled && isDone;
     const next = raw[i + 1];

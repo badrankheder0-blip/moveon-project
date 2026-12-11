@@ -47,6 +47,16 @@
   background: #fff6f6 !important;
 }
 
+.createPrimary:hover {
+  background: #b7122b !important;
+  border-color: #b7122b !important;
+}
+
+.createPrimary:active {
+  background: #961024 !important;
+  border-color: #961024 !important;
+}
+
 .field:focus {
   outline: none;
   border-color: #d71635 !important;

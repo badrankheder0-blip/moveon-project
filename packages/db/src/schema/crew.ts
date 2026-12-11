@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, index, integer, jsonb, numeric, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, index, integer, jsonb, numeric, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 /**
  * The crews and the fleet: what an order is assigned to.
@@ -20,6 +20,33 @@ export const teams = pgTable("teams", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/**
+ * The choices for an employee's role and status, kept in Settings so the
+ * office can add its own. `key` is what `employees.role` / `employees.status`
+ * store. The built-in ones (team_lead, driver, … available, holiday, sick)
+ * have their wording translated by the app while `label` is null; once the
+ * office renames one, or for any option it adds, `label` is shown as typed.
+ */
+export const crewOptions = pgTable(
+  "crew_options",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** "role" | "status" */
+    kind: text("kind").notNull(),
+    key: text("key").notNull(),
+    label: text("label"),
+    colour: text("colour").notNull().default("#5f6b64"),
+    builtIn: boolean("built_in").notNull().default(false),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check("crew_options_kind", sql`${table.kind} in ('role', 'status')`),
+    uniqueIndex("crew_options_kind_key_idx").on(table.kind, table.key),
+  ],
+);
 
 export const vehicles = pgTable(
   "vehicles",

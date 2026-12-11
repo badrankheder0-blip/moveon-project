@@ -178,10 +178,32 @@ Base URL `http://localhost:4000`. All errors share one shape:
 
 ### Invoice import — `POST /api/invoices/import`
 
-CSV with the column `Auftrag` (order number) and optionally `Bezahlt am`.
+CSV or Excel (`.xlsx`) with the column `Auftrag` (order number) and optionally
+`Bezahlt am`; German, English, Arabic and Turkish column labels are accepted.
+Upload multipart fields `file` (up to 10 MB, 500 rows) and `preview` (`true` or
+`false`). The original JSON `{ fileName, csv, preview }` contract remains supported.
 `preview: true` checks the whole file and lists every problem (422) or what
 each row will do. For anyone but the owner the import waits for approval (202);
 it is all or nothing, checked again when approved, and logged (`invoice.imported`).
+Amounts come from existing orders, not uploaded cells. Formula cells in the
+order/payment columns are refused. This is not an external expense-invoice importer.
+
+The same admin dialog also accepts PDF and Excel originals as attachments to
+an explicitly selected existing invoice (`POST /api/invoices/:id/files`). This
+does not extract amounts, create invoices or change payment status. PDF/OCR
+invoice-data extraction is not implemented.
+
+### Formatted invoice exports
+
+The shared Excel button downloads a real XLSX workbook with localized headings
+and statuses, native numeric/date cells, fitted columns, wrapping, filters and
+frozen headings. Arabic worksheets use right-to-left layout. The dataset API
+includes a base64 `xlsx` field for `format=excel`; PDF responses are unchanged.
+
+The accountant export offers an XLSX monthly overview and a separate DATEV CSV
+for import. `GET /api/invoices/export/datev?month=YYYY-MM` keeps the original
+German Windows-1252 EXTF format; `format=xlsx&lang=de|en|ar|tr` returns the overview.
+Existing CSV approvals remain valid; XLSX approvals also bind the selected language.
 
 ### Health
 

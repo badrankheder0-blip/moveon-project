@@ -15,8 +15,9 @@ import { requirePermission } from "../../middleware/require-permission.js";
 import { feedRoom, publish } from "../../realtime/gateway.js";
 import { validate, validatedParams } from "../../middleware/validate.js";
 import { diffFields, recordAudit } from "../audit/audit.service.js";
+import { crewOptionsRouter, listOptions } from "./crew-options.routes.js";
 
-const { employees, teams, orders, orderTeamOffers } = schema;
+const { crewOptions, employees, teams, orders, orderTeamOffers } = schema;
 
 /**
  * Employees (the crew), and the crew page's PIN sign-in.
@@ -32,8 +33,26 @@ const { employees, teams, orders, orderTeamOffers } = schema;
  */
 export const crewRouter: Router = Router();
 
-const ROLES = ["team_lead", "driver", "mover", "cleaner"] as const;
-const STATUSES = ["available", "holiday", "sick"] as const;
+/** An employee's role or status must be one of Settings' choices (crew_options). */
+/** The option a new employee gets: the preferred built-in, else the first in the list. */
+async function defaultOption(kind: "role" | "status", preferred: string): Promise<string> {
+  const rows = await db
+    .select({ key: crewOptions.key })
+    .from(crewOptions)
+    .where(eq(crewOptions.kind, kind))
+    .orderBy(asc(crewOptions.sortOrder));
+  return rows.find((row) => row.key === preferred)?.key ?? rows[0]?.key ?? preferred;
+}
+
+async function assertOption(kind: "role" | "status", key: string | undefined): Promise<void> {
+  if (key === undefined) return;
+  const [found] = await db
+    .select({ id: crewOptions.id })
+    .from(crewOptions)
+    .where(and(eq(crewOptions.kind, kind), eq(crewOptions.key, key)))
+    .limit(1);
+  if (!found) throw AppError.unprocessable(`Unknown ${kind}.`, { field: kind });
+}
 
 /** Monday to Friday, in `Date.getDay()` numbering (0 = Sunday). */
 const WEEKDAYS = [1, 2, 3, 4, 5];
@@ -182,6 +201,7 @@ office.get(
     res.json({
       employees: rows.map((row) => present(row, teamHours)),
       teams: teamRows,
+      options: await listOptions(),
       week: thisWeek(),
     });
   }),
@@ -197,7 +217,7 @@ const nullableText = (max: number) =>
 
 const employeeFields = {
   fullName: z.string().trim().min(1, "Enter a name.").max(120),
-  role: z.enum(ROLES),
+  role: z.string().trim().min(1).max(60),
   teamId: z.string().uuid().nullable(),
   phone: nullableText(40),
   email: z
@@ -209,7 +229,7 @@ const employeeFields = {
     .transform((value) => (value ? value : null))
     .refine((value) => value === null || z.string().email().safeParse(value).success, "Enter a valid email."),
   licence: nullableText(40),
-  status: z.enum(STATUSES),
+  status: z.string().trim().min(1).max(60),
   workDays: z
     .array(z.number().int().min(0).max(6))
     .max(7)
@@ -229,6 +249,8 @@ office.post(
   validate({ body: createBody }),
   asyncHandler(async (req, res) => {
     const body = req.body as z.infer<typeof createBody>;
+    await assertOption("role", body.role);
+    await assertOption("status", body.status);
 
     const teamId =
       body.teamId !== undefined
@@ -248,12 +270,12 @@ office.post(
       .insert(employees)
       .values({
         fullName: body.fullName ?? "New employee",
-        role: body.role ?? "mover",
+        role: body.role ?? (await defaultOption("role", "mover")),
         teamId,
         phone: body.phone ?? null,
         email: body.email ?? null,
         licence: body.licence ?? null,
-        status: body.status ?? "available",
+        status: body.status ?? (await defaultOption("status", "available")),
         workDays: body.workDays ?? WEEKDAYS,
         isActive: body.isActive ?? true,
         pinHash: await hashPassword(pinSecret(pin)),
@@ -289,6 +311,8 @@ office.patch(
   asyncHandler(async (req, res) => {
     const { id } = validatedParams<{ id: string }>(req);
     const body = req.body as z.infer<typeof updateBody>;
+    await assertOption("role", body.role);
+    await assertOption("status", body.status);
 
     const [before] = await db.select(employeeColumns).from(employees).where(eq(employees.id, id)).limit(1);
     if (!before) throw AppError.notFound("Employee");
@@ -391,6 +415,7 @@ office.delete(
 );
 
 crewRouter.use("/employees", office);
+crewRouter.use("/options", crewOptionsRouter);
 
 // ── The crew page ─────────────────────────────────────────────────────────
 

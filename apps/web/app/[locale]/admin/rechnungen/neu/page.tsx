@@ -24,8 +24,9 @@ const TEXT = defineText({
   back: { de: "Rechnungen", en: "Invoices", ar: "الفواتير", tr: "Faturalar" },
   secOrder: { de: "Auftrag", en: "Order", ar: "الطلب", tr: "Sipariş" },
   chooseOrder: { de: "Auftrag wählen …", en: "Choose an order…", ar: "اختر الطلب…", tr: "Bir sipariş seçin…" },
-  noOrders: { de: "Kein bestätigter oder erledigter Auftrag ohne Rechnung.", en: "No confirmed or completed order without an invoice.", ar: "لا يوجد طلب مؤكد أو منجز بدون فاتورة.", tr: "Faturası olmayan onaylanmış veya tamamlanmış sipariş yok." },
-  orderHint: { de: "Nur bestätigte oder erledigte Aufträge ohne Rechnung.", en: "Only confirmed or completed orders without an invoice.", ar: "تظهر فقط الطلبات المؤكدة أو المنجزة التي ليس لها فاتورة.", tr: "Yalnızca faturası olmayan onaylanmış veya tamamlanmış siparişler." },
+  noOrders: { de: "Kein erledigter oder angezahlter Auftrag ohne Rechnung.", en: "No completed or part-paid order without an invoice.", ar: "لا يوجد طلب منجز أو مدفوع جزئياً بدون فاتورة.", tr: "Faturası olmayan tamamlanmış veya kısmen ödenmiş sipariş yok." },
+  orderHint: { de: "Nur erledigte Aufträge oder Aufträge mit erfasster Zahlung, die noch keine Rechnung haben.", en: "Only completed orders, or orders with a recorded payment, that have no invoice yet.", ar: "تظهر فقط الطلبات المنجزة أو التي سُجّلت عليها دفعة وليس لها فاتورة.", tr: "Yalnızca tamamlanmış veya ödeme kaydedilmiş, faturası olmayan siparişler." },
+  notYet: { de: "Für diesen Auftrag kann noch keine Rechnung erstellt werden: Die Leistung ist nicht erledigt und es ist keine Zahlung erfasst.", en: "This order cannot be invoiced yet: the work is not completed and no payment has been recorded.", ar: "لا يمكن إنشاء فاتورة لهذا الطلب بعد: العمل لم يُنجز ولم تُسجَّل أي دفعة.", tr: "Bu sipariş henüz faturalanamaz: iş tamamlanmadı ve ödeme kaydedilmedi." },
   fromQuote: { de: "Aus Angebot {n}", en: "From quote {n}", ar: "من عرض السعر {n}", tr: "{n} teklifinden" },
   orderTotal: { de: "Auftragssumme {sum}", en: "Order total {sum}", ar: "قيمة الطلب {sum}", tr: "Sipariş toplamı {sum}" },
   loading: { de: "Wird geladen …", en: "Loading…", ar: "جارٍ التحميل…", tr: "Yükleniyor…" },
@@ -239,7 +240,7 @@ function NewInvoice() {
         router.push(`/${locale}${ADMIN_PATHS.invoices}?pending=${picked.length ? "files" : "1"}`);
       }
     } catch (error) {
-      toast(error instanceof ApiError && error.code === "CONFLICT" ? tx("exists") : error instanceof ApiError && error.status === 422 && error.message ? error.message : tx("failed"));
+      toast(error instanceof ApiError && error.code === "CONFLICT" ? tx("exists") : error instanceof ApiError && error.status === 422 && /cannot be invoiced yet/.test(error.message) ? tx("notYet") : error instanceof ApiError && error.status === 422 && error.message ? error.message : tx("failed"));
     } finally {
       setSaving(false);
     }

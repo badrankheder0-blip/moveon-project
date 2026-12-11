@@ -8,9 +8,12 @@ import type { ApprovalAnswer } from "@/lib/admin/approvals";
 import { money } from "@/lib/admin/format";
 import { defineText, useText } from "@/lib/admin/text";
 import { ApiError, useApi } from "@/lib/api";
+import { OFFICE_ACCEPT, OFFICE_FILE_MAX_BYTES, isOfficeName } from "@/app/components/admin/office-files";
+import { useInvoiceFiles } from "./invoice-actions";
+import type { Invoice } from "./invoice-types";
 
 /**
- * Importing invoices from a CSV file.
+ * Importing order invoice rows from CSV/Excel or attaching original documents.
  *
  * The file has a column "Auftrag" (the order number, e.g. UP-2026-000001)
  * and, optionally, "Bezahlt am" (the day it was paid, 2026-11-22 or
@@ -29,10 +32,10 @@ const TEXT = defineText({
   template: { de: "Vorlage (CSV)", en: "Template (CSV)", ar: "نموذج الملف (CSV)", tr: "Şablon (CSV)" },
   title: { de: "Rechnungen importieren", en: "Import invoices", ar: "استيراد الفواتير", tr: "Faturaları içe aktar" },
   how: {
-    de: "CSV-Datei mit der Spalte „Auftrag“ (z. B. UP-2026-000001) und optional „Bezahlt am“ (2026-11-22 oder 22.11.2026). Jede Zeile stellt die Rechnung des Auftrags aus; mit Datum wird sie als an diesem Tag bezahlt markiert.",
-    en: "A CSV file with the column “Auftrag” (the order number, e.g. UP-2026-000001) and, optionally, “Bezahlt am” (2026-11-22 or 22.11.2026). Each row issues the order's invoice; with a date it is marked paid on that day.",
-    ar: "ملف CSV فيه عمود «Auftrag» (رقم الطلب، مثل UP-2026-000001) وعمود اختياري «Bezahlt am» (تاريخ الدفع، مثل 2026-11-22 أو 22.11.2026). كل سطر يُصدر فاتورة الطلب، وإذا كان فيه تاريخ تُسجَّل الفاتورة مدفوعة في ذلك اليوم.",
-    tr: "“Auftrag” sütunu (sipariş numarası, ör. UP-2026-000001) ve isteğe bağlı “Bezahlt am” (2026-11-22 veya 22.11.2026) içeren bir CSV dosyası. Her satır siparişin faturasını keser; tarih varsa o gün ödendi olarak işaretlenir.",
+    de: "Excel (.xlsx) oder CSV mit „Auftrag“ und optional „Bezahlt am“. Die Aufträge müssen bereits im System existieren. Beträge kommen aus dem Auftrag, nicht aus der Datei. Ein Zahlungsdatum markiert die Rechnung als bezahlt. Prüfen Sie die Vorschau vor dem Bestätigen.",
+    en: "Excel (.xlsx) or CSV with “Order” and optional “Paid on”. Orders must already exist in the system. Amounts come from the order, not the file. A payment date marks the invoice as paid. Review the preview before confirming.",
+    ar: "ملف Excel (.xlsx) أو CSV فيه «الطلب» و«تاريخ الدفع» اختيارياً. الطلبات يجب أن تكون موجودة بالموقع. المبالغ تؤخذ من الطلب، وليس من الملف. وجود تاريخ دفع يسجّل الفاتورة مدفوعة. راجع المعاينة قبل التأكيد.",
+    tr: "“Sipariş” ve isteğe bağlı “Ödeme tarihi” içeren Excel (.xlsx) veya CSV. Siparişler sistemde bulunmalıdır. Tutarlar dosyadan değil siparişten alınır. Ödeme tarihi faturayı ödenmiş işaretler. Onaylamadan önce önizlemeyi kontrol edin.",
   },
   choose: { de: "Datei wählen", en: "Choose file", ar: "اختيار ملف", tr: "Dosya seç" },
   checking: { de: "Datei wird geprüft …", en: "Checking the file …", ar: "جارٍ فحص الملف…", tr: "Dosya kontrol ediliyor…" },
@@ -68,7 +71,20 @@ const TEXT = defineText({
     tr: "İçe aktarma onay için sahibine gönderildi.",
   },
   failed: { de: "Der Import ist fehlgeschlagen.", en: "The import failed.", ar: "فشل الاستيراد.", tr: "İçe aktarma başarısız oldu." },
-  tooBig: { de: "Die Datei ist zu groß (höchstens 800 KB).", en: "The file is too large (at most 800 KB).", ar: "الملف كبير جداً (الحد الأقصى 800 كيلوبايت).", tr: "Dosya çok büyük (en fazla 800 KB)." },
+  tooBig: { de: "Die Datei ist zu groß (höchstens 10 MB).", en: "The file is too large (at most 10 MB).", ar: "الملف كبير جداً (الحد الأقصى 10 ميغابايت).", tr: "Dosya çok büyük (en fazla 10 MB)." },
+  unsupported: { de: "Bitte PDF, Excel (.xlsx, .xls) oder CSV wählen.", en: "Choose PDF, Excel (.xlsx, .xls) or CSV.", ar: "اختر ملف PDF أو Excel (.xlsx، .xls) أو CSV.", tr: "PDF, Excel (.xlsx, .xls) veya CSV seçin." },
+  tableMode: { de: "Tabellenzeilen importieren", en: "Import table rows", ar: "استيراد صفوف الجدول", tr: "Tablo satırlarını içe aktar" },
+  attachMode: { de: "Originaldatei anhängen", en: "Attach original file", ar: "إرفاق الملف الأصلي", tr: "Orijinal dosyayı ekle" },
+  attachHint: {
+    de: "PDF- und Excel-Dateien können als Originalbeleg an eine vorhandene Rechnung angehängt werden. Dabei werden keine Beträge ausgelesen, keine neue Rechnung erstellt und keine Zahlung geändert.",
+    en: "Attach a PDF or Excel original to an existing invoice. This does not extract amounts, create a new invoice or change any payment.",
+    ar: "يمكن إرفاق ملف PDF أو Excel الأصلي بفاتورة موجودة. هذا الخيار لا يستخرج المبالغ، ولا ينشئ فاتورة جديدة، ولا يغيّر أي دفعة.",
+    tr: "PDF veya Excel orijinalini mevcut bir faturaya ekleyin. Tutar okunmaz, yeni fatura oluşturulmaz ve ödeme değiştirilmez.",
+  },
+  invoice: { de: "Rechnung auswählen", en: "Select invoice", ar: "اختر الفاتورة", tr: "Fatura seçin" },
+  noInvoices: { de: "Noch keine Rechnung vorhanden. Erstellen Sie zuerst eine Rechnung für den Auftrag.", en: "No invoices yet. Create an invoice for the order first.", ar: "لا توجد فواتير حالياً. أنشئ فاتورة للطلب أولاً.", tr: "Henüz fatura yok. Önce sipariş için bir fatura oluşturun." },
+  attached: { de: "Datei an die Rechnung angehängt.", en: "File attached to the invoice.", ar: "تم إرفاق الملف بالفاتورة.", tr: "Dosya faturaya eklendi." },
+  paidHeader: { de: "Bezahlt am", en: "Paid on", ar: "تاريخ الدفع", tr: "Ödeme tarihi" },
 });
 
 interface PlannedRow {
@@ -93,8 +109,12 @@ export function InvoiceImport({ onImported }: { onImported: () => void }) {
   const tx = useText(TEXT);
   const toast = useToast();
   const input = useRef<HTMLInputElement>(null);
+  const invoiceFiles = useInvoiceFiles();
 
-  const [file, setFile] = useState<{ name: string; csv: string } | null>(null);
+  const [file, setFile] = useState<File | null>(null);
+  const [mode, setMode] = useState<"table" | "attachment">("table");
+  const [invoices, setInvoices] = useState<Invoice[]>([]);
+  const [invoiceId, setInvoiceId] = useState("");
   const [plan, setPlan] = useState<{ rows: PlannedRow[]; total: string; needsApproval: boolean } | null>(null);
   const [problems, setProblems] = useState<Problem[]>([]);
   const [busy, setBusy] = useState(false);
@@ -103,21 +123,24 @@ export function InvoiceImport({ onImported }: { onImported: () => void }) {
     setFile(null);
     setPlan(null);
     setProblems([]);
+    setInvoiceId("");
   };
 
-  const pick = async (picked: File | undefined) => {
-    if (!picked) return;
-    if (picked.size > 800_000) {
-      toast(tx("tooBig"));
-      return;
-    }
-    const csv = await picked.text();
-    setFile({ name: picked.name, csv });
+  const prepare = async (picked: File, nextMode: "table" | "attachment") => {
+    setMode(nextMode);
     setPlan(null);
     setProblems([]);
+    setInvoiceId("");
     setBusy(true);
     try {
-      const answer = await sdk.http.post<{ plan: PlannedRow[]; total: string; needsApproval: boolean }>("/api/invoices/import", { fileName: picked.name, csv, preview: true });
+      if (nextMode === "attachment") {
+        setInvoices((await sdk.http.get<{ invoices: Invoice[] }>("/api/invoices")).invoices);
+        return;
+      }
+      const form = new FormData();
+      form.append("file", picked);
+      form.append("preview", "true");
+      const answer = await sdk.http.post<{ plan: PlannedRow[]; total: string; needsApproval: boolean }>("/api/invoices/import", form, { timeoutMs: 120_000 });
       setPlan({ rows: answer.plan, total: answer.total, needsApproval: answer.needsApproval });
     } catch (error) {
       const listed = error instanceof ApiError ? ((error.details as { problems?: Problem[] } | undefined)?.problems ?? null) : null;
@@ -128,11 +151,30 @@ export function InvoiceImport({ onImported }: { onImported: () => void }) {
     }
   };
 
+  const pick = async (picked: File | undefined) => {
+    if (!picked || busy) return;
+    if (!isOfficeName(picked.name)) { toast(tx("unsupported")); return; }
+    if (picked.size > OFFICE_FILE_MAX_BYTES) { toast(tx("tooBig")); return; }
+    setFile(picked);
+    await prepare(picked, /\.(xlsx|csv)$/i.test(picked.name) ? "table" : "attachment");
+  };
+
   const confirm = async () => {
     if (!file) return;
     setBusy(true);
     try {
-      const answer = await sdk.http.post<{ imported?: number } & ApprovalAnswer>("/api/invoices/import", { fileName: file.name, csv: file.csv });
+      if (mode === "attachment") {
+        if (!invoiceId) return;
+        if (await invoiceFiles.upload(invoiceId, file)) {
+          toast(tx("attached"));
+          close();
+          onImported();
+        }
+        return;
+      }
+      const form = new FormData();
+      form.append("file", file);
+      const answer = await sdk.http.post<{ imported?: number } & ApprovalAnswer>("/api/invoices/import", form, { timeoutMs: 120_000 });
       toast(answer.approval ? tx("sent") : tx("done", { n: answer.imported ?? 0 }));
       close();
       onImported();
@@ -158,19 +200,19 @@ export function InvoiceImport({ onImported }: { onImported: () => void }) {
 
   return (
     <>
-      <button type="button" onClick={() => input.current?.click()} style={BTN}>
+      <button type="button" disabled={busy} onClick={() => input.current?.click()} style={BTN}>
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12" />
         </svg>
         {tx("import")}
       </button>
-      <button type="button" onClick={() => downloadCsv("mon-rechnungen-import-vorlage.csv", [["Auftrag", "Bezahlt am"], ["UP-2026-000001", ""], ["UP-2026-000002", "22.11.2026"]])} style={{ ...BTN, border: 0, background: "transparent", color: "#737870", padding: "0 6px" }}>
+      <button type="button" onClick={() => downloadCsv("mon-rechnungen-import-vorlage.csv", [[tx("order"), tx("paidHeader")], ["UP-2026-000001", ""], ["UP-2026-000002", "22.11.2026"]])} style={{ ...BTN, border: 0, background: "transparent", color: "#737870", padding: "0 6px" }}>
         {tx("template")}
       </button>
       <input
         ref={input}
         type="file"
-        accept=".csv,text/csv"
+        accept={OFFICE_ACCEPT}
         hidden
         onChange={(event) => {
           void pick(event.target.files?.[0]);
@@ -179,7 +221,7 @@ export function InvoiceImport({ onImported }: { onImported: () => void }) {
       />
 
       {file ? (
-        <div onClick={close} style={{ position: "fixed", inset: 0, zIndex: 900, background: "#1d222066", display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "clamp(12px,6vh,64px) 16px", overflowY: "auto" }}>
+        <div onClick={() => { if (!busy) close(); }} style={{ position: "fixed", inset: 0, zIndex: 900, background: "#1d222066", display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "clamp(12px,6vh,64px) 16px", overflowY: "auto" }}>
           <div
             onClick={(event) => event.stopPropagation()}
             role="dialog"
@@ -194,7 +236,18 @@ export function InvoiceImport({ onImported }: { onImported: () => void }) {
               </small>
             </div>
             <div style={{ padding: "14px 20px", display: "flex", flexDirection: "column", gap: 12, maxHeight: "60vh", overflowY: "auto" }}>
-              <p style={{ margin: 0, fontSize: 12.5, color: "#4a514d", lineHeight: 1.5 }}>{tx("how")}</p>
+              {/\.(xlsx|csv)$/i.test(file.name) ? <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                <button type="button" style={BTN} aria-pressed={mode === "table"} disabled={busy} onClick={() => void prepare(file, "table")}>{tx("tableMode")}</button>
+                <button type="button" style={BTN} aria-pressed={mode === "attachment"} disabled={busy} onClick={() => void prepare(file, "attachment")}>{tx("attachMode")}</button>
+              </div> : null}
+              <p style={{ margin: 0, fontSize: 12.5, color: "#4a514d", lineHeight: 1.5 }}>{tx(mode === "attachment" ? "attachHint" : "how")}</p>
+              {mode === "attachment" && !busy && problems.length === 0 ? invoices.length ? <label style={{ display: "grid", gap: 8, fontSize: 13 }}>
+                {tx("invoice")}
+                <select value={invoiceId} onChange={(event) => setInvoiceId(event.target.value)} style={{ ...BTN, width: "100%" }}>
+                  <option value="">{tx("invoice")}</option>
+                  {invoices.map((invoice) => <option key={invoice.id} value={invoice.id}>{invoice.number} · {invoice.customer.name} · {invoice.orderReference}</option>)}
+                </select>
+              </label> : <p>{tx("noInvoices")}</p> : null}
               {busy && !plan && problems.length === 0 ? <p style={{ margin: 0, fontSize: 13 }}>{tx("checking")}</p> : null}
 
               {problems.length > 0 ? (
@@ -245,7 +298,7 @@ export function InvoiceImport({ onImported }: { onImported: () => void }) {
               ) : null}
             </div>
             <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, padding: "12px 20px", borderTop: "1px solid #eef0ea", background: "#fafaf7" }}>
-              <button type="button" onClick={close} style={BTN}>
+              <button type="button" disabled={busy} onClick={close} style={BTN}>
                 {tx("cancel")}
               </button>
               {problems.length > 0 ? (
@@ -258,6 +311,7 @@ export function InvoiceImport({ onImported }: { onImported: () => void }) {
                   {plan.needsApproval ? tx("confirmAsk") : tx("confirm")}
                 </button>
               ) : null}
+              {mode === "attachment" && invoiceId && problems.length === 0 ? <button type="button" disabled={busy} onClick={() => void confirm()} style={{ ...BTN, background: "#d71635", color: "#ffffff" }}>{tx("attachMode")}</button> : null}
             </div>
           </div>
         </div>

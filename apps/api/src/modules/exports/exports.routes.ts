@@ -11,6 +11,7 @@ import { consumeExportApproval, ownerApprovalRequired } from "../approvals/appro
 import { recordAudit } from "../audit/audit.service.js";
 import { documentParams, resolveExportDocument } from "./documents.js";
 import { DATASETS, DATASET_KEYS, EXPORT_MAX_ROWS, isDatasetKey, normaliseFilters, type DatasetKey, type Lang } from "./datasets.js";
+import { renderTableXlsx } from "./workbook.js";
 
 /**
  * Exporting any table of the dashboard (Excel / PDF).
@@ -23,7 +24,7 @@ import { DATASETS, DATASET_KEYS, EXPORT_MAX_ROWS, isDatasetKey, normaliseFilters
  * for the owner. Each export is written to the audit trail with the page, the
  * filters, the format and how many rows left, at the moment it happens.
  *
- * The answer is the rows and their columns; the browser draws the file.
+ * The answer includes the rows, their columns and the Excel workbook when requested.
  */
 export const exportsRouter: Router = Router();
 
@@ -36,6 +37,7 @@ const query = z.object({
   /** The page's filters as JSON, exactly as they were approved. */
   filters: z.string().max(4000).default("{}"),
   lang: z.enum(["de", "en", "ar", "tr"]).default("de"),
+  title: z.string().trim().max(200).optional(),
   approvalId: z.string().uuid().optional(),
 });
 
@@ -95,7 +97,7 @@ exportsRouter.get(
   validate({ params, query }),
   asyncHandler(async (req, res) => {
     const { dataset } = validatedParams<z.infer<typeof params>>(req);
-    const { format, filters: rawFilters, lang, approvalId } = validatedQuery<z.infer<typeof query>>(req);
+    const { format, filters: rawFilters, lang, title, approvalId } = validatedQuery<z.infer<typeof query>>(req);
     if (!isDatasetKey(dataset)) throw AppError.notFound("Export");
 
     const definition = DATASETS[dataset];
@@ -109,6 +111,11 @@ exportsRouter.get(
     const all = await definition.rows(filters, lang as Lang);
     const truncated = all.length > EXPORT_MAX_ROWS;
     const rows = truncated ? all.slice(0, EXPORT_MAX_ROWS) : all;
+    const columns = definition.columns.map((column) => ({ key: column.key, label: column.label[lang], type: column.type ?? "text" as const }));
+    const xlsx = format === "excel" ? await renderTableXlsx({
+      title: title || { de: "Datenexport", en: "Data export", ar: "تصدير البيانات", tr: "Veri dışa aktarma" }[lang],
+      lang, columns, rows, totals: dataset === "invoices",
+    }) : null;
 
     await db.transaction(async (tx) => {
       if (needsApproval && approvalId) {
@@ -135,9 +142,10 @@ exportsRouter.get(
     res.set("Cache-Control", "no-store").json({
       dataset,
       page: definition.page,
-      columns: definition.columns.map((column) => ({ key: column.key, label: column.label[lang as Lang], type: column.type ?? "text" })),
+      columns,
       rows,
       truncated,
+      ...(xlsx ? { xlsx: xlsx.toString("base64") } : {}),
     });
   }),
 );

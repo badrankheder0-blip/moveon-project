@@ -46,8 +46,8 @@ export interface PlannedRow extends ImportRow {
   invoiceNumber: string | null;
 }
 
-const REFERENCE_HEADERS = ["auftrag", "auftragsnummer", "order", "order number", "reference", "referenz", "الطلب", "رقم الطلب", "sipariş"];
-const PAID_HEADERS = ["bezahlt am", "bezahlt", "paid", "paid on", "paid at", "تاريخ الدفع", "ödeme tarihi"];
+export const REFERENCE_HEADERS = ["auftrag", "auftragsnummer", "order", "order number", "reference", "referenz", "الطلب", "رقم الطلب", "sipariş", "sipariş numarası"];
+export const PAID_HEADERS = ["bezahlt am", "bezahlt", "paid", "paid on", "paid at", "تاريخ الدفع", "ödeme tarihi"];
 
 /** Splits one CSV line on `;` or `,`, honouring double quotes. */
 function splitLine(line: string, delimiter: string): string[] {
@@ -88,11 +88,11 @@ function dayOf(value: string): string | null {
 /** Reads the file into rows, or says which lines are wrong. */
 export function parseInvoiceCsv(text: string): { rows: ImportRow[]; problems: ImportProblem[] } {
   const lines = text.replace(/^﻿/, "").split(/\r?\n/);
-  const headerIndex = lines.findIndex((line) => line.trim() !== "");
+  const headerIndex = lines.findIndex((line) => line.trim() !== "" && !/^sep=[;,\t]$/i.test(line.trim()));
   if (headerIndex < 0) return { rows: [], problems: [{ line: 1, message: "The file is empty." }] };
 
   const headerLine = lines[headerIndex]!;
-  const delimiter = (headerLine.match(/;/g)?.length ?? 0) >= (headerLine.match(/,/g)?.length ?? 0) ? ";" : ",";
+  const delimiter = [";", ",", "\t"].find((separator) => splitLine(headerLine, separator).some((cell) => REFERENCE_HEADERS.includes(cell.toLowerCase()))) ?? ";";
   const header = splitLine(headerLine, delimiter).map((cell) => cell.toLowerCase());
   const refCol = header.findIndex((cell) => REFERENCE_HEADERS.includes(cell));
   const paidCol = header.findIndex((cell) => PAID_HEADERS.includes(cell));

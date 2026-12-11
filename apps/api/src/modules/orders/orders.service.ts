@@ -427,6 +427,7 @@ export async function listOrders(options: ListOrdersOptions) {
       scheduledDate: orders.scheduledDate,
       totalGross: orders.totalGross,
       paidAmount: orders.paidAmount,
+      cancellationFee: orders.cancellationFee,
       createdAt: orders.createdAt,
     })
     .from(orders)

@@ -30,6 +30,7 @@ import {
   quoteTotals,
   type SalesQuoteRow,
 } from "./sales-quotes.service.js";
+import { renderSalesQuotePdf } from "./sales-quote-pdf.js";
 import { greetingName, joinName, nameParts } from "../../lib/names.js";
 
 const { leads, orders, salesQuoteFiles, salesQuotes, services } = schema;
@@ -447,10 +448,23 @@ salesQuotesRouter.post(
       return name?.[locale] || name?.de || key;
     };
 
+    // The same quote as a PDF, attached: what the customer keeps and forwards.
+    const pdf = await renderSalesQuotePdf({
+      number: quote.number,
+      issuedAt: new Date(),
+      validUntil: quote.validUntil ?? null,
+      customer: { name: quote.customerName, company: quote.company ?? null, address: quote.address ?? null },
+      lines: quote.lines.map((line) => ({ description: line.description, qty: Number(line.qty) || 0, unitNet: Number(line.unitNet) || 0, group: groupOf(line.service) })),
+      vatRate: Number(quote.vatRate) || 0,
+      totals,
+      company,
+    });
+
     await mailer.send({
       template: "sales-quote",
       to: email,
       locale,
+      attachments: [{ filename: pdf.filename, content: pdf.data, contentType: "application/pdf" }],
       payload: {
         number: quote.number,
         name: greetingName(quote.customerFirstName, quote.customerName) || undefined,

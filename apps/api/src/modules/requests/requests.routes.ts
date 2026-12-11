@@ -7,6 +7,7 @@ import { z } from "zod";
 
 import { AppError } from "../../lib/errors.js";
 import { assertBookingAccountType } from "../../lib/booking-account.js";
+import { fillProfileFromBooking } from "../../lib/profile-from-booking.js";
 import { logger } from "../../lib/logger.js";
 import { mailer } from "../../lib/mailer.js";
 import { asyncHandler } from "../../middleware/error-handler.js";
@@ -246,6 +247,12 @@ requestsRouter.post(
       to: body.contactEmail,
       payload: { ...payload, audience: "customer" },
       locale: body.locale,
+    });
+
+    await fillProfileFromBooking(req.user?.role === "customer" ? req.user.id : null, {
+      address: body.jobs[0]?.address,
+      phone: body.contactPhone,
+      company: body.company,
     });
 
     logger.info({ reference, quote: quote.number, userId: req.user?.id, jobs: body.jobs.length }, "Service request received");

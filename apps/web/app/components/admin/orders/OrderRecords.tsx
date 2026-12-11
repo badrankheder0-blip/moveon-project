@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState, type CSSProperties } from "react";
 
 import { useToast } from "@/app/components/admin/AdminShell";
-import { FileRow, OFFICE_ACCEPT, OFFICE_FILE_MAX_BYTES, Svg, isOfficeName, openOfficeFile } from "@/app/components/admin/office-files";
+import { FileRow, OFFICE_FILE_MAX_BYTES, Svg, openOfficeFile } from "@/app/components/admin/office-files";
 import { dateTag } from "@/lib/admin/format";
 import { defineText, useText } from "@/lib/admin/text";
 import { ApiError, useApi } from "@/lib/api";
@@ -17,13 +17,12 @@ const TEXT = defineText({
   addNote: { de: "Notiz speichern", en: "Save note", ar: "حفظ الملاحظة", tr: "Notu kaydet" },
   noNotes: { de: "Noch keine Notizen.", en: "No notes yet.", ar: "لا توجد ملاحظات بعد.", tr: "Henüz not yok." },
   noFiles: { de: "Noch keine Dateien.", en: "No files yet.", ar: "لا توجد ملفات بعد.", tr: "Henüz dosya yok." },
-  upload: { de: "PDF oder Excel hochladen", en: "Upload PDF or Excel", ar: "رفع ملف PDF أو Excel", tr: "PDF veya Excel yükle" },
+  upload: { de: "Datei hochladen", en: "Upload file", ar: "رفع ملف", tr: "Dosya yükle" },
   uploading: { de: "Wird hochgeladen …", en: "Uploading…", ar: "جارٍ الرفع…", tr: "Yükleniyor…" },
   forDay: { de: "für {d}", en: "for {d}", ar: "ليوم {d}", tr: "{d} için" },
   removeNote: { de: "Notiz löschen", en: "Delete note", ar: "حذف الملاحظة", tr: "Notu sil" },
   removeNoteQ: { de: "Diese Notiz löschen?", en: "Delete this note?", ar: "هل تريد حذف هذه الملاحظة؟", tr: "Bu not silinsin mi?" },
   removeFileQ: { de: "Diese Datei löschen?", en: "Delete this file?", ar: "هل تريد حذف هذا الملف؟", tr: "Bu dosya silinsin mi?" },
-  onlyPdfExcel: { de: "Nur PDF- und Excel-Dateien (xlsx, xls, csv) sind möglich.", en: "Only PDF and Excel files (xlsx, xls, csv) can be added.", ar: "يمكن رفع ملفات PDF وExcel فقط (xlsx أو xls أو csv).", tr: "Yalnızca PDF ve Excel dosyaları (xlsx, xls, csv) eklenebilir." },
   tooBig: { de: "Die Datei ist größer als 10 MB.", en: "The file is larger than 10 MB.", ar: "حجم الملف أكبر من عشرة ميغابايت.", tr: "Dosya 10 MB'den büyük." },
   downloadFailed: { de: "Die Datei konnte nicht geöffnet werden.", en: "The file could not be opened.", ar: "تعذّر فتح الملف.", tr: "Dosya açılamadı." },
   failed: { de: "Das hat nicht geklappt. Bitte erneut versuchen.", en: "That didn’t work. Please try again.", ar: "لم تنجح العملية. حاول مرة أخرى.", tr: "Bu işe yaramadı. Lütfen tekrar deneyin." },
@@ -114,10 +113,6 @@ export function OrderRecords({ orderId, day, canWrite, initial }: { orderId: str
     setUploading(true);
     let added = 0;
     for (const file of picked) {
-      if (!isOfficeName(file.name)) {
-        toast(tx("onlyPdfExcel"));
-        continue;
-      }
       if (file.size > OFFICE_FILE_MAX_BYTES) {
         toast(tx("tooBig"));
         continue;
@@ -128,7 +123,7 @@ export function OrderRecords({ orderId, day, canWrite, initial }: { orderId: str
         adopt(await sdk.http.post<OrderRecordsData>(`/api/orders/${orderId}/files${day ? `?day=${day}` : ""}`, form, { timeoutMs: 120_000 }));
         added += 1;
       } catch (error) {
-        toast(error instanceof ApiError && error.status === 413 ? tx("tooBig") : error instanceof ApiError && error.status === 422 ? tx("onlyPdfExcel") : tx("failed"));
+        toast(error instanceof ApiError && error.status === 413 ? tx("tooBig") : tx("failed"));
       }
     }
     setUploading(false);
@@ -225,7 +220,6 @@ export function OrderRecords({ orderId, day, canWrite, initial }: { orderId: str
               type="file"
               multiple
               hidden
-              accept={OFFICE_ACCEPT}
               onChange={(event) => {
                 const picked = Array.from(event.target.files ?? []);
                 event.target.value = "";

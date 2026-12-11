@@ -32,15 +32,15 @@ export function ReviewStep({ quotes, priced }: { quotes: Quotes; priced: PricedJ
 
   return (
     <div className="flex flex-col gap-5">
-      <article className="flex flex-col gap-0 rounded-xl border-2 border-border-subtle bg-surface-card p-5 md:p-7">
-        <header className="flex flex-wrap items-start justify-between gap-4 border-b border-border-subtle pb-5">
+      <article className="flex flex-col gap-0 rounded-xl border-2 border-border-subtle bg-surface-card p-5 text-start md:p-7">
+        <header className="flex flex-col items-start gap-4 border-b border-border-subtle pb-5">
           <div className="flex items-center gap-3">
             <span className="grid size-11 place-items-center rounded-full bg-red-50 text-brand-red">
               <Icon name="doc" size={22} />
             </span>
             <span className="text-[11px] font-bold tracking-[0.12em] text-text-heading uppercase">{t("plan.review.kicker")}</span>
           </div>
-          <div className="flex flex-col items-end gap-1 text-end">
+          <div className="flex flex-col items-start gap-1 text-start">
             <span className="text-[11px] font-bold tracking-[0.12em] text-brand-red uppercase">
               {requestOnly ? t("plan.review.requestEyebrow") : t("plan.review.estimateEyebrow")}
             </span>
@@ -151,9 +151,9 @@ function ServiceBlock({
 
       <dl className="flex flex-col gap-2">
         {block.rows.map((row) => (
-          <div key={row.label} className="flex flex-wrap justify-between gap-x-6 gap-y-0.5 text-body-sm">
+          <div key={row.label} className="grid grid-cols-1 gap-x-6 gap-y-0.5 text-start text-body-sm md:grid-cols-[minmax(8rem,1fr)_minmax(0,3fr)]">
             <dt className="text-text-default">{row.label}</dt>
-            <dd className="text-end font-semibold text-text-heading">{row.value}</dd>
+            <dd className="min-w-0 text-start font-semibold break-words text-text-heading"><bdi>{row.value}</bdi></dd>
           </div>
         ))}
       </dl>

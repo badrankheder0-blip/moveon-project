@@ -24,6 +24,8 @@ export const INVOICE_SETTING_KEYS = {
   paymentTermDays: "company.paymentTermDays",
 } as const;
 
+export const INVOICE_TEXT_KEYS = { payment: "company.invoicePaymentText", closing: "company.invoiceClosingText" } as const;
+
 export const DEFAULT_PAYMENT_TERM_DAYS = 14;
 
 /** The fallbacks for a database where Settings has not written company data yet. */
@@ -84,6 +86,17 @@ export async function loadCompany(executor: Executor = db): Promise<CompanyData>
   };
 
   for (const key of Object.keys(seller)) if (!seller[key]) delete seller[key];
+
+  // The invoice's own wording, edited in Settings. Once Settings holds the
+  // two texts they are used as they are — an empty one prints nothing; until
+  // then the invoice page falls back to its built-in sentences.
+  if (values.has(INVOICE_TEXT_KEYS.payment) || values.has(INVOICE_TEXT_KEYS.closing)) {
+    seller.textsSet = "1";
+    const payment = get(INVOICE_TEXT_KEYS.payment);
+    const closing = get(INVOICE_TEXT_KEYS.closing);
+    if (payment) seller.paymentText = payment;
+    if (closing) seller.closingText = closing;
+  }
 
   const month = Number.parseInt(get("company.fiscalYearStart"), 10);
 

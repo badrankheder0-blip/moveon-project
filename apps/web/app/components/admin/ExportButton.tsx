@@ -3,7 +3,7 @@
 import { useState } from "react";
 
 import { useToast } from "@/app/components/admin/AdminShell";
-import { csvNumber, downloadCsv, listPrintHtml } from "@/app/components/admin/orders/print";
+import { listPrintHtml } from "@/app/components/admin/orders/print";
 import { useMyApprovals, type Approval, type ApprovalAnswer } from "@/lib/admin/approvals";
 import { dateTag, dayKey, money } from "@/lib/admin/format";
 import { defineText, useText } from "@/lib/admin/text";
@@ -13,8 +13,8 @@ import { useI18n } from "@/lib/i18n/provider";
 import { useSiteSettings } from "@/lib/site/useSiteSettings";
 
 /**
- * The Export button every dashboard table carries: Excel (a CSV the way German
- * Excel opens it) or PDF (a printable page), of exactly what the table's
+ * The Export button every dashboard table carries: Excel (a formatted XLSX
+ * workbook) or PDF (a printable page), of exactly what the table's
  * filters show.
  *
  * Every export by anyone but the owner waits for the owner's approval: the
@@ -62,6 +62,7 @@ interface ExportAnswer {
   columns: ExportColumn[];
   rows: Record<string, string | number | null>[];
   truncated: boolean;
+  xlsx?: string;
 }
 
 type Format = "excel" | "pdf";
@@ -128,12 +129,6 @@ export function ExportButton({
         return String(value);
     }
   };
-  const forExcel = (value: string | number | null, column: ExportColumn): string | number => {
-    if (value === null || value === undefined) return "";
-    if (column.type === "money" || (column.type === "number" && typeof value === "number" && !Number.isInteger(value))) return csvNumber(value);
-    if (column.type === "date" || column.type === "datetime") return show(value, column);
-    return value;
-  };
 
   /** Fetches the rows (with the approval when there is one) and draws the file. */
   const produce = async (format: Format, useFilters: Record<string, unknown>, approval: Approval | null, win: Window | null) => {
@@ -141,13 +136,21 @@ export function ExportButton({
       format,
       filters: JSON.stringify(useFilters),
       lang: locale,
+      title,
       ...(approval ? { approvalId: approval.id } : {}),
     });
     if (answer.truncated) toast(tx("truncated"));
     const base = `mon-${fileName ?? dataset}-${dayKey(new Date())}`;
 
     if (format === "excel") {
-      downloadCsv(`${base}.csv`, [answer.columns.map((c) => c.label), ...answer.rows.map((row) => answer.columns.map((c) => forExcel(row[c.key] ?? null, c)))]);
+      if (!answer.xlsx) throw new Error("Missing Excel workbook");
+      const bytes = Uint8Array.from(atob(answer.xlsx), (character) => character.charCodeAt(0));
+      const url = URL.createObjectURL(new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `${base}.xlsx`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
       return;
     }
 

@@ -57,11 +57,11 @@ const CSS = `
 .rx-bar { max-width: 210mm; margin: 0 auto 16px; display: flex; justify-content: flex-end; gap: 8px; font-family: 'Geist', Arial, sans-serif; }
 .rx-bar button { min-height: 38px; padding: 0 14px; border-radius: 6px; font-size: 12.5px; font-weight: 600; cursor: pointer; }
 .rx-note { max-width: 210mm; margin: 0 auto 12px; padding: 10px 14px; border-radius: 8px; background: #fff1f3; border: 1px solid #f3c9cf; color: #b7122b; font: 12.5px Arial, sans-serif; }
-.rx { box-sizing: border-box; max-width: 210mm; min-height: 297mm; margin: 0 auto; padding: 48px; background: #ffffff; box-shadow: 0 12px 36px #202a2314; font-family: Helvetica, Arial, sans-serif; color: #252b28; font-size: 12.5px; line-height: 1.5; display: flex; flex-direction: column; }
+.rx { box-sizing: border-box; max-width: 210mm; min-height: 297mm; margin: 0 auto; padding: 48px; background: #ffffff; box-shadow: 0 12px 36px #202a2314; font-family: var(--font-sans, "DM Sans", Helvetica, Arial, sans-serif); color: #252b28; font-size: 12.5px; line-height: 1.5; display: flex; flex-direction: column; }
 .rx * { box-sizing: border-box; }
 .rx header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #d71635; padding-bottom: 18px; margin-bottom: 26px; }
 .rx header img { height: 34px; width: auto; }
-.rx h1 { font-size: 24px; margin: 0 0 4px; font-weight: 700; font-family: inherit; letter-spacing: 0; }
+.rx h1 { font-size: 24px; margin: 0 0 4px; font-weight: 700; font-family: var(--font-display, "Outfit", "DM Sans", sans-serif); letter-spacing: 0; }
 .rx small { color: #737870; font-size: 11px; }
 .rx p { margin: 0 0 6px; }
 .rx .grid { display: grid; grid-template-columns: 1.2fr 1fr; gap: 28px; margin-bottom: 26px; }
@@ -369,10 +369,21 @@ export default function InvoicePrintPage() {
             <p>Betrag dankend erhalten am {instantDe(invoice.paidAt)}.</p>
           ) : (
             <>
-              <p>
-                Bitte überweisen Sie den Rechnungsbetrag bis zum <b>{dayDe(invoice.dueDate)}</b> unter Angabe der Rechnungsnummer {invoice.number}
-                {seller.iban ? " auf das folgende Konto:" : "."}
-              </p>
+              {seller.textsSet ? (
+                // The office's own wording (Settings): {datum} and {nummer} are filled in.
+                seller.paymentText ? (
+                  <p style={{ whiteSpace: "pre-line" }}>
+                    {seller.paymentText.split(/(\{datum\}|\{nummer\})/).map((part, i) =>
+                      part === "{datum}" ? <b key={i}>{dayDe(invoice.dueDate)}</b> : part === "{nummer}" ? <span key={i}>{invoice.number}</span> : <span key={i}>{part}</span>,
+                    )}
+                  </p>
+                ) : null
+              ) : (
+                <p>
+                  Bitte überweisen Sie den Rechnungsbetrag bis zum <b>{dayDe(invoice.dueDate)}</b> unter Angabe der Rechnungsnummer {invoice.number}
+                  {seller.iban ? " auf das folgende Konto:" : "."}
+                </p>
+              )}
               {seller.iban ? (
                 <div className="bank">
                   <span>Kontoinhaber</span>
@@ -397,7 +408,11 @@ export default function InvoicePrintPage() {
               ) : null}
             </>
           )}
-          <p style={{ marginTop: 14 }}>Vielen Dank für Ihren Auftrag.</p>
+          {seller.textsSet ? (
+            seller.closingText ? <p style={{ marginTop: 14, whiteSpace: "pre-line" }}>{seller.closingText}</p> : null
+          ) : (
+            <p style={{ marginTop: 14 }}>Vielen Dank für Ihren Auftrag.</p>
+          )}
         </div>
 
         <div className="spacer" />

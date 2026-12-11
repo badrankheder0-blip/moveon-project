@@ -1,12 +1,14 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 
 import { useToast } from "@/app/components/admin/AdminShell";
 import { approvalsKey, downloadFrom, type Approval, type ApprovalAnswer } from "@/lib/admin/approvals";
 import { defineText, useText } from "@/lib/admin/text";
 import { ApiError, useApi } from "@/lib/api";
+import { useI18n } from "@/lib/i18n/provider";
 
 import { DOC_ICON, FileRow, OFFICE_ACCEPT, OFFICE_FILE_MAX_BYTES, SHEET_ICON, Svg, isOfficeName, openOfficeFile, sizeOf } from "@/app/components/admin/office-files";
 
@@ -84,22 +86,70 @@ export function useInvoiceExport() {
 
 export function ExportMenu({ invoice, onPrint }: { invoice: Pick<Invoice, "id" | "number">; onPrint: () => void }) {
   const tx = useText(TEXT);
+  const { dir } = useI18n();
   const download = useInvoiceExport();
   const [open, setOpen] = useState(false);
+  const [position, setPosition] = useState<CSSProperties>({});
   const host = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const menuId = useId();
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    const place = () => {
+      if (!trigger.current || !menu.current) return;
+      const anchor = trigger.current.getBoundingClientRect();
+      if (anchor.bottom <= 0 || anchor.top >= window.innerHeight || anchor.right <= 0 || anchor.left >= window.innerWidth) {
+        setOpen(false);
+        return;
+      }
+      const padding = 8;
+      const gap = 4;
+      const width = menu.current.getBoundingClientRect().width;
+      const height = menu.current.scrollHeight + 2;
+      const below = Math.max(0, window.innerHeight - anchor.bottom - gap - padding);
+      const above = Math.max(0, anchor.top - gap - padding);
+      const openBelow = below >= height || below >= above;
+      const maxHeight = openBelow ? below : above;
+      setPosition({
+        top: openBelow ? anchor.bottom + gap : Math.max(padding, anchor.top - gap - Math.min(height, maxHeight)),
+        left: Math.max(padding, Math.min(dir === "rtl" ? anchor.left : anchor.right - width, window.innerWidth - width - padding)),
+        maxHeight,
+        fontFamily: window.getComputedStyle(trigger.current).fontFamily,
+      });
+    };
+    const scroll = (event: Event) => {
+      if (!menu.current?.contains(event.target as Node)) place();
+    };
+    place();
+    menu.current?.querySelector<HTMLButtonElement>("[role=menuitem]")?.focus({ preventScroll: true });
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", scroll, true);
+    return () => {
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", scroll, true);
+    };
+  }, [open, dir]);
 
   useEffect(() => {
     if (!open) return;
-    const close = (event: MouseEvent) => {
-      if (!host.current?.contains(event.target as Node)) setOpen(false);
+    const close = (event: Event) => {
+      const target = event.target as Node;
+      if (!host.current?.contains(target) && !menu.current?.contains(target)) setOpen(false);
     };
     const escape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
+      if (event.key === "Escape") {
+        setOpen(false);
+        trigger.current?.focus({ preventScroll: true });
+      }
     };
-    document.addEventListener("mousedown", close);
+    document.addEventListener("pointerdown", close);
+    document.addEventListener("focusin", close);
     document.addEventListener("keydown", escape);
     return () => {
-      document.removeEventListener("mousedown", close);
+      document.removeEventListener("pointerdown", close);
+      document.removeEventListener("focusin", close);
       document.removeEventListener("keydown", escape);
     };
   }, [open]);
@@ -108,8 +158,10 @@ export function ExportMenu({ invoice, onPrint }: { invoice: Pick<Invoice, "id" |
     <button
       type="button"
       role="menuitem"
+      tabIndex={-1}
       onClick={() => {
         setOpen(false);
+        trigger.current?.focus({ preventScroll: true });
         run();
       }}
       style={{ display: "flex", alignItems: "center", gap: 9, width: "100%", padding: "9px 10px", border: 0, borderRadius: 6, background: "transparent", color: "#252b28", fontSize: 12.5, fontWeight: 600, textAlign: "start" }}
@@ -121,16 +173,54 @@ export function ExportMenu({ invoice, onPrint }: { invoice: Pick<Invoice, "id" |
 
   return (
     <div ref={host} style={{ position: "relative" }}>
-      <button type="button" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((value) => !value)} style={btn}>
+      <button
+        ref={trigger}
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={open ? menuId : undefined}
+        onClick={() => setOpen((value) => !value)}
+        onKeyDown={(event) => {
+          if (event.key === "ArrowDown") {
+            event.preventDefault();
+            setOpen(true);
+          }
+        }}
+        style={btn}
+      >
         {tx("export")}
         <Svg d="M6 9l6 6 6-6" size={12} />
       </button>
-      {open ? (
-        <div role="menu" style={{ position: "absolute", insetInlineEnd: 0, top: "calc(100% + 4px)", zIndex: 30, width: 190, padding: 4, background: "#ffffff", border: "1px solid #e3e5de", borderRadius: 8, boxShadow: "0 16px 40px #202a231f" }}>
+      {open ? createPortal(
+        <div
+          ref={menu}
+          id={menuId}
+          role="menu"
+          aria-label={tx("export")}
+          dir={dir}
+          onKeyDown={(event) => {
+            if (event.key === "Tab") {
+              setOpen(false);
+              trigger.current?.focus({ preventScroll: true });
+              return;
+            }
+            const items = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>("[role=menuitem]"));
+            const index = items.indexOf(document.activeElement as HTMLButtonElement);
+            const next = event.key === "ArrowDown" ? (index + 1) % items.length
+              : event.key === "ArrowUp" ? (index - 1 + items.length) % items.length
+              : event.key === "Home" ? 0 : event.key === "End" ? items.length - 1 : null;
+            if (next !== null) {
+              event.preventDefault();
+              items[next]?.focus();
+            }
+          }}
+          style={{ position: "fixed", zIndex: 200, width: 190, maxWidth: "calc(100vw - 16px)", overflowY: "auto", padding: 4, background: "#ffffff", border: "1px solid #e3e5de", borderRadius: 8, boxShadow: "0 16px 40px #202a231f", ...position }}
+        >
           {item(tx("pdfFile"), DOC_ICON, () => void download(invoice, "pdf"))}
           {item(tx("excelFile"), SHEET_ICON, () => void download(invoice, "xlsx"))}
           {item(tx("print"), "M6 9V3h12v6M6 18H4v-7h16v7h-2M7 14h10v7H7z", onPrint)}
-        </div>
+        </div>,
+        document.body,
       ) : null}
     </div>
   );

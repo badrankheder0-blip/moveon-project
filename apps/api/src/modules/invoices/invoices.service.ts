@@ -7,7 +7,7 @@ import { AppError } from "../../lib/errors.js";
 import { recordAudit, type AuditActor } from "../audit/audit.service.js";
 import { loadCompany } from "./invoice-company.js";
 
-const { invoices, documentCounters, orders, payments, salesQuotes, salesQuoteFiles, services } = schema;
+const { invoices, documentCounters, orders, payments, salesQuotes, salesQuoteFiles, services, users } = schema;
 
 /**
  * Issuing invoices and reading them back.
@@ -259,8 +259,48 @@ async function nextNumber(tx: Tx, year: number): Promise<string> {
   return `RE-${year}-${String(counter!.last).padStart(4, "0")}`;
 }
 
-/** The orders that may be invoiced: work that was agreed, at a price. */
-const INVOICEABLE = new Set(["confirmed", "completed"]);
+/**
+ * The orders that may be invoiced: work that is done, or work the customer
+ * has already paid something for. A booking that is only confirmed — nothing
+ * done, nothing received — is not billed yet.
+ */
+export const invoiceableOrder = sql`(
+  ${orders.status} = 'completed'
+  or (${orders.status} = 'confirmed' and exists (
+    select 1 from ${payments} where ${payments.orderId} = ${orders.id} and ${payments.kind} <> 'refund' and ${payments.amount} > 0
+  ))
+)`;
+
+/** Refuses an order that may not be invoiced yet, with the reason the office reads. */
+export async function assertInvoiceable(runner: Pick<Tx, "select">, order: { id: string; status: string }): Promise<void> {
+  if (order.status === "cancelled") throw AppError.unprocessable("A cancelled order cannot be invoiced.");
+  const [billable] = await runner.select({ id: orders.id }).from(orders).where(and(eq(orders.id, order.id), invoiceableOrder)).limit(1);
+  if (!billable) {
+    throw AppError.unprocessable(
+      "This order cannot be invoiced yet: the work is not completed and no payment has been recorded.",
+      { reason: "ORDER_NOT_INVOICEABLE" },
+    );
+  }
+}
+
+/** The customer's own address from their profile, as one line; null when they gave none. */
+function profileAddressLine(address: { street?: string; houseNumber?: string; zip?: string; city?: string } | null | undefined): string | null {
+  if (!address) return null;
+  const street = [address.street, address.houseNumber].map((part) => part?.trim()).filter(Boolean).join(" ");
+  const town = [address.zip, address.city].map((part) => part?.trim()).filter(Boolean).join(" ");
+  const line = [street, town].filter(Boolean).join(", ");
+  return line || null;
+}
+
+/**
+ * Where the invoice is addressed: the customer's profile address. Only when
+ * the profile has none does it fall back to the order's addresses, so the
+ * document is never left without one.
+ */
+async function billingAddressOf(runner: Pick<Tx, "select">, order: { userId: string; destinationAddress: string | null; originAddress: string }): Promise<string> {
+  const [customer] = await runner.select({ profileAddress: users.profileAddress }).from(users).where(eq(users.id, order.userId)).limit(1);
+  return profileAddressLine(customer?.profileAddress) ?? order.destinationAddress ?? order.originAddress;
+}
 
 /**
  * Issues the invoice for an order, in its own transaction or — when the
@@ -399,7 +439,7 @@ export async function prefillInvoice(orderId: string) {
       company: companyName,
       email: order.contactEmail ?? "",
       phone: order.contactPhone ?? "",
-      address: order.destinationAddress ?? order.originAddress ?? "",
+      address: await billingAddressOf(db, order),
       vatId: "",
     },
     details: {
@@ -432,13 +472,7 @@ async function issueInvoiceIn(tx: Tx, orderId: string, userId: string, context: 
     const [order] = await tx.select().from(orders).where(eq(orders.id, orderId)).for("update").limit(1);
     if (!order) throw AppError.notFound("Order");
 
-    if (!INVOICEABLE.has(order.status)) {
-      throw AppError.unprocessable(
-        order.status === "cancelled"
-          ? "A cancelled order cannot be invoiced."
-          : "Only confirmed or completed orders can be invoiced. Confirm the order first.",
-      );
-    }
+    await assertInvoiceable(tx, order);
 
     if (!draft && !(cents(order.totalGross) > 0)) {
       throw AppError.unprocessable("The order has no price yet.");
@@ -480,9 +514,9 @@ async function issueInvoiceIn(tx: Tx, orderId: string, userId: string, context: 
       name: order.contactName,
       email: order.contactEmail,
       phone: order.contactPhone,
-      // The prototype bills to where the work ends up: the new home of a move,
-      // the one address of everything else.
-      address: order.destinationAddress ?? order.originAddress,
+      // Billed to the customer's own profile address, not to an address of
+      // the job: the destination of a move is not where the customer lives yet.
+      address: await billingAddressOf(tx, order),
       ...(company_ ? { company: company_ } : {}),
       reference: order.reference,
       serviceType: order.serviceType,

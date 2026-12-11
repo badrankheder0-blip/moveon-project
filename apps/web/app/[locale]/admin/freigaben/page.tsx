@@ -90,7 +90,7 @@ const TEXT = defineText({
   k_invoice_create: { de: "Rechnung ausstellen", en: "Issue an invoice", ar: "إصدار فاتورة", tr: "Fatura kesme" },
   k_invoice_status: { de: "Rechnung ändern", en: "Change an invoice", ar: "تعديل فاتورة", tr: "Fatura değişikliği" },
   k_payment_record: { de: "Zahlung erfassen", en: "Record a payment", ar: "تسجيل دفعة", tr: "Ödeme kaydı" },
-  k_export_datev: { de: "DATEV-Export (Steuerberater)", en: "DATEV export (accountant)", ar: "تصدير DATEV (للمحاسب)", tr: "DATEV dışa aktarımı (muhasebeci)" },
+  k_export_datev: { de: "Export für Steuerberater", en: "Export for accountant", ar: "تصدير للمحاسب", tr: "Muhasebeci için dışa aktarma" },
   k_export_document: { de: "PDF-Export", en: "PDF export", ar: "تصدير PDF", tr: "PDF dışa aktarma" },
   k_export_data: { de: "Datenexport", en: "Data export", ar: "تصدير بيانات", tr: "Veri dışa aktarma" },
   k_import_invoices: { de: "Rechnungsimport (CSV)", en: "Invoice import (CSV)", ar: "استيراد فواتير (CSV)", tr: "Fatura içe aktarma (CSV)" },
@@ -180,11 +180,12 @@ function Approvals() {
 
   const download = async (item: Approval) => {
     const month = String(item.payload.month ?? "");
-    const extra = ["revenueAccount", "consultant", "client"]
+    const extra = ["revenueAccount", "consultant", "client", "format", "lang"]
       .filter((key) => typeof item.payload[key] === "string")
       .map((key) => `&${key}=${encodeURIComponent(String(item.payload[key]))}`)
       .join("");
-    const done = await downloadFrom(sdk, `/api/invoices/export/datev?month=${encodeURIComponent(month)}${extra}&approvalId=${item.id}`, `EXTF_Buchungsstapel_${month}.csv`);
+    const filename = item.payload.format === "xlsx" ? `mon-accountant-${month}-${String(item.payload.lang ?? "de")}.xlsx` : `EXTF_Buchungsstapel_${month}.csv`;
+    const done = await downloadFrom(sdk, `/api/invoices/export/datev?month=${encodeURIComponent(month)}${extra}&approvalId=${item.id}`, filename);
     refresh();
     toast(done.ok ? tx("downloaded") : tx("failed"));
   };

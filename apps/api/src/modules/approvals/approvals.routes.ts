@@ -10,6 +10,7 @@ import { validate, validatedParams, validatedQuery } from "../../middleware/vali
 import { DATASETS, DATASET_KEYS, type DatasetKey } from "../exports/datasets.js";
 import { exportPayload, filtersFrom } from "../exports/exports.routes.js";
 import { documentParams, resolveExportDocument } from "../exports/documents.js";
+import { datevParams, datevPayload } from "../invoices/datev-export-options.js";
 import {
   decide,
   ownerApprovalRequired,
@@ -98,17 +99,7 @@ for (const decision of ["approve", "reject"] as const) {
 }
 
 /** DATEV parameters exactly as the export route takes them; the approval is for these. */
-export const datevParams = z.object({
-  month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Expected a month as YYYY-MM."),
-  revenueAccount: z.string().regex(/^\d{4,8}$/).optional(),
-  consultant: z.string().regex(/^\d{1,7}$/).optional(),
-  client: z.string().regex(/^\d{1,5}$/).optional(),
-});
-
-/** The stored form of DATEV parameters: no absent keys, so equal requests compare equal. */
-export function datevPayload(params: z.infer<typeof datevParams>): Record<string, string> {
-  return Object.fromEntries(Object.entries(params).filter(([, value]) => value !== undefined)) as Record<string, string>;
-}
+export { datevParams, datevPayload };
 
 const exportBody = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("export.datev"), params: datevParams }),
@@ -144,7 +135,7 @@ approvalsRouter.post(
       const approval = await requestApproval(requesterOf(req), "export.datev", datevPayload(body.params), {
         month: body.params.month,
         page: "invoices",
-        format: "DATEV (CSV)",
+        format: body.params.format === "xlsx" ? "Excel (XLSX)" : "DATEV (CSV)",
       });
       res.status(202).json({ required: true, approval: presentApproval(approval) });
       return;

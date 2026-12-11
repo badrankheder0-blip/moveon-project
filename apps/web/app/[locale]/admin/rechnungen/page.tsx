@@ -39,10 +39,13 @@ const TEXT = defineText({
     ar: "أنشئ فواتير ألمانية من طلباتك، وتابع الدفعات، وأرسل التذكيرات.",
     tr: "Siparişlerinizden Almanca faturalar oluşturun, ödemeleri takip edin ve hatırlatmalar gönderin.",
   },
-  datev: { de: "Export für Steuerberater (DATEV)", en: "Export for accountant (DATEV)", ar: "تصدير للمحاسب (DATEV)", tr: "Muhasebeci için dışa aktar (DATEV)" },
-  datevMonth: { de: "Monat für den DATEV-Export", en: "Month for the DATEV export", ar: "شهر تصدير DATEV", tr: "DATEV dışa aktarma ayı" },
-  exported: { de: "DATEV-Datei für {month} heruntergeladen", en: "DATEV file for {month} downloaded", ar: "تم تنزيل ملف DATEV لشهر {month}", tr: "{month} için DATEV dosyası indirildi" },
-  exportFailed: { de: "Der DATEV-Export ist fehlgeschlagen.", en: "The DATEV export failed.", ar: "فشل تصدير DATEV.", tr: "DATEV dışa aktarımı başarısız oldu." },
+  datev: { de: "Export für Steuerberater", en: "Export for accountant", ar: "تصدير للمحاسب", tr: "Muhasebeci için dışa aktar" },
+  datevMonth: { de: "Monat für den Export", en: "Export month", ar: "شهر التصدير", tr: "Dışa aktarma ayı" },
+  exportFormat: { de: "Dateiformat für den Steuerberater", en: "Accountant export format", ar: "صيغة التصدير للمحاسب", tr: "Muhasebeci dışa aktarma biçimi" },
+  exportXlsx: { de: "Excel (XLSX) · Übersicht", en: "Excel (XLSX) · Overview", ar: "Excel (XLSX) · كشف منسّق", tr: "Excel (XLSX) · Genel bakış" },
+  exportCsv: { de: "DATEV (CSV) · Import", en: "DATEV (CSV) · Import", ar: "DATEV (CSV) · للاستيراد", tr: "DATEV (CSV) · İçe aktarma" },
+  exported: { de: "Datei für {month} heruntergeladen", en: "File for {month} downloaded", ar: "تم تنزيل ملف شهر {month}", tr: "{month} dosyası indirildi" },
+  exportFailed: { de: "Der Export ist fehlgeschlagen.", en: "The export failed.", ar: "فشل التصدير.", tr: "Dışa aktarma başarısız oldu." },
   kUnpaid: { de: "Offen", en: "Unpaid", ar: "غير مدفوع", tr: "Ödenmemiş" },
   kOverdue: { de: "Überfällig", en: "Overdue", ar: "متأخر", tr: "Gecikmiş" },
   kPaidMonth: { de: "Bezahlt diesen Monat", en: "Paid this month", ar: "مدفوع هذا الشهر", tr: "Bu ay ödenen" },
@@ -125,10 +128,10 @@ const TEXT = defineText({
   },
   pending: { de: "Wartet auf Freigabe", en: "Waiting for approval", ar: "بانتظار الموافقة", tr: "Onay bekliyor" },
   exportPending: {
-    de: "Der DATEV-Export für {month} wartet auf die Freigabe des Inhabers. Danach können Sie ihn unter „Freigaben“ herunterladen.",
-    en: "The DATEV export for {month} is waiting for the owner's approval. Once approved, download it from Approvals.",
-    ar: "تصدير DATEV لشهر {month} بانتظار موافقة المالك. بعد الموافقة يمكنك تنزيله من صفحة «طلبات الموافقة».",
-    tr: "{month} için DATEV dışa aktarımı sahibin onayını bekliyor. Onaylandıktan sonra Onaylar sayfasından indirin.",
+    de: "Der Export für {month} wartet auf die Freigabe des Inhabers. Danach können Sie ihn unter „Freigaben“ herunterladen.",
+    en: "The export for {month} is waiting for the owner's approval. Once approved, download it from Approvals.",
+    ar: "تصدير شهر {month} بانتظار موافقة المالك. بعد الموافقة يمكنك تنزيله من صفحة «طلبات الموافقة».",
+    tr: "{month} dışa aktarımı sahibin onayını bekliyor. Onaylandıktan sonra Onaylar sayfasından indirin.",
   },
 });
 
@@ -204,6 +207,8 @@ function Invoices() {
     });
   }, [loc]);
   const [month, setMonth] = useState(() => dayKey(new Date()).slice(0, 7));
+  const [accountantFormat, setAccountantFormat] = useState<"xlsx" | "csv">("xlsx");
+  const [exportBusy, setExportBusy] = useState(false);
 
   const list = useQuery({
     queryKey: ["invoices", "list"],
@@ -300,31 +305,38 @@ function Invoices() {
    */
   const exportDatev = async () => {
     const monthLabel = months.find((m) => m.key === month)?.label ?? month;
-    const filename = `EXTF_Buchungsstapel_${month}.csv`;
+    const filename = accountantFormat === "xlsx" ? `mon-accountant-${month}-${locale}.xlsx` : `EXTF_Buchungsstapel_${month}.csv`;
+    const params = accountantFormat === "xlsx" ? { month, format: accountantFormat, lang: locale } : { month };
+    const search = new URLSearchParams(params).toString();
+    setExportBusy(true);
     try {
       const approved = (mine.data?.items ?? []).find(
-        (item) => item.kind === "export.datev" && item.status === "approved" && !item.consumedAt && item.payload.month === month,
+        (item) => item.kind === "export.datev" && item.status === "approved" && !item.consumedAt && item.payload.month === month &&
+          (item.payload.format ?? "csv") === accountantFormat && (accountantFormat === "csv" || item.payload.lang === locale) &&
+          !item.payload.revenueAccount && !item.payload.consultant && !item.payload.client,
       );
       if (approved) {
-        const done = await downloadFrom(sdk, `/api/invoices/export/datev?month=${month}&approvalId=${approved.id}`, filename);
+        const done = await downloadFrom(sdk, `/api/invoices/export/datev?${search}&approvalId=${approved.id}`, filename);
         void mine.refetch();
         if (!done.ok) throw new Error(String(done.status));
         toast(tx("exported", { month: monthLabel }));
         return;
       }
 
-      const asked = await sdk.http.post<{ required: boolean } & ApprovalAnswer>("/api/approvals/exports", { kind: "export.datev", params: { month } });
+      const asked = await sdk.http.post<{ required: boolean } & ApprovalAnswer>("/api/approvals/exports", { kind: "export.datev", params });
       if (asked.required) {
         void mine.refetch();
         toast(tx("exportPending", { month: monthLabel }));
         return;
       }
 
-      const done = await downloadFrom(sdk, `/api/invoices/export/datev?month=${month}`, filename);
+      const done = await downloadFrom(sdk, `/api/invoices/export/datev?${search}`, filename);
       if (!done.ok) throw new Error(String(done.status));
       toast(tx("exported", { month: monthLabel }));
     } catch {
       toast(tx("exportFailed"));
+    } finally {
+      setExportBusy(false);
     }
   };
 
@@ -423,14 +435,18 @@ function Invoices() {
               </option>
             ))}
           </select>
-          <button type="button" onClick={exportDatev} className={styles.outline} style={outlineBtn}>
+          <select aria-label={tx("exportFormat")} value={accountantFormat} onChange={(event) => setAccountantFormat(event.target.value as "xlsx" | "csv")} className={styles.outline} style={{ ...outlineBtn, padding: "0 10px" }}>
+            <option value="xlsx">{tx("exportXlsx")}</option>
+            <option value="csv">{tx("exportCsv")}</option>
+          </select>
+          <button type="button" disabled={exportBusy} onClick={exportDatev} className={styles.outline} style={outlineBtn}>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d={DOWNLOAD} />
             </svg>
             {tx("datev")}
           </button>
           {canWrite ? (
-            <button type="button" onClick={() => createInvoice()} className={styles.create} style={{ ...outlineBtn, border: "1px solid #d71635", background: "#d71635", color: "#ffffff" }}>
+            <button type="button" onClick={() => createInvoice()} className={styles.createPrimary} style={{ ...outlineBtn, border: "1px solid #d71635", background: "#d71635", color: "#ffffff" }}>
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true">
                 <path d="M12 5v14M5 12h14" />
               </svg>

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { permissionFor } from "@/lib/access/staff-routes";
@@ -125,6 +125,14 @@ export function AdminShell({
   const publishing = usePublishing();
   const rtl = LOCALE_META[locale].dir === "rtl";
   const href = (path: string) => `/${locale}${path}`;
+  // Clicking a sidebar entry always opens that section from its start: when
+  // the link points at the page already shown (only its filters, page number
+  // or tab differ), the page is remounted so its own state starts over too.
+  const [freshKey, setFreshKey] = useState(0);
+  const fresh = (target: string) => () => {
+    if (target.split(/[?#]/)[0] === pathname) setFreshKey((key) => key + 1);
+    setDrawer(false);
+  };
 
   useEffect(() => {
     setHost(window.location.host);
@@ -284,7 +292,7 @@ export function AdminShell({
                 {open && usersExpanded ? (
                   <div className="a-subs">
                     {userKids.map((kid) => (
-                      <Link key={kid} href={href(ADMIN_PATHS[kid])} className="a-sub" title={tx(kid)} aria-current={view === kid ? "page" : undefined}>
+                      <Link key={kid} href={href(ADMIN_PATHS[kid])} onClick={fresh(href(ADMIN_PATHS[kid]))} className="a-sub" title={tx(kid)} aria-current={view === kid ? "page" : undefined}>
                         <span>{tx(kid)}</span>
                       </Link>
                     ))}
@@ -298,7 +306,7 @@ export function AdminShell({
           const count = badge(item);
           return (
             <div key={item}>
-              <Link href={href(ADMIN_PATHS[item])} className="a-nav" title={tx(item)} aria-label={tx(item)} aria-current={current ? "page" : undefined}>
+              <Link href={href(ADMIN_PATHS[item])} onClick={fresh(href(ADMIN_PATHS[item]))} className="a-nav" title={tx(item)} aria-label={tx(item)} aria-current={current ? "page" : undefined}>
                 <span className="a-nav-ic">
                   <Svg d={ADMIN_ICONS[item]} />
                   {count > 0 && !open ? <i className="a-nav-dot" /> : null}
@@ -309,7 +317,7 @@ export function AdminShell({
               {item === "pages" && open && current && subPages?.length ? (
                 <div className="a-subs">
                   {subPages.filter((page) => page.key !== HOME_SUB || allowed("home")).map((page) => (
-                    <Link key={page.key} href={page.href} className="a-sub" title={page.label} aria-current={page.current ? "page" : undefined}>
+                    <Link key={page.key} href={page.href} onClick={fresh(page.href)} className="a-sub" title={page.label} aria-current={page.current ? "page" : undefined}>
                       <span>{page.label}</span>
                       {page.edited ? <i aria-hidden="true" /> : null}
                     </Link>
@@ -317,7 +325,7 @@ export function AdminShell({
                 </div>
               ) : item === "pages" && open && current && allowed("home") ? (
                 <div className="a-subs">
-                  <Link href={href(ADMIN_PATHS.home)} className="a-sub" aria-current={view === "home" ? "page" : undefined}>
+                  <Link href={href(ADMIN_PATHS.home)} onClick={fresh(href(ADMIN_PATHS.home))} className="a-sub" aria-current={view === "home" ? "page" : undefined}>
                     <span>{tx("home")}</span>
                   </Link>
                 </div>
@@ -451,7 +459,7 @@ export function AdminShell({
             </header>
             <main className="a-main">
               <div className={wide ? "a-main-in is-wide" : "a-main-in"}>
-                {children}
+                <Fragment key={freshKey}>{children}</Fragment>
                 {drafts?.count ? (
                   <div className="a-publish" role="region" aria-label={tx("unsaved")}>
                     <span>

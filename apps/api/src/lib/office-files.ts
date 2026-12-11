@@ -45,6 +45,20 @@ export function detectOfficeFile(bytes: Buffer, originalName: string, allowed: r
   return format;
 }
 
+/**
+ * Any file at all, for places where staff attach whatever they have. Known
+ * formats keep their real type; everything else is stored as an opaque
+ * download (octet-stream) under its own extension, so the browser never
+ * renders it. Callers must serve it as an attachment with nosniff.
+ */
+export function anyFile(bytes: Buffer, originalName: string): { name: string; contentType: string } {
+  const known = detectOfficeFile(bytes, originalName, PDF_EXCEL_AND_PHOTOS);
+  if (known) return { name: officeFileName(originalName, known), contentType: known.contentType };
+  const ext = /\.([a-z0-9]{1,10})$/i.exec(originalName)?.[1]?.toLowerCase();
+  const base = officeFileName(originalName, { extension: "pdf", contentType: "" }).replace(/\.pdf$/, "");
+  return { name: ext ? `${base}.${ext}` : base, contentType: "application/octet-stream" };
+}
+
 export function officeFileName(name: string, format: OfficeFileFormat): string {
   const base = name
     .normalize("NFC")

@@ -45,9 +45,6 @@ const TEXT = defineText({
   work: { de: "Laden / Entladen", en: "Loading / unloading", ar: "تحميل / تفريغ", tr: "Yükleme / boşaltma" },
   depot: { de: "Im Depot", en: "At depot", ar: "في المستودع", tr: "Depoda" },
   all: { de: "Alle", en: "All", ar: "الكل", tr: "Tümü" },
-  eta: { de: "Ankunft", en: "Arrives", ar: "الوصول", tr: "Varış" },
-  doneBy: { de: "Fertig um", en: "Done by", ar: "الانتهاء", tr: "Bitiş" },
-  min: { de: "Min.", en: "min", ar: "دقيقة", tr: "dk" },
   noJob: { de: "Kein Auftrag", en: "No order", ar: "بدون طلب", tr: "Sipariş yok" },
   stopDepot: { de: "Depot", en: "Depot", ar: "المستودع", tr: "Depo" },
   pickup: { de: "Abholung", en: "Pickup", ar: "الاستلام", tr: "Alış" },
@@ -301,8 +298,6 @@ export default function LiveMapPage() {
   const cards = fleet.map((f) => {
     const sim = simulate(f.index, f.a, f.b, now, routeOf);
     const [phBg, phFg, bar] = PHASE[sim.phase];
-    const driving = !!sim.route;
-    const minutes = driving ? Math.max(1, Math.round((sim.route!.dur * (1 - sim.within)) / 60)) : sim.phase === "load" || sim.phase === "unload" ? Math.max(1, Math.round(50 * (1 - sim.within))) : 0;
     const capacity = Number(f.vehicle.capacityM3) || 0;
     return {
       ...f,
@@ -311,8 +306,6 @@ export default function LiveMapPage() {
       phBg,
       phFg,
       bar,
-      pct: `${Math.round(Math.min(1, sim.loop / 0.92) * 100)}%`,
-      eta: minutes ? `${driving ? tx("eta") : tx("doneBy")} ${time(now + minutes * 60_000)} · ${minutes} ${tx("min")}` : "—",
       meta: [f.vehicle.plate, capacity ? `${capacity % 1 ? capacity.toFixed(1) : capacity} m³` : ""].filter(Boolean).join(" · "),
     };
   });
@@ -559,7 +552,7 @@ export default function LiveMapPage() {
 
                 <div style={{ padding: "14px 16px", display: "flex", flexDirection: "column", gap: 4, borderBottom: "1px solid #eef0ea" }}>
                   <span style={{ ...eyebrow, marginBottom: 6 }}>
-                    {tx("route")} · {current.eta}
+                    {tx("route")}
                   </span>
                   {panel.stops.map((stop, i) => (
                     <div key={i} style={{ display: "grid", gridTemplateColumns: "18px minmax(0,1fr)", gap: 10, opacity: stop.op }}>
@@ -665,12 +658,6 @@ export default function LiveMapPage() {
                       {c.job ? ` · ${c.job.contactName}` : ""}
                     </span>
                     {c.job ? <span style={{ color: "#737870" }}>{`${cityOf(c.job.originAddress) || c.job.originAddress} → ${cityOf(c.job.destinationAddress) || c.job.destinationAddress}`}</span> : null}
-                  </div>
-                  <div style={{ display: "flex", alignItems: "center", gap: 10, width: "100%" }}>
-                    <span dir="ltr" style={{ flex: 1, height: 5, borderRadius: 5, background: "#eef0ea", overflow: "hidden", transform: rtl ? "scaleX(-1)" : undefined }}>
-                      <i style={{ display: "block", height: "100%", width: c.pct, background: c.bar, borderRadius: 5, transition: "width 1.8s linear" }} />
-                    </span>
-                    <span style={{ fontSize: 11, color: "#737870", whiteSpace: "nowrap" }}>{c.eta}</span>
                   </div>
                 </button>
               );

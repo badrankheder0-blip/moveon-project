@@ -10,6 +10,7 @@ import { eventsFor } from "./orders.state-machine.js";
 import { feedRoom, publishToMany } from "../../realtime/gateway.js";
 import { notifyTeamOffer } from "../crew/team-offers.js";
 import { sendOrderStageMail, stageForStatus } from "./order-mail.js";
+import { fillProfileFromBooking } from "../../lib/profile-from-booking.js";
 import { deliverOrderQuote, hasPricedOrderQuote, orderQuoteFile, sendOrderQuoteAgain } from "./order-quote.js";
 import { calendarVisits } from "./order-day.routes.js";
 import * as ordersAdmin from "./orders.admin.js";
@@ -66,6 +67,7 @@ ordersRouter.post(
       await sendOrderStageMail(order, "submitted");
     }
     if (order.teamId) void notifyTeamOffer(order.id);
+    await fillProfileFromBooking(order.userId, { address: order.originAddress, phone: order.contactPhone, company: order.answers?.company?.value });
     res.status(201).json(order);
   }),
 );

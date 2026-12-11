@@ -262,7 +262,7 @@ const reports: Dataset = {
   },
 };
 
-const customerFilters = z.object({ search });
+const customerFilters = z.object({ search, type: z.enum(["private", "business"]).optional() });
 
 const customers: Dataset = {
   page: "customers",
@@ -282,9 +282,9 @@ const customers: Dataset = {
   async rows(filters, lang) {
     // Exactly the Customers page's list: everyone who booked (by email), plus
     // the accounts that have not booked yet.
-    const { search: term } = customerFilters.parse(filters);
+    const { search: term, type } = customerFilters.parse(filters);
     const { customers } = await listCustomers(term);
-    return customers.map((c) => ({
+    return customers.filter((c) => !type || c.type === type).map((c) => ({
       name: c.name,
       email: c.email,
       phone: c.phone || null,
@@ -570,14 +570,18 @@ const staff: Dataset = {
       .leftJoin(schema.teams, eq(schema.teams.id, e.teamId))
       .orderBy(asc(e.fullName))
       .limit(EXPORT_MAX_ROWS + 1);
+    // Settings may rename a role or status, or add its own: its label wins.
+    const named = new Map(
+      (await db.select().from(schema.crewOptions)).filter((o) => o.label).map((o) => [`${o.kind}:${o.key}`, o.label!]),
+    );
     return rows.map(({ employee, team }) => ({
       name: employee.fullName,
-      role: word(EMPLOYEE_ROLE, employee.role, lang),
+      role: named.get(`role:${employee.role}`) ?? word(EMPLOYEE_ROLE, employee.role, lang),
       team,
       phone: employee.phone,
       email: employee.email,
       licence: employee.licence,
-      status: word(EMPLOYEE_STATUS, employee.status, lang),
+      status: named.get(`status:${employee.status}`) ?? word(EMPLOYEE_STATUS, employee.status, lang),
       active: yesNo(employee.isActive, lang),
     }));
   },

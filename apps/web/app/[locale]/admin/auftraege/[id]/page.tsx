@@ -88,6 +88,7 @@ const TEXT = defineText({
   invoice: { de: "Rechnung", en: "Invoice", ar: "الفاتورة", tr: "Fatura" },
   noInvoice: { de: "Noch keine Rechnung.", en: "No invoice yet.", ar: "لا توجد فاتورة بعد.", tr: "Henüz fatura yok." },
   createInvoice: { de: "Rechnung erstellen", en: "Create invoice", ar: "إنشاء فاتورة", tr: "Fatura oluştur" },
+  invoiceNotYet: { de: "Eine Rechnung ist erst möglich, wenn der Auftrag erledigt ist oder eine Zahlung erfasst wurde.", en: "An invoice is possible once the order is completed or a payment has been recorded.", ar: "لا يمكن إنشاء فاتورة قبل إنجاز الطلب أو تسجيل دفعة عليه.", tr: "Fatura, sipariş tamamlandığında veya ödeme kaydedildiğinde oluşturulabilir." },
   invoiceOpen: { de: "In Rechnungen öffnen", en: "Open in Invoices", ar: "فتح في الفواتير", tr: "Faturalarda aç" },
   invoiceDue: { de: "fällig {d}", en: "due {d}", ar: "تستحق في {d}", tr: "vade {d}" },
   iv_draft: { de: "Entwurf", en: "Draft", ar: "مسودة", tr: "Taslak" },
@@ -189,6 +190,8 @@ function Detail({ id, detail }: { id: string; detail: UseQueryResult<OrderDetail
 
   const order = detail.data;
   const canWrite = can("orders.write");
+  // The server's rule (invoiceableOrder): done, or something already paid.
+  const invoiceable = order?.status === "completed" || (order?.status === "confirmed" && Number(order?.paidAmount) > 0);
   const canAssign = can("orders.assign");
   const canCancel = can("orders.cancel");
 
@@ -585,10 +588,13 @@ function Detail({ id, detail }: { id: string; detail: UseQueryResult<OrderDetail
             ) : (
               <>
                 <p style={{ fontSize: 12, color: "#737870" }}>{tx("noInvoice")}</p>
+                {!invoiceable && order.status !== "cancelled" ? <p style={{ fontSize: 11.5, color: "#7a5a00" }}>{tx("invoiceNotYet")}</p> : null}
                 {(canWrite || can("payments.write")) && order.status !== "cancelled" ? (
                   <button
                     type="button"
                     className={styles.lineBtn}
+                    disabled={!invoiceable}
+                    title={invoiceable ? undefined : tx("invoiceNotYet")}
                     onClick={() => router.push(`/${locale}${ADMIN_PATHS.invoices}/neu?orderId=${id}`)}
                     style={{ alignSelf: "flex-start", display: "inline-flex", alignItems: "center", gap: 7, minHeight: 36, padding: "0 13px", border: "1px solid #d71635", borderRadius: 6, background: "#ffffff", color: "#252b28", fontSize: 12, fontWeight: 550 }}
                   >

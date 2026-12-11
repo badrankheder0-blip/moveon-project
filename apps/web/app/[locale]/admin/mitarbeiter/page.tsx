@@ -1,12 +1,14 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 
 import { AdminShell, useToast } from "@/app/components/admin/AdminShell";
 import { ExportButton } from "@/app/components/admin/ExportButton";
 import { defineText, useText, type TextFn } from "@/lib/admin/text";
 import { ApiError, useApi } from "@/lib/api";
+import { optionLabel, optionPill, useCrewOptions, type CrewOption } from "@/lib/admin/crew-options";
+import type { Locale } from "@/lib/i18n/config";
 import { useI18n } from "@/lib/i18n/provider";
 
 import styles from "./page.module.css";
@@ -39,6 +41,7 @@ const TEXT = defineText({
   phone: { de: "Telefon", en: "Phone", ar: "الهاتف", tr: "Telefon" },
   lic: { de: "Führerschein", en: "Licence", ar: "رخصة القيادة", tr: "Ehliyet" },
   status: { de: "Status", en: "Status", ar: "الحالة", tr: "Durum" },
+  manageOptions: { de: "Rollen, Teams und Status in den Einstellungen bearbeiten", en: "Edit roles, teams and statuses in Settings", ar: "تعديل الأدوار والفرق والحالات من الإعدادات", tr: "Rolleri, ekipleri ve durumları Ayarlar’da düzenle" },
   hours: { de: "Diese Woche", en: "This week", ar: "هذا الأسبوع", tr: "Bu hafta" },
   pin: { de: "PIN", en: "PIN", ar: "PIN", tr: "PIN" },
   days: { de: "Arbeitet am", en: "Works on", ar: "أيام العمل", tr: "Çalıştığı günler" },
@@ -47,13 +50,6 @@ const TEXT = defineText({
   delAsk: { de: "Diesen Mitarbeiter entfernen?", en: "Remove this employee?", ar: "هل تريد حذف هذا الموظف؟", tr: "Bu çalışan kaldırılsın mı?" },
   edit: { de: "Bearbeiten", en: "Edit", ar: "تعديل", tr: "Düzenle" },
   none: { de: "Noch keine Mitarbeiter.", en: "No employees yet.", ar: "لا يوجد موظفون بعد.", tr: "Henüz çalışan yok." },
-  role_team_lead: { de: "Teamleiter", en: "Team lead", ar: "قائد فريق", tr: "Ekip lideri" },
-  role_driver: { de: "Fahrer", en: "Driver", ar: "سائق", tr: "Şoför" },
-  role_mover: { de: "Umzugshelfer", en: "Mover", ar: "عامل نقل", tr: "Taşıma elemanı" },
-  role_cleaner: { de: "Reinigungskraft", en: "Cleaner", ar: "عامل تنظيف", tr: "Temizlik görevlisi" },
-  es_available: { de: "Verfügbar", en: "Available", ar: "متاح", tr: "Müsait" },
-  es_holiday: { de: "Im Urlaub", en: "On holiday", ar: "في إجازة", tr: "İzinde" },
-  es_sick: { de: "Krank", en: "Sick", ar: "مريض", tr: "Hasta" },
   app: { de: "CREW-SEITE", en: "CREW PAGE", ar: "صفحة العمال", tr: "EKİP SAYFASI" },
   appSub: {
     de: "Die Teams öffnen diese Seite auf dem Handy: heutige Einsätze, Checkliste, Fotos, die Unterschrift des Kunden und Schadensmeldungen.",
@@ -88,23 +84,6 @@ const TEXT = defineText({
   },
 });
 
-const ROLES = ["team_lead", "driver", "mover", "cleaner"] as const;
-const STATUSES = ["available", "holiday", "sick"] as const;
-type EmployeeRole = (typeof ROLES)[number];
-type EmployeeStatus = (typeof STATUSES)[number];
-
-/** The prototype's role and status pill colours: [background, text]. */
-const ROLE_PILL: Record<EmployeeRole, [string, string]> = {
-  team_lead: ["#fff6f6", "#b7122b"],
-  driver: ["#eef3fb", "#2d5a8c"],
-  mover: ["#f5f5f0", "#4a514d"],
-  cleaner: ["#edf5ed", "#3f705a"],
-};
-const STATUS_PILL: Record<EmployeeStatus, [string, string]> = {
-  available: ["#edf5ed", "#3f705a"],
-  holiday: ["#fbf4e4", "#5c4a00"],
-  sick: ["#fff1f3", "#b7122b"],
-};
 
 /** The day chips run Monday to Sunday; the stored days use 0 = Sunday. */
 const CHIP_DAYS = [1, 2, 3, 4, 5, 6, 0];
@@ -141,8 +120,6 @@ type EmployeePatch = Partial<Pick<Employee, "fullName" | "role" | "teamId" | "ph
 
 const QUERY_KEY = ["admin", "crew", "employees"];
 
-const asRole = (value: string): EmployeeRole => ((ROLES as readonly string[]).includes(value) ? (value as EmployeeRole) : "mover");
-const asStatus = (value: string): EmployeeStatus => ((STATUSES as readonly string[]).includes(value) ? (value as EmployeeStatus) : "available");
 const teamLabel = (team: Team) => (team.area ? `${team.name} · ${team.area}` : team.name);
 
 export default function EmployeesPage() {
@@ -162,6 +139,7 @@ export default function EmployeesPage() {
 
   const employees = data.data?.employees ?? [];
   const teams = data.data?.teams ?? [];
+  const editingEmployee = employees.find((employee) => employee.id === editing);
 
   const replace = (employee: Employee) =>
     queryClient.setQueryData<CrewData>(QUERY_KEY, (current) =>
@@ -187,7 +165,10 @@ export default function EmployeesPage() {
   const add = useMutation({
     mutationFn: () => sdk.http.post<{ employee: Employee; pin: string }>("/api/crew/employees", { fullName: tx("newName") }),
     onSuccess: ({ employee, pin }) => {
-      queryClient.setQueryData<CrewData>(QUERY_KEY, (current) => (current ? { ...current, employees: [...current.employees, employee] } : current));
+      queryClient.setQueryData<CrewData>(QUERY_KEY, (current) => ({
+        employees: [employee, ...(current?.employees ?? [])],
+        teams: current?.teams ?? [],
+      }));
       setFreshPins((pins) => ({ ...pins, [employee.id]: pin }));
       setEditing(employee.id);
     },
@@ -215,8 +196,29 @@ export default function EmployeesPage() {
     onError: (err) => toast(err instanceof ApiError && err.status === 409 ? tx("pinTaken") : tx("saveFailed")),
   });
 
-  const counts = ROLES.map((role) => ({ role, n: employees.filter((e) => asRole(e.role) === role).length }));
+  // Roles and statuses are Settings' lists (crew_options), not fixed here.
+  const crewOptions = useCrewOptions();
+  const counts = crewOptions.roles.map((option) => ({ option, n: employees.filter((e) => e.role === option.key).length }));
   const card: CSSProperties = { background: "#ffffff", border: "1px solid #e3e5de", borderRadius: 10, boxShadow: "0 12px 36px #202a2308" };
+  const renderEmployee = (employee: Employee) => (
+    <EmployeeRow
+      key={employee.id}
+      employee={employee}
+      teams={teams}
+      roles={crewOptions.roles}
+      statuses={crewOptions.statuses}
+      locale={locale}
+      open={editing === employee.id}
+      freshPin={freshPins[employee.id]}
+      tx={tx}
+      onToggle={() => setEditing((current) => (current === employee.id ? null : employee.id))}
+      onChange={(patch) => update.mutate({ id: employee.id, patch })}
+      onPin={(pin) => setPin.mutate({ id: employee.id, ...(pin ? { pin } : {}) })}
+      onRemove={() => {
+        if (window.confirm(tx("delAsk"))) remove.mutate(employee.id);
+      }}
+    />
+  );
 
   return (
     <AdminShell view="staff">
@@ -245,6 +247,8 @@ export default function EmployeesPage() {
 
         {data.isError ? <div className="a-note is-error">{tx("loadFailed")}</div> : null}
 
+        {editingEmployee ? <div style={{ ...card, overflow: "hidden" }}>{renderEmployee(editingEmployee)}</div> : null}
+
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,300px),1fr))", gap: 12 }}>
           <div style={{ ...card, padding: "16px 18px", display: "flex", gap: 16, flexWrap: "wrap", alignItems: "center" }}>
             <div style={{ display: "flex", flexDirection: "column", gap: 2, paddingInlineEnd: 16, borderInlineEnd: "1px solid #eef0ea" }}>
@@ -252,9 +256,9 @@ export default function EmployeesPage() {
               <small style={{ fontSize: 11.5, color: "#737870" }}>{tx("total")}</small>
             </div>
             {counts.map((c) => (
-              <div key={c.role} style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+              <div key={c.option.id} style={{ display: "flex", flexDirection: "column", gap: 2 }}>
                 <b style={{ fontSize: 17, fontWeight: 650 }}>{c.n}</b>
-                <small style={{ fontSize: 11.5, color: "#737870" }}>{tx(`role_${c.role}`)}</small>
+                <small style={{ fontSize: 11.5, color: "#737870" }}>{optionLabel(c.option, locale)}</small>
               </div>
             ))}
           </div>
@@ -302,22 +306,7 @@ export default function EmployeesPage() {
                   <div className="a-skel" style={{ flex: 1, maxWidth: 220 }} />
                 </div>
               ))
-            : employees.map((employee) => (
-                <EmployeeRow
-                  key={employee.id}
-                  employee={employee}
-                  teams={teams}
-                  open={editing === employee.id}
-                  freshPin={freshPins[employee.id]}
-                  tx={tx}
-                  onToggle={() => setEditing((current) => (current === employee.id ? null : employee.id))}
-                  onChange={(patch) => update.mutate({ id: employee.id, patch })}
-                  onPin={(pin) => setPin.mutate({ id: employee.id, ...(pin ? { pin } : {}) })}
-                  onRemove={() => {
-                    if (window.confirm(tx("delAsk"))) remove.mutate(employee.id);
-                  }}
-                />
-              ))}
+            : employees.filter((employee) => employee.id !== editing).map(renderEmployee)}
 
           {!data.isPending && employees.length === 0 ? (
             <p style={{ padding: "40px 20px", textAlign: "center", color: "#737870", fontSize: 13 }}>{tx("none")}</p>
@@ -331,6 +320,9 @@ export default function EmployeesPage() {
 function EmployeeRow({
   employee,
   teams,
+  roles,
+  statuses,
+  locale,
   open,
   freshPin,
   tx,
@@ -341,6 +333,9 @@ function EmployeeRow({
 }: {
   employee: Employee;
   teams: Team[];
+  roles: CrewOption[];
+  statuses: CrewOption[];
+  locale: Locale;
   open: boolean;
   freshPin: string | undefined;
   tx: TextFn<typeof TEXT>;
@@ -349,10 +344,14 @@ function EmployeeRow({
   onPin: (pin?: string) => void;
   onRemove: () => void;
 }) {
-  const role = asRole(employee.role);
-  const status = asStatus(employee.status);
+  const role = employee.role;
+  const status = employee.status;
+  const roleOption = roles.find((o) => o.key === role);
+  const statusOption = statuses.find((o) => o.key === status);
+  const roleName = roleOption ? optionLabel(roleOption, locale) : role;
+  const statusName = statusOption ? optionLabel(statusOption, locale) : status;
   const team = teams.find((t) => t.id === employee.teamId);
-  const [rolePill, statusPill] = [ROLE_PILL[role], STATUS_PILL[status]];
+  const [rolePill, statusPill] = [optionPill(roleOption), optionPill(statusOption)];
   const dayLabels = tx("daysShort").split(",");
 
   // Text fields are edited locally and saved when left, so typing a name is
@@ -362,6 +361,15 @@ function EmployeeRow({
   const [licence, setLicence] = useState(employee.licence ?? "");
   const [pin, setPinText] = useState("");
   const [pinError, setPinError] = useState(false);
+  const editorRef = useRef<HTMLDivElement>(null);
+  const nameRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    editorRef.current?.scrollIntoView({ block: "start", behavior: "instant" });
+    nameRef.current?.focus({ preventScroll: true });
+    nameRef.current?.select();
+  }, [open]);
 
   useEffect(() => {
     setName(employee.fullName);
@@ -411,7 +419,7 @@ function EmployeeRow({
             <b style={{ fontSize: 13.5, fontWeight: 600 }}>
               <bdi>{employee.fullName || "—"}</bdi>
             </b>
-            <span style={{ alignSelf: "flex-start", padding: "2px 8px", borderRadius: 999, background: rolePill[0], color: rolePill[1], fontSize: 10.5, fontWeight: 650 }}>{tx(`role_${role}`)}</span>
+            <span style={{ alignSelf: "flex-start", padding: "2px 8px", borderRadius: 999, background: rolePill[0], color: rolePill[1], fontSize: 10.5, fontWeight: 650 }}>{roleName}</span>
           </span>
         </span>
         <span style={{ flex: "0 0 160px", fontSize: 12.5, color: "#4a514d" }}>
@@ -424,7 +432,7 @@ function EmployeeRow({
           <bdi>{employee.licence || "—"}</bdi>
         </span>
         <span style={{ flex: "0 0 100px" }}>
-          <span style={{ display: "inline-block", padding: "4px 9px", borderRadius: 999, background: statusPill[0], color: statusPill[1], fontSize: 11, fontWeight: 650 }}>{tx(`es_${status}`)}</span>
+          <span style={{ display: "inline-block", padding: "4px 9px", borderRadius: 999, background: statusPill[0], color: statusPill[1], fontSize: 11, fontWeight: 650 }}>{statusName}</span>
         </span>
         <span style={{ flex: "0 0 80px", fontSize: 13, fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>
           <bdi>{hours}</bdi>
@@ -442,17 +450,18 @@ function EmployeeRow({
       </div>
 
       {open ? (
-        <div style={{ padding: "4px 20px 18px", display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(170px,1fr))", gap: 12, background: "#fafaf7", borderTop: "1px solid #eef0ea" }}>
+        <div ref={editorRef} style={{ scrollMarginTop: 96, padding: "4px 20px 18px", display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,170px),1fr))", gap: 12, background: "#fafaf7", borderTop: "1px solid #eef0ea" }}>
           <label style={{ ...field, paddingTop: 12 }}>
             {tx("name")}
-            <input value={name} onChange={(event) => setName(event.target.value)} onBlur={commitText} style={control} />
+            <input ref={nameRef} value={name} onChange={(event) => setName(event.target.value)} onBlur={commitText} style={control} />
           </label>
           <label style={{ ...field, paddingTop: 12 }}>
             {tx("role")}
             <select value={role} onChange={(event) => onChange({ role: event.target.value })} style={select}>
-              {ROLES.map((value) => (
-                <option key={value} value={value}>
-                  {tx(`role_${value}`)}
+              {roleOption ? null : <option value={role}>{roleName}</option>}
+              {roles.map((option) => (
+                <option key={option.id} value={option.key}>
+                  {optionLabel(option, locale)}
                 </option>
               ))}
             </select>
@@ -473,12 +482,16 @@ function EmployeeRow({
           <label style={{ ...field, paddingTop: 12 }}>
             {tx("status")}
             <select value={status} onChange={(event) => onChange({ status: event.target.value })} style={select}>
-              {STATUSES.map((value) => (
-                <option key={value} value={value}>
-                  {tx(`es_${value}`)}
+              {statusOption ? null : <option value={status}>{statusName}</option>}
+              {statuses.map((option) => (
+                <option key={option.id} value={option.key}>
+                  {optionLabel(option, locale)}
                 </option>
               ))}
             </select>
+            <a href={`/${locale}/admin/einstellungen`} style={{ fontSize: 11, fontWeight: 500, color: "#b7122b" }}>
+              {tx("manageOptions")}
+            </a>
           </label>
           <label style={field}>
             {tx("phone")}

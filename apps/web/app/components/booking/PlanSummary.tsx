@@ -32,7 +32,7 @@ export function PlanSummary({
   const blocks = overview(plan, t, formatDate, locale, catalog);
 
   return (
-    <div className="flex flex-col overflow-hidden rounded-xl border-2 border-border-default bg-surface-card">
+    <div className="flex flex-col overflow-hidden rounded-xl border-2 border-border-default bg-surface-card text-start">
       <div className="flex max-h-[min(60vh,520px)] flex-col gap-4 overflow-y-auto p-5">
         <header>
           <h2 className="font-display text-h4 font-bold text-text-heading">{t("plan.summary.title")}</h2>
@@ -70,9 +70,9 @@ export function PlanSummary({
               </header>
               <dl className="flex flex-col gap-1.5">
                 {block.rows.map((row) => (
-                  <div key={row.label} className="flex justify-between gap-3 text-[12px] leading-4">
-                    <dt className="shrink-0 text-text-default">{row.label}</dt>
-                    <dd className="min-w-0 text-end break-words text-text-heading">{row.value}</dd>
+                  <div key={row.label} className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-3 text-[12px] leading-4">
+                    <dt className="min-w-0 text-text-default">{row.label}</dt>
+                    <dd className="min-w-0 text-start break-words text-text-heading"><bdi>{row.value}</bdi></dd>
                   </div>
                 ))}
               </dl>

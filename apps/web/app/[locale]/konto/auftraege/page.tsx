@@ -29,7 +29,7 @@ function requestTab(request: MyBookingRequest): Tab {
  * status changes arrive live, so a confirmation shows without a reload.
  */
 export default function MyBookingsPage() {
-  const { locale } = useI18n();
+  const { locale, t } = useI18n();
   const tx = useAccountText();
   const orders = useMyOrders();
   const requests = useMyBookingRequests();
@@ -118,6 +118,11 @@ export default function MyBookingsPage() {
                 <small>
                   <span dir="ltr">{order.reference}</span> · {day(order.scheduledDate ?? order.createdAt, locale)}
                 </small>
+                {order.status === "cancelled" && Number(order.cancellationFee) > 0 ? (
+                  <small className="ac-row-fee">
+                    {t("orders.cancellationFee", { values: { amount: money(order.cancellationFee, locale) } })}
+                  </small>
+                ) : null}
               </span>
               <span className="ac-pill" style={{ background: status.bg, color: status.color }}>
                 {tx(status.label)}

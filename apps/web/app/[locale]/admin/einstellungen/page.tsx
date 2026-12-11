@@ -7,6 +7,8 @@ import { AdminShell, useToast } from "@/app/components/admin/AdminShell";
 import { useDrafts } from "@/lib/admin/drafts";
 import { defineText, useText } from "@/lib/admin/text";
 import { useApi } from "@/lib/api";
+import { CREW_OPTIONS_KEY, optionLabel, useCrewOptions, type CrewOption, type CrewOptionKind } from "@/lib/admin/crew-options";
+import { useI18n } from "@/lib/i18n/provider";
 
 import { errorText, useSiteSettingsDrafts } from "../inhalte/_lib/cms";
 import { KIT_TEXT, UploadIcon, kit, useMediaDialog } from "../inhalte/_lib/ui";
@@ -52,6 +54,15 @@ const TEXT = defineText({
     ar: "تظهر في صفحة Impressum وعلى عروض الأسعار والفواتير. الهاتف والبريد الإلكتروني والعنوان هي أيضاً بيانات التواصل على الموقع.",
     tr: "Künyede, tekliflerde ve faturalarda görünür. Telefon, e-posta ve adres sitenin iletişim bilgileridir.",
   },
+  invoiceTexts: { de: "Rechnungstexte", en: "Invoice wording", ar: "نصوص الفاتورة", tr: "Fatura metinleri" },
+  invoiceTextsSub: {
+    de: "Diese Texte stehen auf jeder neuen Rechnung. {datum} wird durch das Fälligkeitsdatum ersetzt, {nummer} durch die Rechnungsnummer. Ein leeres Feld lässt den Text weg. Bereits erstellte Rechnungen bleiben unverändert.",
+    en: "These texts appear on every new invoice. {datum} becomes the due date, {nummer} the invoice number. An empty field leaves the text out. Invoices already issued stay as they are.",
+    ar: "هذه النصوص تظهر على كل فاتورة جديدة. {datum} يُستبدل بتاريخ الاستحقاق و{nummer} برقم الفاتورة. الحقل الفارغ يحذف النص. الفواتير الصادرة سابقاً لا تتغيّر.",
+    tr: "Bu metinler her yeni faturada yer alır. {datum} vade tarihiyle, {nummer} fatura numarasıyla değiştirilir. Boş alan metni çıkarır. Daha önce kesilen faturalar değişmez.",
+  },
+  invoicePaymentText: { de: "Zahlungshinweis", en: "Payment text", ar: "نص الدفع", tr: "Ödeme metni" },
+  invoiceClosingText: { de: "Schlusssatz", en: "Closing line", ar: "الجملة الختامية", tr: "Kapanış cümlesi" },
   tax: { de: "Steuer", en: "Tax", ar: "الضريبة", tr: "Vergi" },
   vat: { de: "Mehrwertsteuersatz", en: "VAT rate", ar: "نسبة ضريبة القيمة المضافة", tr: "KDV oranı" },
   vatHint: {
@@ -88,6 +99,23 @@ const TEXT = defineText({
     tr: "“{name}” ekibinin {n} açık siparişi var. Ekipsiz kalacaklar. Silinsin mi?",
   },
   saved: { de: "Gespeichert.", en: "Saved.", ar: "تم الحفظ.", tr: "Kaydedildi." },
+  crewRoles: { de: "Rollen der Mitarbeiter", en: "Employee roles", ar: "أدوار الموظفين", tr: "Çalışan rolleri" },
+  crewStatuses: { de: "Status der Mitarbeiter", en: "Employee statuses", ar: "حالات الموظفين", tr: "Çalışan durumları" },
+  crewOptionsSub: {
+    de: "Die Auswahl unter Mitarbeiter. Ein Eintrag, den noch jemand hat, lässt sich erst löschen, wenn die Person umgestellt ist.",
+    en: "The choices on the Employees page. An option someone still has can be deleted once they are moved to another.",
+    ar: "الخيارات اللي بتطلع بصفحة الموظفين. الخيار المستعمل عند موظف ما بينحذف قبل ما تنقله لخيار تاني.",
+    tr: "Çalışanlar sayfasındaki seçenekler. Hâlâ birine atanmış bir seçenek, o kişi taşındıktan sonra silinebilir.",
+  },
+  rolePh: { de: "Neue Rolle", en: "New role", ar: "دور جديد", tr: "Yeni rol" },
+  statusPh: { de: "Neuer Status", en: "New status", ar: "حالة جديدة", tr: "Yeni durum" },
+  usedBy: { de: "Mitarbeiter mit diesem Eintrag", en: "Employees with this option", ar: "عدد الموظفين بهالخيار", tr: "Bu seçeneğe sahip çalışanlar" },
+  optionInUse: {
+    de: "{n} Mitarbeiter haben diesen Eintrag. Stellen Sie sie zuerst um.",
+    en: "{n} employees have this option. Move them to another one first.",
+    ar: "في {n} موظف عندهم هالخيار. انقلهم لخيار تاني أولاً.",
+    tr: "{n} çalışan bu seçeneğe sahip. Önce onları başka bir seçeneğe taşıyın.",
+  },
   fleetFailed: { de: "Teams und Fahrzeuge konnten nicht geladen werden.", en: "Teams and vehicles could not be loaded.", ar: "تعذّر تحميل الفرق والسيارات.", tr: "Ekipler ve araçlar yüklenemedi." },
 });
 
@@ -204,6 +232,17 @@ function Settings() {
         </div>
 
         <div style={{ ...CARD, gap: 12 }}>
+          <h2 style={H2}>{tx("invoiceTexts")}</h2>
+          <small style={{ fontSize: 11.5, color: "#737870", marginTop: -6 }}>{tx("invoiceTextsSub")}</small>
+          {(["invoicePaymentText", "invoiceClosingText"] as const).map((name) => (
+            <label key={name} style={LABEL}>
+              {tx(name)}
+              <DraftText value={settings.value(`company.${name}`)} edited={settings.edited(`company.${name}`)} onCommit={(value) => saveSetting(`company.${name}`, value)} />
+            </label>
+          ))}
+        </div>
+
+        <div style={{ ...CARD, gap: 12 }}>
           <h2 style={H2}>{tx("tax")}</h2>
           <VatField
             label={tx("vat")}
@@ -256,6 +295,8 @@ function Settings() {
         </div>
 
         <Teams />
+        <CrewOptions kind="role" />
+        <CrewOptions kind="status" />
         <Vehicles />
       </div>
       {mediaDialog}
@@ -337,6 +378,25 @@ function LogoRow({
 }
 
 /** A drafted field: shows the draft or the live value, yellow once changed, stored on blur. */
+/** A longer text that is drafted on blur, like DraftInput; German, so always left to right. */
+function DraftText({ value, edited, onCommit }: { value: string; edited: boolean; onCommit: (value: string) => Promise<unknown> | void }) {
+  const [typing, setTyping] = useState<string | null>(null);
+  return (
+    <textarea
+      dir="ltr"
+      lang="de"
+      rows={3}
+      value={typing ?? value}
+      onChange={(event) => setTyping(event.target.value)}
+      onBlur={async () => {
+        if (typing !== null && typing.trim() !== value) await onCommit(typing.trim());
+        setTyping(null);
+      }}
+      style={{ ...INPUT, height: "auto", minHeight: 74, padding: "9px 12px", lineHeight: 1.5, resize: "vertical", borderColor: edited ? "#ffcb08" : "#cfd3cb" }}
+    />
+  );
+}
+
 function DraftInput({
   value,
   edited,
@@ -573,6 +633,81 @@ function Vehicles() {
           setM3("");
         }}
       />
+    </div>
+  );
+}
+
+// ── Employee roles and statuses: saved at once ────────────────────────
+
+function CrewOptions({ kind }: { kind: CrewOptionKind }) {
+  const tx = useText(TEXT);
+  const kx = useText(KIT_TEXT);
+  const { locale } = useI18n();
+  const { sdk } = useApi();
+  const toast = useToast();
+  const client = useQueryClient();
+  const options = useCrewOptions();
+  const rows = kind === "role" ? options.roles : options.statuses;
+
+  const run = async (call: Promise<unknown>) => {
+    try {
+      await call;
+      toast(tx("saved"));
+    } catch (error) {
+      toast(errorText(error, kx("saveFailed")));
+    } finally {
+      await client.invalidateQueries({ queryKey: CREW_OPTIONS_KEY });
+      await client.invalidateQueries({ queryKey: ["admin", "crew"] });
+    }
+  };
+  const update = (option: CrewOption, body: Record<string, unknown>) => run(sdk.http.patch(`/api/crew/options/${option.id}`, body));
+
+  return (
+    <div style={{ ...CARD, gap: 12 }}>
+      <h2 style={H2}>{tx(kind === "role" ? "crewRoles" : "crewStatuses")}</h2>
+      <small style={{ fontSize: 11.5, color: "#737870", marginTop: -6 }}>{tx("crewOptionsSub")}</small>
+      {options.error ? <p className="a-note is-error">{kx("saveFailed")}</p> : null}
+      {rows.map((option) => {
+        const name = optionLabel(option, locale);
+        return (
+          <div key={option.id} style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <label title={tx("colour")} style={{ position: "relative", width: 18, height: 18, borderRadius: "50%", background: option.colour, flex: "none", cursor: "pointer", boxShadow: "inset 0 0 0 1px #0000001f" }}>
+              <input
+                type="color"
+                value={option.colour}
+                aria-label={`${tx("colour")} ${name}`}
+                onChange={(event) => void update(option, { colour: event.target.value })}
+                style={{ position: "absolute", inset: 0, opacity: 0, width: "100%", height: "100%", cursor: "pointer", border: 0, padding: 0 }}
+              />
+            </label>
+            <LiveInput
+              value={name}
+              ariaLabel={tx(kind === "role" ? "rolePh" : "statusPh")}
+              onSave={(label) => {
+                if (label) void update(option, { label });
+                else if (option.builtIn) void update(option, { label: null });
+              }}
+              style={{ flex: 1, minWidth: 0 }}
+            />
+            <span title={tx("usedBy")} style={{ flex: "none", minWidth: 40, padding: "4px 8px", borderRadius: 4, background: "#f5f5f0", fontSize: 11.5, fontWeight: 600, textAlign: "center" }}>
+              <bdi>{option.used}</bdi>
+            </span>
+            <button
+              type="button"
+              aria-label={`${tx("remove")} ${name}`}
+              className={kit.rowX}
+              onClick={() => {
+                if (option.used > 0) return toast(tx("optionInUse", { n: option.used }));
+                void run(sdk.http.delete(`/api/crew/options/${option.id}`));
+              }}
+              style={X_BTN}
+            >
+              <X />
+            </button>
+          </div>
+        );
+      })}
+      <AddRow placeholder={tx(kind === "role" ? "rolePh" : "statusPh")} label={tx("add")} onAdd={(label) => void run(sdk.http.post("/api/crew/options", { kind, label }))} />
     </div>
   );
 }

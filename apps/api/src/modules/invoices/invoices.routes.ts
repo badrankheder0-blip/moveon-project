@@ -22,13 +22,15 @@ import {
   requestApproval,
 } from "../approvals/approvals.service.js";
 import { importApprovalRows, parseInvoiceCsv, planInvoiceImport, runInvoiceImport, storedRows } from "./invoice-import.js";
+import { invoiceImportCsv } from "./invoice-import-file.js";
 import { recordAudit } from "../audit/audit.service.js";
 import { buildDatev, toWindows1252 } from "./datev.js";
+import { renderAccountantXlsx } from "./accountant-workbook.js";
 import { INVOICE_SETTING_KEYS, loadCompany } from "./invoice-company.js";
 import { sendInvoiceMail } from "./invoice-mail.js";
 import type { MailAttachment } from "@mon/mailer";
 import { sendForTrigger } from "../messages/messages.service.js";
-import { businessToday, changeInvoiceStatus, draftTotals, issueInvoice, prefillInvoice, present, quoteOfOrder, stateOf, type InvoiceDraft, type InvoiceRow } from "./invoices.service.js";
+import { assertInvoiceable, businessToday, changeInvoiceStatus, draftTotals, invoiceableOrder, issueInvoice, prefillInvoice, present, quoteOfOrder, stateOf, type InvoiceDraft, type InvoiceRow } from "./invoices.service.js";
 
 const { invoiceFiles, invoices, orders, salesQuoteFiles } = schema;
 
@@ -111,7 +113,7 @@ invoicesRouter.get(
   }),
 );
 
-/** Confirmed or completed orders, at a price, that have no live invoice yet. */
+/** Completed or part-paid orders, at a price, that have no live invoice yet. */
 invoicesRouter.get(
   "/ready",
   requirePermission("payments.read"),
@@ -130,7 +132,8 @@ invoicesRouter.get(
       .from(orders)
       .where(
         and(
-          inArray(orders.status, ["confirmed", "completed"]),
+          // Done, or already paid for in part: see invoiceableOrder.
+          invoiceableOrder,
           gt(orders.totalGross, "0"),
           notExists(
             db
@@ -230,13 +233,14 @@ invoicesRouter.get(
       loadCompany(),
     ]);
 
-    const csv = buildDatev(monthRows, allRows, {
+    const isExcel = query.format === "xlsx";
+    const file = isExcel ? await renderAccountantXlsx(monthRows, query.month, query.lang ?? "de", company.seller.name ?? "m.on") : toWindows1252(buildDatev(monthRows, allRows, {
       month: query.month,
       company,
       revenueAccount: query.revenueAccount,
       consultant: query.consultant,
       client: query.client,
-    });
+    }));
 
     await db.transaction(async (tx) => {
       if (needsApproval && approvalId) {
@@ -249,7 +253,8 @@ invoicesRouter.get(
       entityLabel: query.month,
       changes: {
         page: "invoices",
-        format: "DATEV (CSV)",
+        format: isExcel ? "Excel (XLSX)" : "DATEV (CSV)",
+        ...(isExcel ? { lang: query.lang ?? "de" } : {}),
         filters: { month: query.month, revenueAccount: query.revenueAccount ?? null, consultant: query.consultant ?? null, client: query.client ?? null },
         rows: monthRows.length,
         ...(approvalId ? { approvalId } : {}),
@@ -260,9 +265,10 @@ invoicesRouter.get(
     });
 
     res.setHeader("Cache-Control", "no-store");
-    res.setHeader("Content-Type", "text/csv; charset=windows-1252");
-    res.setHeader("Content-Disposition", `attachment; filename="EXTF_Buchungsstapel_${query.month}.csv"`);
-    res.send(toWindows1252(csv));
+    res.setHeader("Content-Type", isExcel ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" : "text/csv; charset=windows-1252");
+    const filename = isExcel ? `mon-accountant-${query.month}-${query.lang ?? "de"}.xlsx` : `EXTF_Buchungsstapel_${query.month}.csv`;
+    res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+    res.send(file);
   }),
 );
 
@@ -353,6 +359,8 @@ invoicesRouter.post(
         .where(eq(orders.id, orderId))
         .limit(1);
       if (!order) throw AppError.notFound("Order");
+      // Refused now, not when the owner approves: nothing to approve otherwise.
+      await assertInvoiceable(db, order);
 
       const [live] = await db
         .select({ number: invoices.number })
@@ -464,8 +472,24 @@ const importBody = z.object({
   preview: z.boolean().default(false),
 });
 
+const importUpload = multer({ storage: multer.memoryStorage(), defParamCharset: "utf8", limits: { fileSize: 10 * 1024 * 1024, files: 1, fields: 1, fieldSize: 10, parts: 2 } }).single("file");
+const receiveImport: RequestHandler = (req, res, next) => {
+  if (!req.is("multipart/form-data")) return next();
+  importUpload(req, res, (error: unknown) => {
+    if (error) return next(error instanceof multer.MulterError && error.code === "LIMIT_FILE_SIZE"
+      ? new AppError("PAYLOAD_TOO_LARGE", 413, "File exceeds 10 MB.") : AppError.badRequest("The upload could not be read."));
+    if (!req.file?.size) return next(AppError.badRequest("Choose a file."));
+    const preview = req.body.preview;
+    if (preview !== undefined && preview !== "true" && preview !== "false") return next(AppError.badRequest("Invalid preview option."));
+    invoiceImportCsv(req.file.buffer, req.file.originalname).then((csv) => {
+      req.body = { fileName: req.file!.originalname, csv, preview: preview === "true" };
+      next();
+    }).catch(next);
+  });
+};
+
 /**
- * Importing invoices from a CSV file (see invoice-import.ts for the format).
+ * Importing invoices from CSV or XLSX (see invoice-import.ts for the columns).
  *
  * The file is checked completely first; a file with any wrong line is refused
  * with every problem listed (422), and nothing happens. A good file is, for
@@ -475,6 +499,8 @@ const importBody = z.object({
 invoicesRouter.post(
   "/import",
   requirePermission("payments.write"),
+  uploadRateLimit,
+  receiveImport,
   validate({ body: importBody }),
   asyncHandler(async (req, res) => {
     const body = req.body as z.infer<typeof importBody>;
@@ -497,7 +523,7 @@ invoicesRouter.post(
     if (await ownerApprovalRequired(req.user!.id)) {
       const approval = await requestApproval(requesterOf(req), "import.invoices", { fileName: body.fileName, rows: storedRows(parsed.rows), expected: importApprovalRows(planned.plan) }, {
         page: "invoices",
-        format: "CSV",
+        format: req.file?.originalname.toLowerCase().endsWith(".xlsx") ? "XLSX" : "CSV",
         fileName: body.fileName,
         rows: planned.plan.length,
         amount: total.toFixed(2),
@@ -518,7 +544,7 @@ invoicesRouter.post(
           entityLabel: body.fileName,
           changes: {
             page: "invoices",
-            format: "CSV",
+            format: req.file?.originalname.toLowerCase().endsWith(".xlsx") ? "XLSX" : "CSV",
             fileName: body.fileName,
             rows: parsed.rows.length,
             invoices: result.done.map((item) => `${item.invoiceNumber} (${item.action})`),

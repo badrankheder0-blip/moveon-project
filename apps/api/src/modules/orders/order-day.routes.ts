@@ -5,7 +5,7 @@ import multer from "multer";
 import { z } from "zod";
 
 import { AppError } from "../../lib/errors.js";
-import { PDF_AND_EXCEL, detectOfficeFile, officeFileName } from "../../lib/office-files.js";
+import { anyFile } from "../../lib/office-files.js";
 import { asyncHandler } from "../../middleware/error-handler.js";
 import { uploadRateLimit } from "../../middleware/rate-limit.js";
 import { requireAuth } from "../../middleware/require-auth.js";
@@ -239,13 +239,11 @@ orderDayRouter.post(
     const { day } = validatedQuery<{ day?: string }>(req);
     const file = req.file;
     if (!file || file.size === 0) throw AppError.badRequest("Choose a file.");
-    const format = detectOfficeFile(file.buffer, file.originalname, PDF_AND_EXCEL);
-    if (!format) throw AppError.unprocessable("Only PDF and Excel files can be added.", { field: "file" });
     const order = await orderOrThrow(id);
-    const name = officeFileName(file.originalname, format);
+    const { name, contentType } = anyFile(file.buffer, file.originalname);
     const uploaderName = await nameOf(req.user!.id);
     await db.transaction(async (tx) => {
-      await tx.insert(orderFiles).values({ orderId: id, day: day ?? null, name, contentType: format.contentType, bytes: file.size, data: file.buffer, uploadedBy: req.user!.id, uploaderName });
+      await tx.insert(orderFiles).values({ orderId: id, day: day ?? null, name, contentType, bytes: file.size, data: file.buffer, uploadedBy: req.user!.id, uploaderName });
       await recordAudit({ ...actorOf(req), action: "order.file_added", entityType: "order", entityId: id, entityLabel: order.reference, changes: { file: name, day: day ?? null } }, tx);
     });
     res.status(201).json((await recordsOf([id])).get(id));

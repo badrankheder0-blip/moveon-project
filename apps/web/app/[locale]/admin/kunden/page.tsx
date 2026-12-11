@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { AdminShell } from "@/app/components/admin/AdminShell";
+import { FilterSelect } from "@/app/components/admin/FilterSelect";
 import { ExportButton } from "@/app/components/admin/ExportButton";
 import { formatDate, money } from "@/lib/admin/format";
 import { ADMIN_PATHS } from "@/lib/admin/nav";
@@ -37,6 +38,12 @@ const TEXT = defineText({
     tr: "Rezervasyon yapan herkes, e-postaya göre gruplanmış.",
   },
   search: { de: "Kunden suchen", en: "Search customers", ar: "ابحث عن زبون", tr: "Müşteri ara" },
+  kind: { de: "Kundenart", en: "Customer type", ar: "نوع الزبون", tr: "Müşteri türü" },
+  kindAll: { de: "Alle", en: "All", ar: "الكل", tr: "Tümü" },
+  kindPrivate: { de: "Privatkunden", en: "Private customers", ar: "أفراد", tr: "Bireysel" },
+  kindBusiness: { de: "Firmen", en: "Companies", ar: "شركات", tr: "Şirketler" },
+  pillPrivate: { de: "Privat", en: "Private", ar: "فرد", tr: "Bireysel" },
+  pillBusiness: { de: "Firma", en: "Company", ar: "شركة", tr: "Şirket" },
   customer: { de: "Kunde", en: "Customer", ar: "الزبون", tr: "Müşteri" },
   firstName: { de: "Vorname", en: "First name", ar: "الاسم الأول", tr: "Ad" },
   lastName: { de: "Nachname", en: "Last name", ar: "الكنية", tr: "Soyad" },
@@ -92,6 +99,7 @@ export default function CustomersPage() {
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [term, setTerm] = useState("");
+  const [kind, setKind] = useState<"all" | "private" | "business">("all");
   /** The open account: an id, or a new one (possibly prefilled from a booking). */
   const [dialog, setDialog] = useState<{ id: string | null; prefill?: CustomerPrefill } | null>(null);
 
@@ -109,7 +117,9 @@ export default function CustomersPage() {
     placeholderData: keepPreviousData,
   });
 
-  const customers = data.data?.customers ?? [];
+  const everyone = data.data?.customers ?? [];
+  const customers = kind === "all" ? everyone : everyone.filter((c) => c.type === kind);
+  const countOf = (type: "private" | "business") => everyone.filter((c) => c.type === type).length;
   const mayOpenOrders = can("orders.read");
   const canWrite = can("customers.write");
 
@@ -138,7 +148,7 @@ export default function CustomersPage() {
             <h1 style={{ fontSize: 30, fontWeight: 600, letterSpacing: "var(--a-ls-h1)", lineHeight: 1.2 }}>{tx("title")}</h1>
             <p style={{ color: "#737870", fontSize: 13, marginTop: 6 }}>{tx("sub")}</p>
           </div>
-          <div style={{ flex: "0 1 460px", display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", justifyContent: "flex-end" }}>
+          <div style={{ flex: "0 1 720px", display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", justifyContent: "flex-end" }}>
             <label style={{ flex: "1 1 220px", display: "flex", alignItems: "center", gap: 8, height: 38, padding: "0 12px", border: "1px solid #cfd3cb", borderRadius: 6, background: "#ffffff" }}>
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#737870" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
                 <path d="M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.35-4.35" />
@@ -151,7 +161,17 @@ export default function CustomersPage() {
                 style={{ flex: 1, minWidth: 0, border: 0, outline: "none", background: "transparent", fontSize: 13, boxShadow: "none" }}
               />
             </label>
-            <ExportButton dataset="customers" filters={term ? { search: term } : {}} title={tx("title")} fileName="customers" />
+            <FilterSelect
+              label={tx("kind")}
+              value={kind}
+              onChange={setKind}
+              options={[
+                { value: "all", label: tx("kindAll"), count: everyone.length },
+                { value: "private", label: tx("kindPrivate"), count: countOf("private") },
+                { value: "business", label: tx("kindBusiness"), count: countOf("business") },
+              ]}
+            />
+            <ExportButton dataset="customers" filters={{ ...(term ? { search: term } : {}), ...(kind !== "all" ? { type: kind } : {}) }} title={tx("title")} fileName="customers" />
             {canWrite ? (
               <button
                 type="button"
@@ -209,6 +229,9 @@ export default function CustomersPage() {
                       <span style={{ minWidth: 0, display: "flex", flexDirection: "column" }}>
                         <b style={{ fontSize: 13.5, fontWeight: 600, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
                           <span className={styles.name}>{c.firstName || c.name || "—"}</span>
+                          <span style={{ padding: "1px 7px", borderRadius: 999, background: c.type === "business" ? "#eef3fb" : "#f5f5f0", color: c.type === "business" ? "#2d5a8c" : "#4a514d", fontSize: 10, fontWeight: 650 }}>
+                            {tx(c.type === "business" ? "pillBusiness" : "pillPrivate")}
+                          </span>
                           {c.userId ? null : (
                             <span style={{ padding: "1px 7px", borderRadius: 999, background: "#f5f5f0", color: "#737870", fontSize: 10, fontWeight: 650 }}>{tx("noAccount")}</span>
                           )}
