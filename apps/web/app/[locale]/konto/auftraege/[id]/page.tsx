@@ -81,10 +81,24 @@ export default function AccountOrderPage() {
   }
 
   if (!order) {
+    // Only a 404 means there is no such booking. Anything else (the server
+    // failing, the network dropping) must not tell the customer it is gone.
+    const missing = !detail.isError || (detail.error instanceof ApiError && detail.error.status === 404);
     return (
       <>
         {back}
-        <p className="ac-none is-boxed">{tx("notFound")}</p>
+        <p className="ac-none is-boxed">
+          {missing ? (
+            tx("notFound")
+          ) : (
+            <>
+              {tx("loadFailed")}{" "}
+              <button type="button" className="au-under" onClick={() => void detail.refetch()}>
+                {tx("retry")}
+              </button>
+            </>
+          )}
+        </p>
       </>
     );
   }

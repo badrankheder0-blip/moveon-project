@@ -8,7 +8,10 @@
  */
 const API = 'http://localhost:4000';
 const WEB = 'http://localhost:3200';
-const CRED = { email: 'admin@umzugplus.de', password: 'ChangeMe123!' };
+const CRED = {
+  email: process.env.SEED_ADMIN_EMAIL ?? 'admin@moveongo.de',
+  password: process.env.SEED_ADMIN_PASSWORD ?? 'ChangeMe123!',
+};
 const MARK = 'ZZ' + Date.now().toString().slice(-6);
 
 let TOK = '';

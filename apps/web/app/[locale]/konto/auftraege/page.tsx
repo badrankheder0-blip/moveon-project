@@ -4,9 +4,9 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 
 import { useAccountText } from "@/app/components/account/AccountShell";
-import { useMyBookingRequests, useMyOrders, type MyBookingRequest } from "@/app/components/account/data";
+import { useMyBookingRequests, useMyOrders } from "@/app/components/account/data";
 import { Icon } from "@/app/components/account/Icon";
-import { IC, day, money, serviceOf, statusPill, tabOf, type Tab } from "@/app/components/account/model";
+import { IC, day, money, requestTab, serviceOf, statusPill, tabOf, type Tab } from "@/app/components/account/model";
 import { useI18n } from "@/lib/i18n/provider";
 
 const REQUEST_LABEL = {
@@ -16,12 +16,6 @@ const REQUEST_LABEL = {
   accepted: "requestAccepted",
   declined: "requestDeclined",
 } as const;
-
-function requestTab(request: MyBookingRequest): Tab {
-  if (request.status === "declined") return "can";
-  if (request.status === "accepted") return "past";
-  return "up";
-}
 
 /**
  * The customer's bookings in three tabs: upcoming (soonest first), past and

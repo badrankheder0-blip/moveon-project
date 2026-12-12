@@ -13,6 +13,7 @@ import {
   locationKeys,
   movingSelected,
   ownAddressServices,
+  setServiceLocation,
   uid,
   validAddress,
   type LocatedService,
@@ -447,40 +448,12 @@ export function AddressStep() {
 }
 
 /**
- * Where one service happens: any of the plan's addresses, or a new one.
- *
- * Each chosen place becomes its own job with its own details and date, which
- * is how the prototype models cleaning both the old and the new home.
+ * Where one service happens on the Address step: the service's name beside
+ * the same choice its own step offers.
  */
 function ServiceLocations({ service }: { service: LocatedService }) {
-  const { t } = useI18n();
-  const { plan, dispatch, errors, serviceName } = usePlanner();
-  const [adding, setAdding] = useState(false);
-  const [picking, setPicking] = useState(false);
-
-  const chosen = locationKeys(plan, service).filter((key) => validAddress(plan.addresses[key]));
-  const options = Object.entries(plan.addresses).filter(([, address]) => validAddress(address));
+  const { errors, serviceName } = usePlanner();
   const error = errors[`locations.${service}`];
-
-  const setKeys = (keys: string[]) =>
-    dispatch({ type: "patch", patch: (current) => ({ locations: { ...current.locations, [service]: keys } }) });
-
-  const toggle = (key: string) =>
-    setKeys(chosen.includes(key) ? chosen.filter((entry) => entry !== key) : [...chosen, key]);
-
-  /** A new place for this service, typed or picked on the map; one place is one record. */
-  const addLocation = (address: PlanAddress) =>
-    dispatch({
-      type: "patch",
-      patch: (current) => {
-        const key = keyFor(current, address) ?? uid("loc");
-        const keys = locationKeys(current, service).filter((entry) => validAddress(current.addresses[entry]));
-        return {
-          ...saveAddress(current, key, address),
-          locations: { ...current.locations, [service]: keys.includes(key) ? keys : [...keys, key] },
-        };
-      },
-    });
 
   return (
     <div className={`grid gap-3 rounded-lg border p-4 md:grid-cols-[180px_minmax(0,1fr)] ${error ? "border-danger" : "border-border-default"}`}>
@@ -490,77 +463,108 @@ function ServiceLocations({ service }: { service: LocatedService }) {
         </span>
         {serviceName(service)}
       </p>
+      <ServiceLocationChoice service={service} />
+    </div>
+  );
+}
 
-      <div className="flex flex-col gap-2.5">
-        {options.length > 0 ? (
-          <fieldset className="flex flex-col gap-2 border-0 p-0">
-            <legend className="sr-only">{t("plan.address.chooseFor", { values: { service: serviceName(service) } })}</legend>
-            {options.map(([key, address]) => (
-              <label key={key} className="flex cursor-pointer items-center gap-2.5 rounded-md border border-border-subtle px-3 py-2 text-body-sm text-text-heading has-[:checked]:border-brand-red has-[:checked]:bg-red-50">
-                <input
-                  type="checkbox"
-                  checked={chosen.includes(key)}
-                  // A service needs somewhere to happen; the last place stays until another is ticked.
-                  disabled={chosen.length === 1 && chosen.includes(key)}
-                  onChange={() => toggle(key)}
-                  className="size-4 accent-brand-red"
-                />
-                <Icon name="pin" size={14} />
-                <span className="min-w-0 flex-1 truncate">{address.text}</span>
-              </label>
-            ))}
-          </fieldset>
-        ) : null}
+/**
+ * The one address a service happens at: any of the addresses already in the
+ * plan, or a new one typed or picked on the map.
+ *
+ * Shown on the Address step and again on the service's own step, so the
+ * customer can change it where they fill in the details.
+ */
+export function ServiceLocationChoice({ service }: { service: LocatedService }) {
+  const { t } = useI18n();
+  const { plan, dispatch, errors, serviceName } = usePlanner();
+  const [adding, setAdding] = useState(false);
+  const [picking, setPicking] = useState(false);
 
-        {adding ? (
-          <div className="flex flex-col gap-2">
-            <AddressInput
-              id={`new-address-${service}`}
-              address={undefined}
-              autoFocus
-              label={t("plan.address.newFor", { values: { service: serviceName(service) } })}
-              onCancel={() => setAdding(false)}
-              onConfirm={(address) => {
-                addLocation(address);
-                setAdding(false);
-              }}
-            />
-            <button type="button" className={`${textButton} self-start`} onClick={() => setAdding(false)}>
-              {t("common.cancel")}
-            </button>
-          </div>
-        ) : (
-          <div className="flex flex-wrap gap-x-5 gap-y-2">
-            <button type="button" className={`${textButton} text-brand-red`} onClick={() => setAdding(true)}>
-              <Icon name="plus" size={14} />
-              {t("plan.address.addNew")}
-            </button>
-            {googleMapsEnabled ? (
-              <button type="button" className={`${textButton} text-brand-red`} onClick={() => setPicking(true)}>
-                <Icon name="pin" size={14} />
-                {t("plan.map.pick")}
-              </button>
-            ) : null}
-          </div>
-        )}
+  const [chosen] = locationKeys(plan, service);
+  const options = Object.entries(plan.addresses).filter(([, address]) => validAddress(address));
+  const error = errors[`locations.${service}`];
 
-        {picking ? (
-          <MapPickerDialog
-            title={t("plan.address.newFor", { values: { service: serviceName(service) } })}
+  const choose = (key: string) => dispatch({ type: "patch", patch: (current) => setServiceLocation(current, service, key) });
+
+  /** A new place for this service; one place is one record. */
+  const addLocation = (address: PlanAddress) =>
+    dispatch({
+      type: "patch",
+      patch: (current) => {
+        const key = keyFor(current, address) ?? uid("loc");
+        const stored = saveAddress(current, key, address);
+        return { ...stored, ...setServiceLocation({ ...current, ...stored }, service, key) };
+      },
+    });
+
+  return (
+    <div className="flex flex-col gap-2.5">
+      {options.length > 0 ? (
+        <fieldset className="flex flex-col gap-2 border-0 p-0">
+          <legend className="sr-only">{t("plan.address.chooseFor", { values: { service: serviceName(service) } })}</legend>
+          {options.map(([key, address]) => (
+            <label key={key} className="flex cursor-pointer items-center gap-2.5 rounded-md border border-border-subtle px-3 py-2 text-body-sm text-text-heading has-[:checked]:border-brand-red has-[:checked]:bg-red-50">
+              <input
+                type="radio"
+                name={`location-${service}`}
+                checked={chosen === key}
+                onChange={() => choose(key)}
+                className="size-4 accent-brand-red"
+              />
+              <Icon name="pin" size={14} />
+              <span className="min-w-0 flex-1 truncate">{address.text}</span>
+            </label>
+          ))}
+        </fieldset>
+      ) : null}
+
+      {adding ? (
+        <div className="flex flex-col gap-2">
+          <AddressInput
+            id={`new-address-${service}`}
             address={undefined}
-            onClose={() => setPicking(false)}
+            autoFocus
+            label={t("plan.address.newFor", { values: { service: serviceName(service) } })}
+            onCancel={() => setAdding(false)}
             onConfirm={(address) => {
               addLocation(address);
-              setPicking(false);
+              setAdding(false);
             }}
           />
-        ) : null}
+          <button type="button" className={`${textButton} self-start`} onClick={() => setAdding(false)}>
+            {t("common.cancel")}
+          </button>
+        </div>
+      ) : (
+        <div className="flex flex-wrap gap-x-5 gap-y-2">
+          <button type="button" className={`${textButton} text-brand-red`} onClick={() => setAdding(true)}>
+            <Icon name="plus" size={14} />
+            {t("plan.address.addNew")}
+          </button>
+          {googleMapsEnabled ? (
+            <button type="button" className={`${textButton} text-brand-red`} onClick={() => setPicking(true)}>
+              <Icon name="pin" size={14} />
+              {t("plan.map.pick")}
+            </button>
+          ) : null}
+        </div>
+      )}
 
-        <ErrorText>{error ? t(error) : undefined}</ErrorText>
-        {chosen.map((key) => (
-          <AreaError key={key} addressKey={key} />
-        ))}
-      </div>
+      {picking ? (
+        <MapPickerDialog
+          title={t("plan.address.newFor", { values: { service: serviceName(service) } })}
+          address={undefined}
+          onClose={() => setPicking(false)}
+          onConfirm={(address) => {
+            addLocation(address);
+            setPicking(false);
+          }}
+        />
+      ) : null}
+
+      <ErrorText>{error ? t(error) : undefined}</ErrorText>
+      {chosen && validAddress(plan.addresses[chosen]) ? <AreaError addressKey={chosen} /> : null}
     </div>
   );
 }

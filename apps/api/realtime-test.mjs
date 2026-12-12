@@ -8,6 +8,13 @@
 import { io } from "socket.io-client";
 
 const BASE = "http://localhost:4000";
+/** A working day well ahead, so the booking is never refused as past, too soon or on a Sunday. */
+const FUTURE_DATE = (() => {
+  const day = new Date();
+  day.setUTCDate(day.getUTCDate() + 30);
+  if (day.getUTCDay() === 0) day.setUTCDate(day.getUTCDate() + 1);
+  return day.toISOString().slice(0, 10);
+})();
 
 async function api(path, { method = "GET", body, token } = {}) {
   const res = await fetch(`${BASE}${path}`, {
@@ -89,7 +96,7 @@ const order = await api("/api/orders", {
     contactName: "Realtime Kunde",
     contactEmail: email,
     contactPhone: "+4917600000",
-    scheduledDate: "2026-12-08",
+    scheduledDate: FUTURE_DATE,
     scheduledTime: "09:00",
   },
 });

@@ -3,6 +3,7 @@ import type { OrderStatus, OrderSummary, ServiceType } from "@mon/client";
 import type { Locale } from "@/lib/i18n/config";
 import type { OrderDetail } from "@/lib/live/useLiveData";
 
+import type { MyBookingRequest } from "./data";
 import type { AcKey } from "./text";
 
 /**
@@ -163,6 +164,13 @@ export function tabOf(order: Dated, today = todayIso()): Tab {
   if (order.status === "cancelled") return "can";
   const last = order.scheduledSecondDate ?? order.scheduledDate;
   if (order.status === "completed" || (last && last < today)) return "past";
+  return "up";
+}
+
+/** A booking request's tab: still open is upcoming, accepted is past, declined is cancelled. */
+export function requestTab(request: Pick<MyBookingRequest, "status">): Tab {
+  if (request.status === "declined") return "can";
+  if (request.status === "accepted") return "past";
   return "up";
 }
 

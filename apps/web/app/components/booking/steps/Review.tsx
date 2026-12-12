@@ -9,6 +9,7 @@ import { isRequestOnly, pendingScope, type PricedJob } from "@/lib/booking/plan"
 import type { QuoteResult, usePlanQuotes } from "@/lib/booking/useQuotes";
 import { usePlanner } from "../context";
 import { overview, type OverviewBlock } from "../overview";
+import { useProfileContact } from "./Account";
 import { SERVICE_ICON } from "./Start";
 import { Checkbox, ErrorText, Field, Icon, Note, describedBy, focusRing, inputClass, secondaryButton, textButton } from "../ui";
 import { splitName } from "@/lib/name";
@@ -131,7 +132,7 @@ function ServiceBlock({
   quotes: Quotes;
   pendingText: string[];
 }) {
-  const { t, formatCurrency } = useI18n();
+  const { t, formatCurrency, dir } = useI18n();
   const [open, setOpen] = useState(false);
   const state = priced ? quotes.stateOf(priced.id) : undefined;
 
@@ -153,7 +154,7 @@ function ServiceBlock({
         {block.rows.map((row) => (
           <div key={row.label} className="grid grid-cols-1 gap-x-6 gap-y-0.5 text-start text-body-sm md:grid-cols-[minmax(8rem,1fr)_minmax(0,3fr)]">
             <dt className="text-text-default">{row.label}</dt>
-            <dd className="min-w-0 text-start font-semibold break-words text-text-heading"><bdi>{row.value}</bdi></dd>
+            <dd className="min-w-0 text-start font-semibold break-words text-text-heading"><bdi dir={dir}>{row.value}</bdi></dd>
           </div>
         ))}
       </dl>
@@ -352,6 +353,7 @@ function RequestContact() {
   const { t, locale } = useI18n();
   const { plan, dispatch, errors, fieldLabel } = usePlanner();
   const { user } = useApi();
+  useProfileContact();
 
   useEffect(() => {
     if (!user) return;

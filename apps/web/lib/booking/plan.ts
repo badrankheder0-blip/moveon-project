@@ -219,9 +219,7 @@ export interface CleaningDetails {
 }
 
 export interface DisposalDetails {
-  /** The deprecated category counts may still exist in a saved draft. */
   counts: Record<DisposalType, number>;
-  items?: Record<string, { name: string; count: number }>;
   notes: string;
 }
 
@@ -315,7 +313,6 @@ export function initialDetails<S extends LocatedService>(service: S): JobDetails
     },
     disposal: {
       counts: { largeFurniture: 0, smallFurniture: 0, largeElectronics: 0, smallElectronics: 0 },
-      items: {},
       notes: "",
     },
   };
@@ -509,12 +506,33 @@ function defaultLocation(plan: Plan, service: LocatedService): string {
   return service === "renovation" ? "to" : "from";
 }
 
+/**
+ * Where a located service happens: always exactly one address. A plan saved
+ * when a service could span several places keeps only its first.
+ */
 export function locationKeys(plan: Plan, service: LocatedService): string[] {
   const chosen = plan.locations[service];
-  return chosen.length > 0 ? chosen : [defaultLocation(plan, service)];
+  return chosen.length > 0 ? [chosen[0]!] : [defaultLocation(plan, service)];
 }
 
 export const jobId = (service: LocatedService, key: string) => `${service}:${key}`;
+
+/**
+ * Puts a located service at another address. The job is keyed by its address,
+ * so its answers and date move with it rather than being left behind.
+ */
+export function setServiceLocation(plan: Plan, service: LocatedService, key: string): Partial<Plan> {
+  const [previous] = locationKeys(plan, service);
+  const locations = { ...plan.locations, [service]: [key] };
+  if (!previous || previous === key) return { locations };
+
+  const jobs = { ...plan.jobs };
+  const current = jobs[jobId(service, previous)];
+  delete jobs[jobId(service, previous)];
+  if (current) jobs[jobId(service, key)] = current;
+
+  return { locations, jobs };
+}
 
 export interface JobRef<S extends LocatedService = LocatedService> {
   id: string;
@@ -677,11 +695,8 @@ const decimal = (value: string | undefined) =>
 export const windowCount = (details: CleaningDetails) =>
   CLEAN_WINDOWS.reduce((sum, key) => sum + (details.windowCounts[key] || 0), 0);
 
-export const disposalItems = (details: DisposalDetails) =>
-  Object.entries(details.items ?? {}).filter(([, item]) => item.count > 0);
-
 export const disposalCount = (details: DisposalDetails) =>
-  disposalItems(details).reduce((sum, [, item]) => sum + item.count, 0);
+  DISPOSAL_TYPES.reduce((sum, key) => sum + (details.counts?.[key] || 0), 0);
 
 export type Errors = Record<string, string>;
 
@@ -766,8 +781,7 @@ const specialGlass = (details: CleaningDetails) =>
 export function isRequestOnly(plan: Plan): boolean {
   if (isBusiness(plan)) return true;
   if (plan.services.moving) return false;
-  return !jobsFor(plan, "cleaning").some((job) => cleaningPriceable(job.details)) &&
-    !jobsFor(plan, "disposal").some((job) => disposalCount(job.details) > 0);
+  return !jobsFor(plan, "cleaning").some((job) => cleaningPriceable(job.details));
 }
 
 export interface PricedJob {
@@ -892,32 +906,6 @@ export function pricedJobs(plan: Plan): PricedJob[] {
     });
   }
 
-  for (const job of jobsFor(plan, "disposal")) {
-    const items = disposalItems(job.details);
-    if (items.length === 0 || !validAddress(job.address)) continue;
-    const access = accessFor(plan, job.addressKey);
-    jobs.push({
-      id: job.id,
-      service: "disposal",
-      input: {
-        serviceType: "disposal",
-        customerType: "private",
-        originAddress: job.address.text.trim(),
-        originFloor: serverFloor(access.floor),
-        originHasElevator: access.lift,
-        destinationFloor: 0,
-        destinationHasElevator: false,
-        calculationMethod: "items",
-        selectedItems: Object.fromEntries(items.map(([id, item]) => [id, item.count])),
-        extras: { packingService: false, parkingZone: false, transportInsurance: false },
-        crewSize: 2,
-        secondVan: false,
-        ...(job.slot.date ? { scheduledDate: job.slot.date } : {}),
-        ...(discountCode && jobs.length === 0 ? { discountCode } : {}),
-      },
-    });
-  }
-
   return jobs;
 }
 
@@ -926,7 +914,7 @@ export interface PendingScope {
   id: string;
   service: ServiceKey | "visit" | "custom";
   addressKey: string;
-  kind: "renovation" | "windows" | "specials" | "custom" | "visit" | "request";
+  kind: "renovation" | "disposal" | "windows" | "specials" | "custom" | "visit" | "request";
 }
 
 export function pendingScope(plan: Plan): PendingScope[] {
@@ -944,6 +932,10 @@ export function pendingScope(plan: Plan): PendingScope[] {
     if (specialGlass(job.details)) {
       pending.push({ id: job.id, service: "cleaning", addressKey: job.addressKey, kind: "windows" });
     }
+  }
+
+  for (const job of jobsFor(plan, "disposal")) {
+    pending.push({ id: job.id, service: "disposal", addressKey: job.addressKey, kind: "disposal" });
   }
 
   if (movingSelected(plan)) {

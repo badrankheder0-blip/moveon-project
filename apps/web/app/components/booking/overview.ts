@@ -14,7 +14,7 @@ import {
 } from "@/lib/booking/catalog";
 import {
   CLEAN_WINDOWS,
-  disposalItems,
+  DISPOSAL_TYPES,
   customLocation,
   customTaskId,
   emptyAccess,
@@ -222,11 +222,12 @@ export function overview(
         {
           label: t("plan.overview.items"),
           value:
-            disposalItems(job.details)
-              .map(([, item]) => `${item.name} × ${item.count}`)
+            DISPOSAL_TYPES.filter((key) => job.details.counts[key])
+              .map((key) => `${t(`plan.disposal.${key}`)} × ${job.details.counts[key]}`)
               .join(" · ") || "—",
         },
         { label: t("plan.overview.collection"), value: slotText(t, formatDate, job.slot) },
+        { label: t("plan.overview.quotation"), value: t("plan.overview.afterTeam") },
       ],
       editStep: "disposal",
     });

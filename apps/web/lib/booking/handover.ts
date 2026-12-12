@@ -12,7 +12,7 @@ import {
 } from "./catalog";
 import {
   CLEAN_WINDOWS,
-  disposalItems,
+  DISPOSAL_TYPES,
   customLocation,
   customTaskId,
   isBusiness,
@@ -69,6 +69,13 @@ const SPECIAL: Record<string, string> = {
   gym: "Fitnessgerät",
   heavy: "sehr schwerer Gegenstand (>100 kg)",
   artwork: "Kunstwerk/Spiegel",
+};
+
+const DISPOSAL: Record<string, string> = {
+  largeFurniture: "große Möbel",
+  smallFurniture: "kleine Möbel",
+  largeElectronics: "Großgeräte/Elektronik",
+  smallElectronics: "Kleinelektronik",
 };
 
 const WINDOWS: Record<string, string> = {
@@ -161,19 +168,6 @@ export function cleaningNotes(plan: Plan, jobId: string): string {
   }
 
   return clip([...lines, ...commonLines(plan)]);
-}
-
-export function disposalNotes(plan: Plan, jobId: string): string {
-  const job = jobsFor(plan, "disposal").find((entry) => entry.id === jobId);
-  if (!job) return clip(commonLines(plan));
-
-  return clip([
-    "Buchungsplaner — Entrümpelung",
-    accessLine("Abholung", job.address?.text, plan.access[job.addressKey]),
-    ...disposalItems(job.details).map(([, item]) => `${item.name} × ${item.count}`),
-    job.details.notes.trim(),
-    ...commonLines(plan),
-  ]);
 }
 
 function commonLines(plan: Plan): string[] {
@@ -325,6 +319,26 @@ export function requestJobs(plan: Plan, catalog: BookingCatalog = null): Request
           .map((key) => `${job.details.windowCounts[key]} × ${WINDOWS[key]}`)
           .join(", ")}`,
         answersOnce("cleaning"),
+      ),
+    });
+  }
+
+  for (const job of jobsFor(plan, "disposal")) {
+    jobs.push({
+      service: "disposal",
+      address: job.address?.text ?? "",
+      ...when(job.id),
+      summary: withAnswers(
+        [
+          DISPOSAL_TYPES.filter((key) => job.details.counts[key])
+            .map((key) => `${DISPOSAL[key]} × ${job.details.counts[key]}`)
+            .join(", "),
+          accessLine("Zugang", undefined, plan.access[job.addressKey]).replace(/^Zugang: — /, ""),
+          job.details.notes.trim(),
+        ]
+          .filter(Boolean)
+          .join(" · "),
+        answersOnce("disposal"),
       ),
     });
   }

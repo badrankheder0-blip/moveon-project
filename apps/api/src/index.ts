@@ -1,7 +1,7 @@
 import { createServer as createHttpServer } from "node:http";
 
 import { env } from "@mon/config";
-import { closeDatabase, listenForAudit } from "@mon/db";
+import { closeDatabase, listenForAudit, pendingMigrations } from "@mon/db";
 
 import { startScheduledMessages, stopScheduledMessages } from "./jobs/scheduled-messages.js";
 import { closeRedis } from "./lib/redis.js";
@@ -38,6 +38,17 @@ httpServer.listen(env.API_PORT, () => {
   // host must not delay the server becoming ready, and a broken one must not
   // stop it. The result is logged either way — see `verifyMailer`.
   void verifyMailer();
+
+  // A database behind the code fails only where it meets a missing table,
+  // as a bare 500 — say so here instead, before the first customer finds it.
+  void pendingMigrations().then((pending) => {
+    if (pending && pending.length > 0) {
+      logger.error(
+        { pending },
+        `The database is missing ${pending.length} migration(s). Run "pnpm db:migrate" (or "pnpm prod:migrate" on the server) and restart the API.`,
+      );
+    }
+  });
 
   // The day-before reminder, review requests, payment reminders and
   // notifications scheduled for later.

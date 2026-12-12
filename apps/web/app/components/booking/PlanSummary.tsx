@@ -27,7 +27,7 @@ export function PlanSummary({
   /** "Next: Property", under the button. */
   next?: string | undefined;
 }) {
-  const { t, locale, formatDate } = useI18n();
+  const { t, locale, formatDate, dir } = useI18n();
   const { plan, go, catalog } = usePlanner();
   const blocks = overview(plan, t, formatDate, locale, catalog);
 
@@ -72,7 +72,7 @@ export function PlanSummary({
                 {block.rows.map((row) => (
                   <div key={row.label} className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-3 text-[12px] leading-4">
                     <dt className="min-w-0 text-text-default">{row.label}</dt>
-                    <dd className="min-w-0 text-start break-words text-text-heading"><bdi>{row.value}</bdi></dd>
+                    <dd className="min-w-0 text-start break-words text-text-heading"><bdi dir={dir}>{row.value}</bdi></dd>
                   </div>
                 ))}
               </dl>

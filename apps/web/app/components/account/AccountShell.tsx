@@ -7,9 +7,9 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { useApi } from "@/lib/api";
 import { useI18n } from "@/lib/i18n/provider";
 
-import { useMyNotifications, useMyOrders, useProfile } from "./data";
+import { useMyBookingRequests, useMyNotifications, useMyOrders, useProfile } from "./data";
 import { Icon } from "./Icon";
-import { IC, initials, tabOf } from "./model";
+import { IC, initials, requestTab, tabOf } from "./model";
 import { AC, type AcKey } from "./text";
 import { useText } from "@/lib/admin/text";
 import "./account.css";
@@ -107,7 +107,14 @@ export function AccountShell({ children }: { children: ReactNode }) {
   const profile = useProfile();
   const orders = useMyOrders();
   const notifications = useMyNotifications();
-  const upcoming = useMemo(() => (orders.data?.items ?? []).filter((order) => tabOf(order) === "up").length, [orders.data]);
+  const requests = useMyBookingRequests();
+  // The same count the "Upcoming" tab of My bookings shows: orders and open requests.
+  const upcoming = useMemo(
+    () =>
+      (orders.data?.items ?? []).filter((order) => tabOf(order) === "up").length +
+      (requests.data?.items ?? []).filter((request) => requestTab(request) === "up").length,
+    [orders.data, requests.data],
+  );
   const unread = notifications.data?.unread ?? 0;
 
   const flashValue = useMemo(() => ({ flash, say }), [flash, say]);

@@ -46,6 +46,8 @@ const TEST_DATE = (() => {
   const base = new Date();
   base.setUTCFullYear(base.getUTCFullYear() + 1);
   base.setUTCDate(base.getUTCDate() + (stamp % 300));
+  // Sundays are always closed; step to the Monday rather than fail at random.
+  if (base.getUTCDay() === 0) base.setUTCDate(base.getUTCDate() + 1);
 
   return base.toISOString().slice(0, 10);
 })();
@@ -113,7 +115,8 @@ const orderId = order.json?.id;
 
 await call("GET", "/api/orders?limit=10", { token: customerToken });
 if (orderId) await call("GET", `/api/orders/${orderId}`, { token: customerToken });
-if (orderId) await call("PATCH", `/api/orders/${orderId}/status`, {
+// A fully priced booking is confirmed on creation; only one left waiting needs the office.
+if (orderId && order.json?.status === "quoted") await call("PATCH", `/api/orders/${orderId}/status`, {
   token: adminToken, body: { status: "confirmed" },
 });
 

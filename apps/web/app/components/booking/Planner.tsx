@@ -25,7 +25,7 @@ import {
   type CommonFlow,
   type FlowStepConfig,
 } from "@/lib/booking/catalog";
-import { cleaningNotes, commonAnswerLines, disposalNotes, movingNotes, orderAnswers, requestJobs } from "@/lib/booking/handover";
+import { cleaningNotes, commonAnswerLines, movingNotes, orderAnswers, requestJobs } from "@/lib/booking/handover";
 import {
   INITIAL_PLAN,
   PHASES,
@@ -491,7 +491,7 @@ export function Planner({
               notes:
                 job.service === "moving"
                   ? movingNotes(plan, (room) => roomDisplayName(room, (type) => t(`plan.room.${type}`)))
-                  : job.service === "cleaning" ? cleaningNotes(plan, job.id) : disposalNotes(plan, job.id),
+                  : cleaningNotes(plan, job.id),
               ...(Object.keys(answers).length ? { answers } : {}),
             })
           ).reference;

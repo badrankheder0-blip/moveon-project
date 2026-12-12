@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 
 import { AccountTypeFields } from "@/app/components/account/AccountTypeFields";
+import { useProfile } from "@/app/components/account/data";
 import { ApiError, useApi } from "@/lib/api";
 import { useI18n } from "@/lib/i18n/provider";
 import { PAY_METHODS, isBusiness, type CustomerType } from "@/lib/booking/plan";
@@ -40,6 +41,48 @@ function nameOr(contact: { firstName: string; lastName: string }, fullName: stri
   if (contact.firstName.trim() || contact.lastName.trim()) return { firstName: contact.firstName, lastName: contact.lastName };
   const parts = splitName(fullName);
   return { firstName: parts.first, lastName: parts.last };
+}
+
+/**
+ * Fills the booking contact from the signed-in customer's profile: name,
+ * email and phone, as the account holds them. Only empty fields are filled,
+ * so whatever was typed for this booking (another contact person, another
+ * number) is never replaced.
+ */
+export function useProfileContact() {
+  const { dispatch } = usePlanner();
+  const profile = useProfile().data;
+
+  useEffect(() => {
+    if (!profile) return;
+    const fallback = splitName(profile.fullName);
+    const firstName = profile.firstName?.trim() || fallback.first;
+    const lastName = profile.lastName?.trim() || fallback.last;
+    const email = profile.email?.trim() ?? "";
+    const phone = profile.phone?.trim() ?? "";
+
+    dispatch({
+      type: "patch",
+      patch: (current) => {
+        const contact = { ...current.contact };
+        let changed = false;
+        if (!contact.firstName.trim() && !contact.lastName.trim() && (firstName || lastName)) {
+          contact.firstName = firstName;
+          contact.lastName = lastName;
+          changed = true;
+        }
+        if (!contact.email.trim() && email) {
+          contact.email = email;
+          changed = true;
+        }
+        if (!contact.phone.trim() && phone) {
+          contact.phone = phone;
+          changed = true;
+        }
+        return changed ? { contact } : {};
+      },
+    });
+  }, [profile, dispatch]);
 }
 
 export function AuthPanel({ intro }: { intro?: string }) {
@@ -209,6 +252,7 @@ export function BusinessAccountStep() {
   const { t } = useI18n();
   const { plan, dispatch, errors, fieldRequired, fieldShown, fieldLabel } = usePlanner();
   const { user } = useApi();
+  useProfileContact();
   const phoneRequired = fieldRequired("account.phone");
   const phoneError = errors.companyPhone ? t(errors.companyPhone) : undefined;
   const emailError = errors.email ? t(errors.email) : undefined;
@@ -313,6 +357,7 @@ export function PaymentStep() {
   const { t, locale } = useI18n();
   const { plan, dispatch, errors, fieldShown, fieldLabel } = usePlanner();
   const { user } = useApi();
+  useProfileContact();
 
   useEffect(() => {
     if (!user) return;
