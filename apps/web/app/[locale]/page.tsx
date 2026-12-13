@@ -5,7 +5,7 @@ import { siteServices } from "@/lib/site/services";
 import { fetchCatalogServices, fetchSiteContent } from "@/lib/site/theme";
 import { storiesOf } from "@/app/components/mon/blocks/content";
 import { HomePage, type Testimonial } from "@/app/components/mon/home/HomePage";
-import { readItems, type Copy } from "@/app/components/mon/links";
+import { type Copy } from "@/app/components/mon/links";
 
 /**
  * The homepage, as the m.on website prototype draws it (m-on-website).
@@ -72,13 +72,11 @@ function formatDate(value: string, locale: Locale): string {
  * The three review cards.
  *
  * Customers' own words once moderation has published reviews that say
- * something; until then — or if the feed is down — the three quotes in the
- * CMS. The two are never mixed: a hand-picked quote beside real ones would
- * read as one of them. Only four- and five-star reviews with a comment
+ * something; until then the section is not shown. Only four- and five-star reviews with a comment
  * qualify, since the cards carry no stars. The public feed has no names, so a
  * published review shows the reviews page's "m.on customer" line.
  */
-function pickTestimonials(copy: Copy, reviewsCopy: Copy, published: PublishedReview[], locale: Locale): Testimonial[] {
+function pickTestimonials(reviewsCopy: Copy, published: PublishedReview[], locale: Locale): Testimonial[] {
   const customerName = reviewsCopy["feed.customerName"] ?? "";
 
   const fromFeed = published
@@ -91,17 +89,9 @@ function pickTestimonials(copy: Copy, reviewsCopy: Copy, published: PublishedRev
       meta: formatDate(review.createdAt, locale),
     }));
 
-  if (fromFeed.length > 0) return fromFeed;
-
-  return readItems(copy, "reviews", ["text", "name", "date"])
-    .filter((review) => review.text)
-    .slice(0, 3)
-    .map((review, i) => ({
-      key: `cms-${i}`,
-      text: review.text,
-      name: review.name,
-      meta: review.date ? formatDate(review.date, locale) : "",
-    }));
+  // No sample quotes in their place: invented quotes shown as customers'
+  // reviews are prohibited (UWG, Annex No. 23c). No published review, no section.
+  return fromFeed;
 }
 
 export default async function Page({
@@ -118,7 +108,7 @@ export default async function Page({
 
   const [sections, published, catalog] = await Promise.all([fetchSiteContent(locale), fetchPublishedReviews(), fetchCatalogServices()]);
   const copy: Copy = sections.home ?? {};
-  const testimonials = pickTestimonials(copy, sections["page-reviews"] ?? {}, published, locale);
+  const testimonials = pickTestimonials(sections["page-reviews"] ?? {}, published, locale);
 
   return (
     <HomePage copy={copy} locale={locale} testimonials={testimonials} stories={storiesOf(sections)} services={siteServices(catalog, locale)} />

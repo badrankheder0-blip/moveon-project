@@ -17,7 +17,7 @@ export interface SiteTheme {
   contact: Record<string, string>;
   seo: Record<string, string>;
   /** Settings → Company: where the booking planner accepts addresses. */
-  booking?: { serviceAreas: string; onlyInsideAreas: boolean };
+  booking?: { serviceAreas: string; onlyInsideAreas: boolean; cancellation?: { freeHours: number; fee: string } };
 }
 
 /** Falls back to the brand defaults, so a failed fetch never yields an unstyled page. */

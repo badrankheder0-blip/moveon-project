@@ -4,8 +4,8 @@
   "private": true,
   "scripts": {
     "dev": "node scripts/build-image-manifest.mjs && next dev -p 3200",
-    "build": "node scripts/build-messages.mjs && node scripts/build-image-manifest.mjs && next build",
-    "start": "next start -p 3200",
+    "build": "node scripts/build-messages.mjs && node scripts/build-image-manifest.mjs && node scripts/next-prod.mjs build",
+    "start": "node scripts/next-prod.mjs start -p 3200",
     "lint": "next lint",
     "check-types": "tsc --noEmit",
     "build:messages": "node scripts/build-messages.mjs",

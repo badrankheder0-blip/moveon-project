@@ -6,7 +6,7 @@ import { compareOf, ctaOf, loadPage, storiesOf, type PageCopy } from "./content"
 import { serviceFaq } from "./faq";
 import { PageHero } from "./PageHero";
 import { ReviewsBlock } from "./Reviews";
-import { cmsReviews } from "./reviewFeed";
+import { fetchPublishedReviews, siteReviews } from "./reviewFeed";
 import { Audiences, Cards, ClosingCta, Compare, PhotoGrid, PriceFactors } from "./Sections";
 
 /**
@@ -79,7 +79,7 @@ export async function ServicePage({
     btnHref: siteHref(locale, tab.btnHref),
     img: img(`pb.${i + 1}.img`) ?? "",
   }));
-  const reviews = cmsReviews(page, id);
+  const reviews = siteReviews(page, await fetchPublishedReviews(), { service: id, selection: true });
   const together = items("together", ["name", "short", "icon", "href"]).map((item, i) => ({
     ...item,
     href: siteHref(locale, item.href),
@@ -115,7 +115,7 @@ export async function ServicePage({
         btn={link("price.btn")}
       />
       {compare ? <Compare {...compareOf(page)} /> : null}
-      <ReviewsBlock eyebrow={c("reviews.eyebrow")} title={c("reviews.title")} items={reviews} max={3} more={link("reviews.more")} />
+      <ReviewsBlock eyebrow={c("reviews.eyebrow")} title={c("reviews.title")} items={reviews} max={3} more={link("reviews.more")} selection />
       {faq.length ? (
         <section style={{ position: "relative" }}>
           <FaqBlock eyebrow={c("faq.eyebrow")} eyebrowHref={siteHref(locale, "/faq")} title={c("faq.title")} items={faq} />

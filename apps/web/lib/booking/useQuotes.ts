@@ -40,7 +40,7 @@ export interface QuoteResult {
 export type QuoteState =
   | { status: "loading" }
   | { status: "ready"; quote: QuoteResult }
-  | { status: "error"; message: string; code?: string | undefined };
+  | { status: "error"; message: string; code?: string | undefined; details?: unknown };
 
 export function usePlanQuotes(jobs: PricedJob[], active: boolean) {
   const { sdk } = useApi();
@@ -82,6 +82,7 @@ export function usePlanQuotes(jobs: PricedJob[], active: boolean) {
               status: "error",
               message: caught instanceof ApiError && caught.message ? caught.message : "",
               code: caught instanceof ApiError ? caught.code : undefined,
+              details: caught instanceof ApiError ? caught.details : undefined,
             },
           }));
         });

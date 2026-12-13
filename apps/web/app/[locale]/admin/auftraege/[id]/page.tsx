@@ -10,6 +10,9 @@ import { teamLabel, useFleet, vehicleLabel } from "@/app/components/admin/orders
 import styles from "@/app/components/admin/orders/orders.module.css";
 import { PRICE_TEXT, PricePanel, usePriceLabels, type LineSave } from "@/app/components/admin/orders/PricePanel";
 import { OrderRecords } from "@/app/components/admin/orders/OrderRecords";
+import { JobDayPanel } from "@/app/components/admin/orders/JobDayPanel";
+import { WithdrawalBanner } from "@/app/components/admin/orders/WithdrawalBanner";
+import { PaymentsPanel } from "@/app/components/admin/orders/PaymentsPanel";
 import { orderPrintHtml } from "@/app/components/admin/orders/print";
 import type { Invoice, OrderDetail } from "@/app/components/admin/orders/types";
 import { SERVICE_COLOURS, SERVICE_TEXT, STATUS_TEXT, ORDER_STATUSES, dateTag, money, type OrderStatus } from "@/lib/admin/format";
@@ -71,11 +74,17 @@ const TEXT = defineText({
     tr: "Durum değişti. Müşteri bunu hesabında görür.",
   },
   cancelAsk: {
-    de: "Diesen Auftrag stornieren? Der Kunde wird per E-Mail informiert.",
-    en: "Cancel this order? The customer is told by email.",
-    ar: "هل تريد إلغاء هذا الطلب؟ سيُبلَّغ الزبون بالبريد الإلكتروني.",
-    tr: "Bu sipariş iptal edilsin mi? Müşteriye e-postayla bildirilir.",
+    de: "Diesen Auftrag stornieren? Der Kunde wird per E-Mail informiert.\n\nStornogebühr in € (0 = keine):",
+    en: "Cancel this order? The customer is told by email.\n\nCancellation fee in € (0 = none):",
+    ar: "هل تريد إلغاء هذا الطلب؟ سيُبلَّغ الزبون بالبريد الإلكتروني.\n\nرسوم الإلغاء باليورو (0 = بدون رسوم):",
+    tr: "Bu sipariş iptal edilsin mi? Müşteriye e-postayla bildirilir.\n\nİptal ücreti € (0 = yok):",
   },
+  doneAsk: { de: "Diesen Auftrag wirklich als erledigt markieren?", en: "Mark this order as done?", ar: "هل تريد فعلاً اعتبار هذا الطلب منجزاً؟", tr: "Bu sipariş gerçekten tamamlandı olarak işaretlensin mi?" },
+  doneEarly: { de: "Der Termin ist erst am {d}.", en: "The job is only on {d}.", ar: "موعد التنفيذ لم يحن بعد ({d}).", tr: "İş tarihi henüz gelmedi ({d})." },
+  doneNoTeam: { de: "Kein Team ist zugewiesen.", en: "No team is assigned.", ar: "لا يوجد فريق مُسند.", tr: "Atanmış bir ekip yok." },
+  doneTeamOpen: { de: "Das Team hat den Auftrag noch nicht angenommen.", en: "The team has not accepted the job yet.", ar: "لم يقبل الفريق المهمة بعد.", tr: "Ekip işi henüz kabul etmedi." },
+  doneUnsigned: { de: "Der Kunde hat die Abnahme noch nicht unterschrieben (Team-Portal).", en: "The customer has not signed the handover yet (crew portal).", ar: "لم يوقّع الزبون على الاستلام بعد (بوابة الفريق).", tr: "Müşteri teslimi henüz imzalamadı (ekip portalı)." },
+  cancelFeeInvalid: { de: "Bitte einen Betrag wie 50 oder 50.00 eingeben.", en: "Enter an amount such as 50 or 50.00.", ar: "أدخل مبلغاً مثل 50 أو 50.00.", tr: "50 veya 50.00 gibi bir tutar girin." },
   saveFailed: { de: "Speichern fehlgeschlagen. Bitte erneut versuchen.", en: "Could not save. Please try again.", ar: "تعذّر الحفظ. حاول مرة أخرى.", tr: "Kaydedilemedi. Lütfen tekrar deneyin." },
   popup: {
     de: "Erlauben Sie Pop-ups, um das PDF herunterzuladen.",
@@ -111,7 +120,8 @@ const TEXT = defineText({
   noArea: { de: "Außerhalb der Servicegebiete", en: "Outside the service zones", ar: "خارج مناطق الخدمة", tr: "Hizmet bölgeleri dışında" },
   history: { de: "VERLAUF", en: "HISTORY", ar: "سجل الإسناد", tr: "GEÇMİŞ" },
   noHistory: { de: "Noch keinem Team zugewiesen.", en: "Not assigned to a team yet.", ar: "لم يُسند إلى أي فريق بعد.", tr: "Henüz bir ekibe atanmadı." },
-  autoTo: { de: "Bei der Buchung automatisch an Team {team}", en: "Routed to team {team} automatically at booking", ar: "أُسند تلقائياً عند الحجز إلى الفريق {team}", tr: "Rezervasyonda otomatik olarak {team} ekibine atandı" },
+  // {team} is the team's own name ("Team B"), so the text does not add "Team".
+  autoTo: { de: "Bei der Buchung automatisch zugewiesen: {team}", en: "Assigned automatically at booking: {team}", ar: "أُسند تلقائياً عند الحجز إلى: {team}", tr: "Rezervasyonda otomatik atandı: {team}" },
   autoNone: { de: "Bei der Buchung kein Team gefunden (kein Team für dieses Gebiet)", en: "No team at booking (the area has no team)", ar: "لم يُعثر على فريق عند الحجز (لا يوجد فريق لهذه المنطقة)", tr: "Rezervasyonda ekip bulunamadı (bölgenin ekibi yok)" },
   byTo: { de: "{who} hat Team {team} zugewiesen", en: "{who} assigned team {team}", ar: "أسند {who} الطلب إلى الفريق {team}", tr: "{who}, {team} ekibini atadı" },
   byNone: { de: "{who} hat das Team entfernt", en: "{who} removed the team", ar: "أزال {who} الفريق", tr: "{who} ekibi kaldırdı" },
@@ -183,6 +193,7 @@ function Detail({ id, detail }: { id: string; detail: UseQueryResult<OrderDetail
   const queryClient = useQueryClient();
   const fleet = useFleet();
   const site = useSiteSettings();
+  const { cancellation } = site;
   const priceLabels = usePriceLabels();
   const rtl = LOCALE_META[locale].dir === "rtl";
   const loc = dateTag(locale);
@@ -217,6 +228,17 @@ function Detail({ id, detail }: { id: string; detail: UseQueryResult<OrderDetail
   const patch = useMutation({
     mutationFn: (body: Record<string, unknown>) => sdk.http.patch<OrderDetail>(`/api/orders/${id}`, body),
     onSuccess: put,
+    onError: failed,
+  });
+
+  const cancelOrder = useMutation({
+    mutationFn: (fee: string | undefined) => sdk.http.post(`/api/orders/${id}/cancel`, fee ? { fee } : {}),
+    onSuccess: async () => {
+      toast(tx("statusToast"));
+      await detail.refetch();
+      void queryClient.invalidateQueries({ queryKey: ["admin", "orders", "list"] });
+      void queryClient.invalidateQueries({ queryKey: ["admin", "counts"] });
+    },
     onError: failed,
   });
 
@@ -300,7 +322,34 @@ function Detail({ id, detail }: { id: string; detail: UseQueryResult<OrderDetail
 
   const onStatus = (next: OrderStatus) => {
     if (next === order.status) return;
-    if (next === "cancelled" && !window.confirm(tx("cancelAsk"))) return;
+    if (next === "cancelled") {
+      // The customer's own terms suggest the fee: inside the free period, the
+      // fee from Settings; the office may charge less, more or nothing.
+      const startsAt = order.scheduledDate ? new Date(`${order.scheduledDate}T${(order.scheduledTime ?? "09:00").slice(0, 5)}:00`) : null;
+      const hoursLeft = startsAt ? (startsAt.getTime() - Date.now()) / 3_600_000 : Number.POSITIVE_INFINITY;
+      const suggested = hoursLeft < cancellation.freeHours ? cancellation.fee : "0";
+      const answer = window.prompt(tx("cancelAsk"), suggested);
+      if (answer === null) return;
+      const fee = answer.trim().replace(",", ".") || "0";
+      if (!/^\d{1,10}(\.\d{1,2})?$/.test(fee)) return void toast(tx("cancelFeeInvalid"));
+      cancelOrder.mutate(Number.parseFloat(fee) > 0 ? fee : undefined);
+      return;
+    }
+    if (next === "completed") {
+      // Done is final for the customer (and opens the invoice): say what
+      // does not look finished yet, and let the office decide.
+      const warnings: string[] = [];
+      const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Berlin" });
+      const lastDay = order.scheduledSecondDate && order.scheduledSecondDate > (order.scheduledDate ?? "") ? order.scheduledSecondDate : order.scheduledDate;
+      if (lastDay && lastDay > today) warnings.push(tx("doneEarly", { d: new Date(`${lastDay}T12:00:00`).toLocaleDateString(dateTag(locale), { day: "numeric", month: "long", year: "numeric" }) }));
+      const offers = order.routing?.offers ?? [];
+      const current = offers[offers.length - 1];
+      if (!order.team) warnings.push(tx("doneNoTeam"));
+      else if (current && current.status !== "accepted") warnings.push(tx("doneTeamOpen"));
+      const day = queryClient.getQueryData<{ signature: unknown }>(["admin", "orders", "job-day", id]);
+      if (day && !day.signature) warnings.push(tx("doneUnsigned"));
+      if (warnings.length > 0 && !window.confirm(`${tx("doneAsk")}\n\n• ${warnings.join("\n• ")}`)) return;
+    }
     changeStatus.mutate(next);
   };
 
@@ -356,6 +405,8 @@ function Detail({ id, detail }: { id: string; detail: UseQueryResult<OrderDetail
   return (
     <section data-screen-label="Order" className={styles.detailWrap} style={{ display: "flex", flexDirection: "column", gap: 18 }}>
       <BackLink label={tx("backOrders")} rtl={rtl} onClick={() => router.push(listHref)} />
+
+      <WithdrawalBanner orderId={id} />
 
       {request ? (
         <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap", padding: "14px 16px", border: "1px solid #f0d78a", borderRadius: 10, background: "#fbf4e4" }}>
@@ -561,6 +612,19 @@ function Detail({ id, detail }: { id: string; detail: UseQueryResult<OrderDetail
             </p>
           ) : null}
 
+          {order.status !== "quoted" || Number(order.paidAmount) > 0 ? (
+            <PaymentsPanel
+              orderId={id}
+              depositAmount={order.depositAmount}
+              preferCash={/Zahlungswunsch:\s*bar/i.test(order.notes ?? "") || order.answers?.["pay.method"]?.value === "cash"}
+              canWrite={can("payments.write") && order.status !== "cancelled"}
+              onChanged={() => {
+                void queryClient.invalidateQueries({ queryKey: ["admin", "orders", "detail", id] });
+                void queryClient.invalidateQueries({ queryKey: ["admin", "orders", "invoice", id] });
+              }}
+            />
+          ) : null}
+
           <div style={{ ...card, padding: "18px 20px", display: "flex", flexDirection: "column", gap: 10 }}>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
               <h3 style={{ fontSize: 13.5, fontWeight: 650 }}>{tx("invoice")}</h3>
@@ -620,6 +684,8 @@ function Detail({ id, detail }: { id: string; detail: UseQueryResult<OrderDetail
               style={{ width: "100%", padding: "10px 12px", border: "1px solid #cfd3cb", borderRadius: 6, background: "#ffffff", fontSize: 13, resize: "vertical", lineHeight: 1.5 }}
             />
           </div>
+
+          {order.status !== "quoted" ? <JobDayPanel orderId={id} /> : null}
 
           <div style={{ ...card, padding: "18px 20px", display: "flex", flexDirection: "column", gap: 12 }}>
             <h3 style={{ fontSize: 13.5, fontWeight: 650 }}>{tx("records")}</h3>

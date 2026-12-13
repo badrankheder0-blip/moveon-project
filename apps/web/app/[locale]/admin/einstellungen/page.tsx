@@ -48,6 +48,19 @@ const TEXT = defineText({
   bic: { de: "BIC", en: "BIC", ar: "BIC", tr: "BIC" },
   bank: { de: "Bank", en: "Bank", ar: "البنك", tr: "Banka" },
   paymentTerm: { de: "Zahlungsziel (Tage)", en: "Payment term (days)", ar: "مهلة الدفع (أيام)", tr: "Ödeme vadesi (gün)" },
+  cancelHours: { de: "Kostenlos stornierbar bis (Stunden vorher)", en: "Free cancellation up to (hours before)", ar: "إلغاء مجاني حتى (ساعات قبل الموعد)", tr: "Ücretsiz iptal (saat önce)" },
+  cancelFee: { de: "Stornogebühr danach (€)", en: "Late cancellation fee (€)", ar: "رسوم الإلغاء المتأخر (€)", tr: "Geç iptal ücreti (€)" },
+  dun2Days: { de: "1. Mahnung: Tage nach der Erinnerung", en: "1st dunning notice: days after the reminder", ar: "الإنذار الأول: أيام بعد التذكير", tr: "1. ihtar: hatırlatmadan sonra gün" },
+  dun2Fee: { de: "1. Mahnung: Gebühr (€)", en: "1st dunning notice: fee (€)", ar: "الإنذار الأول: الرسوم (€)", tr: "1. ihtar: ücret (€)" },
+  dun3Days: { de: "Letzte Mahnung: Tage nach der 1. Mahnung", en: "Final notice: days after the 1st", ar: "الإنذار الأخير: أيام بعد الأول", tr: "Son ihtar: 1. ihtardan sonra gün" },
+  dun3Fee: { de: "Letzte Mahnung: Gebühr (€)", en: "Final notice: fee (€)", ar: "الإنذار الأخير: الرسوم (€)", tr: "Son ihtar: ücret (€)" },
+  dunHint: { de: "Mahnwesen: Die Zahlungserinnerung geht 7 Tage nach Fälligkeit raus (Kundennachrichten), danach automatisch die 1. und die letzte Mahnung. Leer = 14 Tage und keine Gebühr; 0 Tage schaltet eine Stufe ab. Gebühren stehen in der Mahnung, nie auf der Rechnung.", en: "Dunning: the payment reminder goes out 7 days after the due date (Customer messages), then the first and final notices automatically. Empty = 14 days and no fee; 0 days switches a stage off. Fees are named in the notice, never put on the invoice.", ar: "الإنذارات: يُرسل التذكير بعد 7 أيام من الاستحقاق (رسائل الزبائن)، ثم الإنذار الأول والأخير تلقائياً. فارغ = 14 يوماً بلا رسوم؛ 0 أيام يوقف المرحلة. الرسوم تُذكر في الإنذار ولا تُضاف للفاتورة.", tr: "İhtar: ödeme hatırlatması vadeden 7 gün sonra gider (Müşteri mesajları), ardından 1. ve son ihtar otomatik gider. Boş = 14 gün ve ücretsiz; 0 gün aşamayı kapatır. Ücretler ihtarda belirtilir, faturaya eklenmez." },
+  cancelHint: {
+    de: "Gilt für neue Stornierungen sofort. Passe auch den Text unter Inhalte → Stornierung an, damit die AGB dasselbe sagen.",
+    en: "Applies to new cancellations at once. Update the text under Content → Cancellation too, so the terms say the same.",
+    ar: "تسري على الإلغاءات الجديدة فوراً. عدّل أيضاً نص الإلغاء في المحتوى ← الإلغاء حتى تقول الشروط الشيء نفسه.",
+    tr: "Yeni iptallere hemen uygulanır. Şartların aynı şeyi söylemesi için İçerik → İptal metnini de güncelleyin.",
+  },
   invoiceHint: {
     de: "Erscheint im Impressum, auf Angeboten und Rechnungen. Telefon, E-Mail und Adresse gelten auch für die Website.",
     en: "Shown in the imprint, on quotes and on invoices. Phone, email and address are also the website's contact details.",
@@ -160,6 +173,12 @@ const COMPANY_FIELDS: { key: string; label: keyof typeof TEXT; ph?: string; ltr?
   { key: "company.bic", label: "bic", ph: "COBADEFFXXX", ltr: true },
   { key: "company.bank", label: "bank", ph: "Commerzbank" },
   { key: "company.paymentTermDays", label: "paymentTerm", ph: "14", ltr: true },
+  { key: "company.cancellationFreeHours", label: "cancelHours", ph: "48", ltr: true },
+  { key: "company.cancellationFee", label: "cancelFee", ph: "50.00", ltr: true },
+  { key: "company.dunning2Days", label: "dun2Days", ph: "14", ltr: true },
+  { key: "company.dunning2Fee", label: "dun2Fee", ph: "0.00", ltr: true },
+  { key: "company.dunning3Days", label: "dun3Days", ph: "14", ltr: true },
+  { key: "company.dunning3Fee", label: "dun3Fee", ph: "0.00", ltr: true },
 ];
 
 export default function SettingsPage() {
@@ -229,6 +248,8 @@ function Settings() {
             ))}
           </div>
           <small style={{ fontSize: 11.5, color: "#92958e" }}>{tx("invoiceHint")}</small>
+          <small style={{ fontSize: 11.5, color: "#92958e" }}>{tx("dunHint")}</small>
+          <small style={{ fontSize: 11.5, color: "#92958e" }}>{tx("cancelHint")}</small>
         </div>
 
         <div style={{ ...CARD, gap: 12 }}>

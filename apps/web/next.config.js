@@ -81,6 +81,13 @@ function readRootEnv() {
 }
 
 function loadRootEnv() {
+  // A Windows line ending on an injected value (docker --env-file or a shell's
+  // `source` keep it) would be baked into the browser bundle: every API call
+  // would go to "http://…:4000\r" and fail.
+  for (const key of FROM_ROOT_ENV) {
+    if (process.env[key]) process.env[key] = process.env[key].replace(/\r+$/, "");
+  }
+
   const fromFile = readRootEnv();
 
   // An already-set variable always wins, so a container or CI that injects the

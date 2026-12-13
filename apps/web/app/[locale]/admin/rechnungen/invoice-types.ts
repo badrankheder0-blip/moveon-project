@@ -21,6 +21,8 @@ export interface InvoiceDetails {
   toAddress?: string;
   description?: string;
   notes?: string;
+  /** A sent invoice that was cancelled: its cancellation invoice. */
+  cancellation?: { id: string; number: string; issueDate: string };
 }
 
 export interface InvoiceFile {
@@ -37,6 +39,8 @@ export interface Invoice {
   orderId: string;
   orderReference: string | null;
   orderStatus: string | null;
+  /** Still owed: the total less what was paid on the order. */
+  outstanding?: string;
   status: InvoiceStatus;
   issueDate: string;
   dueDate: string;

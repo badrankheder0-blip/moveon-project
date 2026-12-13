@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 
+import { ApiError, useApi } from "@/lib/api";
 import { useAccountText } from "@/app/components/account/AccountShell";
-import { useMyBookingRequests, useMyOrders } from "@/app/components/account/data";
+import { useMyBookingRequests, useMyOrders, type MyBookingRequest } from "@/app/components/account/data";
 import { Icon } from "@/app/components/account/Icon";
 import { IC, day, money, requestTab, serviceOf, statusPill, tabOf, type Tab } from "@/app/components/account/model";
 import { useI18n } from "@/lib/i18n/provider";
@@ -53,6 +54,27 @@ export default function MyBookingsPage() {
   const loading = orders.isLoading || requests.isLoading;
   const failed = orders.isError || requests.isError;
 
+  const { sdk } = useApi();
+  const [answering, setAnswering] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ text: string; bad: boolean } | null>(null);
+
+  /** The customer's yes or no to a quote the office sent. */
+  async function answer(request: MyBookingRequest, kind: "accept" | "decline") {
+    const sum = request.totalGross !== null ? money(request.totalGross, locale) : "";
+    if (!window.confirm(tx(kind === "accept" ? "quoteAcceptAsk" : "quoteDeclineAsk", { n: request.number, sum }))) return;
+    setAnswering(request.id);
+    setNotice(null);
+    try {
+      await sdk.http.post(`/api/requests/mine/${request.id}/${kind}`, {});
+      setNotice({ text: tx(kind === "accept" ? "quoteDone" : "quoteDeclined"), bad: false });
+      await Promise.all([orders.refetch(), requests.refetch()]);
+    } catch (caught) {
+      setNotice({ text: tx("quoteFailed", { m: caught instanceof ApiError ? caught.message : "—" }), bad: true });
+    } finally {
+      setAnswering(null);
+    }
+  }
+
   const tabs: [Tab, string][] = [
     ["up", tx("upcoming")],
     ["past", tx("past")],
@@ -72,16 +94,27 @@ export default function MyBookingsPage() {
         </div>
       </div>
 
+      {notice ? (
+        <p role="status" style={{ margin: "0 0 12px", padding: "10px 14px", borderRadius: 10, background: notice.bad ? "#fdecef" : "#eaf4ee", color: notice.bad ? "#b0102b" : "#2f5e47", fontSize: 14, fontWeight: 600 }}>
+          {notice.text}
+        </p>
+      ) : null}
+
       <div className="ac-list">
         {loading ? <div className="ac-skel" style={{ height: 80, borderRadius: 0 }} /> : null}
         {rows.map((row, i) => {
           if (row.kind === "request") {
             const { request } = row;
+            const answerable = request.status === "sent" && (!request.validUntil || request.validUntil >= new Date().toISOString().slice(0, 10));
             return (
-              <div key={request.id} className="ac-row" data-rv={String((i % 4) + 1)}>
+              <div key={request.id} className="ac-row" data-rv={String((i % 4) + 1)} style={answerable ? { flexWrap: "wrap" } : undefined}>
                 <span className="ac-row-ic is-grey"><Icon d={IC.doc} size={20} /></span>
                 <span className="ac-row-t">
-                  <b>{tx("bookingRequest")}{request.company ? ` · ${request.company}` : ""}</b>
+                  <b>
+                    {tx("bookingRequest")}
+                    {request.service && ["moving", "renovation", "cleaning", "disposal"].includes(request.service) ? ` · ${tx(serviceOf(request.service).name)}` : ""}
+                    {request.company ? ` · ${request.company}` : ""}
+                  </b>
                   <small>
                     <bdi>{request.reference}</bdi> · {day(row.date, locale)}
                     {request.status === "sent" && request.number !== request.reference ? <> · <bdi>{request.number}</bdi></> : null}
@@ -95,6 +128,17 @@ export default function MyBookingsPage() {
                   <Link href={`/${locale}/konto/auftraege/${request.orderId}`} aria-label={tx("tracking")}>
                     <Icon d={IC.chevron} size={16} sw={2.2} color="#a0a49c" flip />
                   </Link>
+                ) : null}
+                {answerable ? (
+                  <span className="ac-btns" style={{ flexBasis: "100%", justifyContent: "flex-end", alignItems: "center" }}>
+                    {request.validUntil ? <small style={{ color: "#737870", marginInlineEnd: "auto" }}>{tx("quoteValid", { d: day(request.validUntil, locale) })}</small> : null}
+                    <button type="button" className="ac-btn-line" style={{ minHeight: 40 }} disabled={answering !== null} onClick={() => void answer(request, "decline")}>
+                      {tx("quoteDecline")}
+                    </button>
+                    <button type="button" className="ac-btn-red" style={{ minHeight: 40 }} disabled={answering !== null} onClick={() => void answer(request, "accept")}>
+                      {tx("quoteAccept")}
+                    </button>
+                  </span>
                 ) : null}
               </div>
             );

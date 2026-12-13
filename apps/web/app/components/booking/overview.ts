@@ -17,6 +17,7 @@ import {
   DISPOSAL_TYPES,
   customLocation,
   customTaskId,
+  disposalPriceable,
   emptyAccess,
   inventoryCount,
   inventoryVolume,
@@ -227,7 +228,8 @@ export function overview(
               .join(" · ") || "—",
         },
         { label: t("plan.overview.collection"), value: slotText(t, formatDate, job.slot) },
-        { label: t("plan.overview.quotation"), value: t("plan.overview.afterTeam") },
+        // Counted pieces have their price below; only "other things" wait for the team.
+        ...(disposalPriceable(job.details) ? [] : [{ label: t("plan.overview.quotation"), value: t("plan.overview.afterTeam") }]),
       ],
       editStep: "disposal",
     });

@@ -41,6 +41,13 @@ const TEXT = defineText({
   k_business: { de: "Firma", en: "Business", ar: "طلب شركة", tr: "Kurumsal" },
   k_partner: { de: "Partnerschaft", en: "Partnership", ar: "شراكة", tr: "Ortaklık" },
   k_job: { de: "Bewerbung", en: "Job application", ar: "طلب توظيف", tr: "İş başvurusu" },
+  k_withdrawal: { de: "Widerruf", en: "Withdrawal", ar: "إلغاء عقد", tr: "Cayma" },
+  f_contract: { de: "Vertrag (wie angegeben)", en: "Contract (as entered)", ar: "العقد (كما أُدخل)", tr: "Sözleşme (girildiği gibi)" },
+  f_matched: { de: "Zugeordnet", en: "Matched to", ar: "مرتبط بـ", tr: "Eşleşen" },
+  f_unmatched: { de: "Nicht zugeordnet — Nummer und E-Mail passen zu keiner Buchung. Bitte prüfen.", en: "Not matched — number and email fit no booking. Please check.", ar: "غير مرتبط — الرقم والبريد لا يطابقان أي حجز. يرجى التحقق.", tr: "Eşleşmedi — numara ve e-posta hiçbir rezervasyona uymuyor. Lütfen kontrol edin." },
+  f_receivedAt: { de: "Eingegangen", en: "Received", ar: "وقت الاستلام", tr: "Alındı" },
+  wdNote: { de: "Widerruf über die Website (§ 356a BGB). Der Kunde hat die Eingangsbestätigung per E-Mail erhalten. Bitte den Auftrag prüfen und stornieren bzw. erstatten.", en: "Withdrawal via the website (§ 356a BGB). The customer was emailed the confirmation of receipt. Please check the order and cancel or refund it.", ar: "إلغاء عقد عبر الموقع (§ 356a BGB). وصل الزبون تأكيد الاستلام بالبريد. يرجى مراجعة الطلب وإلغاؤه أو استرداد المبلغ.", tr: "Web sitesi üzerinden cayma (§ 356a BGB). Müşteriye alındı onayı e-postayla gönderildi. Lütfen siparişi kontrol edip iptal veya iade edin." },
+  openOrder: { de: "Auftrag öffnen", en: "Open order", ar: "فتح الطلب", tr: "Siparişi aç" },
   s_new: { de: "Neu", en: "New", ar: "جديدة", tr: "Yeni" },
   s_read: { de: "Gelesen", en: "Read", ar: "مقروءة", tr: "Okundu" },
   s_replied: { de: "Beantwortet", en: "Replied", ar: "تم الرد", tr: "Yanıtlandı" },
@@ -79,7 +86,7 @@ const TEXT = defineText({
   failed: { de: "Das hat nicht geklappt. Bitte erneut versuchen.", en: "That didn't work. Please try again.", ar: "لم تنجح العملية. حاول مرة أخرى.", tr: "Olmadı. Lütfen tekrar deneyin." },
 });
 
-type Kind = "contact" | "business" | "partner" | "job";
+type Kind = "contact" | "business" | "partner" | "job" | "withdrawal";
 type Status = "new" | "read" | "replied" | "closed";
 
 interface Lead {
@@ -101,7 +108,7 @@ interface Lead {
   quote: { id: string; number: string } | null;
 }
 
-const KINDS: Kind[] = ["contact", "business", "partner", "job"];
+const KINDS: Kind[] = ["withdrawal", "contact", "business", "partner", "job"];
 const STATUSES: Status[] = ["new", "read", "replied", "closed"];
 
 /** The prototype's pill colours per status: background, text. */
@@ -117,6 +124,7 @@ const KIND_ICON: Record<Kind, string> = {
   contact: "M4 5h16v14H4zM4 7l8 6 8-6",
   business: "M3 21h18M5 21V5h10v16M15 9h4v12M8 9h4M8 13h4M8 17h4",
   partner: "M8 12l3 3 5-5M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z",
+  withdrawal: "M9 14 4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3",
 };
 
 /**
@@ -404,6 +412,7 @@ function Detail({
   onReopen: () => void;
 }) {
   const tx = useText(TEXT);
+  const { locale: uiLocale } = useI18n();
   const data = lead.data ?? {};
   // The business form asks for a company and no person, so the sender's name
   // is the company itself and is not repeated.
@@ -417,8 +426,14 @@ function Detail({
   } else if (person) facts.push({ k: tx("f_name"), v: person });
   if (lead.email) facts.push({ k: tx("f_email"), v: lead.email, href: `mailto:${lead.email}` });
   if (lead.phone) facts.push({ k: tx("f_phone"), v: lead.phone, href: `tel:${lead.phone.replace(/\s+/g, "")}` });
-  const known = FIELD_ORDER.filter((key) => data[key]);
-  const extra = Object.keys(data).filter((key) => data[key] && !(FIELD_ORDER as readonly string[]).includes(key));
+  const withdrawal = lead.kind === "withdrawal";
+  if (withdrawal) {
+    facts.push({ k: tx("f_contract"), v: data.contract || "—" });
+    facts.push({ k: tx("f_matched"), v: data.matched || tx("f_unmatched") });
+    if (data.receivedAt) facts.push({ k: tx("f_receivedAt"), v: new Date(data.receivedAt).toLocaleString(loc, { dateStyle: "medium", timeStyle: "medium" }) });
+  }
+  const known = withdrawal ? [] : FIELD_ORDER.filter((key) => data[key]);
+  const extra = withdrawal ? [] : Object.keys(data).filter((key) => data[key] && !(FIELD_ORDER as readonly string[]).includes(key));
   for (const key of known) facts.push({ k: tx(FIELD_LABEL[key]!), v: data[key]! });
   for (const key of extra) facts.push({ k: key.charAt(0).toUpperCase() + key.slice(1).replace(/([a-z])([A-Z])/g, "$1 $2"), v: data[key]! });
 
@@ -452,6 +467,7 @@ function Detail({
       <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
         <small style={{ fontSize: 11, color: "#92958e" }}>{tx("msg")}</small>
         <p style={{ padding: "14px 16px", borderRadius: 8, background: "#f6f7f4", fontSize: 13.5, lineHeight: 1.6, color: "#252b28", whiteSpace: "pre-wrap", textWrap: "pretty", unicodeBidi: "plaintext" }}>{lead.message || "—"}</p>
+        {withdrawal ? <p style={{ padding: "10px 14px", borderRadius: 8, background: "#fff6f6", color: "#b7122b", fontSize: 12.5, lineHeight: 1.55 }}>{tx("wdNote")}</p> : null}
       </div>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         {lead.email ? (
@@ -466,7 +482,12 @@ function Detail({
             {tx("call")}
           </a>
         ) : null}
-        {!lead.quote && lead.kind !== "job" && mayQuote ? (
+        {withdrawal && data.orderId ? (
+          <a href={`/${uiLocale}${ADMIN_PATHS.orders}/${data.orderId}`} className={css.line} style={btn}>
+            {tx("openOrder")}
+          </a>
+        ) : null}
+        {!lead.quote && lead.kind !== "job" && !withdrawal && mayQuote ? (
           <button type="button" className={css.line} style={btn} disabled={busy} onClick={onQuote}>
             <Icon d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M12 12v6M9 15h6" size={15} width={2} />
             {tx("toQuote")}

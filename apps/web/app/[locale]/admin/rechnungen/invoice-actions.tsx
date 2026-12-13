@@ -19,6 +19,8 @@ const TEXT = defineText({
   print: { de: "Druckansicht", en: "Print view", ar: "عرض الطباعة", tr: "Yazdırma görünümü" },
   pdfFile: { de: "PDF-Datei", en: "PDF file", ar: "ملف PDF", tr: "PDF dosyası" },
   excelFile: { de: "Excel-Datei", en: "Excel file", ar: "ملف Excel", tr: "Excel dosyası" },
+  xrechnung: { de: "E-Rechnung (XRechnung)", en: "E-invoice (XRechnung)", ar: "فاتورة إلكترونية (XRechnung)", tr: "E-fatura (XRechnung)" },
+  xrMissing: { de: "Für die E-Rechnung fehlen Angaben: {what}. Bitte in den Einstellungen bzw. beim Kunden ergänzen.", en: "The e-invoice is missing: {what}. Fill it in under Settings or on the customer.", ar: "تنقص الفاتورة الإلكترونية بيانات: {what}. أكملها في الإعدادات أو لدى الزبون.", tr: "E-fatura için eksik: {what}. Ayarlar'da veya müşteride tamamlayın." },
   pending: { de: "Zur Freigabe angefragt. Nach der Freigabe erneut herunterladen.", en: "Approval requested. Download again once approved.", ar: "أُرسل طلب موافقة. نزّل الملف مجدداً بعد الموافقة.", tr: "Onay istendi. Onaylandıktan sonra tekrar indirin." },
   downloadFailed: { de: "Die Datei konnte nicht heruntergeladen werden.", en: "The file could not be downloaded.", ar: "تعذّر تنزيل الملف.", tr: "Dosya indirilemedi." },
   files: { de: "Dateien", en: "Files", ar: "الملفات", tr: "Dosyalar" },
@@ -57,9 +59,10 @@ export function useInvoiceExport() {
   const toast = useToast();
   const tx = useText(TEXT);
 
-  return async (invoice: Pick<Invoice, "id" | "number">, format: "pdf" | "xlsx") => {
-    const name = `Rechnung_${invoice.number}.${format}`;
-    const path = `/api/invoices/${invoice.id}/export?format=${format}`;
+  return async (invoice: Pick<Invoice, "id" | "number">, format: "pdf" | "xlsx" | "xml", variant: "invoice" | "cancellation" = "invoice") => {
+    const number = variant === "cancellation" ? (invoice as Invoice).details?.cancellation?.number ?? invoice.number : invoice.number;
+    const name = format === "xml" ? `XRechnung_${number}.xml` : `${variant === "cancellation" ? "Stornorechnung" : "Rechnung"}_${number}.${format}`;
+    const path = `/api/invoices/${invoice.id}/export?format=${format}${variant === "cancellation" ? "&variant=cancellation" : ""}`;
     try {
       if (user?.role !== "super_admin") {
         const { items } = await sdk.http.get<{ items: Approval[] }>("/api/approvals", { scope: "mine" });
@@ -77,6 +80,11 @@ export function useInvoiceExport() {
         return;
       }
       const done = await downloadFrom(sdk, path, name);
+      // The e-invoice names what it is missing (company or customer details).
+      if (!done.ok && done.status === 422 && done.message) {
+        toast(tx("xrMissing", { what: done.message.replace(/^Für die E-Rechnung fehlt:\s*/, "") }));
+        return;
+      }
       if (!done.ok) throw new Error(String(done.status));
     } catch {
       toast(tx("downloadFailed"));
@@ -218,6 +226,8 @@ export function ExportMenu({ invoice, onPrint }: { invoice: Pick<Invoice, "id" |
         >
           {item(tx("pdfFile"), DOC_ICON, () => void download(invoice, "pdf"))}
           {item(tx("excelFile"), SHEET_ICON, () => void download(invoice, "xlsx"))}
+
+          {item(tx("xrechnung"), SHEET_ICON, () => void download(invoice, "xml"))}
           {item(tx("print"), "M6 9V3h12v6M6 18H4v-7h16v7h-2M7 14h10v7H7z", onPrint)}
         </div>,
         document.body,

@@ -2,7 +2,7 @@
 
 import type { OrderSummary } from "@mon/client";
 import Link from "next/link";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 
 import { useAccountText } from "@/app/components/account/AccountShell";
 import { useMarkRead, useMyNotifications, useMyOrders } from "@/app/components/account/data";
@@ -29,7 +29,8 @@ import { useLiveOrder } from "@/lib/live/useLiveData";
  * next booking with its progress, and four ways onward.
  */
 export default function AccountOverviewPage() {
-  const { user } = useApi();
+  const { user, sdk } = useApi();
+  const [linkSent, setLinkSent] = useState(false);
   const { locale } = useI18n();
   const tx = useAccountText();
 
@@ -76,6 +77,32 @@ export default function AccountOverviewPage() {
           <button type="button" className="ac-x" aria-label={tx("close")} onClick={() => void markRead([latest.id])}>
             ×
           </button>
+        </div>
+      ) : null}
+
+      {user && user.emailVerified === false ? (
+        <div className="ac-ntb" data-rv="1" role="status">
+          <span className="ac-ic" style={{ width: 40, height: 40, background: "#fff1f3", color: RED }}>
+            <Icon d={IC.mail} size={19} sw={1.9} />
+          </span>
+          <span className="ac-ntb-t">
+            <b>{tx("verifyNoteT")}</b>
+            <span>{tx("verifyNote")}</span>
+            {linkSent ? (
+              <span>{tx("verifySent")}</span>
+            ) : (
+              <button
+                type="button"
+                className="ac-link-btn"
+                onClick={() => {
+                  setLinkSent(true);
+                  void sdk.auth.sendVerification().catch(() => undefined);
+                }}
+              >
+                {tx("verifyResend")}
+              </button>
+            )}
+          </span>
         </div>
       ) : null}
 

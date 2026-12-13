@@ -2,7 +2,14 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
+import { SERVICE_TEXT } from "@/lib/admin/format";
 import { defineText, useText } from "@/lib/admin/text";
+import { useI18n } from "@/lib/i18n/provider";
+
+import { JobDay } from "./JobDay";
+
+/** The crew session survives a reload of the page (it ends after two hours on the server). */
+const SESSION_KEY = "mon.crew.session";
 
 const TEXT = defineText({
   title: { de: "Team-Portal", en: "Crew portal", ar: "بوابة الفريق", tr: "Ekip portalı" },
@@ -17,11 +24,20 @@ const TEXT = defineText({
   accepted: { de: "Angenommen", en: "Accepted", ar: "مقبول", tr: "Kabul edildi" },
   rejected: { de: "Abgelehnt", en: "Rejected", ar: "مرفوض", tr: "Reddedildi" },
   unscheduled: { de: "Termin folgt", en: "Date to be arranged", ar: "الموعد قيد التحديد", tr: "Tarih belirlenecek" },
+  customer: { de: "Kunde", en: "Customer", ar: "الزبون", tr: "Müşteri" },
+  details: { de: "Details zum Auftrag", en: "Job details", ar: "تفاصيل الطلب", tr: "İş detayları" },
+  floor: { de: "{f}. OG", en: "Floor {f}", ar: "الطابق {f}", tr: "{f}. kat" },
+  basement: { de: "Keller", en: "Basement", ar: "القبو", tr: "Bodrum" },
 });
 
 type Job = {
   id: string;
   reference: string;
+  serviceType?: string;
+  contactName?: string;
+  contactPhone?: string;
+  notes?: string | null;
+  originFloor?: number | null;
   scheduledDate: string | null;
   scheduledTime: string | null;
   originAddress: string;
@@ -34,8 +50,21 @@ const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
 
 export default function CrewPage() {
   const tx = useText(TEXT);
+  const sx = useText(SERVICE_TEXT);
+  const { locale } = useI18n();
+  // Latin digits in Arabic, as the rest of the site writes dates.
+  const dateTag = locale === "ar" ? "ar-u-nu-latn" : locale === "de" ? "de-DE" : locale === "tr" ? "tr-TR" : "en-GB";
   const [pin, setPin] = useState("");
-  const [token, setToken] = useState("");
+  const [token, setTokenState] = useState("");
+  const setToken = useCallback((value: string) => {
+    setTokenState(value);
+    try {
+      if (value) sessionStorage.setItem(SESSION_KEY, value);
+      else sessionStorage.removeItem(SESSION_KEY);
+    } catch {
+      // Private browsing: the session lasts until the page is reloaded.
+    }
+  }, []);
   const [crew, setCrew] = useState<CrewData | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
@@ -49,7 +78,20 @@ export default function CrewPage() {
     }
     if (!response.ok) throw Error("Crew jobs");
     setCrew(await response.json() as CrewData);
-  }, []);
+  }, [setToken]);
+
+  // Back after a reload: the session the page kept.
+  useEffect(() => {
+    let kept = "";
+    try {
+      kept = sessionStorage.getItem(SESSION_KEY) ?? "";
+    } catch {
+      kept = "";
+    }
+    if (!kept) return;
+    setTokenState(kept);
+    void refresh(kept).catch(() => setError(true));
+  }, [refresh]);
 
   useEffect(() => {
     if (!token) return;
@@ -122,8 +164,23 @@ export default function CrewPage() {
                     <strong dir="ltr">{job.reference}</strong>
                     {job.offer ? <strong>{tx(job.offer)}</strong> : null}
                   </div>
-                  <p><bdi>{[job.area, job.scheduledDate || tx("unscheduled"), job.scheduledTime?.slice(0, 5)].filter(Boolean).join(" · ")}</bdi></p>
-                  <p><bdi>{[job.originAddress, job.destinationAddress].filter(Boolean).join(" → ")}</bdi></p>
+                  {job.serviceType ? <p style={{ fontWeight: 700 }}>{job.serviceType in SERVICE_TEXT ? sx(job.serviceType as keyof typeof SERVICE_TEXT) : job.serviceType}</p> : null}
+                  <p><bdi>{[job.area, job.scheduledDate ? new Date(`${job.scheduledDate}T12:00:00`).toLocaleDateString(dateTag, { weekday: "short", day: "numeric", month: "short", year: "numeric" }) : tx("unscheduled"), job.scheduledTime?.slice(0, 5)].filter(Boolean).join(" · ")}</bdi></p>
+                  <p><bdi>{[job.originAddress, job.destinationAddress].filter(Boolean).join(" → ")}</bdi>{job.originFloor != null && job.originFloor !== 0 ? ` · ${job.originFloor < 0 ? tx("basement") : tx("floor", { f: String(job.originFloor) })}` : ""}</p>
+                  {/* Who to call on the day, once the team has taken the job. */}
+                  {job.offer === "accepted" && job.contactName ? (
+                    <p>
+                      {tx("customer")}: <bdi>{job.contactName}</bdi>
+                      {job.contactPhone ? <> · <a href={`tel:${job.contactPhone.replace(/\s+/g, "")}`} dir="ltr">{job.contactPhone}</a></> : null}
+                    </p>
+                  ) : null}
+                  {job.notes ? (
+                    <details>
+                      <summary style={{ cursor: "pointer" }}>{tx("details")}</summary>
+                      <pre style={{ whiteSpace: "pre-wrap", font: "inherit", fontSize: 13, marginTop: 6 }}>{job.notes}</pre>
+                    </details>
+                  ) : null}
+                  {job.offer === "accepted" || job.offer === null ? <JobDay api={API} jobId={job.id} token={token} /> : null}
                   {job.offer === "pending" ? (
                     <div style={{ display: "flex", gap: 8, marginTop: 14 }}>
                       <button type="button" className="mp-btn" disabled={busy} onClick={() => void decide(job.id, "accepted")}>{tx("accept")}</button>

@@ -1,11 +1,69 @@
 "use client";
 
+import { useEffect, useState } from "react";
+
 import { defineText, useText } from "@/lib/admin/text";
 import type { useApi } from "@/lib/api";
 
 const TEXT = defineText({
   remove: { de: "Datei entfernen", en: "Remove file", ar: "حذف الملف", tr: "Dosyayı kaldır" },
+  openPhoto: { de: "Foto in voller Größe öffnen", en: "Open the photo full size", ar: "فتح الصورة بالحجم الكامل", tr: "Fotoğrafı tam boyutta aç" },
 });
+
+export const isPhoto = (file: { contentType: string }) => /^image\/(jpeg|png|webp)$/.test(file.contentType);
+
+/**
+ * Photos as thumbnails, each opening full size in a new tab: the customer's
+ * photos of rooms and stairs are looked at, not downloaded one by one.
+ * Loaded with the signed-in session, as every office file is.
+ */
+export function PhotoGrid({ sdk, photos }: { sdk: ReturnType<typeof useApi>["sdk"]; photos: Array<{ id: string; name: string; path: string }> }) {
+  const tx = useText(TEXT);
+  const [urls, setUrls] = useState<Record<string, string>>({});
+  const key = photos.map((photo) => photo.id).join(",");
+
+  useEffect(() => {
+    let alive = true;
+    const made: string[] = [];
+    void Promise.all(
+      photos.map(async (photo) => {
+        try {
+          const url = URL.createObjectURL(await fetchSigned(sdk, photo.path));
+          made.push(url);
+          if (alive) setUrls((current) => ({ ...current, [photo.id]: url }));
+        } catch {
+          // A photo that cannot be loaded keeps its empty tile.
+        }
+      }),
+    );
+    return () => {
+      alive = false;
+      for (const url of made) URL.revokeObjectURL(url);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reload only when the set of photos changes
+  }, [key]);
+
+  if (photos.length === 0) return null;
+  return (
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(92px, 1fr))", gap: 8 }}>
+      {photos.map((photo) => (
+        <button
+          key={photo.id}
+          type="button"
+          title={`${tx("openPhoto")}: ${photo.name}`}
+          aria-label={`${tx("openPhoto")}: ${photo.name}`}
+          onClick={() => {
+            const url = urls[photo.id];
+            if (url) window.open(url, "_blank", "noopener");
+          }}
+          style={{ aspectRatio: "1", padding: 0, border: "1px solid #e3e5de", borderRadius: 8, overflow: "hidden", background: "#f1f3f0", cursor: urls[photo.id] ? "zoom-in" : "default" }}
+        >
+          {urls[photo.id] ? <img src={urls[photo.id]} alt={photo.name} style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} /> : null}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
 

@@ -20,7 +20,7 @@ type State = "checking" | "done" | "invalid" | "missing";
  * proof. A signed-in visitor whose link failed can ask for a new one.
  */
 export default function VerifyEmailPage() {
-  const { sdk, user } = useApi();
+  const { sdk, user, refreshUser } = useApi();
   const { locale } = useI18n();
   const tx = useText(AC);
   const router = useRouter();
@@ -43,9 +43,14 @@ export default function VerifyEmailPage() {
     }
     sdk.auth
       .verifyEmail({ token })
-      .then(() => setState("done"))
+      .then(() => {
+        setState("done");
+        // A signed-in visitor's account now shows as confirmed (and any guest
+        // requests it just received) without a reload.
+        void refreshUser().catch(() => undefined);
+      })
       .catch(() => setState("invalid"));
-  }, [sdk]);
+  }, [sdk, refreshUser]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();

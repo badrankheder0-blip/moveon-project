@@ -13,6 +13,8 @@ import { useProfileContact } from "./Account";
 import { SERVICE_ICON } from "./Start";
 import { Checkbox, ErrorText, Field, Icon, Note, describedBy, focusRing, inputClass, secondaryButton, textButton } from "../ui";
 import { splitName } from "@/lib/name";
+import { discountErrorText, isDiscountRefusal } from "@/lib/booking/discount-errors";
+import { lineParams } from "@/lib/booking/line-params";
 
 type Quotes = ReturnType<typeof usePlanQuotes>;
 
@@ -78,7 +80,7 @@ export function ReviewStep({ quotes, priced }: { quotes: Quotes; priced: PricedJ
                 {quotes.ready ? formatCurrency(quotes.total) : quotes.loading ? t("plan.review.pricing") : "—"}
               </span>
             </div>
-            {fieldShown("review.discount") ? <DiscountField /> : null}
+            {fieldShown("review.discount") ? <DiscountField quotes={quotes} firstJob={priced[0]?.id} /> : null}
           </>
         ) : null}
 
@@ -188,7 +190,9 @@ function ServiceBlock({
             </>
           ) : state?.status === "error" ? (
             <div className="flex flex-col gap-1.5">
-              <ErrorText>{state.message || t("plan.review.priceFailed")}</ErrorText>
+              <ErrorText>
+                {discountErrorText(state.message, state.details, t, formatCurrency, state.code) ?? t("plan.review.priceFailed")}
+              </ErrorText>
               <button type="button" className={`${textButton} self-start text-brand-red`} onClick={quotes.retry}>
                 {t("plan.review.retry")}
               </button>
@@ -267,23 +271,24 @@ function TravelSummary({ quote }: { quote: QuoteResult }) {
 
 /** The server's own lines, each with what it was worked out from. */
 function Breakdown({ quote }: { quote: QuoteResult }) {
-  const { t, formatCurrency } = useI18n();
+  const { t, locale, formatCurrency } = useI18n();
   const travel = useTravelText();
 
-  const caption = (line: PriceLine) =>
-    travel(line) ??
-    t(`${line.key}.caption`, {
-      values: Object.fromEntries(
-        Object.entries(line.params ?? {}).map(([name, value]) => [name, typeof value === "number" ? value : String(value)]),
-      ),
-    });
+  const caption = (line: PriceLine) => {
+    const own = travel(line);
+    if (own) return own;
+    const key = `${line.key}.caption`;
+    const text = t(key, { values: lineParams(line.params, locale) });
+    // No caption for this line, or a value it needs is missing: show none.
+    return text === key || /\{\w+\}/.test(text) ? "" : text;
+  };
 
   return (
     <dl className="flex flex-col gap-1.5 rounded-md bg-surface-page p-3 text-caption">
       {quote.breakdown.lines.map((line, index) => (
         <div key={`${line.key}-${index}`} className="flex justify-between gap-4">
           <dt className="flex flex-col text-text-default">
-            {t(line.key)}
+            {t(line.key, { values: lineParams(line.params, locale) })}
             <span className="text-[11px] text-text-muted">{caption(line)}</span>
           </dt>
           <dd className="font-semibold text-text-heading tabular-nums">{formatCurrency(line.amount)}</dd>
@@ -315,10 +320,31 @@ function Breakdown({ quote }: { quote: QuoteResult }) {
  * redeemed once per order, so spreading it across several would spend it
  * several times.
  */
-function DiscountField() {
-  const { t } = useI18n();
+function DiscountField({ quotes, firstJob }: { quotes: Quotes; firstJob: string | undefined }) {
+  const { t, formatCurrency } = useI18n();
   const { plan, dispatch, fieldLabel } = usePlanner();
   const [draft, setDraft] = useState(plan.discountCode);
+  // A code the server refused: shown here, and taken off the plan so the
+  // price comes back without it instead of the whole quote failing.
+  const [refused, setRefused] = useState<{ code: string; text: string } | null>(null);
+  const state = firstJob ? quotes.stateOf(firstJob) : undefined;
+
+  useEffect(() => {
+    if (state?.status !== "error" || !plan.discountCode || !isDiscountRefusal(state.message)) return;
+    setRefused({ code: plan.discountCode, text: discountErrorText(state.message, state.details, t, formatCurrency, state.code) ?? t("plan.review.discountInvalid") });
+    dispatch({ type: "patch", patch: { discountCode: "" } });
+  }, [state, plan.discountCode, dispatch, t, formatCurrency]);
+
+  const code = draft.trim();
+  const applied =
+    Boolean(plan.discountCode) &&
+    plan.discountCode === code &&
+    state?.status === "ready" &&
+    state.quote.breakdown.lines.some((line) => line.key === "line.discount_code");
+  const apply = () => {
+    setRefused(null);
+    dispatch({ type: "patch", patch: { discountCode: code } });
+  };
 
   return (
     <div className="flex flex-col gap-2 border-t border-border-subtle py-4">
@@ -333,16 +359,21 @@ function DiscountField() {
             value={draft}
             maxLength={40}
             placeholder={t("plan.review.discountPlaceholder")}
+            aria-invalid={refused?.code === code || undefined}
+            aria-describedby={refused?.code === code ? "discount-refused" : undefined}
             onChange={(event) => setDraft(event.target.value.toUpperCase())}
             onKeyDown={(event) => {
-              if (event.key === "Enter") dispatch({ type: "patch", patch: { discountCode: draft.trim() } });
+              if (event.key === "Enter") apply();
             }}
           />
-          <button type="button" className={secondaryButton} onClick={() => dispatch({ type: "patch", patch: { discountCode: draft.trim() } })}>
-            {plan.discountCode && plan.discountCode === draft.trim() ? t("plan.review.discountApplied") : t("plan.review.discountApply")}
+          <button type="button" className={secondaryButton} disabled={!code} onClick={apply}>
+            {applied ? t("plan.review.discountApplied") : t("plan.review.discountApply")}
           </button>
         </div>
       </div>
+      {refused && refused.code === code ? (
+        <ErrorText id="discount-refused">{refused.text}</ErrorText>
+      ) : null}
       <p className="text-caption text-text-muted">{t("plan.review.discountNote")}</p>
     </div>
   );

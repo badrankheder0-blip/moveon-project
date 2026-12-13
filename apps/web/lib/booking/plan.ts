@@ -130,7 +130,13 @@ export type RoomType = (typeof ROOM_TYPES)[number]["type"];
 export const PREPARATION = ["ready", "dis", "re", "both"] as const;
 export type Preparation = (typeof PREPARATION)[number] | "unanswered";
 
-export const PAY_METHODS = ["bank_transfer", "card", "paypal", "cash"] as const;
+/**
+ * The ways to pay the booking page offers. Card and PayPal were offered too,
+ * with a promised payment link, but no payment provider is connected and
+ * nothing ever sent one; they return once one is.
+ */
+/** "online" (Stripe Checkout) is offered only when the API says it is set up. */
+export const PAY_METHODS = ["bank_transfer", "cash", "online"] as const;
 export type PayMethod = (typeof PAY_METHODS)[number];
 
 // ── Records ─────────────────────────────────────────────────────────────
@@ -431,6 +437,8 @@ export function restorePlan(saved: unknown): Plan {
     customLocations: { ...raw.customLocations },
     customSlots: { ...raw.customSlots },
     answers: { ...raw.answers },
+    // A draft saved while card or PayPal were still offered.
+    payMethod: (PAY_METHODS as readonly string[]).includes(raw.payMethod as string) ? (raw.payMethod as PayMethod) : INITIAL_PLAN.payMethod,
   };
 }
 
@@ -762,13 +770,19 @@ export function movingPriceable(plan: Plan): boolean {
   return plan.moving.rooms.some((room) => room.items.some((item) => item.catalogId && item.count > 0));
 }
 
+/** A clearance priced at once: pieces counted by kind (all-inclusive rates). */
+export const disposalPriceable = (details: DisposalDetails) => disposalCount(details) > 0;
+
 export const cleaningPriceable = (details: CleaningDetails) =>
   (details.moveClean && decimal(details.areaSqm) > 0) ||
   (details.windows && (details.windowCounts.standard || 0) + (details.windowCounts.patio || 0) > 0);
 
-/** Windows that need a person to look at them before a price: special glass. */
+/**
+ * Windows that need a person to look at them before a price: special glass.
+ * Not with a moving clean, which includes every window of the home.
+ */
 const specialGlass = (details: CleaningDetails) =>
-  details.windows && (details.windowCounts.large || 0) + (details.windowCounts.roof || 0) > 0;
+  details.windows && !(details.moveClean && decimal(details.areaSqm) > 0) && (details.windowCounts.large || 0) + (details.windowCounts.roof || 0) > 0;
 
 /**
  * Whether this plan ends in a booking or in a request.
@@ -778,10 +792,26 @@ const specialGlass = (details: CleaningDetails) =>
  * "Request site visit" instead of payment, as the prototype's visit-only flow
  * does.
  */
+/**
+ * Whether the date the customer picks is for a site visit.
+ *
+ * A business customer and a renovation are assessed on site first, so their
+ * day is a visit. Every other request — a service the office made under
+ * Dashboard → Services, windows, a counted clearance — is priced after review
+ * but done on the day picked, and that day becomes the job's own when the
+ * quote is accepted. Calling it a visit there told the customer someone would
+ * come to look, when the team comes to do the work.
+ */
+export function asksForVisit(plan: Plan): boolean {
+  if (isBusiness(plan)) return true;
+  if (!isRequestOnly(plan)) return false;
+  return plan.services.renovation && !plan.services.cleaning && !plan.services.disposal && plan.customServices.length === 0;
+}
+
 export function isRequestOnly(plan: Plan): boolean {
   if (isBusiness(plan)) return true;
   if (plan.services.moving) return false;
-  return !jobsFor(plan, "cleaning").some((job) => cleaningPriceable(job.details));
+  return !jobsFor(plan, "cleaning").some((job) => cleaningPriceable(job.details)) && !jobsFor(plan, "disposal").some((job) => disposalPriceable(job.details));
 }
 
 export interface PricedJob {
@@ -906,6 +936,34 @@ export function pricedJobs(plan: Plan): PricedJob[] {
     });
   }
 
+  for (const job of jobsFor(plan, "disposal")) {
+    if (!disposalPriceable(job.details) || !validAddress(job.address)) continue;
+
+    const access = accessFor(plan, job.addressKey);
+    const disposalCounts = Object.fromEntries(DISPOSAL_TYPES.filter((key) => (job.details.counts[key] || 0) > 0).map((key) => [key, job.details.counts[key]]));
+
+    jobs.push({
+      id: job.id,
+      service: "disposal",
+      input: {
+        serviceType: "disposal",
+        customerType: "private",
+        originAddress: job.address.text.trim(),
+        originFloor: serverFloor(access.floor),
+        destinationFloor: 0,
+        originHasElevator: access.lift,
+        destinationHasElevator: false,
+        calculationMethod: "items",
+        disposalCounts,
+        extras: { packingService: false, parkingZone: false, transportInsurance: false },
+        crewSize: 2,
+        secondVan: false,
+        ...(job.slot.date ? { scheduledDate: job.slot.date } : {}),
+        ...(discountCode && jobs.length === 0 ? { discountCode } : {}),
+      },
+    });
+  }
+
   return jobs;
 }
 
@@ -935,7 +993,8 @@ export function pendingScope(plan: Plan): PendingScope[] {
   }
 
   for (const job of jobsFor(plan, "disposal")) {
-    pending.push({ id: job.id, service: "disposal", addressKey: job.addressKey, kind: "disposal" });
+    // Counted pieces are priced at once; only "other things" in words go to the team.
+    if (!disposalPriceable(job.details)) pending.push({ id: job.id, service: "disposal", addressKey: job.addressKey, kind: "disposal" });
   }
 
   if (movingSelected(plan)) {
@@ -1050,8 +1109,9 @@ export function flow(plan: Plan, context?: Pick<ValidationContext, "common" | "c
   if (plan.services.disposal) steps.push("disposal");
   steps.push(...custom);
 
-  // Photos and payment belong to a booking; a site-visit request skips both.
-  if ((!isRequestOnly(plan) || !any) && !photosStepHidden(context?.common)) steps.push("photos");
+  // Photos help a booking and a request alike: the office sees them on the
+  // order or the quote. Payment belongs to a booking only.
+  if (!photosStepHidden(context?.common)) steps.push("photos");
   steps.push("schedule", "review");
   if (!isRequestOnly(plan) || !any) steps.push("payment");
 

@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import { useApi } from "@/lib/api";
+import { readPlanDraft, type PlanDraft } from "@/lib/booking/draft";
 import type { Locale } from "@/lib/i18n/config";
 import { useI18n } from "@/lib/i18n/provider";
 
@@ -48,6 +49,8 @@ export function SiteHeader({ copy, logo, more = [] }: { copy: Copy; logo: string
   const [langOpen, setLangOpen] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
   const [cart, setCart] = useState<string[]>([]);
+  // A plan started in the planner and not sent yet: the basket leads back to it.
+  const [draft, setDraft] = useState<PlanDraft | null>(null);
 
   const route = pathname.replace(/^\/[a-z]{2}(?=\/|$)/, "") || "/";
   const href = (value: string) => siteHref(locale, value);
@@ -86,6 +89,7 @@ export function SiteHeader({ copy, logo, more = [] }: { copy: Copy; logo: string
       }
     };
     load();
+    setDraft(readPlanDraft());
     // A service page's "Add to request" announces itself, so the badge follows at once.
     window.addEventListener("mon:cart", load);
     return () => window.removeEventListener("mon:cart", load);
@@ -211,6 +215,19 @@ export function SiteHeader({ copy, logo, more = [] }: { copy: Copy; logo: string
               {accountLabel}
             </Link>
 
+            {/* The basket is there only while something is being put together:
+                a plan started in the planner (it opens that plan where the
+                visitor left it) or services added from their pages. */}
+            {draft ? (
+              <Link href={`${bookHref}?step=${encodeURIComponent(draft.step)}`} className="m-round" aria-label={copy["cart.go"] || copy["cart.title"]} title={copy["cart.go"] || copy["cart.title"]} style={{ position: "relative", flex: "none" }}>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M3 4h2l2.4 11.2a2 2 0 0 0 2 1.6h7.7a2 2 0 0 0 2-1.5L21 8H6.2" />
+                  <circle cx="10" cy="20.5" r="1.2" />
+                  <circle cx="17" cy="20.5" r="1.2" />
+                </svg>
+                <span className="m-cart-n">{draft.services}</span>
+              </Link>
+            ) : inCart.length ? (
             <div data-cart="1" style={{ position: "relative", flex: "none" }}>
               <button
                 type="button"
@@ -258,6 +275,7 @@ export function SiteHeader({ copy, logo, more = [] }: { copy: Copy; logo: string
                 </div>
               ) : null}
             </div>
+            ) : null}
 
             <Link href={bookHref} className="m-book">
               {copy["nav.book"]}

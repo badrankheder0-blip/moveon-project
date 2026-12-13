@@ -6,6 +6,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 
 import { ApiError, useApi } from "@/lib/api";
+import { PLAN_STEP_KEY, PLAN_STORAGE_KEY } from "@/lib/booking/draft";
+import { serverErrorText } from "@/lib/booking/server-error";
 import { useI18n } from "@/lib/i18n/provider";
 import { useSiteSettings } from "@/lib/site/useSiteSettings";
 import {
@@ -25,7 +27,8 @@ import {
   type CommonFlow,
   type FlowStepConfig,
 } from "@/lib/booking/catalog";
-import { cleaningNotes, commonAnswerLines, movingNotes, orderAnswers, requestJobs } from "@/lib/booking/handover";
+import { cleaningNotes, commonAnswerLines, disposalNotes, movingNotes, orderAnswers, requestJobs } from "@/lib/booking/handover";
+import { uploadPlannerPhotos, type PhotoTarget } from "@/lib/booking/photo-upload";
 import {
   INITIAL_PLAN,
   PHASES,
@@ -37,6 +40,7 @@ import {
   inventoryCount,
   isBusiness,
   isCustomStep,
+  asksForVisit,
   isRequestOnly,
   jobsFor,
   pendingScope,
@@ -54,6 +58,7 @@ import {
   type ValidationContext,
 } from "@/lib/booking/plan";
 import { usePlanQuotes } from "@/lib/booking/useQuotes";
+import { discountErrorText } from "@/lib/booking/discount-errors";
 import { useAreaChecks } from "@/lib/booking/useAreaChecks";
 import { useServiceAreaLabel } from "@/lib/booking/lookups";
 import { PlannerContext, plannerCopy, usePlanner, type PlannerContextValue } from "./context";
@@ -86,11 +91,15 @@ import { joinName, splitName } from "@/lib/name";
  *      quote per job it can price, and payment books orders from those rows.
  */
 
-const STORAGE_KEY = "mon.planner.v1";
+const STORAGE_KEY = PLAN_STORAGE_KEY;
 
 interface Booked {
   orders: Array<{ service: ReturnType<typeof pricedJobs>[number]["service"]; reference: string; date: string }>;
   request: string | null;
+  /** Whether the request asks for a site visit (else the team quotes, then comes on the day picked). */
+  visit?: boolean;
+  /** Photos that reached the office, and how many were chosen. */
+  photos?: { sent: number; chosen: number };
 }
 
 /**
@@ -141,7 +150,7 @@ export function Planner({
   services: BookingConfig | null;
   footer: ReactNode;
 }) {
-  const { t, locale } = useI18n();
+  const { t, locale, formatCurrency } = useI18n();
   const { sdk, user, loading: sessionLoading } = useApi();
   const accountType = user?.role === "customer" ? user.customerType : undefined;
   const { onlyInsideAreas } = useSiteSettings();
@@ -161,8 +170,11 @@ export function Planner({
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const [booked, setBooked] = useState<Booked | null>(null);
+  const [onlinePay, setOnlinePay] = useState<"idle" | "opening" | "failed">("idle");
   // Orders already placed in this attempt, so a retry never books a job twice.
   const placed = useRef(new Map<string, string>());
+  /** The created orders' ids by job, for adding the customer's photos. */
+  const placedIds = useRef(new Map<string, string>());
   const photoFiles = useRef(new Map<string, File>());
 
   useEffect(() => {
@@ -214,11 +226,17 @@ export function Planner({
   useEffect(() => {
     if (!restored) return;
     try {
-      sessionStorage.setItem(STORAGE_KEY, JSON.stringify(plan));
+      // A booked plan is done: saving it again would bring the same move
+      // back the next time the planner opens, ready to be booked twice.
+      if (booked) {
+        sessionStorage.removeItem(STORAGE_KEY);
+        sessionStorage.removeItem(PLAN_STEP_KEY);
+      }
+      else sessionStorage.setItem(STORAGE_KEY, JSON.stringify(plan));
     } catch {
       // Private browsing: the planner still works, it just will not survive.
     }
-  }, [plan, restored]);
+  }, [plan, restored, booked]);
 
   // What the office changed since this plan was started: a service it hid
   // is no longer chosen, a custom service it removed drops out, and an
@@ -266,8 +284,22 @@ export function Planner({
   const step: StepId = requested && steps.includes(requested) ? requested : steps[0]!;
   const index = steps.indexOf(step);
   const requestOnly = isRequestOnly(plan);
+  // A request's day is a site visit only for a renovation or a business
+  // customer; otherwise it is the day of the work itself.
+  const visit = asksForVisit(plan);
 
   const errors = attempted[step] ? validateStep(plan, step, context) : {};
+
+  // Where the visitor is, for the site header's basket: it takes them back
+  // to this step from any page while the plan is not sent.
+  useEffect(() => {
+    if (!restored || welcome) return;
+    try {
+      sessionStorage.setItem(PLAN_STEP_KEY, step);
+    } catch {
+      // Without storage the basket simply opens the planner at its start.
+    }
+  }, [step, restored, welcome]);
 
   const priced = useMemo(() => pricedJobs(plan), [plan]);
   const quotes = usePlanQuotes(priced, !welcome && (step === "review" || step === "payment"));
@@ -287,12 +319,12 @@ export function Planner({
         const { index, count } = customPosition(plan, context, id);
         return count > 1 ? `${customName(custom.key)} (${index + 1}/${count})` : customName(custom.key);
       }
-      if (id === "schedule" && requestOnly) return t("plan.step.visit");
+      if (id === "schedule" && requestOnly) return t(visit ? "plan.step.visit" : "plan.step.schedule");
       if (id === "review" && requestOnly) return t("plan.step.reviewRequest");
       return t(`plan.step.${id}`);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [t, requestOnly, customName, catalog, locale, plan, common],
+    [t, requestOnly, visit, customName, catalog, locale, plan, common],
   );
 
   const navigate = useCallback(
@@ -408,7 +440,8 @@ export function Planner({
       case "NETWORK_ERROR":
         return t("error.network");
       default:
-        return caught.message || t("error.generic");
+        // Never the server's own English wording on a customer's screen.
+        return discountErrorText(caught.message, caught.details, t, formatCurrency, caught.code) ?? serverErrorText(caught, t);
     }
   }
 
@@ -416,7 +449,7 @@ export function Planner({
     const jobs = requestJobs(plan, catalog);
 
     if (jobs.length === 0) {
-      setBooked({ orders: extra, request: null });
+      finish({ orders: extra, request: null, ...(await sendPhotos([])) });
       return;
     }
 
@@ -427,7 +460,7 @@ export function Planner({
       .filter(Boolean)
       .join("\n\n")
       .slice(0, 3990);
-    const response = await sdk.http.post<{ reference: string }>("/api/requests", {
+    const response = await sdk.http.post<{ reference: string; quotes?: Array<{ id: string }>; photoKey?: string | null }>("/api/requests", {
       customerType: isBusiness(plan) ? "business" : "private",
       ...(plan.company.trim() ? { company: plan.company.trim() } : {}),
       ...(() => {
@@ -447,7 +480,27 @@ export function Planner({
       ...(notes ? { notes } : {}),
     });
 
-    finish({ orders: extra, request: response.reference });
+    const quoteTargets = (response.quotes ?? []).map((quote) => ({
+      path: `/api/requests/mine/${quote.id}/photos`,
+      ...(response.photoKey ? { headers: { "X-Photo-Key": response.photoKey } } : {}),
+    }));
+    // The request's own jobs decide: a renovation sent beside booked jobs is
+    // still a site visit, however the rest of the plan was priced.
+    const visit = asksForVisit(plan) || isBusiness(plan) || jobs.every((job) => job.service === "renovation");
+    finish({ orders: extra, request: response.reference, visit, ...(await sendPhotos(quoteTargets)) });
+  }
+
+  /**
+   * The photos chosen in the planner go to every booking and request just
+   * made, where the office and the team see them.
+   */
+  async function sendPhotos(quoteTargets: PhotoTarget[]): Promise<Pick<Booked, "photos">> {
+    const files = [...photoFiles.current.values()];
+    if (files.length === 0) return {};
+    const targets: PhotoTarget[] = [...[...placedIds.current.values()].map((id) => ({ path: `/api/orders/${id}/photos` })), ...quoteTargets];
+    if (targets.length === 0) return {};
+    const counts = await uploadPlannerPhotos((path, body, options) => sdk.http.post(path, body, options), files, targets);
+    return { photos: { sent: Math.min(...counts), chosen: files.length } };
   }
 
   async function submitBooking() {
@@ -475,10 +528,9 @@ export function Planner({
         // The office's own questions — this service's and everyone's — land in `orders.answers`.
         const answers = orderAnswers(plan, catalog, job.service, common);
 
-        const reference =
-          placed.current.get(job.id) ??
-          (
-            await sdk.orders.create({
+        const created = placed.current.has(job.id)
+          ? null
+          : await sdk.orders.create({
               quoteId: state.quote.id,
               contactName: joinName(plan.contact.firstName, plan.contact.lastName),
               contactFirstName: plan.contact.firstName.trim(),
@@ -491,10 +543,13 @@ export function Planner({
               notes:
                 job.service === "moving"
                   ? movingNotes(plan, (room) => roomDisplayName(room, (type) => t(`plan.room.${type}`)))
-                  : cleaningNotes(plan, job.id),
+                  : job.service === "disposal"
+                    ? disposalNotes(plan, job.id)
+                    : cleaningNotes(plan, job.id),
               ...(Object.keys(answers).length ? { answers } : {}),
-            })
-          ).reference;
+            });
+        const reference = placed.current.get(job.id) ?? created!.reference;
+        if (created) placedIds.current.set(job.id, created.id);
 
         placed.current.set(job.id, reference);
         orders.push({ service: job.service, reference, date: slot.date });
@@ -515,16 +570,37 @@ export function Planner({
     }
   }
 
+  /**
+   * Online payment chosen: once the bookings exist, the customer goes to
+   * Stripe's payment page for the deposit (or the whole amount). Stripe's
+   * webhook books the payment; if the page cannot be opened, the booking
+   * stands and the account offers the payment again.
+   */
+  async function openCheckout(orderIds: string[]) {
+    setOnlinePay("opening");
+    try {
+      const { url } = await sdk.http.post<{ url: string | null }>("/api/payments/online/checkout", { orderIds, locale });
+      if (!url) throw new Error("no url");
+      window.location.assign(url);
+    } catch {
+      setOnlinePay("failed");
+    }
+  }
+
   function finish(result: Booked) {
+    const payOnline = plan.payMethod === "online" ? [...placedIds.current.values()] : [];
     placed.current.clear();
+    placedIds.current.clear();
     photoFiles.current.clear();
     try {
       sessionStorage.removeItem(STORAGE_KEY);
+      sessionStorage.removeItem(PLAN_STEP_KEY);
     } catch {
       // Nothing to clean up if the store was never writable.
     }
     setBooked(result);
     window.scrollTo({ top: 0 });
+    if (payOnline.length) void openCheckout(payOnline);
   }
 
   async function guardedRequest() {
@@ -630,7 +706,7 @@ export function Planner({
       ? t("plan.cta.confirm")
       : step === "review"
         ? requestOnly
-          ? t("plan.cta.request")
+          ? t(visit ? "plan.cta.request" : "plan.cta.sendRequest")
           : t("plan.cta.toPayment")
         : step === "schedule"
           ? stepLabel("review")
@@ -671,9 +747,13 @@ export function Planner({
     step === "address" && !plan.services.moving
       ? "addressAlt"
       : step === "schedule" && requestOnly
-        ? "visit"
+        ? visit
+          ? "visit"
+          : "requestDate"
         : step === "review" && requestOnly
-          ? "reviewRequest"
+          ? visit
+            ? "reviewRequest"
+            : "reviewQuote"
           : customHere
             ? customCopyKey(customHere.entry, customFirst, isBusiness(plan))
             : isCustomStep(step)
@@ -705,7 +785,7 @@ export function Planner({
             <PhaseBar phase={phase} onSteps={() => setStepsOpen(true)} />
 
             {booked ? (
-              <Confirmation booked={booked} onRestart={() => {
+              <Confirmation booked={booked} onlinePay={onlinePay} onRestart={() => {
                 dispatch({ type: "reset" });
                 setBooked(null);
                 setAttempted({});
@@ -1131,7 +1211,7 @@ function PhaseBar({ phase, onSteps }: { phase: number; onSteps: () => void }) {
   );
 }
 
-function Confirmation({ booked, onRestart }: { booked: Booked; onRestart: () => void }) {
+function Confirmation({ booked, onlinePay = "idle", onRestart }: { booked: Booked; onlinePay?: "idle" | "opening" | "failed"; onRestart: () => void }) {
   const { t, locale, formatDate } = useI18n();
   const { user } = useApi();
   const { serviceName } = usePlanner();
@@ -1155,6 +1235,11 @@ function Confirmation({ booked, onRestart }: { booked: Booked; onRestart: () => 
         <p className="max-w-lg text-body text-text-default">
           {booked.orders.length > 0 ? t("plan.done.ordersLead") : t("plan.done.requestLead")}
         </p>
+        {onlinePay !== "idle" ? (
+          <p role="status" className="max-w-lg rounded-lg bg-surface-page px-4 py-3 text-body-sm font-semibold text-text-heading">
+            {t(onlinePay === "opening" ? "plan.done.payOpening" : "plan.done.payFailed")}
+          </p>
+        ) : null}
       </div>
 
       <div className="flex flex-col divide-y divide-border-subtle rounded-xl border-2 border-border-subtle bg-surface-card">
@@ -1167,11 +1252,20 @@ function Confirmation({ booked, onRestart }: { booked: Booked; onRestart: () => 
             <span className="rounded-md bg-surface-page px-3 py-1.5 font-mono text-body-sm font-bold text-text-heading">{order.reference}</span>
           </div>
         ))}
+        {booked.photos ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 p-4">
+            <span className="text-body-sm text-text-default">
+              {booked.photos.sent === booked.photos.chosen
+                ? t("plan.done.photosSent", { values: { count: booked.photos.sent } })
+                : t("plan.done.photosPartly", { values: { sent: booked.photos.sent, chosen: booked.photos.chosen } })}
+            </span>
+          </div>
+        ) : null}
         {booked.request ? (
           <div className="flex flex-wrap items-center justify-between gap-3 p-4">
             <span className="flex flex-col">
               <span className="text-body-sm font-bold text-text-heading">{t("plan.done.request")}</span>
-              <span className="text-caption text-text-default">{t("plan.done.requestHint")}</span>
+              <span className="text-caption text-text-default">{t(booked.visit === false ? "plan.done.requestQuoteHint" : "plan.done.requestHint")}</span>
             </span>
             <span className="rounded-md bg-surface-page px-3 py-1.5 font-mono text-body-sm font-bold text-text-heading">{booked.request}</span>
           </div>

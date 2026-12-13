@@ -1,11 +1,13 @@
 "use client";
 
+import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 
 import { AccountTypeFields } from "@/app/components/account/AccountTypeFields";
 import { useProfile } from "@/app/components/account/data";
 import { ApiError, useApi } from "@/lib/api";
+import { serverErrorText } from "@/lib/booking/server-error";
 import { useI18n } from "@/lib/i18n/provider";
 import { PAY_METHODS, isBusiness, type CustomerType } from "@/lib/booking/plan";
 import { usePlanner } from "../context";
@@ -91,7 +93,9 @@ export function AuthPanel({ intro }: { intro?: string }) {
   const { plan, dispatch } = usePlanner();
   const [mode, setMode] = useState<"signup" | "signin">("signup");
   const [form, setForm] = useState({ firstName: "", lastName: "", email: "", phone: "", password: "", confirm: "" });
-  const [customerType, setCustomerType] = useState<CustomerType | "">("");
+  // The new account must match who is booking (checked below), and the
+  // planner's first screen already asked: start from that answer.
+  const [customerType, setCustomerType] = useState<CustomerType | "">(plan.customerType ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -163,7 +167,7 @@ export function AuthPanel({ intro }: { intro?: string }) {
               ? t("plan.account.wrongPassword")
               : caught.code === "RATE_LIMITED"
                 ? t("error.rateLimited")
-                : caught.message || t("error.generic")
+                : serverErrorText(caught, t)
           : t("error.generic"),
       );
     } finally {
@@ -342,7 +346,7 @@ export function BusinessAccountStep() {
   );
 }
 
-const PAY_ICON = { bank_transfer: "bank", card: "card", paypal: "wallet", cash: "cash" } as const;
+const PAY_ICON = { bank_transfer: "bank", card: "card", paypal: "wallet", cash: "cash", online: "card" } as const;
 
 /**
  * The last details: who books, who is billed, how they would like to pay.
@@ -356,7 +360,7 @@ const PAY_ICON = { bank_transfer: "bank", card: "card", paypal: "wallet", cash: 
 export function PaymentStep() {
   const { t, locale } = useI18n();
   const { plan, dispatch, errors, fieldShown, fieldLabel } = usePlanner();
-  const { user } = useApi();
+  const { user, sdk } = useApi();
   useProfileContact();
 
   useEffect(() => {
@@ -376,12 +380,19 @@ export function PaymentStep() {
   const error = (key: string) => (errors[key] ? t(errors[key]!) : undefined);
   const setContact = (patch: Partial<typeof plan.contact>) =>
     dispatch({ type: "patch", patch: (current) => ({ contact: { ...current.contact, ...patch } }) });
+  // Online payment is offered only once the business has set Stripe up.
+  const onlineConfig = useQuery({
+    queryKey: ["payments", "online", "config"],
+    queryFn: () => sdk.http.get<{ enabled: boolean }>("/api/payments/online/config"),
+    staleTime: 5 * 60_000,
+  });
+  const onlineEnabled = onlineConfig.data?.enabled === true;
   const setOther = (patch: Partial<typeof plan.other>) =>
     dispatch({ type: "patch", patch: (current) => ({ other: { ...current.other, ...patch } }) });
 
   return (
     <div className="flex flex-col gap-5">
-      <Note>{t("plan.payment.noCharge")}</Note>
+      <Note>{t(plan.payMethod === "online" && onlineEnabled ? "plan.payment.onlineNext" : "plan.payment.noCharge")}</Note>
 
       <Section title={t("plan.account.title")} sub={user ? undefined : t("plan.account.sub")}>
         <AuthPanel />
@@ -443,7 +454,7 @@ export function PaymentStep() {
           legend={fieldLabel("payment.method", t("plan.payment.methodTitle"))}
           value={plan.payMethod}
           onChange={(payMethod) => dispatch({ type: "patch", patch: { payMethod } })}
-          options={PAY_METHODS.map((method) => ({
+          options={PAY_METHODS.filter((method) => method !== "online" || onlineEnabled).map((method) => ({
             value: method,
             label: t(`plan.pay.${method}`),
             hint: t(`plan.pay.${method}Hint`),

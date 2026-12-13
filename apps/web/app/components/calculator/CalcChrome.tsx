@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 
 import { useI18n } from "@/lib/i18n/provider";
 import { telHref, useSiteSettings } from "@/lib/site/useSiteSettings";
+import { lineParams } from "@/lib/booking/line-params";
 
 /**
  * The chrome every calculator frame shares.
@@ -150,7 +151,7 @@ export interface SummaryFacts {
   crewSize?: number | undefined;
   secondVan?: boolean | undefined;
   estimatedHours?: string | undefined;
-  lines: Array<{ key: string }>;
+  lines: Array<{ key: string; params?: Record<string, unknown> }>;
   vatRate: string;
   totalGross: string;
 }
@@ -258,7 +259,7 @@ export function QuoteSummary({
               <span className="shrink-0 text-success">
                 <IconCheckCircle />
               </span>
-              {t(`line.${line.key.replace("line.", "")}`)}
+              {t(`line.${line.key.replace("line.", "")}`, { values: lineParams(line.params, locale) })}
             </li>
           ))}
         </ul>

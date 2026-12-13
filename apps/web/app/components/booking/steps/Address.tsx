@@ -15,12 +15,14 @@ import {
   ownAddressServices,
   setServiceLocation,
   uid,
+  emptyAccess,
   validAddress,
   type LocatedService,
   type Plan,
   type PlanAddress,
 } from "@/lib/booking/plan";
 import { useSiteSettings } from "@/lib/site/useSiteSettings";
+import { useProfile } from "@/app/components/account/data";
 import { usePlanner } from "../context";
 import { GoogleRouteMap, MapPickerDialog } from "../GoogleMap";
 import { PlanMap, type MapPoint } from "../PlanMap";
@@ -141,6 +143,8 @@ export function AddressInput({
     clearTimeout(timer.current);
     setBusy(false);
     setOpen(false);
+    // Taken as typed: the search's "unavailable / press Enter" no longer applies.
+    setError("");
     onConfirm({ text, line1: text, served: false, manual: true });
   }
 
@@ -248,6 +252,74 @@ export function saveAddress(plan: Plan, key: string, address: PlanAddress): Part
   if (moved) delete access[key];
 
   return { addresses: { ...plan.addresses, [key]: address }, access };
+}
+
+/**
+ * A signed-in customer's own addresses, offered while planning: the address
+ * book (with its floor and lift) and the home address on the profile.
+ * Before, they had to type them again for every booking.
+ */
+interface AccountAddress {
+  label: string;
+  address: PlanAddress;
+  floor: number | null;
+  lift: boolean;
+}
+
+function useAccountAddresses(): AccountAddress[] {
+  const profile = useProfile();
+  const data = profile.data;
+  if (!data) return [];
+  const out: AccountAddress[] = [];
+  const seen = new Set<string>();
+  const add = (label: string, text: string, floor: number | null, lift: boolean) => {
+    const clean = text.replace(/\s+/g, " ").trim();
+    const key = clean.toLowerCase();
+    if (clean.length < 8 || seen.has(key)) return;
+    seen.add(key);
+    out.push({ label, address: { text: clean, line1: clean, served: false, manual: true }, floor, lift });
+  };
+  for (const saved of data.savedAddresses ?? []) {
+    const floor = saved.floor === "10+" ? 10 : Number.parseInt(saved.floor, 10);
+    add(saved.label, `${saved.street}, ${saved.zip} ${saved.city}`, Number.isFinite(floor) ? floor : null, saved.lift === "yes");
+  }
+  const home = data.profileAddress;
+  if (home?.street) add("", `${home.street} ${home.houseNumber}`.trim() + `, ${home.zip} ${home.city}`, null, false);
+  return out;
+}
+
+/** Stores the chosen account address under `key`, with its floor and lift when the plan has none. */
+function withAccountAddress(plan: Plan, key: string, picked: AccountAddress): Partial<Plan> {
+  const stored = saveAddress(plan, key, picked.address);
+  const access = { ...(stored.access ?? plan.access) };
+  const current = access[key] ?? emptyAccess();
+  if (current.floor === null && picked.floor !== null) access[key] = { ...current, floor: picked.floor, lift: picked.lift };
+  return { ...stored, access };
+}
+
+function AccountAddressPicks({ exclude, onPick }: { exclude: string[]; onPick: (picked: AccountAddress) => void }) {
+  const { t } = useI18n();
+  const known = new Set(exclude.map((text) => text.trim().toLowerCase()));
+  const offered = useAccountAddresses().filter((entry) => !known.has(entry.address.text.toLowerCase()));
+  if (offered.length === 0) return null;
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className="text-caption font-semibold text-text-default">{t("plan.address.fromAccount")}</span>
+      <div className="flex flex-wrap gap-2">
+        {offered.map((entry) => (
+          <button
+            key={entry.address.text}
+            type="button"
+            onClick={() => onPick(entry)}
+            className={`inline-flex max-w-full items-center gap-1.5 rounded-full border border-border-default bg-surface-card px-3 py-1.5 text-body-sm text-text-heading hover:border-brand-red ${focusRing}`}
+          >
+            <Icon name="pin" size={13} />
+            <span className="truncate">{entry.label ? `${entry.label} · ${entry.address.text}` : entry.address.text}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 /** Reuses a key that already holds this address, so one place is one record. */
@@ -374,6 +446,12 @@ export function AddressStep() {
                     invalid={Boolean(errors[`address.${key}`])}
                     onConfirm={(address) => dispatch({ type: "patch", patch: (current) => saveAddress(current, key, address) })}
                   />
+                  {!validAddress(plan.addresses[key]) ? (
+                    <AccountAddressPicks
+                      exclude={Object.values(plan.addresses).map((address) => address.text)}
+                      onPick={(picked) => dispatch({ type: "patch", patch: (current) => withAccountAddress(current, key, picked) })}
+                    />
+                  ) : null}
                   {googleMapsEnabled ? (
                     <button type="button" className={`${textButton} self-start text-brand-red`} onClick={() => setPicking({ key, title })}>
                       <Icon name="pin" size={14} />
@@ -518,6 +596,20 @@ export function ServiceLocationChoice({ service }: { service: LocatedService }) 
           ))}
         </fieldset>
       ) : null}
+
+      <AccountAddressPicks
+        exclude={options.map(([, address]) => address.text)}
+        onPick={(picked) =>
+          dispatch({
+            type: "patch",
+            patch: (current) => {
+              const key = keyFor(current, picked.address) ?? uid("loc");
+              const stored = withAccountAddress(current, key, picked);
+              return { ...stored, ...setServiceLocation({ ...current, ...stored }, service, key) };
+            },
+          })
+        }
+      />
 
       {adding ? (
         <div className="flex flex-col gap-2">

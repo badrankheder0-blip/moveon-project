@@ -1,6 +1,6 @@
 "use client";
 
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 
@@ -48,6 +48,13 @@ const TEXT = defineText({
   noOrders: { de: "Keine Aufträge passen zu diesen Filtern.", en: "No orders match these filters.", ar: "لا توجد طلبات مطابقة.", tr: "Bu filtrelere uyan sipariş yok." },
   quoteSent: { de: "Angebot gesendet", en: "Quote sent", ar: "أُرسل عرض السعر", tr: "Teklif gönderildi" },
   noDate: { de: "Kein Termin", en: "No date", ar: "بدون موعد", tr: "Tarih yok" },
+  noDateSet: { de: "Termin fehlt", en: "Date missing", ar: "الموعد ناقص", tr: "Tarih eksik" },
+  undatedNote: {
+    de: "{n} bestätigte Aufträge haben noch keinen Termin. Öffne sie und trage den Termin unter Buchungsangaben → Termin ein.",
+    en: "{n} confirmed bookings have no date yet. Open them and set the date under Booking details → Date.",
+    ar: "{n} من الطلبات المؤكدة بلا موعد بعد. افتحها وحدّد الموعد من بيانات الحجز ← الموعد.",
+    tr: "{n} onaylı siparişin henüz tarihi yok. Açın ve tarihi Rezervasyon bilgileri → Tarih altında girin.",
+  },
   unassigned: { de: "Nicht zugewiesen", en: "Not assigned", ar: "غير معيّن", tr: "Atanmadı" },
   toQuote: { de: "Zu bepreisen", en: "To quote", ar: "بانتظار التسعير", tr: "Fiyatlanacak" },
   loadMore: { de: "Weitere Aufträge laden", en: "Load more orders", ar: "تحميل المزيد من الطلبات", tr: "Daha fazla sipariş yükle" },
@@ -92,6 +99,12 @@ function Orders() {
   const { sdk } = useApi();
   const { locale } = useI18n();
   const tx = useText(TEXT);
+  // Shared with the sidebar badges (same key), so it costs no extra request.
+  const adminCounts = useQuery({
+    queryKey: ["admin", "counts"],
+    queryFn: () => sdk.http.get<{ undatedOrders?: number }>("/api/admin/counts"),
+    staleTime: 15_000,
+  });
   const sx = useText(SERVICE_TEXT);
   const st = useText(STATUS_TEXT);
   const router = useRouter();
@@ -265,6 +278,9 @@ function Orders() {
       </div>
 
       {list.isError ? <div className="a-note is-error">{tx("loadFailed")}</div> : null}
+      {(adminCounts.data?.undatedOrders ?? 0) > 0 ? (
+        <div className="a-note is-error">{tx("undatedNote", { n: adminCounts.data?.undatedOrders ?? 0 })}</div>
+      ) : null}
 
       <div style={{ background: "#ffffff", border: "1px solid #e3e5de", borderRadius: 10, overflow: "hidden", boxShadow: "0 12px 36px #202a2308" }}>
         <div className={styles.wideOnly} style={{ gap: 20, padding: "11px 20px", background: "#fafaf7", borderBottom: "1px solid #e3e5de", fontSize: 10.5, fontWeight: 650, letterSpacing: rtl ? 0 : "1.5px", color: "#737870" }}>
@@ -307,7 +323,14 @@ function Orders() {
               <span style={{ flex: "1 1 150px", display: "flex", flexWrap: "wrap", gap: 4 }}>
                 <span style={{ padding: "3px 7px", borderRadius: 4, background: "#f5f5f0", fontSize: 11, fontWeight: 550 }}>{serviceName(o.serviceType)}</span>
               </span>
-              <span style={{ flex: "0 0 118px", fontSize: 12.5 }}>{day ? shortDate(day) : tx("noDate")}</span>
+              {day ? (
+                <span style={{ flex: "0 0 118px", fontSize: 12.5 }}>{shortDate(day)}</span>
+              ) : o.status === "confirmed" ? (
+                // Booked work nobody has put in the calendar: the team cannot plan it.
+                <span style={{ flex: "0 0 118px", fontSize: 12.5, fontWeight: 650, color: "#b7122b" }}>{tx("noDateSet")}</span>
+              ) : (
+                <span style={{ flex: "0 0 118px", fontSize: 12.5 }}>{tx("noDate")}</span>
+              )}
               <span style={{ flex: "0 0 132px", fontSize: 12.5, color: team ? "#252b28" : "#92958e" }}>{team || tx("unassigned")}</span>
               <span style={{ flex: "0 0 98px", textAlign: "end", fontSize: 13.5, fontWeight: 650, fontVariantNumeric: "tabular-nums" }}>
                 <span dir="ltr">{total(o) > 0 ? money(total(o)) : tx("toQuote")}</span>

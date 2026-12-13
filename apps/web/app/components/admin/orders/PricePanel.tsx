@@ -8,6 +8,7 @@ import { useI18n } from "@/lib/i18n/provider";
 
 import styles from "./orders.module.css";
 import type { OrderDetail, PriceLineView } from "./types";
+import { lineParams } from "@/lib/booking/line-params";
 
 /**
  * The order's price lines, as the prototype's sidebar card edits them: a
@@ -40,6 +41,7 @@ export const PRICE_TEXT = defineText({
 
 /** The line keys the shared catalogue has a caption for (the small rate text). */
 const CAPTIONS = new Set([
+  "line.disposal_largeFurniture", "line.disposal_smallFurniture", "line.disposal_largeElectronics", "line.disposal_smallElectronics",
   "line.area", "line.selected_items", "line.travel", "line.travel_long_distance", "line.floor_surcharge", "line.transport_insurance",
   "line.saturday_surcharge", "line.business_discount", "line.stairs_from", "line.stairs_to", "line.volume", "line.volume_estimated",
   "line.crew", "line.dismantling", "line.reassembly", "line.assembly_both", "line.packing", "line.special", "line.special_piano", "line.special_safe",
@@ -48,7 +50,7 @@ const CAPTIONS = new Set([
 ]);
 
 /** Line keys the shared catalogue names. */
-const NAMED = /^line\.(base_rate|area|selected_items|travel(_long_distance)?|floor_surcharge|packing_service|parking_zone|transport_insurance|crew_of_three|second_van|saturday_surcharge|business_discount|discount_code|minimum_order_value|assembly|disassembly|stairs_(from|to)|volume(_estimated)?|crew|dismantling|reassembly|assembly_both|packing|insurance|special(_\w+)?|saturday|holiday_surcharge|zone_surcharge|cleaning_area|windows_\w+)$/;
+const NAMED = /^line\.(base_rate|area|selected_items|travel(_long_distance)?|floor_surcharge|packing_service|parking_zone|transport_insurance|crew_of_three|second_van|saturday_surcharge|business_discount|discount_code|minimum_order_value|assembly|disassembly|stairs_(from|to)|volume(_estimated)?|crew|dismantling|reassembly|assembly_both|packing|insurance|special(_\w+)?|saturday|holiday_surcharge|zone_surcharge|cleaning_area|windows_\w+|disposal_\w+)$/;
 
 interface Draft {
   key: string;
@@ -90,12 +92,12 @@ const amountText = (value: string | number) => {
 };
 
 export function usePriceLabels() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const px = useText(PRICE_TEXT);
   const standard = (line: { key: string; params: Record<string, string | number> }) => {
     const { label: _label, ...params } = line.params;
     if (!NAMED.test(line.key)) return px("newLine");
-    return t(line.key, { values: params });
+    return t(line.key, { values: lineParams(params, locale) });
   };
   const label = (line: PriceLineView) => (typeof line.params.label === "string" && line.params.label ? line.params.label : standard(line));
   const rate = (line: PriceLineView) => {
@@ -104,7 +106,7 @@ export function usePriceLabels() {
     const unit = Number(line.params.unitNet);
     if (line.params.qty !== undefined && Number.isFinite(qty) && Number.isFinite(unit)) return qty === 1 ? px("priceNet", { p: money(unit) }) : px("rateNet", { q: qty, p: money(unit) });
     if (!CAPTIONS.has(line.key) || line.params.label) return "";
-    const text = t(`${line.key}.caption`, { values: line.params });
+    const text = t(`${line.key}.caption`, { values: lineParams(line.params, locale) });
     return /\{\w+\}/.test(text) ? "" : text;
   };
   return { standard, label, rate };

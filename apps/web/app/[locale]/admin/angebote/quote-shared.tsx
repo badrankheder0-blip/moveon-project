@@ -4,6 +4,8 @@ export type Status = "request" | "visit" | "sent" | "accepted" | "declined";
 export type Source = "website" | "phone" | "team";
 export type CustomerType = "private" | "business";
 export type FileKind = "company" | "attachment";
+/** As stored: "photo" is the customer's own, shown on its own, never sent back. */
+export type StoredFileKind = FileKind | "photo";
 
 export interface QuoteFile {
   id: string;
@@ -35,6 +37,8 @@ export interface Quote {
   company: string | null;
   address: string | null;
   service: string | null;
+  /** The customer's number for a website request (ANF-…), shared by its jobs. */
+  requestReference?: string | null;
   needs: string | null;
   booking: Record<string, unknown> | null;
   visitDate: string | null;

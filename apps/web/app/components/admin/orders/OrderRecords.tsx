@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState, type CSSProperties } from "react";
 
 import { useToast } from "@/app/components/admin/AdminShell";
-import { FileRow, OFFICE_FILE_MAX_BYTES, Svg, openOfficeFile } from "@/app/components/admin/office-files";
+import { FileRow, OFFICE_FILE_MAX_BYTES, PhotoGrid, Svg, isPhoto, openOfficeFile } from "@/app/components/admin/office-files";
 import { dateTag } from "@/lib/admin/format";
 import { defineText, useText } from "@/lib/admin/text";
 import { ApiError, useApi } from "@/lib/api";
@@ -204,6 +204,8 @@ export function OrderRecords({ orderId, day, canWrite, initial }: { orderId: str
       <div style={{ display: "flex", flexDirection: "column", gap: 8, minWidth: 0 }}>
         {heading(tx("files"), data.files.length)}
         {data.files.length === 0 ? <small style={{ fontSize: 12, color: "#92958e" }}>{tx("noFiles")}</small> : null}
+        {/* Photos (the customer's from the planner, the team's from the day) as thumbnails. */}
+        <PhotoGrid sdk={sdk} photos={data.files.filter(isPhoto).map((file) => ({ id: file.id, name: file.name, path: `/api/orders/${orderId}/files/${file.id}` }))} />
         {data.files.map((file) => (
           <FileRow
             key={file.id}

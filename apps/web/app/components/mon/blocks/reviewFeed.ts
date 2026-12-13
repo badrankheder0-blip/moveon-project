@@ -1,4 +1,3 @@
-import { readItems } from "../links";
 import { formatDate, servicesOf, type PageCopy } from "./content";
 import type { ReviewItem } from "./Reviews";
 
@@ -20,6 +19,7 @@ interface PublishedReview {
   rating: number;
   comment: string | null;
   createdAt: string;
+  serviceType: string;
 }
 
 export async function fetchPublishedReviews(): Promise<PublishedReview[]> {
@@ -39,27 +39,25 @@ export async function fetchPublishedReviews(): Promise<PublishedReview[]> {
 }
 
 /** The CMS quotes, optionally only one service's. */
-export function cmsReviews(page: PageCopy, service?: string): ReviewItem[] {
-  const copy = page.sections["page-reviews"] ?? {};
-  const names = new Map(servicesOf(page).map((s) => [s.id, s.name]));
-  return readItems(copy, "reviews", ["text", "name", "date", "service"])
-    .filter((review) => review.text && (!service || review.service === service))
-    .map((review) => {
-      const group = names.get(review.service) ?? review.service;
-      return {
-        text: review.text,
-        name: review.name,
-        meta: [formatDate(review.date, page.locale), group].filter(Boolean).join(" · "),
-        group,
-      };
-    });
-}
-
-/** Published reviews when there are any worth showing, else the CMS quotes. */
-export function siteReviews(page: PageCopy, published: PublishedReview[]): ReviewItem[] {
+/**
+ * The reviews a page shows: customers' own, as moderation published them,
+ * never the sample quotes the CMS was seeded with. Invented quotes shown as
+ * customers' reviews are prohibited outright (UWG, Annex No. 23c), so a page
+ * with no published review simply shows none.
+ *
+ * `service` narrows to one service's orders (a service page). `selection`
+ * keeps four and five stars only — the cards carry no stars — and the block
+ * says so (see reviewNote.ts).
+ */
+export function siteReviews(page: PageCopy, published: PublishedReview[], options: { service?: string; selection?: boolean } = {}): ReviewItem[] {
   const name = page.sections["page-reviews"]?.["feed.customerName"]?.trim() ?? "";
-  const fromFeed = published
-    .filter((review) => review.rating >= 4 && review.comment?.trim())
-    .map((review) => ({ text: review.comment?.trim() ?? "", name, meta: formatDate(review.createdAt, page.locale), group: "" }));
-  return fromFeed.length ? fromFeed : cmsReviews(page);
+  const names = new Map(servicesOf(page).map((s) => [s.id, s.name]));
+  return published
+    .filter((review) => review.comment?.trim())
+    .filter((review) => !options.service || review.serviceType === options.service)
+    .filter((review) => !options.selection || review.rating >= 4)
+    .map((review) => {
+      const group = names.get(review.serviceType) ?? "";
+      return { text: review.comment?.trim() ?? "", name, meta: [formatDate(review.createdAt, page.locale), group].filter(Boolean).join(" · "), group };
+    });
 }

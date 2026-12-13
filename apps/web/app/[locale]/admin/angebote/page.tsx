@@ -8,6 +8,7 @@ import { AdminShell, useToast } from "@/app/components/admin/AdminShell";
 import { DateRangePicker, inDayRange, type DayRange } from "@/app/components/admin/DateRange";
 import { ExportButton } from "@/app/components/admin/ExportButton";
 import { FilterBar, FilterSelect, SearchField, matchesText } from "@/app/components/admin/FilterSelect";
+import { PhotoGrid } from "@/app/components/admin/office-files";
 import { SERVICE_TEXT, dateTag, dayKey, euroDe, money } from "@/lib/admin/format";
 import { ADMIN_PATHS } from "@/lib/admin/nav";
 import { defineText, useText } from "@/lib/admin/text";
@@ -132,6 +133,14 @@ const TEXT = defineText({
   needEmail: { de: "Tragen Sie zuerst die E-Mail des Kunden ein.", en: "Add the customer’s email first.", ar: "أضف بريد الزبون أولاً.", tr: "Önce müşterinin e-postasını ekleyin." },
   sentT: { de: "Angebot an {email} gesendet.", en: "Quote sent to {email}.", ar: "تم إرسال العرض إلى {email}.", tr: "Teklif {email} adresine gönderildi." },
   orderT: { de: "Angebot angenommen. Auftrag {r} angelegt.", en: "Quote accepted. Booking {r} created.", ar: "تم قبول العرض وإنشاء الطلب {r}.", tr: "Teklif kabul edildi. {r} siparişi oluşturuldu." },
+  jobDate: { de: "Ausführungstermin", en: "Job date", ar: "موعد التنفيذ", tr: "İş tarihi" },
+  jobDateHint: {
+    de: "Optional. Ohne Termin wird der Auftrag in der Auftragsliste rot markiert, bis du ihn einträgst.",
+    en: "Optional. Without a date the booking is marked red on the orders list until you set one.",
+    ar: "اختياري. بدون موعد يُعلَّم الطلب بالأحمر في قائمة الطلبات حتى تحدّد موعده.",
+    tr: "İsteğe bağlı. Tarih olmadan sipariş, siz girene kadar sipariş listesinde kırmızı işaretlenir.",
+  },
+  jobDateBad: { de: "Dieser Tag ist nicht buchbar (vergangen, Sonntag, Feiertag oder geschlossen).", en: "That day cannot be booked (past, Sunday, holiday or closed).", ar: "لا يمكن الحجز في هذا اليوم (ماضٍ أو أحد أو عطلة أو مغلق).", tr: "Bu gün rezerve edilemez (geçmiş, pazar, tatil veya kapalı)." },
   declinedT: { de: "Angebot als abgelehnt markiert.", en: "Quote marked as declined.", ar: "تم تسجيل العرض كمرفوض.", tr: "Teklif reddedildi olarak işaretlendi." },
   reopenedT: { de: "Angebot wieder geöffnet.", en: "Quote reopened.", ar: "تمت إعادة فتح العرض.", tr: "Teklif yeniden açıldı." },
   deletedT: { de: "Angebot gelöscht.", en: "Quote deleted.", ar: "تم حذف العرض.", tr: "Teklif silindi." },
@@ -152,6 +161,7 @@ const TEXT = defineText({
   contact: { de: "Ansprechpartner", en: "Contact person", ar: "الشخص المسؤول", tr: "İlgili kişi" },
   files: { de: "Dateien", en: "Files", ar: "الملفات", tr: "Dosyalar" },
   companyFile: { de: "Firmeninformationen (PDF)", en: "Company information (PDF)", ar: "ملف معلومات الشركة (PDF)", tr: "Şirket bilgileri (PDF)" },
+  customerPhotos: { de: "Fotos vom Kunden", en: "Photos from the customer", ar: "صور من الزبون", tr: "Müşterinin fotoğrafları" },
   attachments: { de: "Anhänge zum Angebot (PDF oder Excel)", en: "Quote attachments (PDF or Excel)", ar: "مرفقات العرض (PDF أو Excel)", tr: "Teklif ekleri (PDF veya Excel)" },
   upload: { de: "PDF hochladen", en: "Upload PDF", ar: "رفع ملف PDF", tr: "PDF yükle" },
   replace: { de: "Ersetzen", en: "Replace", ar: "استبدال", tr: "Değiştir" },
@@ -360,7 +370,7 @@ function Quotes() {
     (q) =>
       (typeFilter === "all" || q.customerType === typeFilter) &&
       inDayRange(q.createdAt, range) &&
-      matchesText(query, q.number, q.customerName, q.company, q.customerEmail, q.customerPhone, q.address),
+      matchesText(query, q.number, q.requestReference ?? "", q.customerName, q.company, q.customerEmail, q.customerPhone, q.address),
   );
   const rows = filtered.filter((q) => inTab(q, tab));
   const sel = quotes.find((q) => q.id === selId) ?? null;
@@ -496,7 +506,15 @@ function Quotes() {
                     <span style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
                       <b style={{ fontSize: 13, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{q.company || q.customerName || tx("unnamed")}</b>
                       <small style={{ fontSize: 11.5, color: "#737870", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                        <bdi>{q.number}</bdi> · {tx(`t_${q.customerType}`)}
+                        <bdi>{q.number}</bdi>
+                        {q.requestReference ? (
+                          <>
+                            {" · "}
+                            <bdi>{q.requestReference}</bdi>
+                          </>
+                        ) : null}
+                        {" · "}
+                        {tx(`t_${q.customerType}`)}
                         {q.address ? (
                           <>
                             {" · "}
@@ -643,6 +661,9 @@ function Detail({
     if (key(parseLines(next)) !== key(quote.lines)) void save({ lines: parseLines(next) });
   };
 
+  const [jobDate, setJobDate] = useState("");
+  const [jobTime, setJobTime] = useState("");
+
   const act = async (path: string, done: (fresh: Quote, order?: { id: string; reference: string }) => string, body?: unknown) => {
     setBusy(true);
     try {
@@ -659,6 +680,8 @@ function Detail({
             ? tx("needLines")
             : /date for the visit/i.test(message)
               ? tx("needDate")
+              : /job date|not available|public holiday/i.test(message)
+                ? tx("jobDateBad")
               : error instanceof ApiError && error.status >= 500 && path === "send"
                 ? tx("mailFailed")
                 : tx("failed"),
@@ -997,10 +1020,26 @@ function Detail({
             ) : null}
             {canEdit && quote.status === "sent" ? (
               <>
+                {!quote.orderId ? (
+                  <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+                    <span style={{ fontSize: 11.5, color: "#737870" }}>{tx("jobDate")}</span>
+                    <div style={{ display: "flex", gap: 6 }}>
+                      <input type="date" value={jobDate} onChange={(event) => setJobDate(event.target.value)} aria-label={tx("jobDate")} style={{ flex: 1, height: 38, padding: "0 10px", border: "1px solid #cfd3cb", borderRadius: 6, fontSize: 13 }} />
+                      <input type="time" value={jobTime} onChange={(event) => setJobTime(event.target.value)} aria-label={tx("jobDate")} step={900} style={{ width: 110, height: 38, padding: "0 10px", border: "1px solid #cfd3cb", borderRadius: 6, fontSize: 13 }} />
+                    </div>
+                    <small style={{ fontSize: 11, color: "#92958e" }}>{tx("jobDateHint")}</small>
+                  </div>
+                ) : null}
                 <button
                   type="button"
                   disabled={busy}
-                  onClick={() => void act("accept", (fresh, order) => tx("orderT", { r: order?.reference ?? fresh.order?.reference ?? "" }))}
+                  onClick={() =>
+                    void act(
+                      "accept",
+                      (fresh, order) => tx("orderT", { r: order?.reference ?? fresh.order?.reference ?? "" }),
+                      jobDate ? { scheduledDate: jobDate, ...(jobTime ? { scheduledTime: jobTime } : {}) } : {},
+                    )
+                  }
                   style={{ ...button, justifyContent: "center", border: "1px solid #3f705a", background: "#edf5ed", color: "#2f5a47" }}
                 >
                   {tx("accept")}
@@ -1198,8 +1237,17 @@ function QuoteFiles({ quote, canEdit, onChange }: { quote: Quote; canEdit: boole
     );
   };
 
+  const photos = quote.files.filter((file) => (file.kind as string) === "photo");
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+      {photos.length > 0 ? (
+        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+          <span style={{ fontSize: 12, fontWeight: 600, color: "#4a514d" }}>
+            {tx("customerPhotos")} · {photos.length}
+          </span>
+          <PhotoGrid sdk={sdk} photos={photos.map((file) => ({ id: file.id, name: file.name, path: `/api/sales-quotes/${quote.id}/files/${file.id}` }))} />
+        </div>
+      ) : null}
       {quote.customerType === "business" ? group("company", tx("companyFile")) : null}
       {group("attachment", tx("attachments"))}
     </div>

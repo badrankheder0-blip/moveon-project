@@ -54,6 +54,13 @@ const SOCIAL_COLOURS: Record<Social, [string, string]> = {
   facebook: ["#1877f2", "#1877f240"],
 };
 
+const WITHDRAW_LABEL: Record<Locale, string> = {
+  de: "Vertrag widerrufen",
+  en: "Withdraw from contract",
+  ar: "إلغاء العقد",
+  tr: "Sözleşmeden cay",
+};
+
 export function SiteFooter({ copy, locale, logo }: { copy: Copy; locale: Locale; logo: string }) {
   const links = readItems(copy, "footer.links", ["label", "href"]);
 
@@ -90,6 +97,11 @@ export function SiteFooter({ copy, locale, logo }: { copy: Copy; locale: Locale;
             })}
           </div>
           <nav>
+            {/* The withdrawal function must be reachable from everywhere
+                (§ 356a BGB), so it is not left to the editable links. */}
+            <Link href={`/${locale}/widerruf`} className="m-footer-wd">
+              {WITHDRAW_LABEL[locale]}
+            </Link>
             {links.map((link) => (
               <Link
                 key={`${link.label}-${link.href}`}

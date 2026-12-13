@@ -4,6 +4,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { effectivePermissions, isRole, isStaffRole, type Permission, type Role } from "@mon/core";
 
 import { HINT_COOKIE, LOCALE_COOKIE } from "./lib/access/cookies";
+import { PAGE_PATHS, pageAt } from "./lib/access/page-paths";
 import { isUnder, permissionFor, requiredPermission, type StaffRoutePath } from "./lib/access/staff-routes";
 import { DEFAULT_LOCALE, isLocale, negotiateLocale } from "./lib/i18n/config";
 
@@ -58,6 +59,8 @@ interface Hint {
   role: Role;
   /** What the role may do, or — for a "Selected pages" member — their pages'. */
   permissions: readonly Permission[];
+  /** A "Selected pages" member's ticked pages; null when the role decides. */
+  pages: readonly string[] | null;
 }
 
 async function readHint(request: NextRequest): Promise<Hint | null> {
@@ -80,7 +83,7 @@ async function readHint(request: NextRequest): Promise<Hint | null> {
     // API applies. No `pages` claim means the role decides, as before.
     const pages = Array.isArray(payload.pages) ? payload.pages.filter((p): p is string => typeof p === "string") : null;
 
-    return { role: payload.role, permissions: effectivePermissions(payload.role, pages) };
+    return { role: payload.role, permissions: effectivePermissions(payload.role, pages), pages };
   } catch {
     // Expired or tampered with. Treated as signed out rather than as an
     // error: the browser will refresh the session and come back.
@@ -121,8 +124,21 @@ const FALLBACK_ORDER: readonly StaffRoutePath[] = [
   "/admin/nutzer",
 ];
 
-function staffLanding(permissions: readonly Permission[]): string | null {
-  return FALLBACK_ORDER.find((path) => permissions.includes(permissionFor(path))) ?? null;
+function staffLanding(hint: Hint): string | null {
+  // Every section a member can be given is a candidate, in the prototype's
+  // order first. A "Selected pages" member lands only on a page they were
+  // given, never on one that merely shares its capability (Statistics with
+  // Invoices) — which also means the landing is never a page this middleware
+  // would refuse, so it cannot redirect in a loop.
+  const candidates = [...new Set<StaffRoutePath>([...FALLBACK_ORDER, ...Object.values(PAGE_PATHS)])];
+  return candidates.find((path) => hint.permissions.includes(permissionFor(path)) && !notGiven(hint, path)) ?? null;
+}
+
+/** Whether a "Selected pages" member opens a section page they were not given. */
+function notGiven(hint: Hint, route: string): boolean {
+  if (!hint.pages) return false;
+  const page = pageAt(route);
+  return page !== null && !hint.pages.includes(page);
 }
 
 export async function middleware(request: NextRequest) {
@@ -159,7 +175,7 @@ export async function middleware(request: NextRequest) {
   // who already have one are sent on to where they may work.
   if (route === ADMIN_SIGN_IN) {
     const hint = await readHint(request);
-    const landing = hint && isStaffRole(hint.role) ? staffLanding(hint.permissions) : null;
+    const landing = hint && isStaffRole(hint.role) ? staffLanding(hint) : null;
 
     if (landing) {
       const url = request.nextUrl.clone();
@@ -182,7 +198,7 @@ export async function middleware(request: NextRequest) {
       url.pathname = `/${locale}${ADMIN_SIGN_IN}`;
       return NextResponse.redirect(url);
     }
-    const landing = isStaffRole(hint.role) ? staffLanding(hint.permissions) : null;
+    const landing = isStaffRole(hint.role) ? staffLanding(hint) : null;
     url.pathname = landing ? `/${locale}${landing}` : `/${locale}/konto`;
     return NextResponse.redirect(url);
   }
@@ -206,8 +222,8 @@ export async function middleware(request: NextRequest) {
     if (needsCapability) {
       // A customer who reaches an admin URL is sent to their own account
       // rather than to a refusal: they are signed in, just not for this.
-      if (!isStaffRole(hint.role) || !hint.permissions.includes(needsCapability)) {
-        const landing = isStaffRole(hint.role) ? staffLanding(hint.permissions) : null;
+      if (!isStaffRole(hint.role) || !hint.permissions.includes(needsCapability) || notGiven(hint, route)) {
+        const landing = isStaffRole(hint.role) ? staffLanding(hint) : null;
         const url = request.nextUrl.clone();
         url.pathname = landing ? `/${locale}${landing}` : `/${locale}/konto`;
         url.search = "";

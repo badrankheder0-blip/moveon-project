@@ -75,6 +75,13 @@ const TEXT = defineText({
   g_cleaning: { de: "Reinigung", en: "Cleaning", ar: "التنظيف", tr: "Temizlik" },
   g_cleaning_sub: { de: "Fläche und Mindestauftrag.", en: "Floor area and minimum order.", ar: "المساحة والحد الأدنى للطلب.", tr: "Alan ve minimum sipariş." },
   g_windows: { de: "Fenster", en: "Windows", ar: "النوافذ", tr: "Pencereler" },
+  g_disposal: { de: "Pauschalpreise je Stück", en: "All-inclusive price per piece", ar: "سعر شامل لكل قطعة", tr: "Parça başına her şey dahil fiyat" },
+  g_disposal_sub: {
+    de: "Tragen, Transport und Entsorgungsgebühren inklusive. Damit bucht der Kunde die Entrümpelung sofort; 0 = das Team bepreist auf Anfrage.",
+    en: "Carrying, transport and disposal fees included. The customer books the clearance at once; 0 = the team prices it on request.",
+    ar: "يشمل الحمل والنقل ورسوم التخلّص. بهذا يحجز الزبون فوراً؛ 0 = يحدّد الفريق السعر حسب الطلب.",
+    tr: "Taşıma, nakliye ve imha ücretleri dahil. Müşteri hemen rezervasyon yapar; 0 = ekip talep üzerine fiyatlandırır.",
+  },
   g_windows_sub: { de: "Bei 0 bepreist das Team auf Anfrage.", en: "Set 0 and the team prices it on request.", ar: "اكتب 0 ليحدّد الفريق السعر حسب الطلب.", tr: "0 girerseniz ekip talep üzerine fiyatlandırır." },
   g_assembly: { de: "Ab- & Aufbau", en: "Dismantling & assembly", ar: "الفك والتركيب", tr: "Söküm ve montaj" },
   g_assembly_sub: { de: "Pro Möbelstück.", en: "Per piece of furniture.", ar: "لكل قطعة أثاث.", tr: "Mobilya parçası başına." },
@@ -102,6 +109,11 @@ const TEXT = defineText({
   win_patio: { de: "Balkon- / Terrassentür", en: "Balcony / patio door", ar: "باب شرفة / تراس", tr: "Balkon / teras kapısı" },
   win_large: { de: "Große / raumhohe Verglasung", en: "Large / floor-to-ceiling glass", ar: "زجاج كبير / من الأرض إلى السقف", tr: "Büyük / boydan boya cam" },
   win_roof: { de: "Dachfenster / Oberlicht", en: "Roof window / skylight", ar: "نافذة سقف / كوّة", tr: "Çatı penceresi / tavan penceresi" },
+  disp_large_furniture: { de: "Große Möbel", en: "Large furniture", ar: "أثاث كبير", tr: "Büyük mobilya" },
+  disp_small_furniture: { de: "Kleine Möbel", en: "Small furniture", ar: "أثاث صغير", tr: "Küçük mobilya" },
+  disp_large_electronics: { de: "Großgeräte & Elektronik", en: "Large appliances & electronics", ar: "أجهزة كبيرة وإلكترونيات", tr: "Büyük cihazlar ve elektronik" },
+  disp_small_electronics: { de: "Kleinelektronik", en: "Small electronics", ar: "إلكترونيات صغيرة", tr: "Küçük elektronik" },
+  disp_min: { de: "Mindestauftrag Entrümpelung", en: "Minimum clearance order", ar: "الحد الأدنى لطلب التخلّص", tr: "Minimum boşaltma siparişi" },
   asm_dis: { de: "Abbau", en: "Dismantling", ar: "فك", tr: "Söküm" },
   asm_re: { de: "Aufbau", en: "Assembly", ar: "تركيب", tr: "Montaj" },
   asm_both: { de: "Ab- + Aufbau", en: "Dismantling + assembly", ar: "فك وتركيب", tr: "Söküm + montaj" },
@@ -149,6 +161,13 @@ const RATE_GROUPS: Record<string, RateGroup[]> = {
   cleaning: [
     { title: "g_cleaning", sub: "g_cleaning_sub", rows: [["clean_m2", "u_m2"], ["clean_min", "u_order"]] },
     { title: "g_windows", sub: "g_windows_sub", rows: [["win_standard", "u_win"], ["win_patio", "u_door"], ["win_large", "u_unit"], ["win_roof", "u_win"]] },
+  ],
+  disposal: [
+    {
+      title: "g_disposal",
+      sub: "g_disposal_sub",
+      rows: [["disp_large_furniture", "u_piece"], ["disp_small_furniture", "u_piece"], ["disp_large_electronics", "u_piece"], ["disp_small_electronics", "u_piece"], ["disp_min", "u_order"]],
+    },
   ],
   general: [
     { title: "g_surcharge", sub: "g_surcharge_sub", rows: [["sat_move", "u_job"], ["sat_other", "u_job"], ["holiday", "u_job"]], surcharge: true },

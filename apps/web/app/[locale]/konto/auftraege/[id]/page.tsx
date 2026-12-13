@@ -4,7 +4,7 @@ import { publicHolidayOn } from "@mon/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useState, type ChangeEvent } from "react";
+import { useEffect, useState, type ChangeEvent } from "react";
 
 import { useAccountText, useFlash } from "@/app/components/account/AccountShell";
 import { fetchSigned, saveBlob } from "@/app/components/admin/office-files";
@@ -32,6 +32,7 @@ import {
 import { ApiError, useApi } from "@/lib/api";
 import { useI18n } from "@/lib/i18n/provider";
 import { useLiveOrder } from "@/lib/live/useLiveData";
+import { lineParams } from "@/lib/booking/line-params";
 
 /**
  * One booking, as the prototype's order page draws it: the status tracker,
@@ -57,9 +58,35 @@ export default function AccountOrderPage() {
   const order = (detail.data as AccountOrder | undefined) ?? null;
 
   const [cancelling, setCancelling] = useState(false);
-  const [cancelPrompt, setCancelPrompt] = useState<{ fee: string; changed?: boolean } | null>(null);
+  const [cancelPrompt, setCancelPrompt] = useState<{ fee: string; freeHours?: number; changed?: boolean } | null>(null);
   const [cancelClosed, setCancelClosed] = useState(false);
   const [downloadingQuote, setDownloadingQuote] = useState(false);
+  const [paying, setPaying] = useState(false);
+  const online = useQuery({
+    queryKey: ["payments", "online", "config"],
+    queryFn: () => sdk.http.get<{ enabled: boolean }>("/api/payments/online/config"),
+    staleTime: 5 * 60_000,
+  });
+  // Back from Stripe: what the payment page said. The booking itself shows the
+  // payment once Stripe's webhook has confirmed it.
+  const [returned, setReturned] = useState<"success" | "cancelled" | null>(null);
+  useEffect(() => {
+    const answer = new URLSearchParams(window.location.search).get("payment");
+    if (answer === "success" || answer === "cancelled") setReturned(answer);
+  }, []);
+
+  async function payOnline() {
+    if (!order) return;
+    setPaying(true);
+    try {
+      const { url } = await sdk.http.post<{ url: string | null }>("/api/payments/online/checkout", { orderIds: [order.id], locale });
+      if (url) window.location.assign(url);
+      else setPaying(false);
+    } catch {
+      setPaying(false);
+      say(tx("payOnlineFailed"));
+    }
+  }
   const [change, setChange] = useState<{ date: string; time: string; note: string; err: string; busy: boolean } | null>(null);
 
   const back = (
@@ -145,15 +172,7 @@ export default function AccountOrderPage() {
   const price = priceLines(order);
   const downloadableQuote = price.lines.length > 0 && (order.status !== "quoted" || Boolean(order.quoteSentAt));
   const numberTag = dateLocale(locale);
-  const fmtParams = (params: Record<string, unknown>) =>
-    Object.fromEntries(
-      Object.entries(params).map(([key, value]) => [
-        key,
-        typeof value === "number"
-          ? value.toLocaleString(numberTag, /rate|price|amount/i.test(key) ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : { maximumFractionDigits: 2 })
-          : String(value ?? ""),
-      ]),
-    );
+  const fmtParams = (params: Record<string, unknown>) => lineParams(params, locale);
   const lineLabel = (key: string, params: Record<string, unknown>) =>
     key === "line.custom" && params.label ? String(params.label) : t(`line.${key.replace(/^line\./, "")}`, { values: fmtParams(params) });
   const lineRate = (key: string, params: Record<string, unknown>) => {
@@ -197,7 +216,7 @@ export default function AccountOrderPage() {
     } catch (caught) {
       if (caught instanceof ApiError && caught.code === "CANCELLATION_FEE_CHANGED") {
         const current = caught.details as { fee: string };
-        setCancelPrompt({ fee: current.fee, changed: true });
+        setCancelPrompt({ ...current, changed: true });
       } else {
         showCancellationError(caught);
       }
@@ -387,8 +406,17 @@ export default function AccountOrderPage() {
         </div>
       </div>
 
-      {upcoming || invoice || downloadableQuote ? (
+      {returned ? (
+        <p className="ac-flash" role="status">{tx(returned === "success" ? "payReturnedOk" : "payReturnedCancelled")}</p>
+      ) : null}
+
+      {upcoming || invoice || downloadableQuote || payable(order, online.data?.enabled) ? (
         <div className="ac-actions">
+          {payable(order, online.data?.enabled) ? (
+            <button type="button" className="ac-act is-red" disabled={paying} onClick={() => void payOnline()}>
+              {tx(Number(order.paidAmount ?? 0) === 0 && Number(order.depositAmount ?? 0) > 0 ? "payDeposit" : "payOnline")}
+            </button>
+          ) : null}
           {upcoming ? (
             <button
               type="button"
@@ -420,6 +448,13 @@ export default function AccountOrderPage() {
               {tx("downloadQuote")}
             </button>
           ) : null}
+          {withdrawable(order) ? (
+            // The withdrawal function (§ 356a BGB): during the 14 days after
+            // booking, one click away from the booking itself.
+            <Link className="ac-act" href={`/${locale}/widerruf?ref=${encodeURIComponent(order.reference)}`}>
+              {tx("withdraw")}
+            </Link>
+          ) : null}
           {cancelAllowed ? (
             <button type="button" className="ac-act is-cancel" disabled={cancelling || cancelPrompt !== null} onClick={() => void openCancellation()}>
               {tx("cancelBooking")}
@@ -435,7 +470,7 @@ export default function AccountOrderPage() {
             {cancelPrompt.changed ? <p role="alert">{tx("cancelFeeChanged")}</p> : null}
             <p>
               {Number(cancelPrompt.fee) > 0
-                ? tx("confirmCancelWithFee", { amount: money(cancelPrompt.fee, locale) })
+                ? tx("confirmCancelWithFee", { amount: money(cancelPrompt.fee, locale), hours: String(cancelPrompt.freeHours ?? 48) })
                 : tx("confirmCancelFree")}
             </p>
           </div>
@@ -764,4 +799,17 @@ function DamageCard({ orderId }: { orderId: string }) {
       ) : null}
     </div>
   );
+}
+
+/** Within the 14-day withdrawal period after booking, and not already ended. */
+function withdrawable(order: AccountOrder): boolean {
+  if (order.status === "cancelled" || order.status === "completed") return false;
+  const booked = new Date(order.createdAt).getTime();
+  return Number.isFinite(booked) && Date.now() - booked <= 15 * 86_400_000;
+}
+
+/** Something is still open on the booking and the business takes online payment. */
+function payable(order: AccountOrder, enabled: boolean | undefined): boolean {
+  if (!enabled || order.status === "cancelled") return false;
+  return Number(order.totalGross) - Number(order.paidAmount ?? 0) > 0.004;
 }

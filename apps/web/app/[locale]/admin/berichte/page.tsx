@@ -47,6 +47,12 @@ const TEXT = defineText({
   rangeTo: { de: "Bis", en: "To", ar: "إلى", tr: "Bitiş" },
   showLabel: { de: "Anzeigen", en: "Show", ar: "العرض", tr: "Göster" },
   periodLabel: { de: "Zeitraum", en: "Period", ar: "الفترة", tr: "Dönem" },
+  partial: {
+    de: "Zu viele Aufträge für diesen Zeitraum: Die Zahlen beruhen nur auf den neuesten {n}. Wählen Sie einen kürzeren Zeitraum für vollständige Werte.",
+    en: "Too many orders in this period: the figures use only the newest {n}. Choose a shorter period for complete figures.",
+    ar: "عدد الطلبات في هذه الفترة كبير جداً: الأرقام مبنية على أحدث {n} طلب فقط. اختر فترة أقصر لتحصل على أرقام كاملة.",
+    tr: "Bu dönemde çok fazla sipariş var: rakamlar yalnızca en yeni {n} siparişe dayanıyor. Tam rakamlar için daha kısa bir dönem seçin.",
+  },
   loadFailed: { de: "Die Statistiken konnten nicht geladen werden.", en: "The statistics could not be loaded.", ar: "تعذّر تحميل الإحصائيات.", tr: "İstatistikler yüklenemedi." },
 
   // KPI cards
@@ -192,6 +198,8 @@ interface OverviewOrder {
 
 interface Overview {
   orders: OverviewOrder[];
+  /** True when the server stopped at its cap and older orders are missing. */
+  truncated?: boolean;
   teams: { id: string; name: string; area: string | null }[];
   dateRequests: { count: number; firstOrderId: string | null };
 }
@@ -217,6 +225,7 @@ interface ReportOrder {
 
 interface Report {
   orders: ReportOrder[];
+  truncated?: boolean;
   teams: { id: string; name: string; area: string | null }[];
   vehicles: { id: string; name: string; plate: string | null }[];
 }
@@ -819,6 +828,11 @@ function Statistics() {
       </div>
 
       {overview.isError || report.isError ? <div className="a-note is-error">{tx("loadFailed")}</div> : null}
+      {overview.data?.truncated || report.data?.truncated ? (
+        <div className="a-note is-warn" role="status">
+          {tx("partial").replace("{n}", (50_000).toLocaleString(loc))}
+        </div>
+      ) : null}
 
       {attention.length ? (
         <div className="a-attn">

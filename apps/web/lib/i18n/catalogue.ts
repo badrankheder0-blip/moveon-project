@@ -480,10 +480,10 @@ export const MESSAGES = {
     tr: "{reference} siparişi iptal edilsin mi?",
   },
   "orders.cancelBody": {
-    de: "Ab 48 Stunden Vorlauf ist die Stornierung kostenlos. Bei weniger als 48 Stunden beträgt die Stornogebühr 50 €.",
-    en: "Cancellation is free with at least 48 hours’ notice. With less notice, the cancellation fee is €50.",
-    ar: "الإلغاء مجاني قبل الموعد بـ48 ساعة على الأقل. إذا بقي أقل من 48 ساعة، فرسوم الإلغاء 50 يورو.",
-    tr: "Randevuya en az 48 saat kala iptal ücretsizdir. Daha kısa sürede iptal ücreti 50 €’dur.",
+    de: "Ab {hours} Stunden Vorlauf ist die Stornierung kostenlos. Bei weniger als {hours} Stunden beträgt die Stornogebühr {fee}.",
+    en: "Cancellation is free with at least {hours} hours’ notice. With less notice, the cancellation fee is {fee}.",
+    ar: "الإلغاء مجاني قبل الموعد بـ{hours} ساعة على الأقل. إذا بقي أقل من {hours} ساعة، فرسوم الإلغاء {fee}.",
+    tr: "Randevuya en az {hours} saat kala iptal ücretsizdir. Daha kısa sürede iptal ücreti {fee}.",
   },
   "orders.cancelConfirm": {
     de: "Ja, stornieren", en: "Yes, cancel", ar: "نعم، ألغِ", tr: "Evet, iptal et",
@@ -1729,6 +1729,14 @@ export const MESSAGES = {
   // Every special item quoted from now on. The six keys below it stay for the
   // breakdowns already stored against old orders, which still have to render.
   "line.special": { de: "Sonderhandling · {name}", en: "Special handling · {name}", ar: "عناية خاصة · {name}", tr: "Özel taşıma · {name}" },
+  "line.disposal_largeFurniture": { de: "Entrümpelung · große Möbel", en: "Clearance · large furniture", ar: "إخلاء · أثاث كبير", tr: "Boşaltma · büyük mobilya" },
+  "line.disposal_smallFurniture": { de: "Entrümpelung · kleine Möbel", en: "Clearance · small furniture", ar: "إخلاء · أثاث صغير", tr: "Boşaltma · küçük mobilya" },
+  "line.disposal_largeElectronics": { de: "Entrümpelung · Großgeräte & Elektronik", en: "Clearance · large appliances & electronics", ar: "إخلاء · أجهزة كبيرة وإلكترونيات", tr: "Boşaltma · büyük cihazlar ve elektronik" },
+  "line.disposal_smallElectronics": { de: "Entrümpelung · Kleinelektronik", en: "Clearance · small electronics", ar: "إخلاء · إلكترونيات صغيرة", tr: "Boşaltma · küçük elektronik" },
+  "line.disposal_largeFurniture.caption": { de: "{count} × {rate} € pauschal, inkl. Entsorgung", en: "{count} × €{rate} all-in, disposal included", ar: "{count} × {rate}€ شامل التخلّص", tr: "{count} × €{rate} her şey dahil" },
+  "line.disposal_smallFurniture.caption": { de: "{count} × {rate} € pauschal, inkl. Entsorgung", en: "{count} × €{rate} all-in, disposal included", ar: "{count} × {rate}€ شامل التخلّص", tr: "{count} × €{rate} her şey dahil" },
+  "line.disposal_largeElectronics.caption": { de: "{count} × {rate} € pauschal, inkl. Entsorgung", en: "{count} × €{rate} all-in, disposal included", ar: "{count} × {rate}€ شامل التخلّص", tr: "{count} × €{rate} her şey dahil" },
+  "line.disposal_smallElectronics.caption": { de: "{count} × {rate} € pauschal, inkl. Entsorgung", en: "{count} × €{rate} all-in, disposal included", ar: "{count} × {rate}€ شامل التخلّص", tr: "{count} × €{rate} her şey dahil" },
   "line.disposal_item": { de: "Entsorgung · {count} × {name}", en: "Disposal · {count} × {name}", ar: "التخلّص من الأغراض · {count} × {name}", tr: "İmha · {count} × {name}" },
   "line.special_piano": { de: "Sonderhandling · Klavier", en: "Special handling · Piano", ar: "عناية خاصة · بيانو", tr: "Özel taşıma · Piyano" },
   "line.special_safe": { de: "Sonderhandling · Tresor", en: "Special handling · Safe", ar: "عناية خاصة · خزنة", tr: "Özel taşıma · Kasa" },
@@ -2305,10 +2313,10 @@ export const MESSAGES = {
     ar: "سياسة الخصوصية", tr: "Gizlilik Politikası",
   },
   "calc.confirm.cancellation": {
-    de: "Ab 48 Stunden Vorlauf ist die Stornierung kostenlos. Bei weniger als 48 Stunden beträgt die Stornogebühr 50 €.",
-    en: "Cancellation is free with at least 48 hours’ notice. With less notice, the cancellation fee is €50.",
-    ar: "الإلغاء مجاني قبل الموعد بـ48 ساعة على الأقل. إذا بقي أقل من 48 ساعة، فرسوم الإلغاء 50 يورو.",
-    tr: "Randevuya en az 48 saat kala iptal ücretsizdir. Daha kısa sürede iptal ücreti 50 €’dur.",
+    de: "Ab {hours} Stunden Vorlauf ist die Stornierung kostenlos. Bei weniger als {hours} Stunden beträgt die Stornogebühr {fee}.",
+    en: "Cancellation is free with at least {hours} hours’ notice. With less notice, the cancellation fee is {fee}.",
+    ar: "الإلغاء مجاني قبل الموعد بـ{hours} ساعة على الأقل. إذا بقي أقل من {hours} ساعة، فرسوم الإلغاء {fee}.",
+    tr: "Randevuya en az {hours} saat kala iptal ücretsizdir. Daha kısa sürede iptal ücreti {fee}.",
   },
   "calc.confirm.consentRequired": {
     de: "Bitte bestätigen Sie AGB und Datenschutzerklärung.",
@@ -2982,6 +2990,7 @@ export const MESSAGES = {
     ar: "{m3} م³ × {rate}€ لكل م³ (الحجم الكلي)", tr: "{m3} m³ × m³ başına €{rate} (toplam hacim)",
   },
   "line.insurance.caption": { de: "Pauschal", en: "Flat rate", ar: "سعر ثابت", tr: "Sabit ücret" },
+  "line.special.caption": { de: "{count} × {rate} € pro Stück", en: "{count} × €{rate} per item", ar: "{count} × {rate}€ لكل قطعة", tr: "{count} × adet başına €{rate}" },
   "line.special_piano.caption": { de: "{count} × {rate} € pro Stück", en: "{count} × €{rate} per item", ar: "{count} × {rate}€ لكل قطعة", tr: "{count} × adet başına €{rate}" },
   "line.special_safe.caption": { de: "{count} × {rate} € pro Stück", en: "{count} × €{rate} per item", ar: "{count} × {rate}€ لكل قطعة", tr: "{count} × adet başına €{rate}" },
   "line.special_aquarium.caption": { de: "{count} × {rate} € pro Stück", en: "{count} × €{rate} per item", ar: "{count} × {rate}€ لكل قطعة", tr: "{count} × adet başına €{rate}" },
@@ -3267,6 +3276,12 @@ export const MESSAGES = {
     ar: "الرجاء التحقّق من مدخلاتك.",
     tr: "Lütfen girdilerinizi kontrol edin.",
   },
+  "error.withReference": {
+    de: "Etwas ist schiefgelaufen. Bitte versuch es erneut. Wenn es wieder passiert, nenne uns bitte den Code {ref}.",
+    en: "Something went wrong. Please try again. If it happens again, please tell us the code {ref}.",
+    ar: "حدث خطأ ما. يرجى المحاولة مرة أخرى. إذا تكرر ذلك، أرسل لنا الرمز {ref}.",
+    tr: "Bir şeyler ters gitti. Lütfen tekrar dene. Yine olursa bize {ref} kodunu ilet.",
+  },
   "error.generic": {
     de: "Etwas ist schiefgelaufen. Bitte versuch es erneut.",
     en: "Something went wrong. Please try again.",
@@ -3531,12 +3546,21 @@ export const MESSAGES = {
     en: "Request site visit",
     ar: "طلب زيارة ميدانية",
     tr: "Yerinde inceleme talep et",
+  },  "plan.cta.sendRequest": {
+    de: "Anfrage senden",
+    en: "Send request",
+    ar: "إرسال الطلب",
+    tr: "Talebi gönder",
   },
+
+  // The button that concludes a paid contract. § 312j (3) BGB: it must say
+  // plainly that clicking it obliges the customer to pay, or no contract
+  // comes about. "Buchung bestätigen" did not.
   "plan.cta.confirm": {
-    de: "Buchung bestätigen",
-    en: "Confirm booking",
-    ar: "تأكيد الحجز",
-    tr: "Rezervasyonu onayla",
+    de: "Zahlungspflichtig buchen",
+    en: "Book with obligation to pay",
+    ar: "احجز مع الالتزام بالدفع",
+    tr: "Ödeme yükümlülüğüyle rezerve et",
   },
   "plan.cta.sending": {
     de: "Wird gesendet…",
@@ -3789,7 +3813,19 @@ export const MESSAGES = {
     en: "Choose a preferred assessment date. The team will confirm availability.",
     ar: "اختر موعداً مفضلاً للمعاينة. سيؤكد الفريق التوفر.",
     tr: "Tercih ettiğiniz inceleme tarihini seçin. Ekip uygunluğu onaylayacak.",
+  },  "plan.copy.requestDate.title": {
+    de: "Wann sollen wir kommen?",
+    en: "When should we come?",
+    ar: "متى تريدنا أن نأتي؟",
+    tr: "Ne zaman gelelim?",
   },
+  "plan.copy.requestDate.lead": {
+    de: "Wähle Tag und Ankunftsfenster für die Arbeit. Das Team bestätigt den Termin mit seinem Angebot.",
+    en: "Choose the day and arrival window for the work. The team confirms the date with its quote.",
+    ar: "اختر يوم العمل ونافذة الوصول. يؤكد الفريق الموعد مع عرض السعر.",
+    tr: "İş için gün ve varış aralığını seçin. Ekip tarihi teklifiyle birlikte onaylar.",
+  },
+
   "plan.copy.review.title": {
     de: "Dein Plan. Bereit zur Prüfung.",
     en: "Your plan. Ready to review.",
@@ -3813,7 +3849,19 @@ export const MESSAGES = {
     en: "Check the main details, then request your assessment.",
     ar: "تحقق من التفاصيل الأساسية ثم اطلب المعاينة.",
     tr: "Temel bilgileri kontrol edin, ardından incelemenizi talep edin.",
+  },  "plan.copy.reviewQuote.title": {
+    de: "Deine Anfrage im Überblick.",
+    en: "Review your request.",
+    ar: "راجع طلبك.",
+    tr: "Talebinizi gözden geçirin.",
   },
+  "plan.copy.reviewQuote.lead": {
+    de: "Prüfe die wichtigsten Angaben und sende dann deine Anfrage. Du bekommst ein Angebot, bevor etwas gebucht wird.",
+    en: "Check the main details, then send your request. You get a quote before anything is booked.",
+    ar: "تحقّق من التفاصيل الأساسية ثم أرسل طلبك. سيصلك عرض سعر قبل حجز أي شيء.",
+    tr: "Temel bilgileri kontrol edin, ardından talebinizi gönderin. Bir şey rezerve edilmeden önce teklif alırsınız.",
+  },
+
   "plan.copy.payment.title": {
     de: "Die letzten Angaben.",
     en: "The last details.",
@@ -4053,6 +4101,12 @@ export const MESSAGES = {
     en: "No address found. Try the full street, number and town.",
     ar: "لم يُعثر على عنوان. جرّب الشارع والرقم والمدينة كاملة.",
     tr: "Adres bulunamadı. Sokak, numara ve şehri tam yazmayı deneyin.",
+  },
+  "plan.address.fromAccount": {
+    de: "Aus deinem Konto",
+    en: "From your account",
+    ar: "من حسابك",
+    tr: "Hesabınızdan",
   },
   "plan.address.unavailable": {
     de: "Die Adresssuche ist gerade nicht verfügbar. Drücke Enter, um die Adresse so zu übernehmen.",
@@ -5170,6 +5224,12 @@ export const MESSAGES = {
     ar: "النوافذ",
     tr: "Pencereler",
   },
+  "plan.cleaning.windowsIncluded": {
+    de: "In der Umzugsreinigung enthalten — gib sie an, damit das Team planen kann.",
+    en: "Included in the moving clean — list them so the team can plan.",
+    ar: "مشمولة بتنظيف الانتقال — اذكرها ليتمكن الفريق من التخطيط.",
+    tr: "Taşınma temizliğine dahil — ekip planlayabilsin diye belirtin.",
+  },
   "plan.cleaning.windowsHint": {
     de: "Fenster und Glas, innen oder außen.",
     en: "Windows and glass, inside or out.",
@@ -5369,10 +5429,10 @@ export const MESSAGES = {
     tr: "{name} kaldır",
   },
   "plan.photos.localOnly": {
-    de: "Deine Fotos bleiben in diesem Browser und werden nicht hochgeladen. Wir sehen, dass du welche hast, und fragen bei Bedarf danach.",
-    en: "Your photos stay in this browser and are not uploaded. We’ll see that you have some and ask for them if we need them.",
-    ar: "تبقى صورك في هذا المتصفح ولا تُرفع. سنعرف أن لديك صوراً ونطلبها عند الحاجة.",
-    tr: "Fotoğraflarınız bu tarayıcıda kalır ve yüklenmez. Fotoğrafınız olduğunu görür, gerekirse isteriz.",
+    de: "Deine Fotos senden wir mit deiner Buchung an unser Team — verkleinert, nur für die Planung deines Auftrags.",
+    en: "We send your photos to our team with your booking — reduced in size, only to plan your job.",
+    ar: "نرسل صورك إلى فريقنا مع حجزك — بحجم مصغّر، فقط لتخطيط طلبك.",
+    tr: "Fotoğraflarınızı rezervasyonunuzla birlikte ekibimize göndeririz — küçültülmüş olarak, yalnızca işinizi planlamak için.",
   },
   "plan.schedule.nothing": {
     de: "Wähle zuerst eine Leistung und einen Ort.",
@@ -5421,6 +5481,12 @@ export const MESSAGES = {
     en: "The team will confirm your preferred date. Sundays and public holidays are unavailable.",
     ar: "يؤكّد الفريق الموعد الذي تختاره. لا تتوفر مواعيد أيام الأحد والعطل الرسمية.",
     tr: "Ekibimiz tercih ettiğiniz tarihi onaylar. Pazar günleri ve resmî tatiller seçilemez.",
+  },
+  "plan.schedule.visitNote": {
+    de: "Wähle einfach einen Wunschtermin für die Besichtigung – wir melden uns bei dir, um ihn abzustimmen. Sonntage und Feiertage sind nicht wählbar.",
+    en: "Just pick a preferred date for the site visit – we will get in touch with you to arrange it. Sundays and public holidays are unavailable.",
+    ar: "اختر فقط موعداً تتمناه للمعاينة، وسنتواصل معك لتنسيقه. لا تتوفر مواعيد أيام الأحد والعطل الرسمية.",
+    tr: "Keşif için tercih ettiğin bir tarih seçmen yeterli – ayarlamak için seninle iletişime geçeceğiz. Pazar günleri ve resmî tatiller seçilemez.",
   },
   "plan.schedule.publicHoliday": {
     de: "Geschlossen am Feiertag",
@@ -5698,6 +5764,48 @@ export const MESSAGES = {
     ar: "يتم التحقق من الرمز عند حساب السعر ويُطبَّق على أول خدمة مسعّرة.",
     tr: "Kod, fiyatınız hesaplanırken kontrol edilir ve ilk fiyatlandırılan hizmete uygulanır.",
   },
+  "plan.error.lookupUnavailable": {
+    de: "Wir können die Adresse gerade nicht prüfen. Bitte versuche es in einem Moment noch einmal.",
+    en: "We can't check the address right now. Please try again in a moment.",
+    ar: "لا يمكننا التحقق من العنوان الآن. يُرجى المحاولة مرة أخرى بعد قليل.",
+    tr: "Adresi şu anda kontrol edemiyoruz. Lütfen birazdan tekrar deneyin.",
+  },
+  "plan.review.discountInvalid": {
+    de: "Dieser Rabattcode ist nicht gültig.",
+    en: "This discount code is not valid.",
+    ar: "رمز الخصم هذا غير صالح.",
+    tr: "Bu indirim kodu geçerli değil.",
+  },
+  "plan.review.discountNotYet": {
+    de: "Dieser Rabattcode gilt noch nicht.",
+    en: "This discount code is not active yet.",
+    ar: "رمز الخصم هذا غير مفعّل بعد.",
+    tr: "Bu indirim kodu henüz geçerli değil.",
+  },
+  "plan.review.discountExpired": {
+    de: "Dieser Rabattcode ist abgelaufen.",
+    en: "This discount code has expired.",
+    ar: "انتهت صلاحية رمز الخصم هذا.",
+    tr: "Bu indirim kodunun süresi dolmuş.",
+  },
+  "plan.review.discountUsedUp": {
+    de: "Dieser Rabattcode wurde bereits so oft wie möglich eingelöst.",
+    en: "This discount code has reached its usage limit.",
+    ar: "تم استخدام رمز الخصم هذا بالحد الأقصى المسموح.",
+    tr: "Bu indirim kodu kullanım sınırına ulaştı.",
+  },
+  "plan.review.discountEmail": {
+    de: "Dieser Rabattcode gilt nicht für diese E-Mail-Adresse.",
+    en: "This discount code is not valid for this email address.",
+    ar: "رمز الخصم هذا غير صالح لهذا البريد الإلكتروني.",
+    tr: "Bu indirim kodu bu e-posta adresi için geçerli değil.",
+  },
+  "plan.review.discountMinOrder": {
+    de: "Dieser Rabattcode gilt erst ab einem Auftragswert von {amount}.",
+    en: "This discount code applies to orders of {amount} or more.",
+    ar: "رمز الخصم هذا يسري على الطلبات بقيمة {amount} أو أكثر.",
+    tr: "Bu indirim kodu {amount} ve üzeri siparişlerde geçerlidir.",
+  },
   "plan.review.print": {
     de: "Plan drucken / als PDF speichern",
     en: "Print / save plan as PDF",
@@ -5907,7 +6015,13 @@ export const MESSAGES = {
     en: "Nothing is charged now. You’ll get the payment details with your confirmation; we record the payment once it arrives.",
     ar: "لن يُخصم شيء الآن. ستصلك تفاصيل الدفع مع التأكيد، ونسجّل الدفعة عند وصولها.",
     tr: "Şimdi ücret alınmaz. Ödeme bilgilerini onayla birlikte alırsınız; ödeme ulaştığında kaydederiz.",
+  },  "plan.payment.onlineNext": {
+    de: "Nach der Buchung geht es direkt zur sicheren Zahlung über Stripe. Bezahlt wird die Anzahlung bzw. der Betrag der Buchung.",
+    en: "After booking you go straight to the secure Stripe payment page, for the deposit or the booking's amount.",
+    ar: "بعد الحجز تنتقل مباشرة إلى صفحة الدفع الآمنة عبر Stripe لدفع العربون أو مبلغ الحجز.",
+    tr: "Rezervasyondan sonra doğrudan Stripe'ın güvenli ödeme sayfasına geçersin; kapora veya rezervasyon tutarı ödenir.",
   },
+
   "plan.payment.whoTitle": {
     de: "Für wen ist die Buchung?",
     en: "Who is this booking for?",
@@ -6033,7 +6147,19 @@ export const MESSAGES = {
     en: "Pay the crew when the job is done",
     ar: "ادفع للفريق عند انتهاء العمل",
     tr: "İş bittiğinde ekibe ödeyin",
+  },  "plan.pay.online": {
+    de: "Online bezahlen",
+    en: "Pay online",
+    ar: "الدفع عبر الإنترنت",
+    tr: "Çevrimiçi öde",
   },
+  "plan.pay.onlineHint": {
+    de: "Karte, PayPal oder Lastschrift – sicher über Stripe, direkt nach der Buchung",
+    en: "Card, PayPal or direct debit – securely via Stripe, right after booking",
+    ar: "بطاقة أو PayPal أو خصم مباشر – بأمان عبر Stripe بعد الحجز مباشرة",
+    tr: "Kart, PayPal veya otomatik ödeme – rezervasyondan hemen sonra Stripe ile güvenle",
+  },
+
   "plan.payment.confirmTitle": {
     de: "Bevor du bestätigst",
     en: "Before you confirm",
@@ -6173,7 +6299,7 @@ export const MESSAGES = {
     tr: "{area} m² yaşam alanı · ~{volume} m³",
   },
   "plan.overview.byItems": {
-    de: "{rooms} Räume · {items} Teile · {volume} m³",
+    de: "Räume: {rooms} · Teile: {items} · {volume} m³",
     en: "{rooms} spaces · {items} items · {volume} m³",
     ar: "{rooms} غرف · {items} أغراض · {volume} م³",
     tr: "{rooms} alan · {items} eşya · {volume} m³",
@@ -6375,7 +6501,19 @@ export const MESSAGES = {
     en: "We’ve sent you a confirmation by email. You’ll find your orders in your account at any time.",
     ar: "أرسلنا لك تأكيداً عبر البريد الإلكتروني. ستجد طلباتك في حسابك في أي وقت.",
     tr: "Size e-postayla onay gönderdik. Siparişlerinizi her zaman hesabınızda bulabilirsiniz.",
+  },  "plan.done.payOpening": {
+    de: "Gebucht. Wir leiten dich jetzt zur sicheren Zahlung weiter …",
+    en: "Booked. Taking you to the secure payment page now…",
+    ar: "تم الحجز. ننقلك الآن إلى صفحة الدفع الآمنة …",
+    tr: "Rezerve edildi. Şimdi güvenli ödeme sayfasına yönlendiriliyorsun …",
   },
+  "plan.done.payFailed": {
+    de: "Gebucht – die Zahlungsseite ließ sich gerade nicht öffnen. Du kannst online bezahlen, sobald du die Buchung in deinem Konto öffnest.",
+    en: "Booked – the payment page could not be opened just now. You can pay online when you open the booking in your account.",
+    ar: "تم الحجز – تعذّر فتح صفحة الدفع الآن. يمكنك الدفع عبر الإنترنت عند فتح الحجز في حسابك.",
+    tr: "Rezerve edildi – ödeme sayfası şu anda açılamadı. Rezervasyonu hesabında açınca çevrimiçi ödeyebilirsin.",
+  },
+
   "plan.done.requestLead": {
     de: "Wir haben deine Anfrage erhalten und melden uns innerhalb von 48 Stunden, um den Termin zu bestätigen.",
     en: "We’ve received your request and will contact you within 48 hours to confirm the appointment.",
@@ -6388,12 +6526,30 @@ export const MESSAGES = {
     ar: "طلب إلى الفريق",
     tr: "Ekibe talep",
   },
+  "plan.done.photosSent": {
+    de: "{count} Foto(s) an das Team gesendet.",
+    en: "{count} photo(s) sent to the team.",
+    ar: "أُرسلت {count} صورة إلى الفريق.",
+    tr: "{count} fotoğraf ekibe gönderildi.",
+  },
+  "plan.done.photosPartly": {
+    de: "{sent} von {chosen} Fotos gesendet. Die übrigen kannst du uns gern per E-Mail schicken.",
+    en: "{sent} of {chosen} photos sent. You are welcome to email us the rest.",
+    ar: "أُرسلت {sent} من {chosen} صور. يمكنك إرسال الباقي إلينا بالبريد.",
+    tr: "{chosen} fotoğraftan {sent} tanesi gönderildi. Kalanları bize e-postayla gönderebilirsiniz.",
+  },
   "plan.done.requestHint": {
     de: "Besichtigung und Angebot nach Prüfung",
     en: "Visit and quote after assessment",
     ar: "الزيارة والعرض بعد التقييم",
     tr: "İnceleme ve değerlendirme sonrası teklif",
+  },  "plan.done.requestQuoteHint": {
+    de: "Angebot vom Team, Termin wie gewünscht",
+    en: "A quote from the team, on the day you chose",
+    ar: "عرض سعر من الفريق، في الموعد الذي اخترته",
+    tr: "Ekipten teklif, seçtiğiniz günde",
   },
+
   "plan.done.myOrders": {
     de: "Zu meinen Aufträgen",
     en: "Go to my orders",

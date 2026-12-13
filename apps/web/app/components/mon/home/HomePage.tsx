@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { Fragment, type ReactNode } from "react";
 
+import { reviewNote } from "../blocks/reviewNote";
+
 import type { Locale } from "@/lib/i18n/config";
 import type { SiteService } from "@/lib/site/services";
 
@@ -331,6 +333,7 @@ export function HomePage({
               </figure>
             ))}
           </div>
+          <p className="m-revs-note">{reviewNote(locale, true)}</p>
           {c("reviews.more") ? (
             <div className="m-revs-more">
               <Link href={href(c("reviews.moreHref"))} className="m-btn-outline">

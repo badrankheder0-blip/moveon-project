@@ -4,7 +4,10 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { Arrow } from "../Icons";
+import { useI18n } from "@/lib/i18n/provider";
+
 import { initialsOf } from "../links";
+import { reviewNote } from "./reviewNote";
 import { SYMBOL, type LinkSpec } from "./kit";
 
 /**
@@ -29,6 +32,7 @@ export function ReviewsBlock({
   chips = false,
   max,
   more,
+  selection = false,
 }: {
   eyebrow: string;
   title: string;
@@ -38,7 +42,10 @@ export function ReviewsBlock({
   chips?: boolean;
   max?: number;
   more?: LinkSpec | undefined;
+  /** Only four and five stars are shown; the note says so. */
+  selection?: boolean;
 }) {
+  const { locale } = useI18n();
   const [filter, setFilter] = useState("");
   if (!items.length) return null;
 
@@ -80,6 +87,7 @@ export function ReviewsBlock({
             </figure>
           ))}
         </div>
+        <p className="m-revs-note">{reviewNote(locale, selection)}</p>
         {more?.label ? (
           <div className="m-revs-more">
             <Link href={more.href} className="m-btn-outline">

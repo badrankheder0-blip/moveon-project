@@ -111,7 +111,8 @@ export function ScheduleStep() {
             <PreferredMonth value={active.slot.date} onChange={(date) => set({ date })} />
           )}
           <p className="text-caption text-text-default">
-            {booked(active) ? t("plan.schedule.bookedNote") : t("plan.schedule.preferredNote")}
+            {/* A renovation's day is a wish for the site visit: the office calls to agree it. */}
+            {booked(active) ? t("plan.schedule.bookedNote") : active.service === "renovation" ? t("plan.schedule.visitNote") : t("plan.schedule.preferredNote")}
           </p>
           <ErrorText>{dateError ? t(dateError) : undefined}</ErrorText>
         </div>
@@ -181,7 +182,6 @@ function MonthGrid({
   month,
   value,
   open,
-  marker,
   onShift,
   onChange,
   busy = false,
@@ -190,7 +190,6 @@ function MonthGrid({
   month: number;
   value: string;
   open: (iso: string) => boolean;
-  marker?: (iso: string) => "free" | "limited" | null;
   onShift: (by: number) => void;
   onChange: (iso: string) => void;
   busy?: boolean;
@@ -238,7 +237,6 @@ function MonthGrid({
           const holidayLabel = holiday ? `${t("plan.schedule.publicHoliday")} (${holiday.name})` : undefined;
           const selectable = !holiday && open(iso);
           const chosen = selectable && iso === value;
-          const mark = selectable ? marker?.(iso) : null;
 
           return (
             <button
@@ -249,20 +247,18 @@ function MonthGrid({
               aria-label={holidayLabel ? `${formatDate(iso)} · ${holidayLabel}` : undefined}
               title={holidayLabel}
               onClick={() => onChange(iso)}
-              className={`flex h-10 flex-col items-center justify-center rounded-md text-body-sm ${focusRing} ${
+              // Two states only, and no dots: a day that can be booked looks
+              // bookable, every other one (past, Sunday, holiday, full, closed)
+              // is faint and struck through. A holiday still names itself on hover.
+              className={`flex h-10 items-center justify-center rounded-md text-body-sm ${focusRing} ${
                 chosen
                   ? "bg-brand-red font-bold text-text-on-brand"
                   : selectable
                     ? "font-semibold text-text-heading hover:bg-red-50"
-                    : holiday
-                      ? "cursor-not-allowed bg-surface-sunken text-text-default"
-                      : "cursor-not-allowed text-text-faint"
+                    : "cursor-not-allowed text-text-faint line-through"
               }`}
             >
               {day}
-              {mark && !chosen ? (
-                <span aria-hidden="true" className={`size-1 rounded-full ${mark === "limited" ? "bg-brand-yellow" : "bg-brand-red"}`} />
-              ) : null}
             </button>
           );
         })}
@@ -300,7 +296,6 @@ function AvailabilityMonth({ value, onChange }: { value: string; onChange: (iso:
         value={value}
         busy={isLoading}
         open={(iso) => days.get(iso)?.status === "free"}
-        marker={(iso) => (days.get(iso)?.status === "free" ? "free" : null)}
         onShift={(by) => setCursor((current) => shiftCursor(current, by))}
         onChange={onChange}
       />

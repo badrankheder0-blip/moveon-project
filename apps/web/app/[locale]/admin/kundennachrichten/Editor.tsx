@@ -30,6 +30,7 @@ function sampleValues(lang: Locale, services: (key: keyof typeof SERVICE_TEXT) =
     invoice: "RE-2026-0042",
     due: due.toLocaleDateString(INTL[lang], { day: "2-digit", month: "2-digit", year: "numeric" }),
     link: `${origin}/${lang}/konto/auftraege`,
+    bank: "IBAN: DE89 3704 0044 0532 0130 00",
   };
 }
 

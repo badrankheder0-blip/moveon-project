@@ -32,6 +32,9 @@ export interface MyBookingRequest {
   reference: string;
   number: string;
   status: "request" | "visit" | "sent" | "accepted" | "declined";
+  /** One request can hold several jobs, each its own quote with its own service. */
+  service: string | null;
+  validUntil: string | null;
   company: string | null;
   visitDate: string | null;
   createdAt: string;

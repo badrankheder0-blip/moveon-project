@@ -508,7 +508,8 @@ export default function LiveMapPage() {
             <div style={{ position: "absolute", top: 12, insetInlineStart: 12, zIndex: 800, display: "flex", alignItems: "center", gap: 8, minHeight: 32, padding: "0 13px", borderRadius: 999, background: "#ffffff", boxShadow: "0 4px 14px #0000001f", fontSize: 12, fontWeight: 650, color: "#252b28", pointerEvents: "none" }}>
               <i className={styles.liveDot} style={{ display: "block", width: 8, height: 8, borderRadius: "50%", background: "#3f9e63", boxShadow: "0 0 0 3px #3f9e6333" }} />
               {tx("live")}
-              <span style={{ color: "#92958e", fontWeight: 500 }}>{time(now)}</span>
+              {/* The server renders its own clock and time zone; the browser's replaces it. */}
+              <span style={{ color: "#92958e", fontWeight: 500 }} suppressHydrationWarning>{time(now)}</span>
             </div>
             <div style={{ position: "absolute", bottom: 26, insetInlineStart: 12, zIndex: 800, maxWidth: "min(400px, calc(100% - 24px))", padding: "8px 12px", borderRadius: 10, background: "#ffffffeb", boxShadow: "0 4px 14px #00000014", fontSize: 11, color: "#4a514d", lineHeight: 1.5, pointerEvents: "none" }}>
               {tx("sim")}

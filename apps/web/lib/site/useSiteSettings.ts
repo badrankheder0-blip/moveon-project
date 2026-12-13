@@ -50,6 +50,8 @@ export function useSiteSettings() {
      * too, so the planner says so before the customer gets that far.
      */
     onlyInsideAreas: true,
+    /** Settings → Company: free cancellation up to this many hours before, then this fee. */
+    cancellation: settings.booking?.cancellation ?? { freeHours: 48, fee: "50.00" },
   };
 }
 

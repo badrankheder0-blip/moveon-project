@@ -15,7 +15,7 @@ export type Localized = Partial<Record<Locale, string>>;
 export const CHANNELS: Channel[] = ["email", "sms", "whatsapp"];
 export const TRIGGERS: Trigger[] = ["booking_confirmed", "day_before", "crew_on_way", "invoice_sent", "invoice_overdue", "after_service"];
 export const LANG_ORDER: Locale[] = ["de", "en", "tr", "ar"];
-export const VARIABLES = ["name", "ref", "service", "date", "time", "total", "invoice", "due", "link"];
+export const VARIABLES = ["name", "ref", "service", "date", "time", "total", "invoice", "due", "link", "bank"];
 
 /** A template as GET /api/message-templates returns it. */
 export interface Template {

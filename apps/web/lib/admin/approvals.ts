@@ -63,7 +63,7 @@ export async function downloadFrom(
   sdk: ReturnType<typeof useApi>["sdk"],
   path: string,
   filename: string,
-): Promise<{ ok: true } | { ok: false; status: number; code?: string }> {
+): Promise<{ ok: true } | { ok: false; status: number; code?: string; message?: string }> {
   const get = (token: string) => fetch(`${API_URL}${path}`, { headers: token ? { Authorization: `Bearer ${token}` } : {}, credentials: "include" });
   let response = await get(sdk.http.getAccessToken());
   if (response.status === 401) {
@@ -71,8 +71,8 @@ export async function downloadFrom(
     if (renewed) response = await get(renewed);
   }
   if (!response.ok) {
-    const body = (await response.json().catch(() => null)) as { error?: { code?: string } } | null;
-    return { ok: false, status: response.status, ...(body?.error?.code ? { code: body.error.code } : {}) };
+    const body = (await response.json().catch(() => null)) as { error?: { code?: string; message?: string } } | null;
+    return { ok: false, status: response.status, ...(body?.error?.code ? { code: body.error.code } : {}), ...(body?.error?.message ? { message: body.error.message } : {}) };
   }
 
   const url = URL.createObjectURL(await response.blob());

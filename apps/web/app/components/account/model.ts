@@ -60,6 +60,9 @@ export const SERVICE: Record<ServiceType, { name: AcKey; icon: string }> = {
   moving: { name: "svcMoving", icon: IC.truck },
   disposal: { name: "svcDisposal", icon: IC.trash },
   cleaning: { name: "svcCleaning", icon: IC.spark },
+  // An accepted renovation quote becomes an order of this type; without it
+  // the account called it a move.
+  renovation: { name: "svcRenovation", icon: IC.home },
 };
 
 export function serviceOf(type: string): { name: AcKey; icon: string } {

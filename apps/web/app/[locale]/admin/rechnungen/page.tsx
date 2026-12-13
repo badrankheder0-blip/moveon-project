@@ -17,7 +17,7 @@ import { defineText, useText } from "@/lib/admin/text";
 import { ApiError, useApi } from "@/lib/api";
 import { useI18n } from "@/lib/i18n/provider";
 
-import { ExportMenu, FilesDialog, SendDialog, type SendChoice } from "./invoice-actions";
+import { ExportMenu, FilesDialog, SendDialog, useInvoiceExport, type SendChoice } from "./invoice-actions";
 import { INVOICE_COLOURS, type Invoice } from "./invoice-types";
 import styles from "./page.module.css";
 
@@ -47,6 +47,7 @@ const TEXT = defineText({
   exported: { de: "Datei für {month} heruntergeladen", en: "File for {month} downloaded", ar: "تم تنزيل ملف شهر {month}", tr: "{month} dosyası indirildi" },
   exportFailed: { de: "Der Export ist fehlgeschlagen.", en: "The export failed.", ar: "فشل التصدير.", tr: "Dışa aktarma başarısız oldu." },
   kUnpaid: { de: "Offen", en: "Unpaid", ar: "غير مدفوع", tr: "Ödenmemiş" },
+  stillOpen: { de: "offen {v}", en: "{v} open", ar: "المتبقي {v}", tr: "{v} açık" },
   kOverdue: { de: "Überfällig", en: "Overdue", ar: "متأخر", tr: "Gecikmiş" },
   kPaidMonth: { de: "Bezahlt diesen Monat", en: "Paid this month", ar: "مدفوع هذا الشهر", tr: "Bu ay ödenen" },
   kReady: { de: "Bereit zur Abrechnung", en: "Ready to invoice", ar: "جاهزة للفوترة", tr: "Faturalanmaya hazır" },
@@ -71,8 +72,16 @@ const TEXT = defineText({
   newInvoice: { de: "Neue Rechnung", en: "New invoice", ar: "فاتورة جديدة", tr: "Yeni fatura" },
   send: { de: "Senden", en: "Send", ar: "إرسال", tr: "Gönder" },
   remind: { de: "Erinnerung", en: "Reminder", ar: "تذكير", tr: "Hatırlatma" },
+  dun2: { de: "1. Mahnung", en: "1st notice", ar: "الإنذار الأول", tr: "1. ihtar" },
+  dun3: { de: "Letzte Mahnung", en: "Final notice", ar: "الإنذار الأخير", tr: "Son ihtar" },
   markPaid: { de: "Als bezahlt markieren", en: "Mark as paid", ar: "تسجيل كمدفوعة", tr: "Ödendi olarak işaretle" },
   unpay: { de: "Zahlung zurücknehmen", en: "Undo payment", ar: "إلغاء تسجيل الدفع", tr: "Ödemeyi geri al" },
+  cancelInv: { de: "Stornieren", en: "Cancel invoice", ar: "إلغاء الفاتورة", tr: "Faturayı iptal et" },
+  cancelDraftAsk: { de: "Entwurf {n} verwerfen? Er wurde nie versendet; die Nummer bleibt als storniert erhalten.", en: "Discard draft {n}? It was never sent; the number stays on record as cancelled.", ar: "تجاهل المسودة {n}؟ لم تُرسل أبداً، ويبقى رقمها مسجلاً كملغى.", tr: "{n} taslağı atılsın mı? Hiç gönderilmedi; numara iptal olarak kayıtta kalır." },
+  cancelSentAsk: { de: "Rechnung {n} stornieren? Es wird eine Stornorechnung mit eigener Nummer erstellt und an den Kunden gesendet; die Rechnung selbst bleibt unverändert.\n\nGrund (optional, steht auf der Stornorechnung):", en: "Cancel invoice {n}? A cancellation invoice with its own number is issued and sent to the customer; the invoice itself stays unchanged.\n\nReason (optional, printed on the cancellation invoice):", ar: "إلغاء الفاتورة {n}؟ ستُنشأ فاتورة إلغاء برقم خاص وتُرسل للزبون، وتبقى الفاتورة نفسها دون تغيير.\n\nالسبب (اختياري، يُطبع على فاتورة الإلغاء):", tr: "{n} faturası iptal edilsin mi? Kendi numarasıyla bir iptal faturası oluşturulup müşteriye gönderilir; faturanın kendisi değişmez.\n\nNeden (isteğe bağlı, iptal faturasına yazılır):" },
+  cancelledToast: { de: "Storniert.", en: "Cancelled.", ar: "تم الإلغاء.", tr: "İptal edildi." },
+  stornoToast: { de: "Stornorechnung {n} erstellt und an den Kunden gesendet.", en: "Cancellation invoice {n} issued and sent to the customer.", ar: "أُنشئت فاتورة الإلغاء {n} وأُرسلت للزبون.", tr: "{n} iptal faturası oluşturuldu ve müşteriye gönderildi." },
+  stornoPdf: { de: "Stornorechnung {n}", en: "Cancellation invoice {n}", ar: "فاتورة الإلغاء {n}", tr: "İptal faturası {n}" },
   reminders: { de: "{n} Erinnerung(en)", en: "{n} reminder(s)", ar: "التذكيرات: {n}", tr: "{n} hatırlatma" },
   none: { de: "Keine Rechnungen in dieser Ansicht.", en: "No invoices in this view.", ar: "لا توجد فواتير هنا.", tr: "Bu görünümde fatura yok." },
   readyTitle: { de: "BEREIT ZUR ABRECHNUNG", en: "READY TO INVOICE", ar: "جاهزة للفوترة", tr: "FATURALANMAYA HAZIR" },
@@ -186,6 +195,7 @@ function Invoices() {
   const tx = useText(TEXT);
   const st = useText(STATUS_TEXT);
   const toast = useToast();
+  const download = useInvoiceExport();
   const router = useRouter();
   const client = useQueryClient();
   const loc = dateTag(locale);
@@ -291,6 +301,25 @@ function Invoices() {
       },
     });
 
+  const cancelInvoice = (inv: Invoice) => {
+    const sent = inv.status !== "draft";
+    let reason: string | null = "";
+    if (sent) {
+      reason = window.prompt(tx("cancelSentAsk", { n: inv.number }), "");
+      if (reason === null) return;
+    } else if (!window.confirm(tx("cancelDraftAsk", { n: inv.number }))) return;
+    act.mutate({
+      id: inv.id,
+      run: async () => {
+        const answer = await sdk.http.patch<{ invoice?: Invoice } & ApprovalAnswer>(`/api/invoices/${inv.id}`, { status: "cancelled", ...(reason?.trim() ? { reason: reason.trim() } : {}) });
+        void mine.refetch();
+        if (answer.approval) return tx("pendingSent");
+        const storno = answer.invoice?.details?.cancellation;
+        return storno ? tx("stornoToast", { n: storno.number }) : tx("cancelledToast");
+      },
+    });
+  };
+
   const openPdf = (inv: Invoice) => {
     const win = window.open(`/${locale}${ADMIN_PATHS.invoices}/${inv.id}/druck?print=1`, "_blank");
     if (!win) toast(tx("popup"));
@@ -356,12 +385,14 @@ function Invoices() {
     const all = list.data?.invoices ?? [];
     const live = all.filter((inv) => inv.status !== "cancelled");
     const sum = (items: Invoice[]) => items.reduce((n, inv) => n + (Number.parseFloat(inv.totalGross) || 0), 0);
+    // Unpaid and overdue count what is still owed, not the full total of a part-paid invoice.
+    const owed = (items: Invoice[]) => items.reduce((n, inv) => n + (Number.parseFloat(inv.outstanding ?? inv.totalGross) || 0), 0);
     const thisMonth = dayKey(new Date()).slice(0, 7);
     const readyOrders = ready.data?.orders ?? [];
 
     const kpis = [
-      { label: tx("kUnpaid"), value: money(sum(live.filter((inv) => inv.status !== "paid"))), fg: "#252b28" },
-      { label: tx("kOverdue"), value: money(sum(live.filter((inv) => inv.status === "overdue"))), fg: "#b7122b" },
+      { label: tx("kUnpaid"), value: money(owed(live.filter((inv) => inv.status !== "paid"))), fg: "#252b28" },
+      { label: tx("kOverdue"), value: money(owed(live.filter((inv) => inv.status === "overdue"))), fg: "#b7122b" },
       { label: tx("kPaidMonth"), value: money(sum(live.filter((inv) => inv.status === "paid" && inv.paidAt && dayKey(new Date(inv.paidAt)).slice(0, 7) === thisMonth))), fg: "#3f705a" },
       { label: tx("kReady"), value: String(readyOrders.length), fg: "#252b28" },
     ];
@@ -526,8 +557,13 @@ function Invoices() {
                 </button>
                 <span style={{ flex: "0 0 100px", fontSize: 12.5, color: "#4a514d" }}>{formatDate(inv.issueDate, locale)}</span>
                 <span style={{ flex: "0 0 100px", fontSize: 12.5, fontWeight: 550, color: inv.status === "overdue" ? "#b7122b" : "#4a514d" }}>{formatDate(inv.dueDate, locale)}</span>
-                <span style={{ flex: "0 0 100px", textAlign: "end", fontSize: 13, fontWeight: 650, fontVariantNumeric: "tabular-nums" }}>
+                <span style={{ flex: "0 0 100px", textAlign: "end", fontSize: 13, fontWeight: 650, fontVariantNumeric: "tabular-nums", display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 2 }}>
                   <span dir="ltr">{money(inv.totalGross)}</span>
+                  {inv.outstanding !== undefined && Number(inv.outstanding) > 0 && Number(inv.outstanding) < Number(inv.totalGross) ? (
+                    <small style={{ fontSize: 11, fontWeight: 550, color: "#b7122b" }}>
+                      {tx("stillOpen", { v: money(inv.outstanding) })}
+                    </small>
+                  ) : null}
                 </span>
                 <span style={{ flex: "0 0 140px", display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 4 }}>
                   <span style={{ display: "inline-block", padding: "4px 9px", borderRadius: 999, background: bg, color: fg, fontSize: 11, fontWeight: 650, whiteSpace: "nowrap" }}>{statusLabel(inv)}</span>
@@ -544,9 +580,10 @@ function Invoices() {
                       {tx("send")}
                     </button>
                   ) : null}
-                  {canWrite && (inv.status === "sent" || inv.status === "overdue") ? (
+                  {canWrite && (inv.status === "sent" || inv.status === "overdue") && inv.remindersSent < 3 ? (
+                    // The next letter in line: the reminder, then the first, then the final Mahnung.
                     <button type="button" disabled={disabled} onClick={() => remind(inv)} style={rowBtn}>
-                      {tx("remind")}
+                      {tx(inv.remindersSent === 0 ? "remind" : inv.remindersSent === 1 ? "dun2" : "dun3")}
                     </button>
                   ) : null}
                   {canWrite && inv.status !== "paid" && inv.status !== "cancelled" ? (
@@ -557,6 +594,16 @@ function Invoices() {
                   {canWrite && inv.status === "paid" ? (
                     <button type="button" disabled={disabled} onClick={() => pay(inv, false)} style={{ ...rowBtn, border: 0, background: "transparent", color: "#737870" }}>
                       {tx("unpay")}
+                    </button>
+                  ) : null}
+                  {canWrite && inv.status !== "paid" && inv.status !== "cancelled" ? (
+                    <button type="button" disabled={disabled} onClick={() => cancelInvoice(inv)} style={{ ...rowBtn, border: 0, background: "transparent", color: "#b7122b" }}>
+                      {tx("cancelInv")}
+                    </button>
+                  ) : null}
+                  {inv.details?.cancellation ? (
+                    <button type="button" onClick={() => void download(inv, "pdf", "cancellation")} style={rowBtn}>
+                      {tx("stornoPdf", { n: inv.details.cancellation.number })}
                     </button>
                   ) : null}
                 </span>

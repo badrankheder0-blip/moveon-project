@@ -30,7 +30,7 @@ export default async function WhyPage({ params }: { params: { locale: Locale } }
       <Cards eyebrow={c("reasons.eyebrow")} title={c("reasons.title")} items={cardItems(page, "reasons")} numbered />
       <Myths {...mythsOf(page)} />
       <Compare {...compareOf(page)} />
-      <ReviewsBlock eyebrow={c("reviews.eyebrow")} title={c("reviews.title")} items={siteReviews(page, published)} max={3} more={link("reviews.more")} />
+      <ReviewsBlock eyebrow={c("reviews.eyebrow")} title={c("reviews.title")} items={siteReviews(page, published, { selection: true })} max={3} more={link("reviews.more")} selection />
       <ClosingCta cta={ctaOf(page)} />
     </>
   );

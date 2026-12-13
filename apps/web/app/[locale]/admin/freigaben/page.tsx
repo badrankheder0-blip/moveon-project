@@ -116,6 +116,7 @@ const TEXT = defineText({
   result: { de: "Ergebnis", en: "Result", ar: "النتيجة", tr: "Sonuç" },
   m_cash: { de: "Bar", en: "Cash", ar: "نقداً", tr: "Nakit" },
   m_card: { de: "Karte", en: "Card", ar: "بطاقة", tr: "Kart" },
+  m_online: { de: "Online (Stripe)", en: "Online (Stripe)", ar: "عبر الإنترنت (Stripe)", tr: "Çevrimiçi (Stripe)" },
   m_bank_transfer: { de: "Überweisung", en: "Bank transfer", ar: "تحويل بنكي", tr: "Havale" },
 });
 

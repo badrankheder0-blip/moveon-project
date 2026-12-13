@@ -130,6 +130,7 @@
 .mon-site .ac-ntb-t b { font-size: 15px; font-weight: 700; }
 .mon-site .ac-ntb-t > span { font-size: 14px; color: #4a514d; line-height: 1.55; white-space: pre-line; }
 .mon-site .ac-ntb-t a { margin-top: 4px; font-size: 13.5px; font-weight: 700; }
+.mon-site .ac-ntb-t .ac-link-btn { align-self: flex-start; margin-top: 4px; padding: 0; border: 0; background: none; color: var(--m-red); font: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer; }
 .mon-site .ac-x { width: 36px; height: 36px; border: 0; border-radius: 50%; background: transparent; color: #737870; font-size: 20px; line-height: 1; flex: none; }
 .mon-site .ac-x:hover { background: #ffffff; }
 

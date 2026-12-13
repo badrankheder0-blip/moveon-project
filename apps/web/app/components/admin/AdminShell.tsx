@@ -50,6 +50,8 @@ interface AdminCounts {
   newOrders: number;
   unreadInbox: number;
   pendingApprovals?: number;
+  /** Confirmed orders with no date yet. */
+  undatedOrders?: number;
 }
 
 function useAdminCounts(enabled: boolean) {

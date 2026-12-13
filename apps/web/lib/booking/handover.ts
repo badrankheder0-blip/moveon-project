@@ -15,7 +15,9 @@ import {
   DISPOSAL_TYPES,
   customLocation,
   customTaskId,
+  disposalPriceable,
   isBusiness,
+  pendingScope,
   jobsFor,
   scheduleTasks,
   selectedServices,
@@ -96,6 +98,7 @@ const PAY: Record<string, string> = {
   card: "Karte",
   paypal: "PayPal",
   cash: "bar bei Abschluss",
+  online: "Online-Zahlung",
 };
 
 function accessLine(label: string, address: string | undefined, access: Access | undefined): string {
@@ -141,7 +144,7 @@ export function movingNotes(plan: Plan, customName: (room: Plan["moving"]["rooms
   }
 
   if (m.specials.length > 0) {
-    lines.push("Sondergegenstände (nicht im Preis, bitte prüfen):");
+    lines.push("Sondergegenstände (im Preis, Aufwand bitte prüfen):");
     for (const special of m.specials) {
       lines.push(`- ${SPECIAL[special.kind]} × ${special.count}${special.notes.trim() ? ` — ${special.notes.trim()}` : ""}`);
     }
@@ -158,10 +161,11 @@ export function cleaningNotes(plan: Plan, jobId: string): string {
   if (!job) return clip(commonLines(plan));
 
   const lines = ["Buchungsplaner — Reinigung", accessLine("Adresse", job.address?.text, plan.access[job.addressKey])];
-  if (job.details.moveClean) lines.push(`Umzugsreinigung: ${job.details.areaSqm} m² (ohne Fenster)`);
+  const included = job.details.moveClean && Number(job.details.areaSqm) > 0;
+  if (job.details.moveClean) lines.push(`Umzugsreinigung: ${job.details.areaSqm} m² (inkl. Fenster)`);
   if (job.details.windows) {
     lines.push(
-      `Fenster (separat zu bepreisen): ${CLEAN_WINDOWS.filter((key) => job.details.windowCounts[key])
+      `Fenster (${included ? "in der Umzugsreinigung enthalten" : "separat zu bepreisen"}): ${CLEAN_WINDOWS.filter((key) => job.details.windowCounts[key])
         .map((key) => `${job.details.windowCounts[key]} × ${WINDOWS[key]}`)
         .join(", ")}`,
     );
@@ -170,11 +174,29 @@ export function cleaningNotes(plan: Plan, jobId: string): string {
   return clip([...lines, ...commonLines(plan)]);
 }
 
+/**
+ * The notes on a clearance booked at its price: what to take away, written
+ * as the dashboard reads it into the order's fields ("  – große Möbel × 2").
+ */
+export function disposalNotes(plan: Plan, jobId: string): string {
+  const job = jobsFor(plan, "disposal").find((entry) => entry.id === jobId);
+  if (!job) return clip(commonLines(plan));
+
+  const counted = DISPOSAL_TYPES.filter((key) => job.details.counts[key])
+    .map((key) => `${DISPOSAL[key]} × ${job.details.counts[key]}`)
+    .join(", ");
+  const lines = ["Buchungsplaner — Entrümpelung (Pauschalpreis je Stück)", accessLine("Adresse", job.address?.text, plan.access[job.addressKey])];
+  if (counted) lines.push(`  – ${counted}`);
+  if (job.details.notes.trim()) lines.push(`Außerdem: ${job.details.notes.trim()}`);
+
+  return clip([...lines, ...commonLines(plan)]);
+}
+
 function commonLines(plan: Plan): string[] {
   const lines: string[] = [];
 
   if (plan.photoNames.length > 0) {
-    lines.push(`Fotos im Planer ausgewählt (nicht hochgeladen): ${plan.photoNames.length} — bitte beim Kunden anfordern`);
+    lines.push(`Fotos vom Kunden: ${plan.photoNames.length} — unter „Dateien“`);
   }
   if (plan.scheduleNotes.trim()) lines.push(`Terminwunsch: ${plan.scheduleNotes.trim()}`);
   lines.push(`Zahlungswunsch: ${PAY[plan.payMethod]}`);
@@ -307,9 +329,12 @@ export function requestJobs(plan: Plan, catalog: BookingCatalog = null): Request
     });
   }
 
+  // Only what the team still prices: a booked cleaning or clearance is an order.
+  const pendingIds = new Set(pendingScope(plan).map((scope) => scope.id));
+
   for (const job of jobsFor(plan, "cleaning")) {
-    // Area cleaning is booked as an order; only the windows come here.
-    if (!job.details.windows) continue;
+    // Area cleaning and ordinary windows are booked as an order; special glass comes here.
+    if (!job.details.windows || !pendingIds.has(job.id)) continue;
     jobs.push({
       service: "cleaning",
       address: job.address?.text ?? "",
@@ -324,6 +349,7 @@ export function requestJobs(plan: Plan, catalog: BookingCatalog = null): Request
   }
 
   for (const job of jobsFor(plan, "disposal")) {
+    if (disposalPriceable(job.details)) continue;
     jobs.push({
       service: "disposal",
       address: job.address?.text ?? "",

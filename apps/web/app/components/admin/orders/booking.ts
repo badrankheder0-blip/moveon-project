@@ -80,10 +80,11 @@ export const BOOKING_TEXT = defineText({
   f_inventory: { de: "Räume & Gegenstände", en: "Rooms & items", ar: "الغرف والأغراض", tr: "Odalar ve eşyalar" },
   f_areaAssembly: { de: "Brauchen Sie Ab- oder Aufbau?", en: "Do you need any dismantling or assembly?", ar: "هل تحتاج فكاً أو تركيباً؟", tr: "Söküm veya kurulum gerekiyor mu?" },
   f_areaAsm: { de: "Ab- & Aufbau", en: "Dismantling & assembly", ar: "الفك والتركيب", tr: "Söküm ve kurulum" },
-  f_specials: { de: "Sondergegenstände (nicht im Preis)", en: "Special items (not in the price)", ar: "أغراض خاصة (غير مشمولة بالسعر)", tr: "Özel eşyalar (fiyata dahil değil)" },
+  f_specials: { de: "Sondergegenstände (im Preis, Aufwand bitte prüfen)", en: "Special items (in the price, please check the effort)", ar: "أغراض خاصة (مشمولة بالسعر، يرجى التحقق من الجهد)", tr: "Özel eşyalar (fiyata dahil, emeği kontrol edin)" },
   f_office: { de: "Büroinventar", en: "Office items", ar: "أغراض المكتب", tr: "Ofis eşyaları" },
   f_helpers: { de: "Umzugshelfer", en: "Movers", ar: "عدد العمّال", tr: "Taşıyıcı sayısı" },
   f_packing: { de: "Packservice", en: "Packing service", ar: "خدمة التغليف", tr: "Paketleme hizmeti" },
+  f_parkingZone: { de: "Halteverbotszone", en: "No-parking zone", ar: "منطقة منع الوقوف", tr: "Park yasağı bölgesi" },
   f_insurance: { de: "Zusatzversicherung", en: "Additional insurance", ar: "تأمين إضافي", tr: "Ek sigorta" },
   f_vehicle: { de: "Fahrzeug", en: "Vehicle", ar: "السيارة", tr: "Araç" },
   o_van: { de: "Umzugstransporter (7,5 m³)", en: "Moving Van (7.5 m³)", ar: "سيارة نقل (7.5 م³)", tr: "Taşıma minibüsü (7,5 m³)" },
@@ -182,6 +183,8 @@ export interface ParsedNotes {
   billTo: string | null;
   moveClean: boolean;
   windows: Record<string, number>;
+  /** Clearance counts by kind, from a website request's job lines. */
+  disposal: Record<string, number>;
   other: string[];
 }
 
@@ -214,6 +217,14 @@ const WINDOWS_DE: Record<string, string> = {
   "große Glasfläche": "large",
   Dachfenster: "roof",
 };
+/** The planner's words for the clearance kinds (lib/booking/handover.ts). */
+const DISPOSAL_DE: Record<string, string> = {
+  "große Möbel": "largeFurniture",
+  "kleine Möbel": "smallFurniture",
+  "Großgeräte/Elektronik": "largeElectronics",
+  Kleinelektronik: "smallElectronics",
+};
+
 const PAY_DE: Record<string, string> = {
   Überweisung: "bank",
   Karte: "card",
@@ -251,6 +262,7 @@ export function parseNotes(notes: string | null): ParsedNotes {
     billTo: null,
     moveClean: false,
     windows: {},
+    disposal: {},
     other: [],
   };
   if (!notes) return out;
@@ -262,6 +274,29 @@ export function parseNotes(notes: string | null): ParsedNotes {
   for (const [index, line] of lines.entries()) {
     if (index === 0 && out.planner) continue;
     let m: RegExpMatchArray | null;
+
+    // A website request's job lines (an order made from its quote):
+    //   "  – kleine Möbel × 3, Kleinelektronik × 1"  and  "  – (Erdgeschoss, Parken: Einfahrt)"
+    if ((m = line.match(/^\s+– \((.*)\)$/)) && !out.access.service) {
+      out.access.service = parseAccess(m[1] ?? "");
+      out.other.push(line);
+      continue;
+    }
+    if ((m = line.match(/^\s+– (.+ × \d+(?:, .+ × \d+)*)$/))) {
+      let known = false;
+      for (const part of (m[1] ?? "").split(", ")) {
+        const d = part.match(/^(.+) × (\d+)$/);
+        const key = d ? DISPOSAL_DE[d[1] ?? ""] : undefined;
+        if (d && key) {
+          out.disposal[key] = Number(d[2]);
+          known = true;
+        }
+      }
+      if (known) {
+        out.other.push(line);
+        continue;
+      }
+    }
 
     if ((m = line.match(/^(Auszug|Einzug|Adresse): (.*?) \((.*)\)$/))) {
       out.access[m[1] === "Auszug" ? "from" : m[1] === "Einzug" ? "to" : "service"] = parseAccess(m[3] ?? "");
@@ -466,6 +501,7 @@ const STEPS: StepDef[] = [
       { id: "workers.helpers", type: "counter", req: true, label: label("f_helpers") },
       { id: "addons.packing", type: "yesno", label: label("f_packing") },
       { id: "addons.insurance", type: "yesno", label: label("f_insurance") },
+      { id: "addons.parkingZone", type: "yesno", label: label("f_parkingZone") },
       { id: "workers.vehicle", type: "select", label: label("f_vehicle"), opts: (tx) => [["van", tx("o_van")], ["small", tx("o_small")], ["large", tx("o_large")]] },
       { id: "workers.notes", type: "textarea", label: label("f_teamNotes") },
     ],
@@ -542,7 +578,9 @@ const STEPS: StepDef[] = [
         id: "pay.method",
         type: "select",
         label: label("f_pay"),
-        opts: (tx) => [["card", tx("o_card")], ["paypal", tx("o_paypal")], ["bank", tx("o_bank")], ["cash", tx("o_cash")], ["invoice", tx("o_invoice")]],
+        // Card and PayPal are no longer offered; an older order that chose one
+        // still shows it (see below).
+        opts: (tx) => [["bank", tx("o_bank")], ["cash", tx("o_cash")], ["invoice", tx("o_invoice")]],
       },
     ],
   },
@@ -569,12 +607,15 @@ function derived(id: string, o: OrderDetail, n: ParsedNotes, tx: Tx): Value {
     const [k, part] = [m[1]!, m[2]!];
     const a = access(k);
     const isTo = k === "to";
-    if (part === "floor") return a && a.floor === null ? "" : String(isTo ? o.destinationFloor : o.originFloor);
+    const stored = isTo ? o.destinationFloor : o.originFloor;
+    // An order made from a quote has no floor of its own yet: the request's answer.
+    if (part === "floor") return stored == null ? a?.floor ?? "" : a && a.floor === null ? "" : String(stored);
     if (part === "lift") return (isTo ? o.destinationHasElevator : o.originHasElevator) ? "yes" : a?.lift ?? "no";
     return a?.[part as "fit" | "parking" | "notes"] ?? "";
   }
 
   if ((m = id.match(/^cleaning\.windowCounts\.(\w+)$/))) return n.windows[m[1]!] ? String(n.windows[m[1]!]) : "";
+  if ((m = id.match(/^disposal\.counts\.(\w+)$/))) return n.disposal[m[1]!] ? String(n.disposal[m[1]!]) : "";
 
   switch (id) {
     case "customerType":
@@ -620,6 +661,8 @@ function derived(id: string, o: OrderDetail, n: ParsedNotes, tx: Tx): Value {
       return "packingService" in extras ? (extras.packingService ? "yes" : "no") : "";
     case "addons.insurance":
       return "transportInsurance" in extras ? (extras.transportInsurance ? "yes" : "no") : "";
+    case "addons.parkingZone":
+      return "parkingZone" in extras ? (extras.parkingZone ? "yes" : "no") : "";
     case "workers.notes":
       return n.teamNotes ?? "";
     case "cleaning.type":
@@ -918,10 +961,14 @@ export function buildBookingInfo(
           fields.unshift({ kind: "head", label: tx(group) });
         }
 
-        // Make sure a stored window that is not one of the six still shows.
+        // Make sure a stored window that is not one of the six still shows,
+        // and an older order's card or PayPal choice.
         for (const field of fields) {
           if (field.kind === "field" && field.id === "dates.win" && typeof field.value === "string" && field.value && !field.opts.some(([v]) => v === field.value)) {
             field.opts = [...field.opts, [field.value, field.value]];
+          }
+          if (field.kind === "field" && field.id === "pay.method" && (field.value === "card" || field.value === "paypal") && !field.opts.some(([v]) => v === field.value)) {
+            field.opts = [...field.opts, [field.value, tx(field.value === "card" ? "o_card" : "o_paypal")]];
           }
         }
 

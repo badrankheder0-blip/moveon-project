@@ -161,7 +161,8 @@ function CleaningForm({ job }: { job: JobRef<"cleaning"> }) {
             id={`${job.id}-windows`}
             icon="grid"
             title={t("plan.cleaning.windows")}
-            description={t("plan.cleaning.windowsHint")}
+            // The moving clean includes them: counting them helps the team, it costs nothing.
+            description={details.moveClean ? t("plan.cleaning.windowsIncluded") : t("plan.cleaning.windowsHint")}
             checked={details.windows}
             onChange={(windows) => patch({ windows })}
           />

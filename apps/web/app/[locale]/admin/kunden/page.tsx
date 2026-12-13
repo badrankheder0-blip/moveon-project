@@ -1,6 +1,6 @@
 "use client";
 
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
@@ -9,6 +9,7 @@ import { FilterSelect } from "@/app/components/admin/FilterSelect";
 import { ExportButton } from "@/app/components/admin/ExportButton";
 import { formatDate, money } from "@/lib/admin/format";
 import { ADMIN_PATHS } from "@/lib/admin/nav";
+import { downloadFrom } from "@/lib/admin/approvals";
 import { defineText, useText } from "@/lib/admin/text";
 import { useApi } from "@/lib/api";
 import { useI18n } from "@/lib/i18n/provider";
@@ -52,6 +53,12 @@ const TEXT = defineText({
   spent: { de: "Buchungswert", en: "Booked value", ar: "قيمة الحجوزات", tr: "Rezervasyon tutarı" },
   last: { de: "Letzter Auftrag", en: "Last order", ar: "آخر طلب", tr: "Son sipariş" },
   view: { de: "Aufträge ansehen", en: "View orders", ar: "عرض الطلبات", tr: "Siparişleri gör" },
+  gdprExport: { de: "Auskunft", en: "Data export", ar: "تصدير البيانات", tr: "Veri dökümü" },
+  gdprExportTip: { de: "Alle Daten dieser Person als Datei (Art. 15/20 DSGVO)", en: "Everything held about this person, as a file (GDPR Art. 15/20)", ar: "كل البيانات المحفوظة عن هذا الشخص كملف (المادتان 15/20 من GDPR)", tr: "Bu kişiyle ilgili tüm veriler dosya olarak (GDPR md. 15/20)" },
+  gdprErase: { de: "Daten löschen", en: "Erase data", ar: "حذف البيانات", tr: "Verileri sil" },
+  gdprEraseAsk: { de: "Alle personenbezogenen Daten von {email} löschen (Art. 17 DSGVO)? Das kann nicht rückgängig gemacht werden. Rechnungen und Zahlungen bleiben wegen der Aufbewahrungspflicht erhalten, das Konto wird gesperrt.\n\nZur Bestätigung die E-Mail-Adresse eingeben:", en: "Erase all personal data of {email} (GDPR Art. 17)? This cannot be undone. Invoices and payments are kept (retention duty); the account is locked.\n\nType the email address to confirm:", ar: "حذف كل البيانات الشخصية لـ {email} (المادة 17 من GDPR)؟ لا يمكن التراجع. تبقى الفواتير والمدفوعات بسبب واجب الحفظ ويُقفل الحساب.\n\nاكتب البريد الإلكتروني للتأكيد:", tr: "{email} kişisinin tüm kişisel verileri silinsin mi (GDPR md. 17)? Geri alınamaz. Faturalar ve ödemeler saklama yükümlülüğü nedeniyle kalır; hesap kilitlenir.\n\nOnay için e-posta adresini yazın:" },
+  gdprErased: { de: "Gelöscht: {orders} Aufträge, {quotes} Anfragen anonymisiert; {invoices} Rechnungen aufbewahrt.", en: "Erased: {orders} orders, {quotes} requests anonymised; {invoices} invoices kept.", ar: "تم الحذف: {orders} طلبات و{quotes} طلبات عروض أصبحت مجهولة؛ احتُفظ بـ {invoices} فواتير.", tr: "Silindi: {orders} sipariş, {quotes} talep anonimleştirildi; {invoices} fatura saklandı." },
+  gdprFailed: { de: "Nicht möglich: {why}", en: "Not possible: {why}", ar: "غير ممكن: {why}", tr: "Mümkün değil: {why}" },
   add: { de: "Neuer Kunde", en: "New customer", ar: "زبون جديد", tr: "Yeni müşteri" },
   open: { de: "Profil öffnen", en: "Open profile", ar: "فتح الملف الشخصي", tr: "Profili aç" },
   noAccount: { de: "Ohne Konto", en: "No account", ar: "بدون حساب", tr: "Hesapsız" },
@@ -93,9 +100,32 @@ const COLS = {
 };
 
 export default function CustomersPage() {
-  const { sdk, can } = useApi();
+  const { sdk, can, user } = useApi();
   const { locale } = useI18n();
   const tx = useText(TEXT);
+  // This page renders its own shell, so its messages are its own line too.
+  const [notice, setNotice] = useState("");
+  const toast = setNotice;
+  // Exporting or erasing everything about a person is the owner's alone.
+  const owner = user?.role === "super_admin";
+  const cache = useQueryClient();
+
+  async function gdprExport(c: Customer) {
+    const done = await downloadFrom(sdk, `/api/admin/customers/privacy/export?email=${encodeURIComponent(c.email)}`, `DSGVO-Auskunft-${c.email}.json`);
+    if (!done.ok) toast(tx("gdprFailed", { why: String(done.status) }));
+  }
+
+  async function gdprErase(c: Customer) {
+    const typed = window.prompt(tx("gdprEraseAsk", { email: c.email }), "");
+    if (typed === null) return;
+    try {
+      const { erased } = await sdk.http.post<{ erased: { orders: number; quotes: number; invoicesKept: number } }>("/api/admin/customers/privacy/erase", { email: c.email, confirm: typed });
+      toast(tx("gdprErased", { orders: erased.orders, quotes: erased.quotes, invoices: erased.invoicesKept }));
+      void cache.invalidateQueries({ queryKey: ["admin", "customers"] });
+    } catch (error) {
+      toast(tx("gdprFailed", { why: error instanceof Error ? error.message : "" }));
+    }
+  }
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [term, setTerm] = useState("");
@@ -142,6 +172,11 @@ export default function CustomersPage() {
 
   return (
     <AdminShell view="customers">
+      {notice ? (
+        <p role="status" style={{ margin: "0 0 12px", padding: "10px 14px", borderRadius: 8, background: "#f6f7f4", fontSize: 13, color: "#252b28" }}>
+          {notice}
+        </p>
+      ) : null}
       <section style={{ display: "flex", flexDirection: "column", gap: 18 }}>
         <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
           <div>
@@ -252,7 +287,17 @@ export default function CustomersPage() {
                     <span style={{ ...COLS.last, fontSize: 12.5, color: "#737870" }}>
                       {c.lastOrderAt ? formatDate(c.lastOrderAt, locale, { day: "numeric", month: "short", year: "numeric" }) : "—"}
                     </span>
-                    <span style={{ ...COLS.act, display: "flex", justifyContent: "flex-end" }}>
+                    <span style={{ ...COLS.act, ...(owner ? { flex: "0 0 330px" } : {}), display: "flex", gap: 6, justifyContent: "flex-end" }}>
+                      {owner ? (
+                        <>
+                          <button type="button" title={tx("gdprExportTip")} onClick={() => void gdprExport(c)} style={{ minHeight: 34, padding: "0 10px", border: "1px solid #cfd3cb", borderRadius: 6, background: "#ffffff", color: "#252b28", fontSize: 12, fontWeight: 550, whiteSpace: "nowrap" }}>
+                            {tx("gdprExport")}
+                          </button>
+                          <button type="button" onClick={() => void gdprErase(c)} style={{ minHeight: 34, padding: "0 10px", border: 0, borderRadius: 6, background: "transparent", color: "#b7122b", fontSize: 12, fontWeight: 550, whiteSpace: "nowrap" }}>
+                            {tx("gdprErase")}
+                          </button>
+                        </>
+                      ) : null}
                       {mayOpenOrders && c.orders > 0 ? (
                         <button
                           type="button"

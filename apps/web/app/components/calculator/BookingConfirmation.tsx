@@ -10,6 +10,7 @@ import type { CustomerType } from "@mon/client";
 import { AccountTypeFields } from "@/app/components/account/AccountTypeFields";
 import { ApiError, useApi } from "@/lib/api";
 import { useI18n } from "@/lib/i18n/provider";
+import { useSiteSettings } from "@/lib/site/useSiteSettings";
 import { CalcHeader, primaryButton, QuoteSummary } from "./CalcChrome";
 import { joinName, splitName } from "@/lib/name";
 
@@ -58,7 +59,7 @@ interface StoredQuote {
   consumedAt: string | null;
 }
 
-type PaymentMethod = "card" | "paypal" | "bank_transfer" | "cash_on_delivery";
+type PaymentMethod = "bank_transfer" | "cash_on_delivery";
 
 const PAYMENT_METHODS: Array<{
   value: PaymentMethod;
@@ -66,18 +67,7 @@ const PAYMENT_METHODS: Array<{
   hintKey: string;
   icon: ReactNode;
 }> = [
-  {
-    value: "card",
-    labelKey: "calc.confirm.payCard",
-    hintKey: "calc.confirm.payCardHint",
-    icon: <IconCard />,
-  },
-  {
-    value: "paypal",
-    labelKey: "calc.confirm.payPaypal",
-    hintKey: "calc.confirm.payPaypalHint",
-    icon: <IconWallet />,
-  },
+  // Card and PayPal are not offered: payment is by transfer or in cash.
   {
     value: "bank_transfer",
     labelKey: "calc.confirm.payBank",
@@ -96,7 +86,8 @@ const ARRIVAL_TIMES = ["07:00", "08:00", "09:00", "10:00", "12:00", "14:00"];
 
 export function BookingConfirmation() {
   const { sdk, user, signUp } = useApi();
-  const { t, locale } = useI18n();
+  const { t, locale, formatCurrency } = useI18n();
+  const { cancellation } = useSiteSettings();
   const router = useRouter();
   const params = useSearchParams();
 
@@ -115,7 +106,7 @@ export function BookingConfirmation() {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
 
-  const [payment, setPayment] = useState<PaymentMethod>("card");
+  const [payment, setPayment] = useState<PaymentMethod>("bank_transfer");
   const [consent, setConsent] = useState(false);
 
   const [arrivalTime, setArrivalTime] = useState("");
@@ -565,7 +556,9 @@ export function BookingConfirmation() {
                       <ConsentSentence />
                     </span>
                     <span className="text-caption text-text-faint">
-                      {t("calc.confirm.cancellation")}
+                      {t("calc.confirm.cancellation", {
+                        values: { hours: cancellation.freeHours, fee: formatCurrency(Number.parseFloat(cancellation.fee)) },
+                      })}
                     </span>
                   </span>
                 </label>
@@ -746,24 +739,6 @@ function IconEyeOff() {
       <path d="M10.7 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a18 18 0 0 1-2.9 3.9M6.6 6.6A18 18 0 0 0 2 12s3.6 7 10 7a9.8 9.8 0 0 0 5.4-1.6" />
       <path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" />
       <path d="m2 2 20 20" />
-    </svg>
-  );
-}
-
-function IconCard() {
-  return (
-    <svg {...stroke} width="18" height="18" viewBox="0 0 24 24">
-      <rect x="2" y="5" width="20" height="14" rx="2" />
-      <path d="M2 10h20" />
-    </svg>
-  );
-}
-
-function IconWallet() {
-  return (
-    <svg {...stroke} width="18" height="18" viewBox="0 0 24 24">
-      <path d="M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0 0 4h15a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5" />
-      <path d="M17 12h.01" />
     </svg>
   );
 }
