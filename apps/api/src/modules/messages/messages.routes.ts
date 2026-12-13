@@ -14,6 +14,7 @@ import { TRIGGERS, VARIABLES } from "./messages.defaults.js";
 // Registers the "messages" and "message-categories" publishers.
 import { templateValue } from "./messages.publisher.js";
 import { getCategories, getTemplates, runScheduledMessages, sendTestMessage } from "./messages.service.js";
+import { runDunning } from "../invoices/dunning.js";
 
 export { runScheduledMessages, sendForTrigger, sendTemplate } from "./messages.service.js";
 
@@ -133,7 +134,8 @@ messageTemplatesRouter.post(
   "/run-scheduled",
   requirePermission("settings.write"),
   asyncHandler(async (req, res) => {
-    const result = await runScheduledMessages(new Date());
+    const now = new Date();
+    const result = { ...(await runScheduledMessages(now)), dunning: await runDunning(now) };
     await recordAudit({
       actor: { id: req.user!.id, email: req.user!.email },
       action: "message_template.run_scheduled",

@@ -125,7 +125,9 @@ export type RealtimeEvent =
   | "approval.changed"
   | "audit.changed"
   | "zone.changed"
-  | "order.team_offer_decided";
+  | "order.team_offer_decided"
+  /** The team ticked a step, added a photo or took the signature (crew page). */
+  | "order.job_day_updated";
 
 export interface EventEnvelope<T = unknown> {
   event: RealtimeEvent;

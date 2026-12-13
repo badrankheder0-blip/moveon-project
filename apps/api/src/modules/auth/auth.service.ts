@@ -34,6 +34,8 @@ export interface AuthResult {
     role: UserRole;
     locale: string;
     customerType: typeof users.$inferSelect.customerType;
+    /** Whether the address has been proven (confirm link, login code or reset). */
+    emailVerified: boolean;
     /** What the screens may offer: the role's grants, or a member's pages'. */
     permissions: readonly Permission[];
     /** A "Selected pages" member's pages; null when the role decides. */
@@ -359,6 +361,7 @@ async function issueSession(
       role: user.role,
       locale: user.locale,
       customerType: user.customerType,
+      emailVerified: user.emailVerifiedAt !== null,
       permissions: effectivePermissions(user.role, pagePermissions),
       pagePermissions,
     },
@@ -426,6 +429,7 @@ export async function getProfile(userId: string) {
       locale: users.locale,
       customerType: users.customerType,
       pagePermissions: users.pagePermissions,
+      emailVerifiedAt: users.emailVerifiedAt,
     })
     .from(users)
     .where(and(eq(users.id, userId), eq(users.status, "active")))
@@ -437,8 +441,10 @@ export async function getProfile(userId: string) {
   // with, so the dashboard hides exactly what would be refused.
   const pagePermissions = pagesFor(row.role, row.pagePermissions);
 
+  const { emailVerifiedAt, ...rest } = row;
   return {
-    ...row,
+    ...rest,
+    emailVerified: emailVerifiedAt !== null,
     pagePermissions,
     permissions: effectivePermissions(row.role, pagePermissions),
   };

@@ -35,19 +35,42 @@ export function audienceAllows(audience: readonly string[] | null | undefined, e
  * an estimate, and the booking — which always carries the contact email — is
  * where a restricted code is finally enforced.
  */
-export async function assertDiscountAudience(executor: Executor, code: string, email: string | null | undefined): Promise<void> {
+/**
+ * Takes one use of a code for a booking, inside the booking's transaction.
+ *
+ * The quote checked the code when it was priced, but a quote lives for hours:
+ * the code could be switched off, run out or expire in between, and the
+ * counter looked the code up as typed, so "summer10" never counted against
+ * SUMMER10's limit. Everything is checked again here on the row, locked, and
+ * the use is counted under the code's own spelling. Returns that spelling.
+ */
+export async function claimDiscountUse(executor: Executor, code: string, email: string | null | undefined): Promise<string> {
+  const normalized = code.trim().toUpperCase();
   const [row] = await executor
-    .select({ audience: discountCodes.audience })
+    .select()
     .from(discountCodes)
-    .where(eq(discountCodes.code, code.trim().toUpperCase()))
+    .where(eq(discountCodes.code, normalized))
+    .for("update")
     .limit(1);
+  const now = new Date();
 
-  if (row && !audienceAllows(row.audience, email)) {
+  if (!row || !row.isActive) throw AppError.unprocessable("This discount code is not valid.");
+  if (row.validFrom && row.validFrom > now) throw AppError.unprocessable("This discount code is not active yet.");
+  if (row.validUntil && row.validUntil < now) throw AppError.unprocessable("This discount code has expired.");
+  if (row.maxUses !== null && row.usedCount >= row.maxUses) {
+    throw AppError.unprocessable("This discount code has reached its usage limit.");
+  }
+  if (!audienceAllows(row.audience, email)) {
     throw AppError.unprocessable("This discount code is not valid for this email address.");
   }
+
+  await executor
+    .update(discountCodes)
+    .set({ usedCount: sql`${discountCodes.usedCount} + 1` })
+    .where(eq(discountCodes.code, normalized));
+  return normalized;
 }
 
-/** "Valid until 31 Dec" means through the end of that day, office time. */
 export function endOfDay(date: string): Date {
   return new Date(toInstant(toCalendarDate(date), "23:59", env.BUSINESS_TIMEZONE).getTime() + 59_999);
 }

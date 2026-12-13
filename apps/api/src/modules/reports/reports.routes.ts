@@ -7,6 +7,7 @@ import { asyncHandler } from "../../middleware/error-handler.js";
 import { requireAuth } from "../../middleware/require-auth.js";
 import { requirePermission } from "../../middleware/require-permission.js";
 import { validate, validatedQuery } from "../../middleware/validate.js";
+import { STATS_ORDER_LIMIT } from "../admin/stats-limit.js";
 
 const { orders, teams, vehicles } = schema;
 
@@ -88,7 +89,7 @@ async function reportData(days: number, since: Date | null) {
           ),
         )
         .orderBy(desc(orders.createdAt))
-        .limit(10000),
+        .limit(STATS_ORDER_LIMIT + 1),
       db
         .select({ id: teams.id, name: teams.name, area: teams.area })
         .from(teams)
@@ -101,8 +102,11 @@ async function reportData(days: number, since: Date | null) {
         .orderBy(asc(vehicles.sortOrder), asc(vehicles.name)),
     ]);
 
+    const truncated = rows.length > STATS_ORDER_LIMIT;
+    if (truncated) rows.length = STATS_ORDER_LIMIT;
     return {
       orders: rows.map(({ answers, ...row }) => ({ ...row, company: answers?.company?.value?.trim() || null })),
+      truncated,
       teams: teamRows,
       vehicles: vehicleRows,
     };

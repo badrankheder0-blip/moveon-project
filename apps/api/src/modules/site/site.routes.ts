@@ -23,6 +23,7 @@ import { requireAuth } from "../../middleware/require-auth.js";
 import { requireAnyPermission, requirePermission } from "../../middleware/require-permission.js";
 import { validate, validatedParams, validatedQuery } from "../../middleware/validate.js";
 import { recordAudit } from "../audit/audit.service.js";
+import { cancellationPolicy } from "../orders/orders.service.js";
 import { CACHE_TTL_SECONDS, CONTENT_CACHE_PREFIX, SETTINGS_CACHE_KEY, invalidateSiteCache } from "./site-cache.js";
 import { siteEditorRouter } from "./site-editor.routes.js";
 import { previewContent, verifyPreviewToken } from "./site-preview.js";
@@ -92,6 +93,8 @@ siteRouter.get(
         // The old "company.onlyInsideAreas" switch is no longer read — the API
         // refuses such an order whatever a browser does (OUTSIDE_SERVICE_AREA).
         onlyInsideAreas: true,
+        // Settings → Company: the cancellation terms the website quotes.
+        cancellation: await cancellationPolicy(),
       },
     };
 

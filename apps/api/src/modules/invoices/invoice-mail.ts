@@ -15,7 +15,7 @@ import { eq } from "drizzle-orm";
 import { logger } from "../../lib/logger.js";
 import type { CustomerSnapshot, InvoiceRow } from "./invoices.service.js";
 
-const { messageTemplates, messageLog } = schema;
+const { messageTemplates, messageLog, orders } = schema;
 
 /**
  * The invoice and payment-reminder emails.
@@ -30,12 +30,14 @@ const { messageTemplates, messageLog } = schema;
  * instead of sending it.
  */
 
-export type InvoiceMailKind = "invoice" | "reminder";
+export type InvoiceMailKind = "invoice" | "reminder" | "cancellation" | "dunning";
 
 /** The Customer messages template each email takes its wording from. */
 const TEMPLATE_KEYS: Record<InvoiceMailKind, string[]> = {
   invoice: ["invoice_sent"],
   reminder: ["payment_reminder"],
+  cancellation: ["invoice_cancelled"],
+  dunning: ["dunning_notice"],
 };
 
 let transport: MailTransport | null = null;
@@ -65,6 +67,42 @@ function invoiceTransport(): MailTransport {
 type Copy = { subject: string; body: string };
 
 const DEFAULTS: Record<InvoiceMailKind, Record<Locale, Copy>> = {
+  dunning: {
+    de: {
+      subject: "{stageName} – Rechnung {invoice}",
+      body: "Hallo {name},\n\ntrotz unserer Zahlungserinnerung ist der Betrag aus unserer Rechnung {invoice} (fällig am {due}) bei uns noch nicht eingegangen.\nBitte überweisen Sie den offenen Betrag von {totalDue} innerhalb von 7 Tagen.\n\nSollte sich Ihre Zahlung mit diesem Schreiben überschnitten haben, betrachten Sie es bitte als gegenstandslos.\n\nViele Grüße\n{company}",
+    },
+    en: {
+      subject: "{stageName} – invoice {invoice}",
+      body: "Hello {name},\n\ndespite our payment reminder we have not yet received the amount of invoice {invoice} (due on {due}).\nPlease transfer the outstanding {totalDue} within 7 days.\n\nIf your payment has crossed with this letter, please disregard it.\n\nKind regards\n{company}",
+    },
+    ar: {
+      subject: "{stageName} – الفاتورة {invoice}",
+      body: "مرحباً {name}،\n\nرغم تذكيرنا بالدفع لم يصلنا بعد مبلغ الفاتورة {invoice} (المستحقة في {due}).\nنرجو تحويل المبلغ المتبقي {totalDue} خلال 7 أيام.\n\nإذا تزامن دفعك مع هذه الرسالة فيرجى تجاهلها.\n\nمع التحية\n{company}",
+    },
+    tr: {
+      subject: "{stageName} – fatura {invoice}",
+      body: "Merhaba {name},\n\nödeme hatırlatmamıza rağmen {invoice} numaralı faturanın tutarı (son ödeme {due}) henüz bize ulaşmadı.\nLütfen kalan {totalDue} tutarını 7 gün içinde havale edin.\n\nÖdemeniz bu yazıyla kesiştiyse lütfen dikkate almayın.\n\nSaygılarımızla\n{company}",
+    },
+  },
+  cancellation: {
+    de: {
+      subject: "Stornorechnung {invoice} zu Rechnung {cancels} – {company}",
+      body: "Hallo {name},\n\nanbei erhalten Sie die Stornorechnung {invoice}. Sie hebt unsere Rechnung {cancels} vollständig auf; Sie müssen nichts bezahlen. Einen bereits gezahlten Betrag erstatten wir Ihnen.\n\nViele Grüße\n{company}",
+    },
+    en: {
+      subject: "Cancellation invoice {invoice} for invoice {cancels} – {company}",
+      body: "Hello {name},\n\nplease find attached cancellation invoice {invoice}. It fully reverses our invoice {cancels}; you do not need to pay anything. Any amount already paid will be refunded.\n\nKind regards\n{company}",
+    },
+    ar: {
+      subject: "فاتورة إلغاء {invoice} للفاتورة {cancels} – {company}",
+      body: "مرحباً {name}،\n\nمرفق فاتورة الإلغاء {invoice}، وهي تلغي فاتورتنا {cancels} بالكامل؛ لا يتوجب عليك دفع شيء. وسنعيد لك أي مبلغ دفعته مسبقاً.\n\nمع التحية\n{company}",
+    },
+    tr: {
+      subject: "{cancels} faturası için iptal faturası {invoice} – {company}",
+      body: "Merhaba {name},\n\n{invoice} numaralı iptal faturası ektedir. {cancels} numaralı faturamızı tamamen iptal eder; herhangi bir ödeme yapmanız gerekmez. Ödenmiş bir tutar varsa iade edilecektir.\n\nSaygılarımızla\n{company}",
+    },
+  },
   invoice: {
     de: {
       subject: "Ihre Rechnung {invoice} von {company}",
@@ -103,11 +141,11 @@ const DEFAULTS: Record<InvoiceMailKind, Record<Locale, Copy>> = {
   },
 };
 
-const FACTS: Record<Locale, { number: string; date: string; due: string; amount: string; iban: string; purpose: string; paid: string; button: string; vat: string }> = {
-  de: { number: "Rechnungsnummer", date: "Rechnungsdatum", due: "Fällig am", amount: "Rechnungsbetrag", iban: "IBAN", purpose: "Verwendungszweck", paid: "Bezahlt am", button: "Auftrag ansehen", vat: "inkl. {rate} % USt." },
-  en: { number: "Invoice number", date: "Invoice date", due: "Due on", amount: "Amount", iban: "IBAN", purpose: "Payment reference", paid: "Paid on", button: "View your order", vat: "incl. {rate}% VAT" },
-  ar: { number: "رقم الفاتورة", date: "تاريخ الفاتورة", due: "تاريخ الاستحقاق", amount: "المبلغ", iban: "IBAN", purpose: "مرجع التحويل", paid: "دُفعت في", button: "عرض طلبك", vat: "شامل ضريبة القيمة المضافة {rate}%" },
-  tr: { number: "Fatura numarası", date: "Fatura tarihi", due: "Son ödeme", amount: "Tutar", iban: "IBAN", purpose: "Ödeme açıklaması", paid: "Ödeme tarihi", button: "Siparişinizi görüntüleyin", vat: "%{rate} KDV dahil" },
+const FACTS: Record<Locale, { number: string; date: string; due: string; amount: string; iban: string; purpose: string; paid: string; button: string; vat: string; paidSoFar: string; open: string }> = {
+  de: { number: "Rechnungsnummer", date: "Rechnungsdatum", due: "Fällig am", amount: "Rechnungsbetrag", iban: "IBAN", purpose: "Verwendungszweck", paid: "Bezahlt am", button: "Auftrag ansehen", vat: "inkl. {rate} % USt.", paidSoFar: "Bereits bezahlt", open: "Noch zu zahlen" },
+  en: { number: "Invoice number", date: "Invoice date", due: "Due on", amount: "Amount", iban: "IBAN", purpose: "Payment reference", paid: "Paid on", button: "View your order", vat: "incl. {rate}% VAT", paidSoFar: "Already paid", open: "Still to pay" },
+  ar: { number: "رقم الفاتورة", date: "تاريخ الفاتورة", due: "تاريخ الاستحقاق", amount: "المبلغ", iban: "IBAN", purpose: "مرجع التحويل", paid: "دُفعت في", button: "عرض طلبك", vat: "شامل ضريبة القيمة المضافة {rate}%", paidSoFar: "المدفوع مسبقاً", open: "المتبقي للدفع" },
+  tr: { number: "Fatura numarası", date: "Fatura tarihi", due: "Son ödeme", amount: "Tutar", iban: "IBAN", purpose: "Ödeme açıklaması", paid: "Ödeme tarihi", button: "Siparişinizi görüntüleyin", vat: "%{rate} KDV dahil", paidSoFar: "Ödenen", open: "Kalan" },
 };
 
 const euro = (value: string | number) =>
@@ -151,26 +189,63 @@ export interface InvoiceMailResult {
  * Customer messages log. Throws when the transport fails, so the caller does
  * not mark an invoice as sent that never left.
  */
-export async function sendInvoiceMail(kind: InvoiceMailKind, invoice: InvoiceRow, orderLocale: string, attachments: readonly MailAttachment[] = []): Promise<InvoiceMailResult> {
+/** A dunning letter's stage (2: first Mahnung, 3: final Mahnung) and the fees it adds. */
+export interface DunningMail {
+  stage: 2 | 3;
+  /** This letter's fee. */
+  fee: string;
+  /** Every dunning fee so far, this one included. */
+  fees: string;
+}
+
+const STAGE_NAME: Record<Locale, Record<2 | 3, string>> = {
+  de: { 2: "1. Mahnung", 3: "2. und letzte Mahnung" },
+  en: { 2: "First dunning notice", 3: "Second and final dunning notice" },
+  ar: { 2: "الإنذار الأول بالدفع", 3: "الإنذار الثاني والأخير بالدفع" },
+  tr: { 2: "1. ihtarname", 3: "2. ve son ihtarname" },
+};
+
+const DUNNING_FACTS: Record<Locale, { fee: string; totalDue: string }> = {
+  de: { fee: "Mahngebühr", totalDue: "Jetzt zu zahlen" },
+  en: { fee: "Dunning fee", totalDue: "Now due" },
+  ar: { fee: "رسوم الإنذار", totalDue: "المطلوب الآن" },
+  tr: { fee: "İhtar ücreti", totalDue: "Şimdi ödenecek" },
+};
+
+export async function sendInvoiceMail(kind: InvoiceMailKind, invoice: InvoiceRow, orderLocale: string, attachments: readonly MailAttachment[] = [], dunning?: DunningMail): Promise<InvoiceMailResult> {
   const customer = invoice.customer as CustomerSnapshot;
   const to = customer.email?.trim();
   if (!to) throw new Error("The invoice has no customer email address.");
 
   const locale = toLocale(orderLocale);
   const seller = invoice.seller;
+  // What the customer already paid on the order (the deposit, say), so the
+  // mail does not ask for the whole total again.
+  const [order] = invoice.orderId
+    ? await db.select({ paidAmount: orders.paidAmount }).from(orders).where(eq(orders.id, invoice.orderId)).limit(1)
+    : [];
+  const totalC = Math.round(Number(invoice.totalGross) * 100);
+  const paidC = Math.min(Math.max(Math.round(Number(order?.paidAmount ?? 0) * 100), 0), totalC);
+  const partly = paidC > 0 && paidC < totalC;
+  const openAmount = ((totalC - paidC) / 100).toFixed(2);
   const company = seller.name ?? "m.on";
   const values: Record<string, string> = {
     name: customer.name.split(/\s+/)[0] ?? customer.name,
     fullName: customer.name,
     ref: customer.reference ?? "",
     invoice: invoice.number,
-    total: euro(invoice.totalGross),
+    // A reminder asks for what is still open; the invoice names its total.
+    total: euro(kind === "reminder" && partly ? openAmount : invoice.totalGross),
+    open: euro(openAmount),
     due: dayDe(invoice.dueDate),
     date: dayDe(invoice.issueDate),
     iban: seller.iban ?? "",
     company,
     // The customer's account, where Customer messages links too.
     link: `${env.WEB_ORIGIN.replace(/\/+$/, "")}/${locale}/konto/auftraege/${invoice.orderId}`,
+    cancels: invoice.details?.cancels ?? "",
+    stageName: dunning ? STAGE_NAME[locale][dunning.stage] : "",
+    totalDue: euro(((totalC - paidC) / 100 + Number(dunning?.fees ?? 0)).toFixed(2)),
   };
 
   const own = await officeWording(kind);
@@ -179,11 +254,19 @@ export async function sendInvoiceMail(kind: InvoiceMailKind, invoice: InvoiceRow
   const body = fill(own?.body[locale] || own?.body.de || fallback.body, values);
 
   const facts = FACTS[locale];
-  const rows: [string, string][] = [
+  const rows: [string, string][] = kind === "cancellation" ? [
+    [facts.number, invoice.number],
+    [facts.date, dayDe(invoice.issueDate)],
+    [facts.amount, `${euro(invoice.totalGross)} (${fill(facts.vat, { rate: String(Number(invoice.vatRate)) })})`],
+  ] : [
     [facts.number, invoice.number],
     [facts.date, dayDe(invoice.issueDate)],
     [facts.due, dayDe(invoice.dueDate)],
     [facts.amount, `${euro(invoice.totalGross)} (${fill(facts.vat, { rate: String(Number(invoice.vatRate)) })})`],
+    ...(partly ? ([[facts.paidSoFar, euro(paidC / 100)], [facts.open, euro(openAmount)]] as [string, string][]) : []),
+    ...(dunning && Number(dunning.fees) > 0
+      ? ([[DUNNING_FACTS[locale].fee, euro(dunning.fees)], [DUNNING_FACTS[locale].totalDue, values.totalDue!]] as [string, string][])
+      : []),
     ...(seller.iban ? ([[facts.iban, seller.iban], [facts.purpose, invoice.number]] as [string, string][]) : []),
   ];
 

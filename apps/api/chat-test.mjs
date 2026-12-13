@@ -1,3 +1,4 @@
+import { assertDisposable } from "./qa/guard.mjs";
 /**
  * Assistant check across all four languages.
  *
@@ -5,6 +6,7 @@
  * the terminal's encoding on the way to the server.
  */
 const BASE = "http://localhost:4000";
+await assertDisposable(BASE);
 
 // The API rate-limits the assistant to 12 requests a minute, so the test
 // paces itself rather than tripping its own defence.

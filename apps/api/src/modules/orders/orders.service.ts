@@ -2,6 +2,8 @@ import { env } from "@mon/config";
 import {
   addDays,
   bookingCancellationTerms,
+  DEFAULT_CANCELLATION_POLICY,
+  type CancellationPolicy,
   requiresSecondDay,
   toCalendarDate,
   toInstant,
@@ -15,10 +17,9 @@ import { assertBookingAccountType } from "../../lib/booking-account.js";
 import { setTeamOffer } from "../crew/team-offers.js";
 import { recordAudit, type AuditActor } from "../audit/audit.service.js";
 import { assertDaysOpen } from "../availability/availability.service.js";
-import { assertDiscountAudience } from "../discounts/discounts.service.js";
+import { claimDiscountUse } from "../discounts/discounts.service.js";
 import {
   consumeQuote,
-  incrementDiscountUse,
   loadUsableQuote,
   reviewReasonsFor,
 } from "../quotes/quotes.service.js";
@@ -146,11 +147,11 @@ export async function createOrder(
 
     assertLeadTimeRespected(scheduledDate, input.scheduledTime);
 
-    // A code the office limited to specific customers: the estimate may have
-    // been made before signing in, the booking always carries the email.
-    if (quoteInput.discountCode) {
-      await assertDiscountAudience(tx, quoteInput.discountCode, input.contactEmail);
-    }
+    // The code is checked again and its use taken here, with the booking: the
+    // quote may be hours old, made before signing in, or typed in lower case.
+    const discountCode = quoteInput.discountCode
+      ? await claimDiscountUse(tx, quoteInput.discountCode, input.contactEmail)
+      : null;
 
     const reference = await nextReference(tx);
     const autoConfirm = quote.breakdown.lines.length > 0 && reviewReasonsFor(quoteInput, quote.breakdown).length === 0;
@@ -198,7 +199,7 @@ export async function createOrder(
         vatAmount: quote.vatAmount,
         totalGross: quote.totalGross,
         depositAmount: quote.depositAmount,
-        discountCode: quoteInput.discountCode ?? null,
+        discountCode,
         priceBreakdown: quote.breakdown,
 
         notes: input.notes?.trim() ?? null,
@@ -216,9 +217,6 @@ export async function createOrder(
     if (team) await setTeamOffer(tx, created.id, team, pickupZone?.name ?? null);
     if (autoConfirm) await queueOrderQuote(tx, created);
 
-    if (quoteInput.discountCode) {
-      await incrementDiscountUse(tx, quoteInput.discountCode);
-    }
 
     await recordAudit(
       {
@@ -257,7 +255,12 @@ export async function createOrder(
 export async function changeStatus(
   orderId: string,
   nextStatus: OrderStatus,
-  context: RequestContext & { reason?: string | undefined; customerCancellation?: { acceptedFee?: string | undefined } },
+  context: RequestContext & {
+    reason?: string | undefined;
+    customerCancellation?: { acceptedFee?: string | undefined };
+    /** Staff cancelling for the customer: the fee to charge, or "policy" for the terms. */
+    staffFee?: string | undefined;
+  },
 ) {
   return db.transaction(async (tx) => {
     const [order] = await tx
@@ -283,7 +286,10 @@ export async function changeStatus(
     if (nextStatus === "completed") patch.completedAt = now;
 
     if (nextStatus === "cancelled") {
-      const fee = context.customerCancellation ? customerCancellationFee(order, now) : "0.00";
+      const policy = await cancellationPolicy(tx);
+      const fee = context.customerCancellation
+        ? customerCancellationFee(order, now, policy)
+        : staffCancellationFee(order, now, policy, context.staffFee);
       if (context.customerCancellation && (context.customerCancellation.acceptedFee ?? "0.00") !== fee) {
         throw AppError.conflict("CANCELLATION_FEE_CHANGED", "Confirm the current cancellation fee before cancelling.", { fee });
       }
@@ -598,15 +604,51 @@ function assertLeadTimeRespected(date: CalendarDate, time: string): void {
   }
 }
 
-export function previewCustomerCancellation(order: typeof orders.$inferSelect) {
+export async function previewCustomerCancellation(order: typeof orders.$inferSelect) {
   assertTransition(order.status, "cancelled");
-  return { fee: customerCancellationFee(order, new Date()) };
+  const policy = await cancellationPolicy();
+  return { fee: customerCancellationFee(order, new Date(), policy), freeHours: policy.freeHours, policyFee: policy.fee };
 }
 
-function customerCancellationFee(order: typeof orders.$inferSelect, now: Date): string {
-  const terms = bookingCancellationTerms(order.scheduledDate, order.scheduledTime, env.BUSINESS_TIMEZONE, now);
+/**
+ * The office's cancellation terms, from Settings (company.cancellationFreeHours,
+ * company.cancellationFee), else 48 hours and 50 €. They used to be fixed in
+ * the code, so changing them meant a release.
+ */
+export async function cancellationPolicy(reader: Pick<typeof db, "select"> = db): Promise<CancellationPolicy> {
+  const rows = await reader
+    .select({ key: schema.siteSettings.key, value: schema.siteSettings.value })
+    .from(schema.siteSettings)
+    .where(inArray(schema.siteSettings.key, ["company.cancellationFreeHours", "company.cancellationFee"]));
+  const value = (key: string) => rows.find((row) => row.key === key)?.value.trim() ?? "";
+  const hours = Number.parseInt(value("company.cancellationFreeHours"), 10);
+  const fee = Number.parseFloat(value("company.cancellationFee").replace(",", "."));
+  return {
+    freeHours: Number.isFinite(hours) && hours >= 0 && hours <= 24 * 60 ? hours : DEFAULT_CANCELLATION_POLICY.freeHours,
+    fee: Number.isFinite(fee) && fee >= 0 && fee <= 100_000 ? fee.toFixed(2) : DEFAULT_CANCELLATION_POLICY.fee,
+  };
+}
+
+function customerCancellationFee(order: typeof orders.$inferSelect, now: Date, policy: CancellationPolicy): string {
+  const terms = bookingCancellationTerms(order.scheduledDate, order.scheduledTime, env.BUSINESS_TIMEZONE, now, policy);
   if (terms.started) {
     throw AppError.conflict("CANCELLATION_WINDOW_CLOSED", "The appointment has already started.");
   }
   return terms.fee;
+}
+
+/**
+ * The fee when the office cancels: none unless they charge one, "policy" for
+ * what the customer's own cancellation would cost now, or an amount, never
+ * more than the order itself.
+ */
+function staffCancellationFee(order: typeof orders.$inferSelect, now: Date, policy: CancellationPolicy, asked: string | undefined): string {
+  if (!asked) return "0.00";
+  const fee = asked === "policy"
+    ? bookingCancellationTerms(order.scheduledDate, order.scheduledTime, env.BUSINESS_TIMEZONE, now, policy).fee
+    : Number.parseFloat(asked).toFixed(2);
+  if (Number.parseFloat(fee) > Number.parseFloat(order.totalGross)) {
+    throw AppError.unprocessable("The cancellation fee cannot be more than the order total.");
+  }
+  return fee;
 }

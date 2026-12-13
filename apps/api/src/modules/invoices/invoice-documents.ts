@@ -25,25 +25,36 @@ function facts({ invoice, orderReference }: InvoiceDocumentInput) {
   const sellerName = seller.name || "m.on";
   const reference = orderReference ?? customer.reference ?? "";
   const detailed = invoice.lines.some((line) => typeof line.qty === "number" && typeof line.unitNet === "number");
-  const meta: [string, string][] = [
-    ["Rechnungsnr.", invoice.number],
-    ["Rechnungsdatum", dayDe(invoice.issueDate)],
-    ["Leistungsdatum", dates.length ? dates.map(dayDe).join(" – ") : "entspricht Rechnungsdatum"],
-    ...(reference ? ([["Auftrag", reference]] as [string, string][]) : []),
-    ["Fällig am", dayDe(invoice.dueDate)],
-  ];
+  // A cancellation invoice (Stornorechnung) is shaped as an invoice with
+  // `details.cancels`: same layout, its own number and no payment due.
+  const storno = Boolean(details.cancels);
+  const meta: [string, string][] = storno
+    ? [
+        ["Storno-Nr.", invoice.number],
+        ["Datum", dayDe(invoice.issueDate)],
+        ["Zur Rechnung", details.cancels ?? ""],
+        ["Leistungsdatum", dates.length ? dates.map(dayDe).join(" – ") : "wie Rechnung"],
+        ...(reference ? ([["Auftrag", reference]] as [string, string][]) : []),
+      ]
+    : [
+        ["Rechnungsnr.", invoice.number],
+        ["Rechnungsdatum", dayDe(invoice.issueDate)],
+        ["Leistungsdatum", dates.length ? dates.map(dayDe).join(" – ") : "entspricht Rechnungsdatum"],
+        ...(reference ? ([["Auftrag", reference]] as [string, string][]) : []),
+        ["Fällig am", dayDe(invoice.dueDate)],
+      ];
   const service: [string, string][] = [
     ...(details.services?.length ? ([["Leistungen", details.services.join(", ")]] as [string, string][]) : []),
     ...(details.fromAddress ? ([[details.toAddress ? "Von" : "Leistungsort", details.fromAddress]] as [string, string][]) : []),
     ...(details.toAddress ? ([["Nach", details.toAddress]] as [string, string][]) : []),
   ];
-  return { customer, seller, details, rate, rateText, sellerName, detailed, meta, service };
+  return { customer, seller, details, rate, rateText, sellerName, detailed, meta, service, storno };
 }
 
 export function renderInvoicePdf(input: InvoiceDocumentInput): Promise<Buffer> {
   const { invoice } = input;
-  const { customer, seller, details, rateText, sellerName, detailed, meta, service } = facts(input);
-  const { doc, done } = startPdf({ info: { Title: `Rechnung ${invoice.number}`, Author: sellerName } });
+  const { customer, seller, details, rateText, sellerName, detailed, meta, service, storno } = facts(input);
+  const { doc, done } = startPdf({ info: { Title: `${storno ? "Stornorechnung" : "Rechnung"} ${invoice.number}`, Author: sellerName } });
 
   const left = 50;
   const right = doc.page.width - 50;
@@ -60,7 +71,7 @@ export function renderInvoicePdf(input: InvoiceDocumentInput): Promise<Buffer> {
   };
 
   doc.font("B").fontSize(20).fillColor(red).text(sellerName, left, 50, { width: width / 2 });
-  doc.font("B").fontSize(22).fillColor(ink).text("Rechnung", left, 48, { width, align: "right" });
+  doc.font("B").fontSize(22).fillColor(ink).text(storno ? "Stornorechnung" : "Rechnung", left, 48, { width, align: "right" });
   doc.font("R").fontSize(10).fillColor(muted).text(invoice.number, left, doc.y, { width, align: "right" });
   if (invoice.status === "cancelled") doc.font("B").fontSize(11).fillColor(red).text("STORNIERT", left, doc.y + 2, { width, align: "right" });
   const ruleY = Math.max(doc.y + 8, 98);
@@ -157,7 +168,7 @@ export function renderInvoicePdf(input: InvoiceDocumentInput): Promise<Buffer> {
   const sums: [string, string, boolean][] = [
     ["Nettobetrag", euroDe(invoice.netAmount), false],
     [`Umsatzsteuer ${rateText}`, euroDe(invoice.vatAmount), false],
-    ["Rechnungsbetrag", euroDe(invoice.totalGross), true],
+    [storno ? "Stornobetrag" : "Rechnungsbetrag", euroDe(invoice.totalGross), true],
   ];
   for (const [label, value, strong] of sums) {
     const y = doc.y;
@@ -176,8 +187,18 @@ export function renderInvoicePdf(input: InvoiceDocumentInput): Promise<Buffer> {
   ensure(90);
   doc.moveDown(0.8);
   doc.font("R").fontSize(10).fillColor(ink);
-  if (invoice.status === "cancelled") {
-    doc.text("Diese Rechnung wurde storniert und ist nicht zu bezahlen.", left, doc.y, { width });
+  if (storno) {
+    doc.text(`Diese Stornorechnung hebt die Rechnung ${details.cancels} vollständig auf. Ein bereits gezahlter Betrag wird erstattet.`, left, doc.y, { width });
+    if (details.cancelReason) doc.moveDown(0.3).text(`Grund: ${details.cancelReason}`, left, doc.y, { width });
+  } else if (invoice.status === "cancelled") {
+    doc.text(
+      details.cancellation
+        ? `Diese Rechnung wurde durch die Stornorechnung ${details.cancellation.number} vom ${dayDe(details.cancellation.issueDate)} aufgehoben und ist nicht zu bezahlen.`
+        : "Diese Rechnung wurde storniert und ist nicht zu bezahlen.",
+      left,
+      doc.y,
+      { width },
+    );
   } else if (invoice.paidAt) {
     doc.text(`Betrag dankend erhalten am ${instantDe(invoice.paidAt)}.`, left, doc.y, { width });
   } else {
@@ -199,8 +220,10 @@ export function renderInvoicePdf(input: InvoiceDocumentInput): Promise<Buffer> {
       }
     }
   }
-  doc.moveDown(0.8);
-  doc.font("R").fontSize(10).fillColor(ink).text("Vielen Dank für Ihren Auftrag.", left, doc.y, { width });
+  if (!storno) {
+    doc.moveDown(0.8);
+    doc.font("R").fontSize(10).fillColor(ink).text("Vielen Dank für Ihren Auftrag.", left, doc.y, { width });
+  }
 
   const footer = [
     [sellerName, ...addressLines(seller.address), seller.managingDirector ? `Geschäftsführung: ${seller.managingDirector}` : ""],

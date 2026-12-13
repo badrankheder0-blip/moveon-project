@@ -1,3 +1,4 @@
+import { assertDisposable } from "./qa/guard.mjs";
 /**
  * Creates a demo customer with a few orders, so the dashboard can be seen in a
  * realistic state rather than empty.
@@ -6,6 +7,7 @@
  * local development only.
  */
 const BASE = "http://localhost:4000";
+await assertDisposable(BASE);
 
 async function api(path, { method = "GET", body, token } = {}) {
   const res = await fetch(`${BASE}${path}`, {

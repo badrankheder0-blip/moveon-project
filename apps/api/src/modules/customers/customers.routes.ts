@@ -14,6 +14,7 @@ import { joinName, splitName } from "../../lib/names.js";
 import { diffFields, recordAudit } from "../audit/audit.service.js";
 import { revokeAllSessions } from "../auth/auth.service.js";
 import { companyNameSchema, profileAddressSchema, taxNumberSchema } from "../users/profile-fields.js";
+import { eraseCustomer, exportCustomerData } from "./privacy.js";
 
 const { orders, users } = schema;
 
@@ -390,5 +391,43 @@ customersRouter.patch(
     });
 
     res.json(presentAccount(updated));
+  }),
+);
+
+// ── GDPR: access, portability, erasure (see privacy.ts) ─────────────────
+
+const privacyEmail = z.object({ email: z.string().trim().toLowerCase().email().max(254) });
+
+/** Only the owner: an export carries everything about a person, an erasure cannot be undone. */
+function assertOwner(role: string | undefined) {
+  if (role !== "super_admin") throw AppError.forbidden("Only the owner can export or erase a customer's data.");
+}
+
+customersRouter.get(
+  "/privacy/export",
+  validate({ query: privacyEmail }),
+  asyncHandler(async (req, res) => {
+    assertOwner(req.user?.role);
+    const { email } = validatedQuery<z.infer<typeof privacyEmail>>(req);
+    const document = await exportCustomerData(email, { id: req.user!.id, email: req.user!.email });
+    res
+      .set({
+        "Content-Type": "application/json; charset=utf-8",
+        "Content-Disposition": `attachment; filename="DSGVO-Auskunft-${new Date().toISOString().slice(0, 10)}.json"`,
+        "Cache-Control": "no-store",
+      })
+      .send(JSON.stringify(document, null, 2));
+  }),
+);
+
+customersRouter.post(
+  "/privacy/erase",
+  validate({ body: privacyEmail.extend({ confirm: z.string().trim().toLowerCase() }) }),
+  asyncHandler(async (req, res) => {
+    assertOwner(req.user?.role);
+    const { email, confirm } = req.body as { email: string; confirm: string };
+    // Typed again by hand: an erasure cannot be taken back.
+    if (confirm !== email) throw AppError.unprocessable("Type the customer's email address to confirm.");
+    res.json({ erased: await eraseCustomer(email, { id: req.user!.id, email: req.user!.email }) });
   }),
 );

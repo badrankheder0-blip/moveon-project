@@ -2,6 +2,7 @@ import { logger } from "../lib/logger.js";
 import { redis } from "../lib/redis.js";
 import { runScheduledMessages } from "../modules/messages/messages.service.js";
 import { retryOrderQuotes } from "../modules/orders/order-quote.js";
+import { runDunning } from "../modules/invoices/dunning.js";
 
 /**
  * The clock behind Customer messages: every enabled message on the
@@ -33,6 +34,9 @@ async function tick(): Promise<void> {
       logger.info(run, "Scheduled customer messages sent");
     }
     await retryOrderQuotes(now);
+    // The first and final Mahnung, after the payment reminder above.
+    const dunned = await runDunning(now);
+    if (dunned) logger.info({ dunned }, "Dunning letters sent");
   } catch (error) {
     logger.error({ err: error }, "Scheduled customer messages failed");
   }

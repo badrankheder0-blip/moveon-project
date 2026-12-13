@@ -1,7 +1,13 @@
 import { Router, type Request } from "express";
 import { z } from "zod";
 
+import { db, schema } from "@mon/db";
+import { and, count, eq } from "drizzle-orm";
+
 import { AppError } from "../../lib/errors.js";
+import { assertPhotoRoom, customerPhoto, receiveCustomerPhoto } from "../../lib/customer-photos.js";
+import { uploadRateLimit } from "../../middleware/rate-limit.js";
+import { recordAudit } from "../audit/audit.service.js";
 import { asyncHandler } from "../../middleware/error-handler.js";
 import { requireAuth } from "../../middleware/require-auth.js";
 import { hasPermission, requirePermission } from "../../middleware/require-permission.js";
@@ -281,6 +287,9 @@ for (const decision of ["approve", "decline"] as const) {
         });
       }
 
+      // The customer asked; they are told the answer either way.
+      await sendOrderStageMail(order, decision === "approve" ? "rescheduled" : "date_declined");
+
       res.json(await ordersAdmin.orderDetail(order, true));
     }),
   );
@@ -320,6 +329,40 @@ ordersRouter.patch(
   }),
 );
 
+/**
+ * The customer adds a photo to their own booking (the planner sends the ones
+ * chosen there right after booking). It joins the order's files, where the
+ * office and the team see it.
+ */
+ordersRouter.post(
+  "/:id/photos",
+  uploadRateLimit,
+  validate({ params: idParam }),
+  receiveCustomerPhoto,
+  asyncHandler(async (req, res) => {
+    const order = await ordersService.getOrderById(validatedParams<{ id: string }>(req).id);
+    if (order.userId !== req.user!.id) throw AppError.notFound("Order");
+    if (order.status === "cancelled" || order.status === "completed") {
+      throw AppError.conflict("INVALID_STATE_TRANSITION", "Photos can only be added to an open booking.");
+    }
+    const photo = customerPhoto(req.file);
+    const { orderFiles } = schema;
+    await db.transaction(async (tx) => {
+      const [{ value: existing } = { value: 0 }] = await tx
+        .select({ value: count() })
+        .from(orderFiles)
+        .where(and(eq(orderFiles.orderId, order.id), eq(orderFiles.uploadedBy, req.user!.id)));
+      assertPhotoRoom(existing);
+      await tx.insert(orderFiles).values({ orderId: order.id, name: photo.name, contentType: photo.contentType, bytes: photo.bytes, data: photo.data, uploadedBy: req.user!.id, uploaderName: "Kunde" });
+      await recordAudit(
+        { actor: { id: req.user!.id, email: req.user!.email }, action: "order.file_added", entityType: "order", entityId: order.id, entityLabel: order.reference, changes: { file: photo.name, by: "customer" }, ipAddress: req.ip, requestId: req.requestId },
+        tx,
+      );
+    });
+    res.status(201).json({ ok: true });
+  }),
+);
+
 /** Shows the fee before the owner is asked to confirm a cancellation. */
 ordersRouter.get(
   "/:id/cancel",
@@ -327,7 +370,7 @@ ordersRouter.get(
   asyncHandler(async (req, res) => {
     const order = await ordersService.getOrderById(validatedParams<{ id: string }>(req).id);
     if (order.userId !== req.user!.id) throw AppError.notFound("Order");
-    res.set("Cache-Control", "private, no-store").json(ordersService.previewCustomerCancellation(order));
+    res.set("Cache-Control", "private, no-store").json(await ordersService.previewCustomerCancellation(order));
   }),
 );
 
@@ -346,7 +389,7 @@ ordersRouter.post(
     const order = await ordersService.changeStatus(validatedParams<{ id: string }>(req).id, "cancelled", {
       actor: { id: req.user!.id, email: req.user!.email },
       reason: req.body.reason,
-      ...(isOwner ? { customerCancellation: { acceptedFee: req.body.acceptedFee } } : {}),
+      ...(isOwner ? { customerCancellation: { acceptedFee: req.body.acceptedFee } } : { staffFee: req.body.fee }),
       ipAddress: req.ip,
       requestId: req.requestId,
     });

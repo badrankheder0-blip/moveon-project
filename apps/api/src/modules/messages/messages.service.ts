@@ -18,6 +18,7 @@ import {
   type Trigger,
 } from "./messages.defaults.js";
 import { greetingName } from "../../lib/names.js";
+import { bankDetailsFor, bankDetailsText } from "../orders/payment-details.js";
 
 const { messageTemplates, messageCategories, messageLog, orders, invoices, reviews } = schema;
 
@@ -176,6 +177,8 @@ async function variablesFor(trigger: Trigger, orderId: string, locale: Locale, i
     due: formatDay(invoice?.dueDate, locale, false),
     // The booking in the customer's account; a review is left on its page.
     link: web(`/${locale}/konto/auftraege/${order.id}${trigger === "after_service" ? "#review" : ""}`),
+    // Where to transfer the money, for a customer paying by transfer; empty otherwise.
+    bank: bankDetailsText(await bankDetailsFor(order, locale)),
   };
 
   return { order, vars };
@@ -195,6 +198,7 @@ export function sampleVariables(locale: Locale): Record<string, string> {
     invoice: "RE-2026-0042",
     due: formatDay(due, locale, false),
     link: web(`/${locale}/konto`),
+    bank: "IBAN: DE89 3704 0044 0532 0130 00",
   };
 }
 
@@ -209,6 +213,19 @@ export interface SendResult {
 interface SendOptions {
   invoiceId?: string | undefined;
   onlyOnce?: boolean | undefined;
+}
+
+/**
+ * Adds the bank details to a confirmation text that does not place {bank}
+ * itself: before a short closing line ("Ihr m.on Team"), else at the end.
+ */
+export function withBankDetails(body: string, bank: string): string {
+  const paragraphs = body.trimEnd().split(/\n\s*\n/);
+  const last = paragraphs[paragraphs.length - 1] ?? "";
+  const signature = paragraphs.length > 1 && !last.includes("\n") && last.trim().length <= 60;
+  return signature
+    ? [...paragraphs.slice(0, -1), bank, last].join("\n\n")
+    : `${body.trimEnd()}\n\n${bank}`;
 }
 
 /** One template, already loaded, to one order. Never throws. */
@@ -234,7 +251,12 @@ async function sendLoaded(template: Template, orderId: string, options: SendOpti
     if (!data) return { sent: 0, failed: 0, skipped: "no-order" };
 
     const subject = fillVariables(pick(template.subject, locale), data.vars);
-    const body = fillVariables(pick(template.body, locale), data.vars);
+    let body = fillVariables(pick(template.body, locale), data.vars);
+    // The booking page promises the IBAN with the confirmation. A confirmation
+    // text written before {bank} existed (or without it) still carries it.
+    if (template.trigger === "booking_confirmed" && data.vars.bank && !pick(template.body, locale).includes("{bank}")) {
+      body = withBankDetails(body, data.vars.bank);
+    }
 
     try {
       await sendFreeformMail({ to: data.order.contactEmail, subject, body, locale, tag: `message:${key}` });
@@ -451,7 +473,13 @@ export async function runScheduledMessages(now: Date = new Date()): Promise<Sche
       if (sent.byKey.payment_reminder?.sent) {
         await db
           .update(invoices)
-          .set({ remindersSent: sql`${invoices.remindersSent} + 1`, lastReminderAt: now, updatedAt: now })
+          .set({
+            remindersSent: sql`${invoices.remindersSent} + 1`,
+            lastReminderAt: now,
+            // Stage 1 of the dunning run (invoices/dunning.ts), which takes over from here.
+            dunning: sql`${invoices.dunning} || ${JSON.stringify([{ stage: 1, at: now.toISOString(), fee: "0.00" }])}::jsonb`,
+            updatedAt: now,
+          })
           .where(eq(invoices.id, invoice.id));
       }
     }

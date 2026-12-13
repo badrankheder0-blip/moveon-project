@@ -11,7 +11,44 @@ import { logger } from "../../lib/logger.js";
 import { mailer } from "../../lib/mailer.js";
 import { greetingName } from "../../lib/names.js";
 
-const { users, verificationTokens, refreshTokens } = schema;
+const { users, verificationTokens, refreshTokens, salesQuotes, orders } = schema;
+
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/**
+ * Records that the account holder has proved they read this mailbox, and
+ * brings in what was sent from it before the account existed.
+ *
+ * A request sent without an account carries only its contact email. The
+ * account page promises that bookings made with the account's address
+ * appear there, so once — and only once — the address is proven (a confirm
+ * link, a login code or a reset link), guest requests and bookings with that
+ * address are attached. Never at sign-up: anyone can type any address, and
+ * attaching then would show a stranger's move to whoever registered first.
+ */
+async function markMailboxProven(tx: Tx, userId: string): Promise<void> {
+  const [user] = await tx
+    .update(users)
+    .set({ emailVerifiedAt: sql`coalesce(${users.emailVerifiedAt}, now())` })
+    .where(eq(users.id, userId))
+    .returning({ email: users.email });
+  if (!user) return;
+
+  const quotes = await tx
+    .update(salesQuotes)
+    .set({ customerUserId: userId })
+    .where(and(isNull(salesQuotes.customerUserId), sql`lower(${salesQuotes.customerEmail}) = ${user.email}`))
+    .returning({ id: salesQuotes.id });
+  const bookings = await tx
+    .update(orders)
+    .set({ userId })
+    .where(and(isNull(orders.userId), sql`lower(${orders.contactEmail}) = ${user.email}`))
+    .returning({ id: orders.id });
+
+  if (quotes.length || bookings.length) {
+    logger.info({ userId, quotes: quotes.length, orders: bookings.length }, "Guest requests attached to a proven account");
+  }
+}
 
 /**
  * Email verification, password reset and one-time login codes.
@@ -158,10 +195,14 @@ export async function verifyLoginOtp(emailInput: string, code: string): Promise<
     throw invalidCode();
   }
 
-  await db
-    .update(verificationTokens)
-    .set({ consumedAt: new Date() })
-    .where(eq(verificationTokens.id, row.id));
+  await db.transaction(async (tx) => {
+    await tx
+      .update(verificationTokens)
+      .set({ consumedAt: new Date() })
+      .where(eq(verificationTokens.id, row.id));
+    // The code arrived in the mailbox, so the address is proven.
+    await markMailboxProven(tx, user.id);
+  });
 
   return user.id;
 }
@@ -211,6 +252,8 @@ export async function confirmPasswordReset(token: string, passwordHash: string):
 
   await db.transaction(async (tx) => {
     await tx.update(users).set({ passwordHash }).where(eq(users.id, row.userId));
+    // The link arrived in the mailbox, so the address is proven.
+    await markMailboxProven(tx, row.userId);
 
     await tx
       .update(verificationTokens)
@@ -261,10 +304,7 @@ export async function confirmEmail(token: string): Promise<void> {
   const row = await consumeToken(token, "email_verification");
 
   await db.transaction(async (tx) => {
-    await tx
-      .update(users)
-      .set({ emailVerifiedAt: new Date() })
-      .where(eq(users.id, row.userId));
+    await markMailboxProven(tx, row.userId);
 
     await tx
       .update(verificationTokens)

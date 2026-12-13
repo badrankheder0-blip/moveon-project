@@ -45,6 +45,7 @@ import { geocodingRouter } from "./modules/geocoding/geocoding.routes.js";
 import { healthRouter } from "./modules/health/health.routes.js";
 import { orderDayRouter } from "./modules/orders/order-day.routes.js";
 import { ordersRouter } from "./modules/orders/orders.routes.js";
+import { onlinePaymentsRouter, stripeWebhook } from "./modules/payments/online.js";
 import { paymentsRouter } from "./modules/payments/payments.routes.js";
 import { pricingRouter } from "./modules/pricing/pricing.routes.js";
 import { quotesRouter } from "./modules/quotes/quotes.routes.js";
@@ -96,13 +97,19 @@ export function createServer(): Express {
       origin: [env.WEB_ORIGIN],
       credentials: true,
       methods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
-      allowedHeaders: ["Content-Type", "Authorization", "X-Request-Id"],
+      // X-Photo-Key: the planner adding photos to a request it just sent.
+      allowedHeaders: ["Content-Type", "Authorization", "X-Request-Id", "X-Photo-Key"],
       exposedHeaders: ["X-Request-Id"],
       maxAge: 86_400,
     }),
   );
 
   app.use(compression());
+  // Stripe signs the exact bytes it sends, so its webhook reads the raw body
+  // and is mounted before the JSON parser turns it into an object.
+  app.post("/api/payments/online/webhook", express.raw({ type: "application/json", limit: "1mb" }), (req, res, next) => {
+    stripeWebhook(req, res).catch(next);
+  });
   // A bounded body limit: without it a single large POST can exhaust memory.
   app.use(express.json({ limit: "1mb" }));
   app.use(express.urlencoded({ extended: false, limit: "1mb" }));
@@ -135,6 +142,7 @@ export function createServer(): Express {
   app.use("/api/orders", ordersRouter);
   app.use("/api/users", usersRouter);
   app.use("/api/complaints", complaintsRouter);
+  app.use("/api/payments/online", onlinePaymentsRouter);
   app.use("/api/payments", paymentsRouter);
 
   // Administration.

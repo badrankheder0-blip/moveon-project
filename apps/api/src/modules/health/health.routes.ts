@@ -1,3 +1,4 @@
+import { env } from "@mon/config";
 import { pingDatabase } from "@mon/db";
 import { Router } from "express";
 
@@ -8,7 +9,9 @@ export const healthRouter: Router = Router();
 
 /** Liveness: is the process up? Never touches dependencies. */
 healthRouter.get("/health", (_req, res) => {
-  res.json({ status: "ok", uptime: Math.floor(process.uptime()) });
+  // `environment` lets the test scripts refuse to run against production
+  // (apps/api/qa/guard.mjs). It names the mode only, nothing secret.
+  res.json({ status: "ok", uptime: Math.floor(process.uptime()), environment: env.NODE_ENV });
 });
 
 /**

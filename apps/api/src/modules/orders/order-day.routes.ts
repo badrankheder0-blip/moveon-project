@@ -2,6 +2,7 @@ import { db, schema } from "@mon/db";
 import { and, asc, desc, eq, gte, inArray, lte, ne, or, sql } from "drizzle-orm";
 import { Router, type Request, type RequestHandler } from "express";
 import multer from "multer";
+import { jobChecklist, toLocale } from "@mon/core";
 import { z } from "zod";
 
 import { AppError } from "../../lib/errors.js";
@@ -13,7 +14,7 @@ import { hasPermission, requirePermission } from "../../middleware/require-permi
 import { validate, validatedParams, validatedQuery } from "../../middleware/validate.js";
 import { recordAudit } from "../audit/audit.service.js";
 
-const { orderFiles, orderNotes, orders, salesQuotes, teams, users } = schema;
+const { orderFiles, orderJobReports, orderNotes, orders, salesQuotes, teams, users } = schema;
 
 export const orderDayRouter: Router = Router();
 orderDayRouter.use(requireAuth);
@@ -282,5 +283,66 @@ orderDayRouter.delete(
       await recordAudit({ ...actorOf(req), action: "order.file_removed", entityType: "order", entityId: id, entityLabel: order.reference, changes: { file: removed.name } }, tx);
     });
     res.json((await recordsOf([id])).get(id));
+  }),
+);
+
+/**
+ * The job day as the team recorded it on the crew page: the checklist, and
+ * whether (and by whom) the customer signed on handover.
+ */
+orderDayRouter.get(
+  "/:id/job-day",
+  requirePermission("orders.read"),
+  validate({ params: idParam }),
+  asyncHandler(async (req, res) => {
+    const { id } = validatedParams<{ id: string }>(req);
+    const [order] = await db.select({ serviceType: orders.serviceType }).from(orders).where(eq(orders.id, id)).limit(1);
+    if (!order) throw AppError.notFound("Order");
+    const [report] = await db
+      .select({ checklist: orderJobReports.checklist, signedName: orderJobReports.signedName, signedAt: orderJobReports.signedAt, signedBy: orderJobReports.signedBy })
+      .from(orderJobReports)
+      .where(eq(orderJobReports.orderId, id))
+      .limit(1);
+    const done = report?.checklist ?? {};
+    const locale = toLocale((req.get("accept-language") ?? "de").slice(0, 2));
+    res.set("Cache-Control", "private, no-store").json({
+      checklist: jobChecklist(order.serviceType, locale).map((step) => ({ ...step, done: Boolean(done[step.key]), at: done[step.key]?.at ?? null, by: done[step.key]?.by ?? null })),
+      signature: report?.signedAt ? { name: report.signedName, at: report.signedAt, by: report.signedBy } : null,
+    });
+  }),
+);
+
+/**
+ * Withdrawals received for this order through the website's withdrawal
+ * function, newest first, so whoever opens the order sees one before acting
+ * on it. They live in the website inbox; this reads them by the order they
+ * were matched to.
+ */
+orderDayRouter.get(
+  "/:id/withdrawals",
+  requirePermission("orders.read"),
+  validate({ params: idParam }),
+  asyncHandler(async (req, res) => {
+    const { id } = validatedParams<{ id: string }>(req);
+    const rows = await db
+      .select({ id: schema.leads.id, name: schema.leads.name, email: schema.leads.email, status: schema.leads.status, data: schema.leads.data, createdAt: schema.leads.createdAt })
+      .from(schema.leads)
+      .where(and(eq(schema.leads.kind, "withdrawal"), sql`${schema.leads.data}->>'orderId' = ${id}`))
+      .orderBy(desc(schema.leads.createdAt));
+    res.set("Cache-Control", "private, no-store").json({
+      withdrawals: rows.map((row) => ({ id: row.id, name: row.name, email: row.email, status: row.status, contract: row.data.contract ?? "", receivedAt: row.data.receivedAt ?? row.createdAt })),
+    });
+  }),
+);
+
+orderDayRouter.get(
+  "/:id/signature",
+  requirePermission("orders.read"),
+  validate({ params: idParam }),
+  asyncHandler(async (req, res) => {
+    const { id } = validatedParams<{ id: string }>(req);
+    const [report] = await db.select({ signature: orderJobReports.signature }).from(orderJobReports).where(eq(orderJobReports.orderId, id)).limit(1);
+    if (!report?.signature) throw AppError.notFound("Signature");
+    res.set({ "Content-Type": "image/png", "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" }).send(report.signature);
   }),
 );

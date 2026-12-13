@@ -6,6 +6,7 @@ import { logger } from "../../lib/logger.js";
 import { mailer } from "../../lib/mailer.js";
 import { sendForTrigger } from "../messages/messages.service.js";
 import { greetingName } from "../../lib/names.js";
+import { bankDetailsFor } from "./payment-details.js";
 
 /**
  * The customer-facing email for each point in an order's life.
@@ -129,9 +130,19 @@ export async function sendOrderStageMail(
  *
  * The caller is told whether it went out so it can record the sent offer.
  */
-export async function sendQuoteMail(order: OrderMailSubject & { status: string }, attachment?: MailAttachment): Promise<boolean> {
+export async function sendQuoteMail(
+  order: OrderMailSubject & { status: string; answers?: Record<string, { value: string }> | null; notes?: string | null },
+  attachment?: MailAttachment,
+): Promise<boolean> {
   const locale = toLocale(order.locale);
-  const stage: OrderStage = attachment ? "offer" : order.status === "confirmed" ? "confirmed" : "submitted";
+  // A confirmed booking's email is its confirmation: it carries the account
+  // the booking page promised ("our IBAN comes with the confirmation").
+  const bank = order.status === "confirmed"
+    ? await bankDetailsFor({ answers: order.answers ?? null, notes: order.notes ?? null, reference: order.reference }, locale)
+    : null;
+  // A booking confirmed as it was made says so ("Buchung bestätigt"), not
+  // "your offer is here"; an offer the customer still has to take stays one.
+  const stage: OrderStage = order.status === "confirmed" ? (attachment ? "booked" : "confirmed") : attachment ? "offer" : "submitted";
 
   const sent = await mailer.trySend({
     template: "order-status",
@@ -147,6 +158,7 @@ export async function sendQuoteMail(order: OrderMailSubject & { status: string }
       ...(greetingName(order.contactFirstName, order.contactName) ? { name: greetingName(order.contactFirstName, order.contactName) } : {}),
       ...(order.scheduledDate ? { scheduledDate: order.scheduledDate } : {}),
       ...(order.scheduledTime ? { scheduledTime: order.scheduledTime } : {}),
+      ...(bank ? { bank } : {}),
     },
   });
 

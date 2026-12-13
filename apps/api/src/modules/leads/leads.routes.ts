@@ -1,6 +1,6 @@
 import { env, isTest } from "@mon/config";
 import { db, schema } from "@mon/db";
-import { and, desc, eq, ilike, inArray, ne, or, type SQL } from "drizzle-orm";
+import { and, desc, eq, ilike, inArray, ne, or, sql, type SQL } from "drizzle-orm";
 import { Router, type Request, type RequestHandler } from "express";
 import multer from "multer";
 import rateLimit from "express-rate-limit";
@@ -31,7 +31,9 @@ const { leads, salesQuotes } = schema;
  */
 export const leadsRouter: Router = Router();
 
-export const LEAD_KINDS = ["contact", "business", "partner", "job"] as const;
+export const LEAD_KINDS = ["contact", "business", "partner", "job", "withdrawal"] as const;
+/** What the public forms may send; a withdrawal has its own route below. */
+const FORM_KINDS = ["contact", "business", "partner", "job"] as const;
 export const LEAD_STATUSES = ["new", "read", "replied", "closed"] as const;
 
 /**
@@ -66,7 +68,7 @@ const text = (max: number) => z.preprocess(blankToUndefined, z.string().trim().m
 
 const leadBody = z
   .object({
-    kind: z.enum(LEAD_KINDS),
+    kind: z.enum(FORM_KINDS),
     name: text(160),
     /** The sender's first and last name, as the forms ask for them; `name` is made from them. */
     firstName: text(80),
@@ -161,12 +163,127 @@ leadsRouter.post(
   }),
 );
 
+// ── The withdrawal function (§ 356a BGB) ─────────────────────────────────
+
+/**
+ * What the law lets the form ask for, and nothing more: the consumer's name,
+ * what identifies the contract, and where the confirmation should go. Asking
+ * for a reason, or for a sign-in, would make withdrawing harder than booking.
+ */
+const withdrawalBody = z.object({
+  name: z.string().trim().min(2).max(160),
+  contract: z.string().trim().min(3).max(80),
+  email: z.string().trim().toLowerCase().email().max(254),
+  locale: z.enum(["de", "en", "ar", "tr"]).default("de"),
+  website: z.string().optional(),
+});
+
+/** Date and time of receipt, in the business's time zone, as the confirmation states it. */
+function receivedLabel(at: Date, locale: string): string {
+  const tag = { de: "de-DE", en: "en-GB", ar: "ar", tr: "tr-TR" }[locale] ?? "de-DE";
+  const text = new Intl.DateTimeFormat(tag, {
+    timeZone: env.BUSINESS_TIMEZONE,
+    dateStyle: "long",
+    timeStyle: "medium",
+    numberingSystem: "latn",
+  }).format(at);
+  return `${text} (${env.BUSINESS_TIMEZONE})`;
+}
+
+/**
+ * The booking or request the consumer named, when the email they gave is the
+ * one it was made with. Matching is for the office's convenience only: the
+ * answer to the visitor is the same either way, so the form cannot be used to
+ * find out whether a reference exists.
+ */
+async function matchContract(contract: string, email: string) {
+  const reference = contract.toUpperCase().replace(/\s+/g, "");
+  const [order] = await db
+    .select({ id: schema.orders.id, reference: schema.orders.reference })
+    .from(schema.orders)
+    .where(and(eq(schema.orders.reference, reference), sql`lower(${schema.orders.contactEmail}) = ${email}`))
+    .limit(1);
+  if (order) return { orderId: order.id, matched: order.reference };
+
+  const [quote] = await db
+    .select({ id: salesQuotes.id, number: salesQuotes.number, orderId: salesQuotes.orderId })
+    .from(salesQuotes)
+    .where(and(or(eq(salesQuotes.number, reference), eq(salesQuotes.requestReference, reference))!, sql`lower(${salesQuotes.customerEmail}) = ${email}`))
+    .limit(1);
+  if (quote) return { orderId: quote.orderId ?? "", quoteId: quote.id, matched: quote.number };
+  return null;
+}
+
+leadsRouter.post(
+  "/withdrawal",
+  leadRateLimit,
+  validate({ body: withdrawalBody }),
+  asyncHandler(async (req, res) => {
+    const body = req.body as z.infer<typeof withdrawalBody>;
+    const receivedAt = new Date();
+
+    if (body.website) {
+      logger.info("Withdrawal form dropped by the honeypot");
+      res.status(201).json({ receivedAt: receivedAt.toISOString() });
+      return;
+    }
+
+    const match = await matchContract(body.contract, body.email);
+    const received = receivedLabel(receivedAt, body.locale);
+
+    const [created] = await db
+      .insert(leads)
+      .values({
+        kind: "withdrawal",
+        name: body.name,
+        email: body.email,
+        message: `Widerruf des Vertrags ${body.contract}`,
+        data: {
+          contract: body.contract,
+          receivedAt: receivedAt.toISOString(),
+          ...(match ? { matched: match.matched, ...(match.orderId ? { orderId: match.orderId } : {}), ...("quoteId" in match ? { quoteId: match.quoteId } : {}) } : {}),
+        },
+        locale: body.locale,
+        createdAt: receivedAt,
+      })
+      .returning({ id: leads.id });
+
+    await recordAudit({
+      actor: { name: body.name },
+      action: "withdrawal.received",
+      entityType: match?.orderId ? "order" : "lead",
+      entityId: match?.orderId || created!.id,
+      entityLabel: match?.matched ?? body.contract,
+      changes: { contract: body.contract, email: body.email, receivedAt: receivedAt.toISOString() },
+      ipAddress: req.ip,
+      requestId: req.requestId,
+    });
+
+    // The confirmation of receipt, without undue delay (§ 356a BGB). A mail
+    // failure is logged and the office still has the message in the inbox.
+    try {
+      await mailer.send({
+        template: "withdrawal-receipt",
+        to: body.email,
+        locale: body.locale,
+        payload: { name: body.name, contract: body.contract, receivedAt: received },
+      });
+    } catch (error) {
+      logger.error({ err: error, leadId: created?.id }, "Withdrawal receipt email failed");
+    }
+
+    logger.info({ leadId: created?.id, matched: match?.matched ?? null }, "Withdrawal received");
+    res.status(201).json({ receivedAt: receivedAt.toISOString(), received });
+  }),
+);
+
 /** The office's name for each form, in the German notification. */
 const KIND_LABEL: Record<(typeof LEAD_KINDS)[number], string> = {
   contact: "Kontaktanfrage",
   business: "Geschäftskundenanfrage",
   partner: "Partneranfrage",
   job: "Bewerbung",
+  withdrawal: "Widerruf",
 };
 
 /** The form's fields as multipart text (`payload`, JSON) and at most one file (`file`). */

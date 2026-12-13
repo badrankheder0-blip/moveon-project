@@ -6,6 +6,7 @@ import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
 import { AppError } from "../../lib/errors.js";
 import { recordAudit, type AuditActor } from "../audit/audit.service.js";
 import { loadCompany } from "./invoice-company.js";
+import { sendPaymentReceiptMail } from "../orders/order-mail.js";
 
 const { invoices, documentCounters, orders, payments, salesQuotes, salesQuoteFiles, services, users } = schema;
 
@@ -58,9 +59,24 @@ export function stateOf(row: Pick<InvoiceRow, "status" | "dueDate">, today = bus
   return row.dueDate < today ? "overdue" : "sent";
 }
 
+/** What is still owed on an invoice, given what was paid on its order. */
+export function outstandingOn(row: Pick<InvoiceRow, "status" | "totalGross">, orderPaid: string | null): string {
+  if (row.status === "paid" || row.status === "cancelled") return "0.00";
+  const totalC = cents(row.totalGross);
+  const paidC = Math.min(Math.max(cents(orderPaid ?? "0"), 0), totalC);
+  return ((totalC - paidC) / 100).toFixed(2);
+}
+
 /** The row as the API returns it. */
-export function present(row: InvoiceRow, extra: { orderReference?: string | null; orderStatus?: string | null } = {}, today = businessToday()) {
+export function present(
+  row: InvoiceRow,
+  extra: { orderReference?: string | null; orderStatus?: string | null; orderPaid?: string | null } = {},
+  today = businessToday(),
+) {
   return {
+    // What the customer still owes on it: the total, less what has been paid
+    // on the order toward it. A part-paid invoice is not owed in full.
+    ...(extra.orderPaid !== undefined ? { outstanding: outstandingOn(row, extra.orderPaid) } : {}),
     id: row.id,
     number: row.number,
     orderId: row.orderId,
@@ -80,6 +96,7 @@ export function present(row: InvoiceRow, extra: { orderReference?: string | null
     paidAt: row.paidAt,
     remindersSent: row.remindersSent,
     lastReminderAt: row.lastReminderAt,
+    dunning: row.dunning,
     quoteId: row.quoteId,
     details: row.details,
     createdAt: row.createdAt,
@@ -110,6 +127,11 @@ const LINE_DE: Record<string, [label: string, detail?: string]> = {
   "line.area": ["Fläche", "{sqm} m²"],
   "line.selected_items": ["Möbel und Gegenstände", "{count} Positionen"],
   "line.disposal_item": ["Entsorgung · {name}", "{count} Stück"],
+  "line.disposal_largeFurniture": ["Entrümpelung · große Möbel (pauschal)", "{count} × {rate} €"],
+  "line.disposal_smallFurniture": ["Entrümpelung · kleine Möbel (pauschal)", "{count} × {rate} €"],
+  "line.disposal_largeElectronics": ["Entrümpelung · Großgeräte & Elektronik (pauschal)", "{count} × {rate} €"],
+  "line.disposal_smallElectronics": ["Entrümpelung · Kleinelektronik (pauschal)", "{count} × {rate} €"],
+  "line.zone_surcharge": ["Anfahrtszuschlag {zone}"],
   "line.travel": ["Fahrstrecke", "{km} km"],
   "line.travel_long_distance": ["Zuschlag Fernumzug", "{km} km"],
   "line.floor_surcharge": ["Etagenzuschlag", "{floors} Etagen ohne Aufzug"],
@@ -134,6 +156,8 @@ const LINE_DE: Record<string, [label: string, detail?: string]> = {
   "line.assembly_both": ["Möbelab- und -aufbau", "{count} Stück × {rate} €"],
   "line.packing": ["Packservice", "{m3} m³ × {rate} €"],
   "line.insurance": ["Transportversicherung", "pauschal"],
+  // Today's single key for every special item; the item's name travels with it.
+  "line.special": ["Sonderhandling {name}", "{count} × {rate} €"],
   "line.special_piano": ["Sonderhandling Klavier", "{count} × {rate} €"],
   "line.special_safe": ["Sonderhandling Tresor", "{count} × {rate} €"],
   "line.special_aquarium": ["Sonderhandling Aquarium", "{count} × {rate} €"],
@@ -246,17 +270,98 @@ export interface ActorContext {
 }
 
 /** Takes the next number for the year, inside the caller's transaction. */
-async function nextNumber(tx: Tx, year: number): Promise<string> {
+async function nextNumber(tx: Tx, year: number, kind: "invoice" | "storno" = "invoice"): Promise<string> {
   const [counter] = await tx
     .insert(documentCounters)
-    .values({ kind: "invoice", year, last: 1 })
+    .values({ kind, year, last: 1 })
     .onConflictDoUpdate({
       target: [documentCounters.kind, documentCounters.year],
       set: { last: sql`${documentCounters.last} + 1` },
     })
     .returning({ last: documentCounters.last });
 
-  return `RE-${year}-${String(counter!.last).padStart(4, "0")}`;
+  return `${kind === "storno" ? "ST" : "RE"}-${year}-${String(counter!.last).padStart(4, "0")}`;
+}
+
+export type CancellationRow = typeof schema.invoiceCancellations.$inferSelect;
+
+const negate = (value: string | number) => {
+  const cents = Math.round(Number(value) * 100);
+  return (cents === 0 ? 0 : -cents / 100).toFixed(2);
+};
+
+/**
+ * Issues the cancellation invoice (Stornorechnung) for an invoice that was
+ * sent: its own number, today's date, the same lines and amounts negated, and
+ * a note of the invoice it reverses — which itself stays exactly as it was
+ * issued (GoBD). Recorded on the original's details so every screen that
+ * shows the invoice can show what cancelled it.
+ */
+async function issueCancellation(tx: Tx, invoice: InvoiceRow, userId: string, reason: string | null): Promise<CancellationRow> {
+  const issueDate = businessToday();
+  const number = await nextNumber(tx, Number(issueDate.slice(0, 4)), "storno");
+  const [row] = await tx
+    .insert(schema.invoiceCancellations)
+    .values({
+      number,
+      invoiceId: invoice.id,
+      orderId: invoice.orderId,
+      issueDate,
+      reason,
+      lines: invoice.lines.map((line) => ({
+        ...line,
+        amount: Number(negate(line.amount)),
+        ...(typeof line.qty === "number" ? { qty: -line.qty } : {}),
+      })),
+      netAmount: negate(invoice.netAmount),
+      vatRate: invoice.vatRate,
+      vatAmount: negate(invoice.vatAmount),
+      totalGross: negate(invoice.totalGross),
+      customer: invoice.customer,
+      seller: invoice.seller,
+      createdBy: userId,
+    })
+    .returning();
+  await tx
+    .update(invoices)
+    .set({ details: { ...(invoice.details ?? {}), cancellation: { id: row!.id, number, issueDate } } })
+    .where(eq(invoices.id, invoice.id));
+  return row!;
+}
+
+/**
+ * The cancellation invoice in the shape of an invoice, so the PDF, the email
+ * and the accountant's export handle it with the code that handles invoices.
+ */
+export function cancellationAsInvoice(cancellation: CancellationRow, original: Pick<InvoiceRow, "number" | "details">): InvoiceRow {
+  return {
+    id: cancellation.id,
+    number: cancellation.number,
+    orderId: cancellation.orderId,
+    status: "sent",
+    issueDate: cancellation.issueDate,
+    dueDate: cancellation.issueDate,
+    lines: cancellation.lines,
+    netAmount: cancellation.netAmount,
+    vatRate: cancellation.vatRate,
+    vatAmount: cancellation.vatAmount,
+    totalGross: cancellation.totalGross,
+    customer: cancellation.customer,
+    seller: cancellation.seller,
+    sentAt: cancellation.sentAt,
+    paidAt: null,
+    remindersSent: 0,
+    lastReminderAt: null,
+    dunning: [],
+    quoteId: null,
+    details: (() => {
+      const { cancellation: _own, ...rest } = original.details ?? {};
+      return { ...rest, cancels: original.number, ...(cancellation.reason ? { cancelReason: cancellation.reason } : {}) };
+    })(),
+    createdBy: cancellation.createdBy,
+    createdAt: cancellation.createdAt,
+    updatedAt: cancellation.createdAt,
+  };
 }
 
 /**
@@ -269,11 +374,41 @@ export const invoiceableOrder = sql`(
   or (${orders.status} = 'confirmed' and exists (
     select 1 from ${payments} where ${payments.orderId} = ${orders.id} and ${payments.kind} <> 'refund' and ${payments.amount} > 0
   ))
+  or (${orders.status} = 'cancelled' and coalesce(${orders.cancellationFee}, 0) > 0)
 )`;
+
+/** What an order bills: its price, or for a cancelled one only its cancellation fee. */
+export const billedAmount = sql<string>`case when ${orders.status} = 'cancelled' then coalesce(${orders.cancellationFee}, 0) else ${orders.totalGross} end`;
+
+/**
+ * The order as an invoice sees it. A cancelled order with a fee is billed for
+ * the fee alone, as one line; the cancelled work is not. Before, a cancelled
+ * order could not be invoiced at all, so the fee was recorded and never asked for.
+ */
+export function billedOrder<T extends Pick<OrderRow, "status" | "cancellationFee" | "totalGross" | "netAmount" | "vatRate" | "priceBreakdown" | "reference">>(order: T): T {
+  if (order.status !== "cancelled") return order;
+  const feeC = cents(order.cancellationFee ?? "0");
+  const factor = 1 + (Number(order.vatRate) || 0) / 100;
+  return {
+    ...order,
+    totalGross: (feeC / 100).toFixed(2),
+    netAmount: (Math.round(feeC / factor) / 100).toFixed(2),
+    priceBreakdown: {
+      ...(order.priceBreakdown ?? {}),
+      lines: [{ key: "line.custom", amount: (feeC / 100).toFixed(2), params: { label: `Stornogebühr für Auftrag ${order.reference}` } }],
+    } as T["priceBreakdown"],
+  };
+}
 
 /** Refuses an order that may not be invoiced yet, with the reason the office reads. */
 export async function assertInvoiceable(runner: Pick<Tx, "select">, order: { id: string; status: string }): Promise<void> {
-  if (order.status === "cancelled") throw AppError.unprocessable("A cancelled order cannot be invoiced.");
+  if (order.status === "cancelled") {
+    const [fee] = await runner.select({ fee: orders.cancellationFee }).from(orders).where(eq(orders.id, order.id)).limit(1);
+    if (!(Number.parseFloat(fee?.fee ?? "0") > 0)) {
+      throw AppError.unprocessable("A cancelled order without a cancellation fee cannot be invoiced.");
+    }
+    return;
+  }
   const [billable] = await runner.select({ id: orders.id }).from(orders).where(and(eq(orders.id, order.id), invoiceableOrder)).limit(1);
   if (!billable) {
     throw AppError.unprocessable(
@@ -328,6 +463,29 @@ export interface InvoiceDraft {
   vatRate: number;
   dueDate?: string | undefined;
   quoteId?: string | null | undefined;
+}
+
+/**
+ * Gross lines turned into net ones are rounded each on its own, so their sum
+ * can miss the order by a cent: an order of 625,06 € came out as an invoice
+ * of 625,05 €. Moves the difference onto the largest line, so the draft's
+ * net plus VAT (as draftTotals counts it) is exactly the order's total.
+ * Some totals no net sum reaches at a given rate (at 19 % the gross moves in
+ * steps of 1,19 cents); then the invoice lands one cent below the order,
+ * never above it, and the payment still settles (settleInvoice asks the
+ * smaller of the two).
+ */
+export function netLinesMatching(lines: InvoiceDraftLine[], targetGrossC: number, vatRate: number): InvoiceDraftLine[] {
+  if (lines.length === 0 || !lines.every((line) => line.qty === 1)) return lines;
+  const grossOf = (netC: number) => netC + Math.round((netC * vatRate) / 100);
+  const netC = lines.reduce((sum, line) => sum + Math.round(line.unitNet * 100), 0);
+  if (grossOf(netC) === targetGrossC) return lines;
+  const guess = Math.round(targetGrossC / (1 + vatRate / 100));
+  const near = [guess - 2, guess - 1, guess, guess + 1, guess + 2];
+  const wanted = near.find((candidate) => grossOf(candidate) === targetGrossC) ?? near.filter((candidate) => grossOf(candidate) < targetGrossC).pop();
+  if (wanted === undefined) return lines;
+  const largest = lines.reduce((best, line, index) => (Math.abs(line.unitNet) > Math.abs(lines[best]!.unitNet) ? index : best), 0);
+  return lines.map((line, index) => (index === largest ? { ...line, unitNet: (Math.round(line.unitNet * 100) + wanted - netC) / 100 } : line));
 }
 
 export function draftTotals(draft: Pick<InvoiceDraft, "lines" | "vatRate">) {
@@ -397,16 +555,19 @@ const bookingAddress = (booking: Record<string, unknown> | null, key: string): s
 };
 
 export async function prefillInvoice(orderId: string) {
-  const [order] = await db.select().from(orders).where(eq(orders.id, orderId)).limit(1);
-  if (!order) throw AppError.notFound("Order");
+  const [row] = await db.select().from(orders).where(eq(orders.id, orderId)).limit(1);
+  if (!row) throw AppError.notFound("Order");
+  const order = billedOrder(row);
   const company = await loadCompany();
   const names = await serviceNamesDe(db);
-  const quote = await quoteOfOrder(db, orderId);
+  // A cancellation fee is billed alone, never the quote it came from.
+  const quote = row.status === "cancelled" ? null : await quoteOfOrder(db, orderId);
   const files = quote
     ? await db
         .select({ id: salesQuoteFiles.id, name: salesQuoteFiles.name, contentType: salesQuoteFiles.contentType, bytes: salesQuoteFiles.bytes })
         .from(salesQuoteFiles)
-        .where(eq(salesQuoteFiles.quoteId, quote.id))
+        // The customer's own photos are not invoice attachments.
+        .where(and(eq(salesQuoteFiles.quoteId, quote.id), ne(salesQuoteFiles.kind, "photo")))
         .orderBy(asc(salesQuoteFiles.createdAt))
     : [];
   const vatRate = Number(quote?.vatRate ?? order.vatRate) || 0;
@@ -419,7 +580,11 @@ export async function prefillInvoice(orderId: string) {
         qty: line.qty,
         unitNet: line.unitNet,
       }))
-    : snapshotLines(order).map((line) => ({ label: line.label, qty: 1, unitNet: Math.round((line.amount / factor) * 100) / 100 }));
+    : netLinesMatching(
+        snapshotLines(order).map((line) => ({ label: line.label, qty: 1, unitNet: Math.round((line.amount / factor) * 100) / 100 })),
+        cents(order.totalGross),
+        vatRate,
+      );
 
   const serviceKeys = new Set<string>([order.serviceType]);
   for (const line of quote?.lines ?? []) if (line.service) serviceKeys.add(line.service);
@@ -469,10 +634,11 @@ async function issueInvoiceIn(tx: Tx, orderId: string, userId: string, context: 
   {
     // Locked so a second "Create" for the same order waits here and then sees
     // the first invoice, rather than both passing the check below.
-    const [order] = await tx.select().from(orders).where(eq(orders.id, orderId)).for("update").limit(1);
-    if (!order) throw AppError.notFound("Order");
+    const [row] = await tx.select().from(orders).where(eq(orders.id, orderId)).for("update").limit(1);
+    if (!row) throw AppError.notFound("Order");
 
-    await assertInvoiceable(tx, order);
+    await assertInvoiceable(tx, row);
+    const order = billedOrder(row);
 
     if (!draft && !(cents(order.totalGross) > 0)) {
       throw AppError.unprocessable("The order has no price yet.");
@@ -633,12 +799,35 @@ async function bookInvoicePayment(tx: Tx, invoice: InvoiceRow, paid: boolean, us
     .where(eq(orders.id, order.id));
 }
 
+/**
+ * The customer's receipt for the rest an invoice settled: marking it paid
+ * books what was still open (above), and the customer is told, as for a
+ * payment the office enters itself. Called after the commit by whoever
+ * marked it paid; nothing is sent when nothing was open.
+ */
+export async function sendInvoicePaidReceipt(invoiceId: string): Promise<void> {
+  const [invoice] = await db.select({ number: invoices.number, orderId: invoices.orderId, status: invoices.status }).from(invoices).where(eq(invoices.id, invoiceId)).limit(1);
+  if (!invoice || invoice.status !== "paid") return;
+  const [payment] = await db
+    .select({ amount: payments.amount, method: payments.method })
+    .from(payments)
+    .where(and(eq(payments.orderId, invoice.orderId), eq(payments.reference, invoice.number), eq(payments.kind, "balance")))
+    .orderBy(sql`${payments.recordedAt} desc`)
+    .limit(1);
+  if (!payment) return;
+  const [order] = await db.select().from(orders).where(eq(orders.id, invoice.orderId)).limit(1);
+  if (!order) return;
+  await sendPaymentReceiptMail(order, { amount: payment.amount, kind: "balance", method: payment.method });
+}
+
 /** What the office asks of an invoice by hand: pay or un-pay it, mark it sent, cancel it. */
 export interface InvoiceStatusChange {
   /** Mark as paid, or undo the payment. */
   paid?: boolean | undefined;
   /** "sent": handed over some other way than by email; "cancelled": voided. */
   status?: "sent" | "paid" | "cancelled" | undefined;
+  /** Why a sent invoice is cancelled; printed on the cancellation invoice. */
+  reason?: string | undefined;
 }
 
 /**
@@ -690,6 +879,10 @@ export async function changeInvoiceStatus(
 
   if (!patch) return invoice;
 
+  // A sent invoice is reversed by a cancellation invoice, never just marked:
+  // the customer and the books have it. A draft never left the office.
+  const cancellation = action === "invoice.cancelled" && invoice.sentAt ? await issueCancellation(tx, invoice, userId, body.reason ?? null) : null;
+
   const [row] = await tx
     .update(invoices)
     .set({ ...patch, updatedAt: now })
@@ -711,6 +904,7 @@ export async function changeInvoiceStatus(
         number: invoice.number,
         status: { from: invoice.status, to: row!.status },
         totalGross: invoice.totalGross,
+        ...(cancellation ? { cancellationInvoice: cancellation.number } : {}),
         ...(context.approvalId ? { approvalId: context.approvalId, approvedBy: context.approvedBy ?? null } : {}),
       },
       ipAddress: context.ipAddress,
@@ -719,5 +913,9 @@ export async function changeInvoiceStatus(
     tx,
   );
 
+  if (cancellation) {
+    const [fresh] = await tx.select().from(invoices).where(eq(invoices.id, id)).limit(1);
+    return fresh!;
+  }
   return row!;
 }

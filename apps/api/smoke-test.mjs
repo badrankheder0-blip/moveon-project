@@ -1,3 +1,4 @@
+import { assertDisposable } from "./qa/guard.mjs";
 /**
  * Endpoint smoke test.
  *
@@ -7,6 +8,7 @@
  *   node smoke-test.mjs
  */
 const BASE = "http://localhost:4000";
+await assertDisposable(BASE);
 
 let adminToken = "";
 let customerToken = "";

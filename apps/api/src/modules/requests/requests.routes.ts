@@ -1,7 +1,7 @@
 import { randomInt } from "node:crypto";
 
 import { db, schema } from "@mon/db";
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, count, desc, eq, inArray } from "drizzle-orm";
 import { Router } from "express";
 import { z } from "zod";
 
@@ -11,11 +11,13 @@ import { fillProfileFromBooking } from "../../lib/profile-from-booking.js";
 import { logger } from "../../lib/logger.js";
 import { mailer } from "../../lib/mailer.js";
 import { asyncHandler } from "../../middleware/error-handler.js";
-import { requestRateLimit } from "../../middleware/rate-limit.js";
+import { assertPhotoRoom, customerPhoto, issuePhotoKey, photoKeyFits, receiveCustomerPhoto } from "../../lib/customer-photos.js";
+import { requestRateLimit, uploadRateLimit } from "../../middleware/rate-limit.js";
 import { optionalAuth, requireAuth } from "../../middleware/require-auth.js";
-import { validate } from "../../middleware/validate.js";
+import { validate, validatedParams } from "../../middleware/validate.js";
 import { recordAudit } from "../audit/audit.service.js";
 import { assertNotPublicHoliday } from "../availability/availability.service.js";
+import { acceptQuote } from "../sales-quotes/sales-quotes.routes.js";
 import { businessDay, defaultVatRate, guessService, nextQuoteNumber, quoteTotals } from "../sales-quotes/sales-quotes.service.js";
 import { assertServedAddresses } from "../zones/zones.service.js";
 import { nameParts } from "../../lib/names.js";
@@ -99,6 +101,8 @@ requestsRouter.get(
       requestReference: salesQuotes.requestReference,
       number: salesQuotes.number,
       status: salesQuotes.status,
+      service: salesQuotes.service,
+      validUntil: salesQuotes.validUntil,
       company: salesQuotes.company,
       visitDate: salesQuotes.visitDate,
       createdAt: salesQuotes.createdAt,
@@ -121,6 +125,97 @@ requestsRouter.get(
           : null,
       })),
     });
+  }),
+);
+
+/**
+ * The customer answers a quote the office sent, in their account: accepting
+ * makes it a confirmed booking (as when the office records the yes), and
+ * declining closes it. Only their own quote, only while it is sent and still
+ * valid. Before, the only way to say yes was to reply to the email.
+ */
+const quoteParam = z.object({ id: z.string().uuid() });
+
+function ownSentQuote(userId: string) {
+  return (quote: typeof schema.salesQuotes.$inferSelect) => {
+    if (quote.customerUserId !== userId) throw AppError.notFound("Quote");
+    if (quote.status !== "sent") throw AppError.conflict("INVALID_STATE_TRANSITION", "This offer can no longer be answered.");
+    const today = new Date().toISOString().slice(0, 10);
+    if (quote.validUntil && quote.validUntil < today) throw AppError.unprocessable("This offer has expired. Please ask us for a new one.");
+  };
+}
+
+requestsRouter.post(
+  "/mine/:id/accept",
+  requireAuth,
+  validate({ params: quoteParam }),
+  asyncHandler(async (req, res) => {
+    const { id } = validatedParams<{ id: string }>(req);
+    const order = await acceptQuote(id, {}, { actor: { id: req.user!.id, email: req.user!.email }, ipAddress: req.ip, requestId: req.requestId }, ownSentQuote(req.user!.id));
+    res.json({ order });
+  }),
+);
+
+/** The customer's photo for their own request: the office sees it on the quote. */
+requestsRouter.post(
+  "/mine/:id/photos",
+  optionalAuth,
+  uploadRateLimit,
+  validate({ params: quoteParam }),
+  receiveCustomerPhoto,
+  asyncHandler(async (req, res) => {
+    const { id } = validatedParams<{ id: string }>(req);
+    const { salesQuotes, salesQuoteFiles } = schema;
+    const [quote] = await db.select({ id: salesQuotes.id, number: salesQuotes.number, owner: salesQuotes.customerUserId, status: salesQuotes.status }).from(salesQuotes).where(eq(salesQuotes.id, id)).limit(1);
+    // Its own customer, or whoever just sent it (the key that came back with it).
+    const allowed = Boolean(quote) && ((req.user && quote!.owner === req.user.id) || (await photoKeyFits(id, req.get("x-photo-key") ?? undefined)));
+    if (!quote || !allowed) throw AppError.notFound("Quote");
+    if (quote.status === "declined") throw AppError.conflict("INVALID_STATE_TRANSITION", "This request is closed.");
+    const photo = customerPhoto(req.file);
+    await db.transaction(async (tx) => {
+      const [{ value: existing } = { value: 0 }] = await tx
+        .select({ value: count() })
+        .from(salesQuoteFiles)
+        .where(and(eq(salesQuoteFiles.quoteId, id), eq(salesQuoteFiles.kind, "photo")));
+      assertPhotoRoom(existing);
+      await tx.insert(salesQuoteFiles).values({ quoteId: id, kind: "photo", name: photo.name, contentType: photo.contentType, bytes: photo.bytes, data: photo.data, uploadedBy: req.user?.id ?? null });
+      await recordAudit(
+        { actor: req.user ? { id: req.user.id, email: req.user.email } : { name: "Kunde (Planer)" }, action: "sales_quote.file_added", entityType: "sales_quote", entityId: id, entityLabel: quote.number, changes: { kind: "photo", file: photo.name, by: "customer" }, ipAddress: req.ip, requestId: req.requestId },
+        tx,
+      );
+    });
+    res.status(201).json({ ok: true });
+  }),
+);
+
+requestsRouter.post(
+  "/mine/:id/decline",
+  requireAuth,
+  validate({ params: quoteParam }),
+  asyncHandler(async (req, res) => {
+    const { id } = validatedParams<{ id: string }>(req);
+    const { salesQuotes } = schema;
+    await db.transaction(async (tx) => {
+      const [quote] = await tx.select().from(salesQuotes).where(eq(salesQuotes.id, id)).for("update").limit(1);
+      if (!quote) throw AppError.notFound("Quote");
+      ownSentQuote(req.user!.id)(quote);
+      const now = new Date();
+      await tx.update(salesQuotes).set({ status: "declined", declinedAt: now, updatedAt: now }).where(eq(salesQuotes.id, id));
+      await recordAudit(
+        {
+          actor: { id: req.user!.id, email: req.user!.email },
+          action: "sales_quote.declined",
+          entityType: "sales_quote",
+          entityId: id,
+          entityLabel: quote.number,
+          changes: { status: { from: "sent", to: "declined" }, by: "customer" },
+          ipAddress: req.ip,
+          requestId: req.requestId,
+        },
+        tx,
+      );
+    });
+    res.status(204).end();
   }),
 );
 
@@ -215,7 +310,8 @@ requestsRouter.post(
     );
 
     const contact = nameParts({ first: body.contactFirstName, last: body.contactLastName, full: body.contactName });
-    const quote = await storeAsQuoteRequest(body, reference, jobBlocks, customer ?? null);
+    const quotes = await storeAsQuoteRequests(body, reference, jobBlocks, customer ?? null);
+    const quote = { number: quotes.map((row) => row.number).join(", ") };
 
     const payload = {
       reference,
@@ -257,42 +353,89 @@ requestsRouter.post(
 
     logger.info({ reference, quote: quote.number, userId: req.user?.id, jobs: body.jobs.length }, "Service request received");
 
-    res.status(201).json({ reference });
+    // The quotes' ids, so the planner can add the customer's photos to them.
+    res.status(201).json({ reference, quotes: quotes.map((row) => ({ id: row.id, number: row.number })), photoKey: await issuePhotoKey(quotes.map((row) => row.id)) });
   }),
 );
 
 /**
- * Files the request in Dashboard → Quotes & visits as a quote request: the
- * customer, the first job's address, service and preferred date, and every
- * job line (with the customer's answers) under "needs".
+ * Files the request in Dashboard → Quotes & visits: one quote request per
+ * job, each with its own address, service and preferred date, all under the
+ * customer's one reference (ANF-…).
+ *
+ * It used to be one quote for the whole request, carrying the first job's
+ * address, service and date: a renovation in Düsseldorf and a clearance in
+ * Hagen became one renovation quote at the Düsseldorf address, and the
+ * clearance's address and day lived only in the notes — the order it was
+ * accepted into went to the wrong place on the wrong day.
  */
-async function storeAsQuoteRequest(
+async function storeAsQuoteRequests(
   body: RequestBody,
   reference: string,
   jobLines: string[],
   actor: { id: string; email: string } | null,
 ) {
-  const first = body.jobs[0]!;
-  // A business visit names its services in the summary ("Leistungen: Umzug, …").
-  const service = first.service === "visit" ? guessService(first.summary) : first.service;
-  const visitTime = first.window?.match(/^(\d{2}:\d{2})/)?.[1] ?? null;
-  const needs = [
-    `Buchungsplaner · Anfrage ${reference}${body.customerType === "business" ? " · Geschäftskunde" : ""}`,
-    ...jobLines.map((line) => `• ${line}`),
-    body.notes ? `\n${body.notes}` : "",
-  ]
-    .filter(Boolean)
-    .join("\n")
-    .slice(0, 8000);
   const vatRate = await defaultVatRate();
+  const count = body.jobs.length;
 
   return db.transaction(async (tx) => {
+    const rows: { id: string; number: string }[] = [];
+    for (const [index, job] of body.jobs.entries()) {
+      // A business visit names its services in the summary ("Leistungen: Umzug, …").
+      const service = job.service === "visit" ? visitService(job.summary) : job.service;
+      const visitTime = job.window?.match(/^(\d{2}:\d{2})/)?.[1] ?? null;
+      const needs = [
+        `Buchungsplaner · Anfrage ${reference}${count > 1 ? ` (Leistung ${index + 1} von ${count})` : ""}${body.customerType === "business" ? " · Geschäftskunde" : ""}`,
+        `• ${jobLines[index] ?? ""}`,
+        // The other jobs of the same request, so the office sees the whole picture.
+        ...(count > 1 ? ["", "Weitere Leistungen dieser Anfrage:", ...jobLines.filter((_, other) => other !== index).map((line) => `• ${line.split("\n")[0]}`)] : []),
+        body.notes ? `\n${body.notes}` : "",
+      ]
+        .filter((line, at) => line !== "" || at > 1)
+        .join("\n")
+        .slice(0, 8000);
+      rows.push(await storeOne(tx, { body, reference, actor, service, needs, address: job.address, visitDate: job.date ?? null, visitTime, vatRate }));
+    }
+    return rows;
+  });
+}
+
+/**
+ * The main service of a business visit: the first the customer listed
+ * ("Leistungen: Umzug, Reinigung" → moving). Guessing from the whole text
+ * picked whichever word the guess checks first (cleaning before moving).
+ */
+function visitService(summary: string): string {
+  const listed = summary.match(/Leistungen:\s*([^·\n]+)/)?.[1] ?? "";
+  const first = listed.split(",")[0]?.trim().toLowerCase() ?? "";
+  const known: Record<string, string> = { umzug: "moving", renovierung: "renovation", reinigung: "cleaning", "entrümpelung": "disposal" };
+  return known[first] ?? guessService(first || summary);
+}
+
+async function storeOne(
+  tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
+  input: {
+    body: RequestBody;
+    reference: string;
+    actor: { id: string; email: string } | null;
+    service: string;
+    needs: string;
+    address: string;
+    visitDate: string | null;
+    visitTime: string | null;
+    vatRate: string;
+  },
+) {
+  const { body, reference, actor, service, needs, vatRate } = input;
+  {
     const [row] = await tx
       .insert(schema.salesQuotes)
       .values({
         number: await nextQuoteNumber(tx),
         status: "request",
         source: "website",
+        // The quote and the booking it becomes are mailed in this language.
+        locale: body.locale,
         requestReference: reference,
         customerUserId: actor?.id ?? null,
         ...(() => {
@@ -303,11 +446,11 @@ async function storeAsQuoteRequest(
         customerEmail: body.contactEmail,
         customerPhone: body.contactPhone,
         company: body.company || null,
-        address: first.address,
+        address: input.address,
         service,
         needs,
-        visitDate: first.date ?? null,
-        visitTime,
+        visitDate: input.visitDate,
+        visitTime: input.visitTime,
         vatRate,
         validUntil: businessDay(30),
       })
@@ -325,5 +468,5 @@ async function storeAsQuoteRequest(
     );
 
     return row!;
-  });
+  }
 }

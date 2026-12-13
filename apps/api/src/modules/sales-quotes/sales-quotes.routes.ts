@@ -1,5 +1,5 @@
 import { env } from "@mon/config";
-import { toLocale } from "@mon/core";
+import { toCalendarDate, toLocale } from "@mon/core";
 import { db, schema } from "@mon/db";
 import { and, asc, desc, eq, ilike, inArray, or, type SQL } from "drizzle-orm";
 import { Router, type Request, type RequestHandler } from "express";
@@ -17,6 +17,7 @@ import { validate, validatedParams, validatedQuery } from "../../middleware/vali
 import { diffFields, recordAudit } from "../audit/audit.service.js";
 import { notifyTeamOffer } from "../crew/team-offers.js";
 import { assertServedAddresses } from "../zones/zones.service.js";
+import { assertDaysOpen } from "../availability/availability.service.js";
 import { sendForTrigger } from "../messages/messages.service.js";
 import {
   QUOTE_SOURCES,
@@ -33,7 +34,31 @@ import {
 import { renderSalesQuotePdf } from "./sales-quote-pdf.js";
 import { greetingName, joinName, nameParts } from "../../lib/names.js";
 
-const { leads, orders, salesQuoteFiles, salesQuotes, services } = schema;
+const { leads, orders, salesQuoteFiles, salesQuotes, services, users } = schema;
+
+type Reader = Pick<typeof db, "select">;
+
+/**
+ * The language the customer gets this quote, and the booking it becomes, in:
+ * the one they asked in on the website, else their lead's, else their
+ * account's, else German. A website request used to fall straight through to
+ * German, so a customer who booked in Arabic got the quote in German.
+ */
+async function quoteLocale(
+  reader: Reader,
+  quote: { locale: string | null; leadId: string | null; customerUserId: string | null },
+): Promise<ReturnType<typeof toLocale>> {
+  if (quote.locale) return toLocale(quote.locale);
+  if (quote.leadId) {
+    const [lead] = await reader.select({ locale: leads.locale }).from(leads).where(eq(leads.id, quote.leadId)).limit(1);
+    if (lead?.locale) return toLocale(lead.locale);
+  }
+  if (quote.customerUserId) {
+    const [user] = await reader.select({ locale: users.locale }).from(users).where(eq(users.id, quote.customerUserId)).limit(1);
+    if (user?.locale) return toLocale(user.locale);
+  }
+  return toLocale("de");
+}
 
 /**
  * Quotes & site visits: hand-priced quotes (Angebote) that become orders when accepted.
@@ -125,6 +150,7 @@ salesQuotesRouter.get(
       conditions.push(
         or(
           ilike(salesQuotes.number, term),
+          ilike(salesQuotes.requestReference, term),
           ilike(salesQuotes.customerName, term),
           ilike(salesQuotes.company, term),
           ilike(salesQuotes.customerEmail, term),
@@ -332,7 +358,10 @@ salesQuotesRouter.patch(
     await db.transaction(async (tx) => {
       const [before] = await tx.select().from(salesQuotes).where(eq(salesQuotes.id, id)).for("update");
       if (!before) throw AppError.notFound("Quote");
-      if (patch.visitDate && before.status === "request") patch.status = "visit";
+      // A visit is booked once it has a day: the office setting one, or
+      // naming who goes to the day the customer asked for (a website request
+      // arrives with that day already, so the date alone never changed).
+      if (before.status === "request" && (patch.visitDate || (patch.visitBy && before.visitDate && patch.visitDate !== null))) patch.status = "visit";
       if (patch.visitDate === null && before.status === "visit") patch.status = "request";
       await tx.update(salesQuotes).set({ ...patch, updatedAt: new Date() }).where(eq(salesQuotes.id, id));
       const changes = diffFields(before, patch);
@@ -435,11 +464,7 @@ salesQuotesRouter.post(
     const totals = quoteTotals(quote.lines, quote.vatRate);
     if (totals.gross < 0) throw AppError.unprocessable("The quote total cannot be negative.", { field: "lines" });
 
-    // The customer's language when the quote came from the website, else German.
-    const [lead] = quote.leadId
-      ? await db.select({ locale: leads.locale }).from(leads).where(eq(leads.id, quote.leadId)).limit(1)
-      : [];
-    const locale = toLocale(lead?.locale ?? "de");
+    const locale = await quoteLocale(db, quote);
     const company = await companyDetails();
     const named = await db.select({ key: services.key, name: services.name }).from(services);
     const groupOf = (key: string | null | undefined) => {
@@ -476,6 +501,8 @@ salesQuotesRouter.post(
         totalGross: totals.gross.toFixed(2),
         validUntil: quote.validUntil ?? undefined,
         url: `${env.WEB_ORIGIN}/${locale}/kontakt`,
+        // A customer with an account accepts there (Meine Buchungen).
+        ...(quote.customerUserId ? { accountUrl: `${env.WEB_ORIGIN}/${locale}/konto/auftraege` } : {}),
       },
     });
 
@@ -489,12 +516,52 @@ salesQuotesRouter.post(
  * without its booking or a booking from a quote still open. A quote that
  * already made an order (accepted, reopened, accepted again) keeps that one.
  */
+/**
+ * When the job is done, given as the quote is accepted. Optional, so a date
+ * still being agreed does not block the acceptance; an order without one is
+ * flagged on the orders list until the office sets it.
+ */
+const acceptBody = z
+  .object({
+    scheduledDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    scheduledTime: z.string().regex(/^\d{2}:\d{2}$/).optional(),
+  })
+  .strict()
+  .default({});
+
 salesQuotesRouter.post(
   "/:id/accept",
   WRITE,
-  validate({ params: idParams }),
+  validate({ params: idParams, body: acceptBody }),
   asyncHandler(async (req, res) => {
     const { id } = validatedParams<IdParams>(req);
+    const order = await acceptQuote(id, req.body as z.infer<typeof acceptBody>, { actor: actorOf(req), ipAddress: req.ip, requestId: req.requestId });
+    res.json({ quote: await loadQuote(id), order });
+  }),
+);
+
+/**
+ * Turns a sent quote into a confirmed order. Used by the office (above) and
+ * by the customer accepting in their account (requests routes).
+ *
+ * Without a job date, a quote for work on a set day (a clearance, a
+ * cleaning) takes the day the customer asked for, if it is still ahead and
+ * open: that is the date the website request carried. A renovation's date
+ * is its inspection, not the work, so it stays for the office to set.
+ */
+export async function acceptQuote(
+  id: string,
+  when: { scheduledDate?: string | undefined; scheduledTime?: string | undefined },
+  meta: { actor: { id: string; email: string }; ipAddress?: string | undefined; requestId?: string | undefined },
+  guard?: (quote: typeof salesQuotes.$inferSelect) => void,
+): Promise<{ id: string; reference: string }> {
+  {
+    if (when.scheduledTime && !when.scheduledDate) {
+      throw AppError.unprocessable("Choose the day as well as the time.", { field: "scheduledDate" });
+    }
+    if (when.scheduledDate && when.scheduledDate <= new Date().toISOString().slice(0, 10)) {
+      throw AppError.unprocessable("The job date must be in the future.", { field: "scheduledDate" });
+    }
 
     const [initial] = await db.select({ address: salesQuotes.address, orderId: salesQuotes.orderId, status: salesQuotes.status })
       .from(salesQuotes).where(eq(salesQuotes.id, id)).limit(1);
@@ -505,6 +572,7 @@ salesQuotesRouter.post(
     const { order, offered } = await db.transaction(async (tx) => {
       const [quote] = await tx.select().from(salesQuotes).where(eq(salesQuotes.id, id)).for("update").limit(1);
       if (!quote) throw AppError.notFound("Quote");
+      guard?.(quote);
       if (quote.status !== "sent") {
         throw AppError.conflict("INVALID_STATE_TRANSITION", `A quote in "${quote.status}" cannot be accepted.`);
       }
@@ -513,24 +581,52 @@ salesQuotesRouter.post(
         ? (await tx.select({ id: orders.id, reference: orders.reference }).from(orders).where(eq(orders.id, quote.orderId)).limit(1))[0]
         : undefined;
 
+      // The customer's own day for a job on a set day, when none was given.
+      const today = new Date().toISOString().slice(0, 10);
+      const asked = !when.scheduledDate && quote.service !== "renovation" && quote.visitDate && quote.visitDate > today ? quote.visitDate : null;
+      let date = when.scheduledDate ?? null;
+      let time = when.scheduledTime ?? null;
+      if (asked) {
+        try {
+          await assertDaysOpen(tx, [toCalendarDate(asked)]);
+          date = asked;
+          time = quote.visitTime ? String(quote.visitTime).slice(0, 5) : null;
+        } catch {
+          // A day that has closed since: left for the office to set.
+        }
+      }
+
       const creating = !booked;
       if (!booked) {
         if (quote.lines.length === 0) throw AppError.unprocessable("Add at least one line first.", { field: "lines" });
         if (!z.string().email().safeParse(quote.customerEmail?.trim() ?? "").success) {
           throw AppError.unprocessable("Add the customer's email first.", { field: "customerEmail" });
         }
-        const [lead] = quote.leadId
-          ? await tx.select({ locale: leads.locale }).from(leads).where(eq(leads.id, quote.leadId)).limit(1)
-          : [];
         if (!zone || quote.address !== initial?.address) {
           throw AppError.conflict("CONFLICT", "The quote address changed. Review it and retry.");
         }
-        const created = await createOrderFromQuote(tx, quote, toLocale(lead?.locale ?? "de"), zone);
+        if (when.scheduledDate) await assertDaysOpen(tx, [toCalendarDate(when.scheduledDate)]);
+        const created = await createOrderFromQuote(tx, quote, await quoteLocale(tx, quote), zone);
+        if (date) {
+          await tx
+            .update(orders)
+            .set({ scheduledDate: date, scheduledTime: time ? `${time}:00` : null, updatedAt: new Date() })
+            .where(eq(orders.id, created.id));
+        }
         booked = { id: created.id, reference: created.reference };
+
+        // The customer's photos go with the job, where the office and the team look.
+        const photos = await tx
+          .select({ name: salesQuoteFiles.name, contentType: salesQuoteFiles.contentType, bytes: salesQuoteFiles.bytes, data: salesQuoteFiles.data, uploadedBy: salesQuoteFiles.uploadedBy })
+          .from(salesQuoteFiles)
+          .where(and(eq(salesQuoteFiles.quoteId, quote.id), eq(salesQuoteFiles.kind, "photo")));
+        if (photos.length > 0) {
+          await tx.insert(schema.orderFiles).values(photos.map((photo) => ({ orderId: created.id, ...photo, uploaderName: "Kunde" })));
+        }
 
         await recordAudit(
           {
-            actor: actorOf(req),
+            actor: meta.actor,
             action: "order.created",
             entityType: "order",
             entityId: created.id,
@@ -543,8 +639,8 @@ salesQuotesRouter.post(
               team: created.team,
               teamId: created.teamId,
             },
-            ipAddress: req.ip,
-            requestId: req.requestId,
+            ipAddress: meta.ipAddress,
+            requestId: meta.requestId,
           },
           tx,
         );
@@ -558,14 +654,14 @@ salesQuotesRouter.post(
 
       await recordAudit(
         {
-          actor: actorOf(req),
+          actor: meta.actor,
           action: "sales_quote.accepted",
           entityType: "sales_quote",
           entityId: id,
           entityLabel: quote.number,
           changes: { status: { from: quote.status, to: "accepted" }, orderId: booked.id },
-          ipAddress: req.ip,
-          requestId: req.requestId,
+          ipAddress: meta.ipAddress,
+          requestId: meta.requestId,
         },
         tx,
       );
@@ -578,9 +674,9 @@ salesQuotesRouter.post(
     void sendForTrigger("booking_confirmed", order.id, { onlyOnce: true });
     if (offered) void notifyTeamOffer(order.id);
 
-    res.json({ quote: await loadQuote(id), order });
-  }),
-);
+    return order;
+  }
+}
 
 salesQuotesRouter.post(
   "/:id/decline",

@@ -502,7 +502,10 @@ async function fetchWithTimeout(url: URL, init: RequestInit): Promise<Response> 
     if (error instanceof Error && error.name === "AbortError") {
       throw new AppError("SERVICE_UNAVAILABLE", 503, "Address lookup timed out.");
     }
-    throw error;
+    // The provider unreachable (DNS, refused, reset) is the same outage as a
+    // timeout to the customer: "try again in a moment", not a bare 500.
+    logger.error({ err: error, host: url.host }, "Address lookup provider unreachable");
+    throw new AppError("SERVICE_UNAVAILABLE", 503, "Address lookup is unavailable right now.");
   } finally {
     clearTimeout(timeout);
   }

@@ -5,8 +5,10 @@
  * Counts real requests arriving at the API rather than trusting the config.
  */
 import { io } from "socket.io-client";
+import { assertDisposable } from "./qa/guard.mjs";
 
 const BASE = "http://localhost:4000";
+await assertDisposable(BASE);
 const WINDOW_MS = 16_000;
 
 async function api(path, { method = "GET", body, token } = {}) {

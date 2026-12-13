@@ -7,7 +7,8 @@ import { logger } from "../../lib/logger.js";
 import { feedRoom, publishToMany } from "../../realtime/gateway.js";
 import { recordAudit } from "../audit/audit.service.js";
 import { runInvoiceImport, type ImportApprovalRow, type ImportRow } from "../invoices/invoice-import.js";
-import { changeInvoiceStatus, issueInvoice, type ActorContext, type InvoiceDraft, type InvoiceStatusChange } from "../invoices/invoices.service.js";
+import { sendCancellationInvoice } from "../invoices/invoice-cancellation.js";
+import { changeInvoiceStatus, issueInvoice, sendInvoicePaidReceipt, type ActorContext, type InvoiceDraft, type InvoiceStatusChange } from "../invoices/invoices.service.js";
 import { sendPaymentReceiptMail } from "../orders/order-mail.js";
 import { recordPayment, type PaymentInput } from "../payments/payments.service.js";
 
@@ -206,8 +207,15 @@ async function carryOut(tx: Tx, row: ApprovalRow, context: ActorContext): Promis
     }
     case "invoice.status": {
       const change = payload.change as InvoiceStatusChange;
+      const [before] = await tx.select({ status: schema.invoices.status }).from(schema.invoices).where(eq(schema.invoices.id, String(payload.invoiceId))).limit(1);
       const invoice = await changeInvoiceStatus(tx, String(payload.invoiceId), change, requesterId, context);
-      return { result: { invoiceId: invoice.id, invoiceNumber: invoice.number, status: invoice.status } };
+      return {
+        result: { invoiceId: invoice.id, invoiceNumber: invoice.number, status: invoice.status },
+        // Paid on approval: the receipt for the rest goes out after the commit.
+        ...(before?.status !== "paid" && invoice.status === "paid" ? { after: () => sendInvoicePaidReceipt(invoice.id) } : {}),
+        // Cancelled after it was sent: the cancellation invoice goes to the customer.
+        ...(before?.status !== "cancelled" && invoice.details?.cancellation ? { after: () => sendCancellationInvoice(invoice.id) } : {}),
+      };
     }
     case "payment.record": {
       const body = payload.payment as PaymentInput;

@@ -1,3 +1,4 @@
+import { assertDisposable } from "./qa/guard.mjs";
 /**
  * Proves the dashboard actually drives the website.
  *
@@ -5,6 +6,7 @@
  * back and checks the new value is in the page — end to end, not just stored.
  */
 const API = "http://localhost:4000";
+await assertDisposable(API);
 const WEB = "http://localhost:3200";
 
 async function api(path, { method = "GET", body, token } = {}) {

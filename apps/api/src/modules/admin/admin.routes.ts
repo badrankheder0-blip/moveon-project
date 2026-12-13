@@ -9,6 +9,7 @@ import { asyncHandler } from "../../middleware/error-handler.js";
 import { requireAuth } from "../../middleware/require-auth.js";
 import { requireAnyPermission } from "../../middleware/require-permission.js";
 import { validate, validatedQuery } from "../../middleware/validate.js";
+import { STATS_ORDER_LIMIT } from "./stats-limit.js";
 
 const { orders, teams, leads, dateChangeRequests, approvalRequests } = schema;
 
@@ -36,7 +37,7 @@ adminRouter.get(
     // The capabilities resolved for this request: a member counts only what their pages open.
     const perms = req.verifiedPermissions ?? [];
 
-    const [newOrders, unreadInbox, pendingApprovals] = await Promise.all([
+    const [newOrders, unreadInbox, pendingApprovals, undatedOrders] = await Promise.all([
       perms.includes("orders.read")
         ? db.select({ n: count() }).from(orders).where(eq(orders.status, "quoted")).then((rows) => rows[0]?.n ?? 0)
         : Promise.resolve(0),
@@ -47,9 +48,13 @@ adminRouter.get(
       role === "super_admin"
         ? db.select({ n: count() }).from(approvalRequests).where(eq(approvalRequests.status, "pending")).then((rows) => rows[0]?.n ?? 0)
         : Promise.resolve(0),
+      // Confirmed work nobody has put in the calendar yet (an accepted quote, say).
+      perms.includes("orders.read")
+        ? db.select({ n: count() }).from(orders).where(and(eq(orders.status, "confirmed"), isNull(orders.scheduledDate))).then((rows) => rows[0]?.n ?? 0)
+        : Promise.resolve(0),
     ]);
 
-    res.json({ newOrders, unreadInbox, pendingApprovals });
+    res.json({ newOrders, unreadInbox, pendingApprovals, undatedOrders });
   }),
 );
 
@@ -99,7 +104,10 @@ adminRouter.get(
         ),
       )
       .orderBy(desc(orders.createdAt))
-      .limit(5000);
+      // One over the cap tells whether it was reached.
+      .limit(STATS_ORDER_LIMIT + 1);
+    const truncated = rows.length > STATS_ORDER_LIMIT;
+    if (truncated) rows.length = STATS_ORDER_LIMIT;
 
     const [teamRows, pending] = await Promise.all([
       db
@@ -116,6 +124,7 @@ adminRouter.get(
 
     res.json({
       orders: rows,
+      truncated,
       teams: teamRows,
       dateRequests: { count: pending.length, firstOrderId: pending[0]?.orderId ?? null },
     });

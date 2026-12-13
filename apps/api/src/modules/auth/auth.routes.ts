@@ -3,6 +3,7 @@ import { Router, type Response } from "express";
 import { hashPassword } from "@mon/auth";
 
 import { AppError } from "../../lib/errors.js";
+import { logger } from "../../lib/logger.js";
 import { asyncHandler } from "../../middleware/error-handler.js";
 import { requireAuth } from "../../middleware/require-auth.js";
 import { validate } from "../../middleware/validate.js";
@@ -45,6 +46,12 @@ authRouter.post(
     const result = await authService.register(req.body, sessionContext(req));
     await issueSessionCookies(res, result);
     res.status(201).json(result);
+
+    // The confirmation link. Sent after answering: a slow mail server must not
+    // hold up the sign-up, and a failure leaves the "send a new link" button.
+    verificationService.sendEmailVerification(result.user.id).catch((error: unknown) => {
+      logger.error({ err: error, userId: result.user.id }, "Verification email after sign-up failed");
+    });
   }),
 );
 

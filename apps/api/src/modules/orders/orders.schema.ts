@@ -31,6 +31,12 @@ export const changeStatusSchema = z.object({
 export const cancelOrderSchema = z.object({
   reason: z.string().trim().max(500).optional(),
   acceptedFee: z.string().regex(/^\d{1,10}\.\d{2}$/).optional(),
+  /**
+   * Staff cancelling for the customer (on the phone, say) may charge the
+   * cancellation fee: an amount, or "policy" for what the terms say today.
+   * Ignored when the customer cancels themselves.
+   */
+  fee: z.union([z.literal("policy"), z.string().regex(/^\d{1,10}(\.\d{1,2})?$/)]).optional(),
 });
 
 const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Expected YYYY-MM-DD.");

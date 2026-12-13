@@ -1,4 +1,4 @@
-import { WINDOW_TYPES } from "@mon/core";
+import { DISPOSAL_KINDS, WINDOW_TYPES } from "@mon/core";
 import { z } from "zod";
 
 /** A whole number of windows or items. */
@@ -34,6 +34,8 @@ export const quoteInputSchema = z.object({
   secondVan: z.boolean().default(false),
 
   windows: z.object(Object.fromEntries(WINDOW_TYPES.map((type) => [type, count]))).partial().optional(),
+  /** A clearance by kind → pieces, at the all-inclusive rates. */
+  disposalCounts: z.object(Object.fromEntries(DISPOSAL_KINDS.map((kind) => [kind, count]))).partial().optional(),
   /**
    * Catalogue code → how many. Open-ended because the dashboard adds these;
    * the engine ignores a code the catalogue no longer has, so an unknown one
@@ -58,7 +60,8 @@ export const quoteInputSchema = z.object({
   .refine(
     (v) =>
       v.calculationMethod !== "items" ||
-      Object.values(v.selectedItems ?? {}).some((q) => q > 0),
+      Object.values(v.selectedItems ?? {}).some((q) => q > 0) ||
+      (v.serviceType === "disposal" && Object.values(v.disposalCounts ?? {}).some((n) => (n ?? 0) > 0)),
     { message: "At least one item must be selected.", path: ["selectedItems"] },
   )
   .refine((v) => v.serviceType !== "moving" || v.destinationAddress !== undefined, {

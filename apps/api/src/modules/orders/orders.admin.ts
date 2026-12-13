@@ -10,7 +10,7 @@ import { listZones, pickZone, postcodeIn, type ZoneRow } from "../zones/zones.se
 import type { RequestContext } from "./orders.service.js";
 import { joinName, splitName } from "../../lib/names.js";
 
-const { orders, teams, vehicles, dateChangeRequests, catalogItems, discountCodes, auditLogs, users, orderTeamOffers } = schema;
+const { orders, teams, vehicles, dateChangeRequests, catalogItems, discountCodes, auditLogs, users, orderTeamOffers, invoices } = schema;
 
 // ── Service areas and routing ─────────────────────────────────────────────
 
@@ -375,6 +375,12 @@ function columnsFor(order: Order, answers: Record<string, string | null>): Parti
           extrasTouched = true;
         }
         break;
+      case "addons.parkingZone":
+        if (value === "yes" || value === "no") {
+          extras.parkingZone = value === "yes";
+          extrasTouched = true;
+        }
+        break;
       case "dates.date":
         if (DAY_RE.test(value)) {
           patch.scheduledDate = value;
@@ -690,7 +696,30 @@ export async function updateOrder(orderId: string, input: OrderUpdate, context: 
     }
 
     if (input.lines) {
+      // The price is what the invoice and the payments are measured against,
+      // so it may change only while neither has moved past it.
+      if (order.status === "cancelled") {
+        throw AppError.conflict("INVALID_STATE_TRANSITION", "A cancelled order cannot be repriced.");
+      }
+      const [invoice] = await tx
+        .select({ number: invoices.number })
+        .from(invoices)
+        .where(and(eq(invoices.orderId, orderId), ne(invoices.status, "cancelled")))
+        .limit(1);
+      if (invoice) {
+        throw AppError.conflict(
+          "CONFLICT",
+          `This order has invoice ${invoice.number}. Cancel the invoice before changing the price.`,
+          { invoice: invoice.number },
+        );
+      }
       const money = await reprice(order, input.lines);
+      if (Number.parseFloat(money.totalGross) < Number.parseFloat(order.paidAmount)) {
+        throw AppError.unprocessable(
+          `The new total is below what has already been paid (${order.paidAmount}). Record a refund first.`,
+          { paidAmount: order.paidAmount },
+        );
+      }
       Object.assign(patch, money);
       changes.price = { from: order.totalGross, to: money.totalGross, lines: input.lines.length };
       changes.priceLines = { from: order.priceBreakdown.lines, to: money.priceBreakdown.lines };

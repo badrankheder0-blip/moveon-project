@@ -1,5 +1,5 @@
 import { db, schema } from "@mon/db";
-import { and, asc, desc, eq, gt, gte, ilike, inArray, lt, lte, ne, notExists, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gte, ilike, inArray, isNotNull, lt, lte, ne, notExists, or, sql, type SQL } from "drizzle-orm";
 import { Router, type Request, type RequestHandler } from "express";
 import multer from "multer";
 import { z } from "zod";
@@ -23,14 +23,18 @@ import {
 } from "../approvals/approvals.service.js";
 import { importApprovalRows, parseInvoiceCsv, planInvoiceImport, runInvoiceImport, storedRows } from "./invoice-import.js";
 import { invoiceImportCsv } from "./invoice-import-file.js";
+import { settleInvoice } from "../payments/payments.service.js";
 import { recordAudit } from "../audit/audit.service.js";
+import { loadCancellation, sendCancellationInvoice } from "./invoice-cancellation.js";
+import { sendDunningLetter } from "./dunning.js";
+import { EInvoiceIncomplete, buildXRechnung, isBusinessInvoice } from "./e-invoice.js";
 import { buildDatev, toWindows1252 } from "./datev.js";
 import { renderAccountantXlsx } from "./accountant-workbook.js";
 import { INVOICE_SETTING_KEYS, loadCompany } from "./invoice-company.js";
 import { sendInvoiceMail } from "./invoice-mail.js";
 import type { MailAttachment } from "@mon/mailer";
 import { sendForTrigger } from "../messages/messages.service.js";
-import { assertInvoiceable, businessToday, changeInvoiceStatus, draftTotals, invoiceableOrder, issueInvoice, prefillInvoice, present, quoteOfOrder, stateOf, type InvoiceDraft, type InvoiceRow } from "./invoices.service.js";
+import { assertInvoiceable, billedAmount, businessToday, cancellationAsInvoice, changeInvoiceStatus, sendInvoicePaidReceipt, draftTotals, invoiceableOrder, issueInvoice, prefillInvoice, present, quoteOfOrder, stateOf, type InvoiceDraft, type InvoiceRow } from "./invoices.service.js";
 
 const { invoiceFiles, invoices, orders, salesQuoteFiles } = schema;
 
@@ -125,16 +129,17 @@ invoicesRouter.get(
         status: orders.status,
         contactName: orders.contactName,
         answers: orders.answers,
-        totalGross: orders.totalGross,
+        // A cancelled order bills its cancellation fee only.
+        totalGross: billedAmount,
         scheduledDate: orders.scheduledDate,
         createdAt: orders.createdAt,
       })
       .from(orders)
       .where(
         and(
-          // Done, or already paid for in part: see invoiceableOrder.
+          // Done, already paid for in part, or cancelled with a fee: see invoiceableOrder.
           invoiceableOrder,
-          gt(orders.totalGross, "0"),
+          sql`${billedAmount} > 0`,
           notExists(
             db
               .select({ one: sql`1` })
@@ -223,15 +228,24 @@ invoicesRouter.get(
     const first = `${query.month}-01`;
     const last = new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
 
-    const [monthRows, allRows, company] = await Promise.all([
+    const [invoiceRows, cancellationRows, allRows, company] = await Promise.all([
+      // An invoice cancelled after it was sent was issued all the same: it is
+      // booked, and its cancellation invoice books it back (GoBD). A draft
+      // cancelled before sending never existed for the books.
       db
         .select()
         .from(invoices)
-        .where(and(gte(invoices.issueDate, first), lte(invoices.issueDate, last), ne(invoices.status, "cancelled"))),
+        .where(and(gte(invoices.issueDate, first), lte(invoices.issueDate, last), or(ne(invoices.status, "cancelled"), isNotNull(invoices.sentAt))!)),
+      db
+        .select({ cancellation: schema.invoiceCancellations, original: { number: invoices.number, details: invoices.details } })
+        .from(schema.invoiceCancellations)
+        .innerJoin(invoices, eq(invoices.id, schema.invoiceCancellations.invoiceId))
+        .where(and(gte(schema.invoiceCancellations.issueDate, first), lte(schema.invoiceCancellations.issueDate, last))),
       // Creation order is number order, and decides the debtor accounts.
       db.select({ number: invoices.number, customer: invoices.customer }).from(invoices).orderBy(asc(invoices.createdAt)),
       loadCompany(),
     ]);
+    const monthRows = [...invoiceRows, ...cancellationRows.map((row) => cancellationAsInvoice(row.cancellation, row.original))];
 
     const isExcel = query.format === "xlsx";
     const file = isExcel ? await renderAccountantXlsx(monthRows, query.month, query.lang ?? "de", company.seller.name ?? "m.on") : toWindows1252(buildDatev(monthRows, allRows, {
@@ -317,7 +331,7 @@ invoicesRouter.get(
     }
 
     const rows = await db
-      .select({ invoice: invoices, reference: orders.reference, orderStatus: orders.status })
+      .select({ invoice: invoices, reference: orders.reference, orderStatus: orders.status, orderPaid: orders.paidAmount })
       .from(invoices)
       .innerJoin(orders, eq(orders.id, invoices.orderId))
       .where(conditions.length ? and(...conditions) : undefined)
@@ -326,7 +340,7 @@ invoicesRouter.get(
 
     const files = await filesOf(rows.map((row) => row.invoice.id));
     res.json({
-      invoices: rows.map(({ invoice, reference, orderStatus }) => ({ ...present(invoice, { orderReference: reference, orderStatus }, today), files: files.get(invoice.id) ?? [] })),
+      invoices: rows.map(({ invoice, reference, orderStatus, orderPaid }) => ({ ...present(invoice, { orderReference: reference, orderStatus, orderPaid }, today), files: files.get(invoice.id) ?? [] })),
     });
   }),
 );
@@ -416,6 +430,8 @@ const patchBody = z
     paid: z.boolean().optional(),
     /** "sent": handed over some other way than by email; "cancelled": voided. */
     status: z.enum(["sent", "paid", "cancelled"]).optional(),
+    /** Why it is cancelled (printed on the cancellation invoice of a sent one). */
+    reason: z.string().trim().max(300).optional(),
   })
   .refine((body) => (body.paid === undefined) !== (body.status === undefined), { message: "Send either paid or status." });
 
@@ -441,7 +457,7 @@ invoicesRouter.patch(
         .limit(1);
       if (!found) throw AppError.notFound("Invoice");
 
-      const change = { ...(body.paid !== undefined ? { paid: body.paid } : {}), ...(body.status !== undefined ? { status: body.status } : {}) };
+      const change = { ...(body.paid !== undefined ? { paid: body.paid } : {}), ...(body.status !== undefined ? { status: body.status } : {}), ...(body.reason ? { reason: body.reason } : {}) };
       const action = body.paid === true || body.status === "paid" ? "paid" : body.paid === false ? "unpaid" : body.status ?? "unknown";
 
       const approval = await requestApproval(requesterOf(req), "invoice.status", { invoiceId: id, change }, {
@@ -458,7 +474,12 @@ invoicesRouter.patch(
       return;
     }
 
+    const [before] = await db.select({ status: invoices.status }).from(invoices).where(eq(invoices.id, id)).limit(1);
     const updated = await db.transaction((tx) => changeInvoiceStatus(tx, id, body, req.user!.id, actorOf(req)));
+    // Paid just now: the customer gets the receipt for the rest, after the commit.
+    if (before?.status !== "paid" && updated.status === "paid") void sendInvoicePaidReceipt(id).catch(() => {});
+    // Cancelled after it was sent: the customer gets the cancellation invoice.
+    if (before?.status !== "cancelled" && updated.details?.cancellation) void sendCancellationInvoice(id);
 
     res.json({ invoice: present(updated) });
   }),
@@ -669,7 +690,8 @@ async function quoteFilesFor(invoice: InvoiceRow) {
   const files = await db
     .select({ id: salesQuoteFiles.id, name: salesQuoteFiles.name, contentType: salesQuoteFiles.contentType, bytes: salesQuoteFiles.bytes, kind: salesQuoteFiles.kind })
     .from(salesQuoteFiles)
-    .where(eq(salesQuoteFiles.quoteId, quote.id))
+    // The customer's own photos are not invoice attachments.
+    .where(and(eq(salesQuoteFiles.quoteId, quote.id), ne(salesQuoteFiles.kind, "photo")))
     .orderBy(asc(salesQuoteFiles.createdAt));
   return { quote, files };
 }
@@ -687,7 +709,7 @@ invoicesRouter.get(
   }),
 );
 
-const exportQuery = z.object({ format: z.enum(["pdf", "xlsx"]), approvalId: z.string().uuid().optional() });
+const exportQuery = z.object({ format: z.enum(["pdf", "xlsx", "xml"]), approvalId: z.string().uuid().optional(), variant: z.enum(["invoice", "cancellation"]).default("invoice") });
 
 invoicesRouter.get(
   "/:id/export",
@@ -695,13 +717,27 @@ invoicesRouter.get(
   validate({ params: idParam, query: exportQuery }),
   asyncHandler(async (req, res) => {
     const { id } = validatedParams<{ id: string }>(req);
-    const { format, approvalId } = validatedQuery<z.infer<typeof exportQuery>>(req);
+    const { format, approvalId, variant } = validatedQuery<z.infer<typeof exportQuery>>(req);
     const document = await resolveExportDocument(req, { document: "invoice", id });
     const needsApproval = await ownerApprovalRequired(req.user!.id);
     if (needsApproval && !approvalId) throw new AppError("APPROVAL_REQUIRED", 403, "Ask the owner to approve this document first.");
 
-    const { invoice, reference } = await invoiceWithReference(id);
-    const data = format === "pdf" ? await renderInvoicePdf({ invoice, orderReference: reference }) : await renderInvoiceXlsx({ invoice, orderReference: reference });
+    // The cancellation invoice of a cancelled one goes out under the same
+    // approval as the invoice itself: it is the same document's other half.
+    const cancellation = variant === "cancellation" ? await loadCancellation(id) : null;
+    if (variant === "cancellation" && !cancellation) throw AppError.notFound("Cancellation invoice");
+    const { invoice, reference } = cancellation ? { invoice: cancellation.document, reference: cancellation.orderReference } : await invoiceWithReference(id);
+    let data: Buffer;
+    try {
+      data =
+        format === "pdf" ? await renderInvoicePdf({ invoice, orderReference: reference })
+        : format === "xml" ? Buffer.from(buildXRechnung(invoice, reference), "utf8")
+        : await renderInvoiceXlsx({ invoice, orderReference: reference });
+    } catch (error) {
+      // The e-invoice needs company and customer details a PDF can do without: say which.
+      if (error instanceof EInvoiceIncomplete) throw AppError.unprocessable(error.message, { missing: error.missing });
+      throw error;
+    }
 
     await db.transaction(async (tx) => {
       if (needsApproval && approvalId) await consumeExportApproval(approvalId, req.user!.id, "export.document", document.payload, tx);
@@ -711,14 +747,14 @@ invoicesRouter.get(
         entityType: "invoice",
         entityId: id,
         entityLabel: invoice.number,
-        changes: { page: "invoices", format: format === "pdf" ? "PDF" : "Excel", filters: { id }, ...(approvalId ? { approvalId } : {}) },
+        changes: { page: "invoices", format: format === "pdf" ? "PDF" : format === "xml" ? "XRechnung" : "Excel", filters: { id }, ...(approvalId ? { approvalId } : {}) },
       }, tx);
     });
 
-    const name = `Rechnung_${invoice.number}.${format}`;
+    const name = format === "xml" ? `XRechnung_${invoice.number}.xml` : `${cancellation ? "Stornorechnung" : "Rechnung"}_${invoice.number}.${format}`;
     res
       .set({
-        "Content-Type": format === "pdf" ? "application/pdf" : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "Content-Type": format === "pdf" ? "application/pdf" : format === "xml" ? "application/xml; charset=utf-8" : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(name)}`,
         "Cache-Control": "no-store",
         "X-Content-Type-Options": "nosniff",
@@ -737,6 +773,17 @@ const sendBody = z
 async function attachmentsFor(invoice: InvoiceRow, reference: string | null, choice: z.infer<typeof sendBody>): Promise<MailAttachment[]> {
   const attachments: MailAttachment[] = [];
   if (choice.attachPdf) attachments.push({ filename: `Rechnung_${invoice.number}.pdf`, content: await renderInvoicePdf({ invoice, orderReference: reference }), contentType: "application/pdf" });
+  // A business customer gets the e-invoice (XRechnung) with it. When company
+  // or customer details it needs are missing, the PDF still goes and the
+  // dashboard's XRechnung download says what to fill in.
+  if (isBusinessInvoice(invoice)) {
+    try {
+      attachments.push({ filename: `XRechnung_${invoice.number}.xml`, content: Buffer.from(buildXRechnung(invoice, reference), "utf8"), contentType: "application/xml" });
+    } catch (error) {
+      if (!(error instanceof EInvoiceIncomplete)) throw error;
+      logger.warn({ invoice: invoice.number, missing: error.missing }, "Invoice sent without its XRechnung");
+    }
+  }
 
   const quoted = await quoteFilesFor(invoice);
   const wanted = (source: "invoice" | "quote", id: string) => !choice.files || choice.files.some((file) => file.source === source && file.id === id);
@@ -781,15 +828,20 @@ invoicesRouter.post(
     });
 
     const now = new Date();
-    const [row] = await db
-      .update(invoices)
-      .set({
-        sentAt: sql`coalesce(${invoices.sentAt}, ${now.toISOString()}::timestamptz)`,
-        status: sql`case when ${invoices.status} = 'draft' then 'sent' else ${invoices.status} end`,
-        updatedAt: now,
-      })
-      .where(eq(invoices.id, id))
-      .returning();
+    const row = await db.transaction(async (tx) => {
+      await tx
+        .update(invoices)
+        .set({
+          sentAt: sql`coalesce(${invoices.sentAt}, ${now.toISOString()}::timestamptz)`,
+          status: sql`case when ${invoices.status} = 'draft' then 'sent' else ${invoices.status} end`,
+          updatedAt: now,
+        })
+        .where(eq(invoices.id, id));
+      // An order already paid in full (cash on the day) is not sent as owing.
+      await settleInvoice(tx, invoice.orderId, actorOf(req));
+      const [updated] = await tx.select().from(invoices).where(eq(invoices.id, id)).limit(1);
+      return updated;
+    });
 
     await recordAudit({
       ...actorOf(req),
@@ -822,27 +874,14 @@ invoicesRouter.post(
     const { invoice, reference } = await invoiceWithReference(id);
     if (invoice.status !== "sent") throw AppError.unprocessable("Only a sent, unpaid invoice can be reminded.");
     if (!invoice.customer.email) throw AppError.unprocessable("The customer has no email address.");
-    const pdf = await renderInvoicePdf({ invoice, orderReference: reference });
+    // The next letter in line: the reminder, then the first, then the final Mahnung.
+    const stage = invoice.remindersSent + 1;
+    if (stage > 3) throw AppError.unprocessable("The final dunning notice has already been sent.");
 
-    const mail = await sendInvoiceMail("reminder", invoice, await orderLocale(invoice.orderId), [{ filename: `Rechnung_${invoice.number}.pdf`, content: pdf, contentType: "application/pdf" }]).catch(() => {
+    const { invoice: row, mail } = await sendDunningLetter(invoice, reference, stage as 1 | 2 | 3, { ...actorOf(req), manual: true }).catch(() => {
       throw mailFailed();
     });
 
-    const now = new Date();
-    const [row] = await db
-      .update(invoices)
-      .set({ remindersSent: sql`${invoices.remindersSent} + 1`, lastReminderAt: now, updatedAt: now })
-      .where(eq(invoices.id, id))
-      .returning();
-
-    await recordAudit({
-      ...actorOf(req),
-      action: "invoice.reminded",
-      entityType: "invoice",
-      entityId: id,
-      changes: { number: invoice.number, to: mail.to, reminders: row!.remindersSent },
-    });
-
-    res.json({ invoice: present(row!), mail: { to: mail.to, delivered: mail.sent.delivered, driver: mail.sent.via } });
+    res.json({ invoice: present(row), stage, mail: { to: mail.to, delivered: mail.sent.delivered, driver: mail.sent.via } });
   }),
 );

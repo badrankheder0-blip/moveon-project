@@ -6,8 +6,10 @@
  * without polling. Run with the API up:  node realtime-test.mjs
  */
 import { io } from "socket.io-client";
+import { assertDisposable } from "./qa/guard.mjs";
 
 const BASE = "http://localhost:4000";
+await assertDisposable(BASE);
 /** A working day well ahead, so the booking is never refused as past, too soon or on a Sunday. */
 const FUTURE_DATE = (() => {
   const day = new Date();

@@ -2,6 +2,7 @@ import {
   buildRateCard,
   calculatePrice,
   SPECIAL_PREFIX,
+  formatMoney,
   parseMoney,
   type CatalogItemRate,
   type DiscountRate,
@@ -11,7 +12,7 @@ import {
   type RateCard,
 } from "@mon/core";
 import { db, schema } from "@mon/db";
-import { and, eq, gt, isNull, lte, sql } from "drizzle-orm";
+import { and, eq, gt, isNull, lte } from "drizzle-orm";
 
 import { AppError } from "../../lib/errors.js";
 import { redis } from "../../lib/redis.js";
@@ -149,7 +150,7 @@ async function loadCatalog(
  * The legacy app checked codes in the browser, so usage limits, validity
  * windows and minimum order values were all advisory.
  */
-async function loadDiscount(code: string | undefined, email: string | undefined): Promise<DiscountRate | undefined> {
+async function loadDiscount(code: string | undefined, email: string | undefined): Promise<(DiscountRate & { minOrderValue: number | null }) | undefined> {
   if (!code) return undefined;
 
   const normalized = code.trim().toUpperCase();
@@ -187,6 +188,7 @@ async function loadDiscount(code: string | undefined, email: string | undefined)
     code: row.code,
     kind: row.kind,
     value: row.kind === "percentage" ? Number.parseFloat(row.value) : parseMoney(row.value),
+    minOrderValue: row.minOrderValue === null ? null : parseMoney(row.minOrderValue),
   };
 }
 
@@ -271,10 +273,23 @@ export async function createQuote(
     rates,
     catalog,
     distanceKm: options.distanceKm,
-    discount,
+    discount: discount ? { code: discount.code, kind: discount.kind, value: discount.value } : undefined,
     holidayDates,
     zoneSurcharge: zone && surcharge > 0 ? { name: zone.name, amount: surcharge } : undefined,
   };
+
+  // The office's minimum order value for the code, against the price before
+  // the discount (VAT included, as the customer sees it). It used to be stored
+  // and never checked, so a code meant for large jobs applied to any job.
+  if (discount?.minOrderValue) {
+    const undiscounted = parseMoney(calculatePrice(input, { ...context, discount: undefined }).totalGross);
+    if (undiscounted < discount.minOrderValue) {
+      throw AppError.unprocessable("This discount code needs a larger order.", {
+        reason: "DISCOUNT_MIN_ORDER",
+        minOrderValue: formatMoney(discount.minOrderValue),
+      });
+    }
+  }
 
   // Throws PricingError for unknown items or a missing area; the error handler
   // maps that to 422 with a machine-readable reason.
@@ -377,17 +392,6 @@ export async function consumeQuote(
     .update(quotes)
     .set({ consumedAt: new Date(), userId })
     .where(eq(quotes.id, quoteId));
-}
-
-/** Increments a discount code's usage counter atomically. */
-export async function incrementDiscountUse(
-  tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
-  code: string,
-): Promise<void> {
-  await tx
-    .update(discountCodes)
-    .set({ usedCount: sql`${discountCodes.usedCount} + 1` })
-    .where(eq(discountCodes.code, code));
 }
 
 /**

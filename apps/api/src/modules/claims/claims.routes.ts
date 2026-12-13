@@ -391,7 +391,7 @@ export async function openClaim(input: {
   solution?: (typeof CLAIM_SOLUTIONS)[number] | undefined;
   caseFile?: CaseFileInput | undefined;
   reportedBy?: string | null | undefined;
-  actor: { id?: string | undefined; email?: string | undefined; isSystem?: boolean };
+  actor: { id?: string | undefined; email?: string | undefined; name?: string | undefined; isSystem?: boolean };
   ipAddress?: string | undefined;
   requestId?: string | undefined;
 }): Promise<string> {

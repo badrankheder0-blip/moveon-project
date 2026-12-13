@@ -68,6 +68,24 @@ export const DASHBOARD_SETTINGS: SettingDefinition[] = [
     initial: () => "14",
   },
   {
+    key: "company.cancellationFreeHours",
+    group: "company",
+    kind: "number",
+    label: "Free cancellation up to (hours before)",
+    description: "A customer cancelling earlier pays nothing; later, the cancellation fee.",
+    sortOrder: 13,
+    initial: () => "48",
+  },
+  {
+    key: "company.cancellationFee",
+    group: "company",
+    kind: "number",
+    label: "Late cancellation fee (€)",
+    description: "Charged when a customer cancels inside the free period. 0 for none.",
+    sortOrder: 14,
+    initial: () => "50.00",
+  },
+  {
     key: "company.invoicePaymentText",
     group: "company",
     kind: "textarea",
@@ -178,6 +196,8 @@ export function settingProblem(key: string, kind: string, value: string): string
     case "number":
       if (Number.isNaN(Number(value))) return "Expected a number.";
       if (key === "company.paymentTermDays" && !/^\d{1,3}$/.test(value)) return "Expected a whole number of days.";
+      if (key === "company.cancellationFreeHours" && !/^\d{1,4}$/.test(value)) return "Expected a whole number of hours.";
+      if (key === "company.cancellationFee" && !/^\d{1,6}(\.\d{1,2})?$/.test(value)) return "Expected an amount such as 50.00.";
       return null;
     case "boolean":
       return value === "true" || value === "false" ? null : "Expected true or false.";

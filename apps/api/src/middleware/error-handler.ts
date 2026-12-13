@@ -43,7 +43,7 @@ export function errorHandler(
   };
 
   if (appError.statusCode >= 500) {
-    logger.error({ ...logPayload, err: error }, appError.message);
+    logger.error({ ...logPayload, err: error }, schemaBehind(error) ? SCHEMA_BEHIND : appError.message);
   } else {
     logger.warn(logPayload, appError.message);
   }
@@ -151,4 +151,16 @@ export function asyncHandler<T extends Request>(
   return (req: T, res: Response, next: NextFunction): void => {
     handler(req, res, next).catch(next);
   };
+}
+
+/**
+ * A missing table or column: the code is newer than the database, almost
+ * always because `pnpm db:migrate` was not run after an update. Said in so
+ * many words in the log, since the customer only sees a generic error.
+ */
+const SCHEMA_BEHIND = "Database schema is behind the code (missing table or column): run `pnpm db:migrate`";
+
+function schemaBehind(error: unknown): boolean {
+  const code = (error as { code?: unknown; cause?: { code?: unknown } } | null)?.code ?? (error as { cause?: { code?: unknown } } | null)?.cause?.code;
+  return code === "42703" || code === "42P01";
 }

@@ -44,7 +44,7 @@ export type Trigger = (typeof TRIGGERS)[number];
 export const isTrigger = (value: string): value is Trigger => (TRIGGERS as readonly string[]).includes(value);
 
 /** The variables a template may use, in the order the editor offers them. */
-export const VARIABLES = ["name", "ref", "service", "date", "time", "total", "invoice", "due", "link"] as const;
+export const VARIABLES = ["name", "ref", "service", "date", "time", "total", "invoice", "due", "link", "bank"] as const;
 
 /**
  * The four built-in categories, seeded by migration 0023 with these ids. They

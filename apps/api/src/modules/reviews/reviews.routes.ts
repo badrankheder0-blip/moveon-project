@@ -33,8 +33,11 @@ reviewsRouter.get(
         comment: reviews.comment,
         adminReply: reviews.adminReply,
         createdAt: reviews.createdAt,
+        // So a service page can show the reviews of that service only.
+        serviceType: schema.orders.serviceType,
       })
       .from(reviews)
+      .innerJoin(schema.orders, eq(schema.orders.id, reviews.orderId))
       .where(eq(reviews.isPublished, true))
       .orderBy(desc(reviews.createdAt))
       .limit(limit);

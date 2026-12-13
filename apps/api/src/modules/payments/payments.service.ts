@@ -1,12 +1,12 @@
 import { formatMoney, parseMoney } from "@mon/core";
 import { db, schema } from "@mon/db";
-import { eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 
 import { AppError } from "../../lib/errors.js";
 import { recordAudit } from "../audit/audit.service.js";
 import type { ActorContext } from "../invoices/invoices.service.js";
 
-const { payments, orders } = schema;
+const { payments, orders, invoices } = schema;
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -14,9 +14,75 @@ type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 export interface PaymentInput {
   amount: string;
   kind: "deposit" | "balance" | "refund";
-  method?: "bank_transfer" | "cash" | "card" | undefined;
+  method?: "bank_transfer" | "cash" | "card" | "online" | undefined;
   reference?: string | undefined;
   note?: string | undefined;
+}
+
+/**
+ * Keeps the order's live invoice in step with what has been paid.
+ *
+ * Marking an invoice paid books the payment on the order (invoices.service,
+ * bookInvoicePayment); this is the other direction. Without it, money recorded
+ * on the order left its invoice "sent": the customer's account showed it
+ * unpaid and the overdue reminder could go to someone who had paid. Paid in
+ * full marks the invoice paid; a refund that leaves it short opens it again.
+ * Also run when an invoice is sent, for an order paid before it was issued
+ * (cash on the day, then the invoice), so it does not go out as owing.
+ */
+export async function settleInvoice(tx: Tx, orderId: string, context: ActorContext): Promise<void> {
+  const [order] = await tx
+    .select({ id: orders.id, totalGross: orders.totalGross, paidAmount: orders.paidAmount })
+    .from(orders)
+    .where(eq(orders.id, orderId))
+    .limit(1);
+  if (!order) return;
+  const paid = parseMoney(order.paidAmount);
+
+  const [invoice] = await tx
+    .select()
+    .from(invoices)
+    .where(and(eq(invoices.orderId, order.id), ne(invoices.status, "cancelled")))
+    .for("update")
+    .limit(1);
+  if (!invoice) return;
+
+  // An invoice may differ from the order; it is settled when what it asks for is paid.
+  const due = Math.min(parseMoney(invoice.totalGross), parseMoney(order.totalGross));
+  const settled = paid >= due;
+  const now = new Date();
+
+  let patch: Partial<typeof invoices.$inferInsert> | null = null;
+  let action = "";
+  if (settled && invoice.status !== "paid") {
+    patch = { status: "paid", paidAt: now };
+    action = "invoice.paid";
+  } else if (!settled && invoice.status === "paid") {
+    patch = { status: invoice.sentAt ? "sent" : "draft", paidAt: null };
+    action = "invoice.payment_undone";
+  }
+  if (!patch) return;
+
+  await tx.update(invoices).set({ ...patch, updatedAt: now }).where(eq(invoices.id, invoice.id));
+  await recordAudit(
+    {
+      actor: context.actor,
+      action,
+      entityType: "invoice",
+      entityId: invoice.id,
+      entityLabel: invoice.number,
+      changes: {
+        number: invoice.number,
+        status: { from: invoice.status, to: patch.status },
+        totalGross: invoice.totalGross,
+        paidAmount: formatMoney(paid),
+        via: "payment",
+      },
+      ipAddress: context.ipAddress,
+      requestId: context.requestId,
+    },
+    tx,
+  );
 }
 
 /**
@@ -29,7 +95,7 @@ export interface PaymentInput {
  *
  * Returns the order as it now is, so a receipt can be mailed after commit.
  */
-export async function recordPayment(tx: Tx, orderId: string, body: PaymentInput, userId: string, context: ActorContext) {
+export async function recordPayment(tx: Tx, orderId: string, body: PaymentInput, userId: string | null, context: ActorContext) {
   const [order] = await tx.select().from(orders).where(eq(orders.id, orderId)).for("update").limit(1);
 
   if (!order) {
@@ -63,6 +129,7 @@ export async function recordPayment(tx: Tx, orderId: string, body: PaymentInput,
     .returning();
 
   await tx.update(orders).set({ paidAmount: formatMoney(nextPaid), updatedAt: new Date() }).where(eq(orders.id, orderId));
+  await settleInvoice(tx, orderId, context);
 
   await recordAudit(
     {

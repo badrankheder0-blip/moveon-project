@@ -3,6 +3,7 @@ import { createHash, randomBytes, randomInt } from "node:crypto";
 import { hashPassword, verifyPassword } from "@mon/auth";
 import { db, schema } from "@mon/db";
 import { and, asc, desc, eq, gte, isNotNull, isNull, lte, ne, notInArray, or, sql } from "drizzle-orm";
+import { jobChecklist, jobChecklistKeys, toLocale } from "@mon/core";
 import { Router } from "express";
 import { z } from "zod";
 
@@ -16,8 +17,11 @@ import { feedRoom, publish } from "../../realtime/gateway.js";
 import { validate, validatedParams } from "../../middleware/validate.js";
 import { diffFields, recordAudit } from "../audit/audit.service.js";
 import { crewOptionsRouter, listOptions } from "./crew-options.routes.js";
+import { customerPhoto, receiveCustomerPhoto } from "../../lib/customer-photos.js";
+import { uploadRateLimit } from "../../middleware/rate-limit.js";
+import { openClaim } from "../claims/claims.routes.js";
 
-const { crewOptions, employees, teams, orders, orderTeamOffers } = schema;
+const { crewOptions, employees, teams, orders, orderTeamOffers, orderFiles, orderJobReports } = schema;
 
 /**
  * Employees (the crew), and the crew page's PIN sign-in.
@@ -561,5 +565,167 @@ crewRouter.post(
 
     await publish(feedRoom("orders.read"), "order.team_offer_decided", { id, decision });
     res.json({ decision });
+  }),
+);
+
+// ── The job day on the crew page ──────────────────────────────────────────
+//
+// Once a team has taken a job it records the day here: ticks off the
+// checklist, adds photos (they join the order's files), takes the customer's
+// signature on handover, and reports damage (a case under Schadensfälle).
+// The office sees all of it on the order.
+
+/** A job this person's team works: assigned to it, not refused, not cancelled. */
+async function crewJob(person: CrewPerson, id: string) {
+  if (!person.teamId) throw AppError.notFound("Job");
+  const [job] = await db
+    .select({ id: orders.id, reference: orders.reference, serviceType: orders.serviceType, status: orders.status, offer: orderTeamOffers.status })
+    .from(orders)
+    .leftJoin(orderTeamOffers, and(eq(orderTeamOffers.orderId, orders.id), eq(orderTeamOffers.teamId, orders.teamId), eq(orderTeamOffers.isCurrent, true)))
+    .where(and(eq(orders.id, id), eq(orders.teamId, person.teamId), ne(orders.status, "cancelled")))
+    .limit(1);
+  if (!job) throw AppError.notFound("Job");
+  if (job.offer === "pending" || job.offer === "rejected") {
+    throw AppError.conflict("INVALID_STATE_TRANSITION", "Accept the job first.");
+  }
+  return job;
+}
+
+async function jobDay(orderId: string, serviceType: string, locale: string) {
+  const [report] = await db.select().from(orderJobReports).where(eq(orderJobReports.orderId, orderId)).limit(1);
+  const done = report?.checklist ?? {};
+  const files = await db
+    .select({ id: orderFiles.id, name: orderFiles.name, contentType: orderFiles.contentType, uploaderName: orderFiles.uploaderName, createdAt: orderFiles.createdAt })
+    .from(orderFiles)
+    .where(eq(orderFiles.orderId, orderId))
+    .orderBy(asc(orderFiles.createdAt));
+  return {
+    checklist: jobChecklist(serviceType, toLocale(locale)).map((step) => ({ ...step, done: Boolean(done[step.key]), at: done[step.key]?.at ?? null, by: done[step.key]?.by ?? null })),
+    signature: report?.signedAt ? { name: report.signedName, at: report.signedAt, by: report.signedBy } : null,
+    photos: files.filter((file) => /^image\//.test(file.contentType)),
+  };
+}
+
+const jobParams = z.object({ id: z.string().uuid() });
+const crewLocale = (req: { get(name: string): string | undefined }) => (req.get("accept-language") ?? "de").slice(0, 2);
+
+crewRouter.get(
+  "/jobs/:id/day",
+  validate({ params: jobParams }),
+  asyncHandler(async (req, res) => {
+    const { person } = await crewIdentity(req.get("Authorization"));
+    const job = await crewJob(person, validatedParams<{ id: string }>(req).id);
+    res.set("Cache-Control", "no-store").json(await jobDay(job.id, job.serviceType, crewLocale(req)));
+  }),
+);
+
+crewRouter.post(
+  "/jobs/:id/checklist",
+  validate({ params: jobParams, body: z.object({ key: z.string().min(1).max(40), done: z.boolean() }) }),
+  asyncHandler(async (req, res) => {
+    const { person } = await crewIdentity(req.get("Authorization"));
+    const job = await crewJob(person, validatedParams<{ id: string }>(req).id);
+    const { key, done } = req.body as { key: string; done: boolean };
+    if (!jobChecklistKeys(job.serviceType).includes(key)) throw AppError.unprocessable("Not a step of this job.", { field: "key" });
+
+    await db.transaction(async (tx) => {
+      const [current] = await tx.select({ checklist: orderJobReports.checklist }).from(orderJobReports).where(eq(orderJobReports.orderId, job.id)).for("update").limit(1);
+      const checklist = { ...(current?.checklist ?? {}) };
+      if (done) checklist[key] = { at: new Date().toISOString(), by: person.fullName };
+      else delete checklist[key];
+      await tx
+        .insert(orderJobReports)
+        .values({ orderId: job.id, checklist })
+        .onConflictDoUpdate({ target: orderJobReports.orderId, set: { checklist, updatedAt: new Date() } });
+    });
+
+    await publish(feedRoom("orders.read"), "order.job_day_updated", { id: job.id });
+    res.json(await jobDay(job.id, job.serviceType, crewLocale(req)));
+  }),
+);
+
+crewRouter.post(
+  "/jobs/:id/photos",
+  uploadRateLimit,
+  validate({ params: jobParams }),
+  receiveCustomerPhoto,
+  asyncHandler(async (req, res) => {
+    const { person } = await crewIdentity(req.get("Authorization"));
+    const job = await crewJob(person, validatedParams<{ id: string }>(req).id);
+    const photo = customerPhoto(req.file);
+    const [{ total } = { total: 0 }] = await db.select({ total: sql<number>`count(*)::int` }).from(orderFiles).where(eq(orderFiles.orderId, job.id));
+    if (total >= 60) throw AppError.unprocessable("This job has as many photos as it can hold.", { field: "file" });
+    await db.insert(orderFiles).values({ orderId: job.id, day: dayKey(new Date()), name: photo.name, contentType: photo.contentType, bytes: photo.bytes, data: photo.data, uploaderName: `Team · ${person.fullName}` });
+    await recordAudit({ actor: { name: person.fullName, email: person.email ?? undefined }, action: "order.file_added", entityType: "order", entityId: job.id, entityLabel: job.reference, changes: { file: photo.name, by: "team" }, requestId: req.requestId });
+    await publish(feedRoom("orders.read"), "order.job_day_updated", { id: job.id });
+    res.status(201).json(await jobDay(job.id, job.serviceType, crewLocale(req)));
+  }),
+);
+
+/** A photo of the job (the customer's or the team's), for the crew page to show. */
+crewRouter.get(
+  "/jobs/:id/photos/:fileId",
+  validate({ params: z.object({ id: z.string().uuid(), fileId: z.string().uuid() }) }),
+  asyncHandler(async (req, res) => {
+    const { person } = await crewIdentity(req.get("Authorization"));
+    const { id, fileId } = validatedParams<{ id: string; fileId: string }>(req);
+    const job = await crewJob(person, id);
+    const [file] = await db.select({ data: orderFiles.data, contentType: orderFiles.contentType }).from(orderFiles).where(and(eq(orderFiles.id, fileId), eq(orderFiles.orderId, job.id))).limit(1);
+    if (!file || !/^image\//.test(file.contentType)) throw AppError.notFound("Photo");
+    res.set({ "Content-Type": file.contentType, "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" }).send(file.data);
+  }),
+);
+
+/** A signature drawn on the phone: a PNG data URL, small. */
+const signatureBody = z.object({
+  name: z.string().trim().min(2).max(120),
+  image: z.string().max(600_000).regex(/^data:image\/png;base64,[A-Za-z0-9+/=]+$/, "Expected a PNG signature."),
+});
+
+crewRouter.post(
+  "/jobs/:id/signature",
+  validate({ params: jobParams, body: signatureBody }),
+  asyncHandler(async (req, res) => {
+    const { person } = await crewIdentity(req.get("Authorization"));
+    const job = await crewJob(person, validatedParams<{ id: string }>(req).id);
+    const { name, image } = req.body as z.infer<typeof signatureBody>;
+    const png = Buffer.from(image.slice(image.indexOf(",") + 1), "base64");
+    if (png.length < 200 || !png.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) {
+      throw AppError.unprocessable("The signature could not be read. Please sign again.", { field: "image" });
+    }
+    const now = new Date();
+    await db
+      .insert(orderJobReports)
+      .values({ orderId: job.id, signature: png, signedName: name, signedAt: now, signedBy: person.fullName })
+      .onConflictDoUpdate({ target: orderJobReports.orderId, set: { signature: png, signedName: name, signedAt: now, signedBy: person.fullName, updatedAt: now } });
+    await recordAudit({ actor: { name: person.fullName, email: person.email ?? undefined }, action: "order.signed", entityType: "order", entityId: job.id, entityLabel: job.reference, changes: { signedName: name, by: person.fullName }, requestId: req.requestId });
+    await publish(feedRoom("orders.read"), "order.job_day_updated", { id: job.id });
+    res.status(201).json(await jobDay(job.id, job.serviceType, crewLocale(req)));
+  }),
+);
+
+const damageBody = z.object({
+  item: z.string().trim().min(2).max(200),
+  description: z.string().trim().max(4000).optional(),
+});
+
+/** Damage seen on the day: a case under Schadensfälle, from the team, on this order. */
+crewRouter.post(
+  "/jobs/:id/damage",
+  validate({ params: jobParams, body: damageBody }),
+  asyncHandler(async (req, res) => {
+    const { person } = await crewIdentity(req.get("Authorization"));
+    const job = await crewJob(person, validatedParams<{ id: string }>(req).id);
+    const { item, description } = req.body as z.infer<typeof damageBody>;
+    const id = await openClaim({
+      orderId: job.id,
+      source: "team",
+      item,
+      description: [description, `Gemeldet von ${person.fullName} (Team-Portal). Fotos: Auftrag ${job.reference} → Dateien.`].filter(Boolean).join("\n\n"),
+      actor: { email: person.email ?? undefined, name: person.fullName },
+      requestId: req.requestId,
+    });
+    await publish(feedRoom("orders.read"), "order.job_day_updated", { id: job.id });
+    res.status(201).json({ claimId: id });
   }),
 );
