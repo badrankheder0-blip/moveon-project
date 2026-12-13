@@ -1,0 +1,8 @@
+# Env files and shell scripts are read by `source`, docker --env-file and
+# sh, none of which strip Windows line endings: a value ends in "\r" and the
+# API origin, passwords and secrets silently stop matching. Keep them LF
+# whatever the editor that last saved them.
+.env* text eol=lf
+*.env text eol=lf
+*.sh text eol=lf
+Dockerfile text eol=lf
