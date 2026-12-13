@@ -50,6 +50,13 @@ const RATE_CARD = [
   ["win_large", "Large / floor-to-ceiling glass", "0.00", "EUR"],
   ["win_roof", "Roof window / skylight", "0.00", "EUR"],
 
+  // Clearance, per piece, all-inclusive (carrying, transport, disposal fees)
+  ["disp_large_furniture", "Clearance: large furniture", "45.00", "EUR"],
+  ["disp_small_furniture", "Clearance: small furniture", "20.00", "EUR"],
+  ["disp_large_electronics", "Clearance: large appliances & electronics", "40.00", "EUR"],
+  ["disp_small_electronics", "Clearance: small electronics", "10.00", "EUR"],
+  ["disp_min", "Minimum clearance order", "99.00", "EUR"],
+
   // Dismantling & assembly, per piece
   ["asm_dis", "Dismantling", "10.00", "EUR"],
   ["asm_re", "Assembly", "12.00", "EUR"],

@@ -99,6 +99,8 @@ export const salesQuotes = pgTable(
     status: text("status").notNull().default("request"),
     /** "website" | "phone" | "team" */
     source: text("source").notNull().default("team"),
+    /** The customer's language for the quote and booking emails ("de" | "en" | "ar" | "tr"); set by website requests. */
+    locale: text("locale"),
     customerType: text("customer_type").$type<"private" | "business">().notNull().default("private"),
     customerName: text("customer_name").notNull(),
     // The halves of `customerName`, as the quote form edits them.
@@ -142,7 +144,8 @@ export const salesQuotes = pgTable(
 
 const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => "bytea" });
 
-export type SalesQuoteFileKind = "company" | "attachment";
+/** "photo": the customer's own photos from the planner; never sent back with the offer. */
+export type SalesQuoteFileKind = "company" | "attachment" | "photo";
 
 export const salesQuoteFiles = pgTable(
   "sales_quote_files",
@@ -183,6 +186,11 @@ export interface InvoiceDetails {
   toAddress?: string;
   description?: string;
   notes?: string;
+  /** Set on an invoice that was cancelled after it was sent: its cancellation invoice. */
+  cancellation?: { id: string; number: string; issueDate: string };
+  /** On a cancellation invoice shaped as an invoice: the number it reverses, and why. */
+  cancels?: string;
+  cancelReason?: string;
 }
 
 export interface InvoiceParty {
@@ -222,6 +230,12 @@ export const invoices = pgTable(
     paidAt: timestamp("paid_at", { withTimezone: true }),
     remindersSent: integer("reminders_sent").notNull().default(0),
     lastReminderAt: timestamp("last_reminder_at", { withTimezone: true }),
+    /**
+     * The dunning letters sent for it, in order: 1 the payment reminder,
+     * 2 the first and 3 the final Mahnung, each with the fee it charged.
+     * Kept beside the invoice, never on it: a sent invoice does not change.
+     */
+    dunning: jsonb("dunning").$type<{ stage: number; at: string; fee: string; manual?: boolean }[]>().notNull().default([]),
     quoteId: uuid("quote_id").references(() => salesQuotes.id, { onDelete: "set null" }),
     details: jsonb("details").$type<InvoiceDetails>().notNull().default({}),
     createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
@@ -232,6 +246,46 @@ export const invoices = pgTable(
     uniqueIndex("invoices_number_idx").on(table.number),
     index("invoices_order_idx").on(table.orderId),
     index("invoices_status_idx").on(table.status),
+  ],
+);
+
+/**
+ * A cancellation invoice (Stornorechnung).
+ *
+ * A sent invoice is never changed or deleted (GoBD): cancelling one issues
+ * this second document with its own number (ST-YYYY-NNNN, gap-free per
+ * year), the same lines and amounts negated, and a reference to the invoice
+ * it reverses. Both stay in the books; together they come to zero.
+ */
+export const invoiceCancellations = pgTable(
+  "invoice_cancellations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    number: text("number").notNull(),
+    invoiceId: uuid("invoice_id")
+      .notNull()
+      .references(() => invoices.id, { onDelete: "restrict" }),
+    orderId: uuid("order_id")
+      .notNull()
+      .references(() => orders.id, { onDelete: "restrict" }),
+    issueDate: date("issue_date").notNull(),
+    reason: text("reason"),
+    /** The cancelled invoice's lines, amounts negated. */
+    lines: jsonb("lines").$type<InvoiceLine[]>().notNull(),
+    netAmount: money("net_amount").notNull(),
+    vatRate: numeric("vat_rate", { precision: 5, scale: 2 }).notNull(),
+    vatAmount: money("vat_amount").notNull(),
+    totalGross: money("total_gross").notNull(),
+    customer: jsonb("customer").$type<InvoiceParty>().notNull(),
+    seller: jsonb("seller").$type<Record<string, string>>().notNull(),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("invoice_cancellations_number_idx").on(table.number),
+    uniqueIndex("invoice_cancellations_invoice_idx").on(table.invoiceId),
+    index("invoice_cancellations_issue_idx").on(table.issueDate),
   ],
 );
 
@@ -286,6 +340,23 @@ export const orderFiles = pgTable(
   },
   (table) => [index("order_files_order_idx").on(table.orderId)],
 );
+
+/**
+ * The job day as the team records it on the crew page: which checklist steps
+ * are done (key → when and by whom), and the customer's signature on
+ * handover (a PNG, the name they gave, when, and which team member took it).
+ */
+export const orderJobReports = pgTable("order_job_reports", {
+  orderId: uuid("order_id")
+    .primaryKey()
+    .references(() => orders.id, { onDelete: "cascade" }),
+  checklist: jsonb("checklist").$type<Record<string, { at: string; by: string }>>().notNull().default({}),
+  signature: bytea("signature"),
+  signedName: text("signed_name"),
+  signedAt: timestamp("signed_at", { withTimezone: true }),
+  signedBy: text("signed_by"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
 
 /** PDF snapshots of offers, kept separately from the office's editable files. */
 export const orderQuoteDocuments = pgTable(

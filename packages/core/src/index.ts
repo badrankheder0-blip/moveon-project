@@ -1,5 +1,5 @@
 export type * from "./domain-types.js";
-export { WINDOW_TYPES } from "./domain-types.js";
+export { DISPOSAL_KINDS, WINDOW_TYPES } from "./domain-types.js";
 export * from "./calendar-date.js";
 export * from "./booking-cancellation.js";
 export * from "./holidays.js";
@@ -25,3 +25,4 @@ export * from "./regions.js";
 export * from "./jobs.js";
 
 export * as insurance from "./insurance/index.js";
+export * from "./job-checklist.js";

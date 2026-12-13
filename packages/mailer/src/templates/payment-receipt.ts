@@ -140,7 +140,7 @@ export function paymentReceiptTemplate(
     `${copy.labels.amount}: ${formatCurrency(payload.amount, locale)} (${copy.kinds[payload.kind]})`,
   ];
 
-  if (payload.method) facts.push(`${copy.labels.method}: ${payload.method}`);
+  if (payload.method) facts.push(`${copy.labels.method}: ${METHODS[locale][payload.method] ?? payload.method}`);
 
   facts.push(`${copy.labels.paid}: ${formatCurrency(payload.paidAmount, locale)}`);
   facts.push(`${copy.labels.total}: ${formatCurrency(payload.totalGross, locale)}`);
@@ -166,6 +166,14 @@ export function paymentReceiptTemplate(
     text: renderText(layout),
   };
 }
+
+/** The recorded method in the customer's words, not the stored code ("bank_transfer"). */
+const METHODS: Record<Locale, Record<string, string>> = {
+  de: { bank_transfer: "Überweisung", cash: "Bar", card: "Karte", online: "Online-Zahlung" },
+  en: { bank_transfer: "Bank transfer", cash: "Cash", card: "Card", online: "Online payment" },
+  ar: { bank_transfer: "تحويل بنكي", cash: "نقداً", card: "بطاقة", online: "دفع إلكتروني" },
+  tr: { bank_transfer: "Havale", cash: "Nakit", card: "Kart", online: "Çevrimiçi ödeme" },
+};
 
 const GREETINGS: Record<Locale, (name: string) => string> = {
   de: (n) => `Hallo ${n},`,

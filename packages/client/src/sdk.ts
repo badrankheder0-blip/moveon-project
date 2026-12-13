@@ -24,7 +24,8 @@ import { ApiClient, type ApiClientOptions } from "./http.js";
  */
 export type UserRole = Role;
 export type OrderStatus = "quoted" | "confirmed" | "cancelled" | "completed";
-export type ServiceType = "moving" | "disposal" | "cleaning";
+/** As the database has it: an accepted renovation quote becomes a renovation order. */
+export type ServiceType = "moving" | "disposal" | "cleaning" | "renovation";
 export type CustomerType = "private" | "business";
 
 export interface AuthUser {
@@ -34,6 +35,8 @@ export interface AuthUser {
   role: UserRole;
   locale: string;
   customerType: CustomerType;
+  /** Whether the address has been proven (confirm link, login code or reset). */
+  emailVerified?: boolean;
 }
 
 export interface AuthResult {
@@ -240,7 +243,8 @@ export class MonSdk {
     changeStatus: (id: string, status: OrderStatus, reason?: string): Promise<OrderSummary> =>
       this.http.patch(`/api/orders/${id}/status`, { status, ...(reason ? { reason } : {}) }),
 
-    cancellationFee: (id: string): Promise<{ fee: string }> => this.http.get(`/api/orders/${id}/cancel`),
+    /** The fee cancelling now would cost, and the terms it follows (Settings). */
+    cancellationFee: (id: string): Promise<{ fee: string; freeHours?: number; policyFee?: string }> => this.http.get(`/api/orders/${id}/cancel`),
 
     cancel: (id: string, reason?: string, acceptedFee?: string): Promise<OrderSummary> =>
       this.http.post(`/api/orders/${id}/cancel`, { ...(reason ? { reason } : {}), ...(acceptedFee !== undefined ? { acceptedFee } : {}) }),

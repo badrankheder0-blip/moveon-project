@@ -1,3 +1,4 @@
+import { assertDisposable } from "../apps/api/qa/guard.mjs";
 /**
  * End-to-end flow test for every "edit in the dashboard → it shows up for a
  * visitor" path.
@@ -7,6 +8,7 @@
  * original back and prove that too.
  */
 const API = 'http://localhost:4000';
+await assertDisposable(API);
 const WEB = 'http://localhost:3200';
 const CRED = {
   email: process.env.SEED_ADMIN_EMAIL ?? 'admin@moveongo.de',

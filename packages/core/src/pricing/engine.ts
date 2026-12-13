@@ -1,5 +1,5 @@
 import type { PriceBreakdown, PriceLine, QuoteInput } from "../domain-types.js";
-import { WINDOW_TYPES } from "../domain-types.js";
+import { DISPOSAL_KINDS, WINDOW_TYPES } from "../domain-types.js";
 
 import { isSaturday, toCalendarDate } from "../calendar-date.js";
 import { atLeastZero, formatMoney, multiply, percentOf, sum, type Cents } from "../money.js";
@@ -89,7 +89,14 @@ export function calculatePrice(input: QuoteInput, context: PricingContext): Pric
   }
 
   // ── Minimum order ─────────────────────────────────────────────────────
-  const minimum = input.serviceType === "moving" ? rates.movingMinimum : input.serviceType === "cleaning" ? rates.cleaningMinimum : 0;
+  const minimum =
+    input.serviceType === "moving"
+      ? rates.movingMinimum
+      : input.serviceType === "cleaning"
+        ? rates.cleaningMinimum
+        : hasDisposalCounts(input)
+          ? rates.disposalMinimum
+          : 0;
   const beforeMinimum = total(lines);
   const minimumApplied = minimum > 0 && beforeMinimum > 0 && beforeMinimum < minimum;
   if (minimumApplied) lines.push(line("line.minimum_order_value", minimum - beforeMinimum, { minimum: formatMoney(minimum) }));
@@ -269,6 +276,11 @@ function priceCleaning(input: QuoteInput, context: PricingContext, lines: PriceL
     }
   }
 
+  // A moving clean (priced by area) cleans the whole home, windows included:
+  // the customer is told so, and pays for them once, in the area price.
+  // Windows alone (no area) are priced by type.
+  if (input.calculationMethod === "area" && (input.areaSqm ?? 0) > 0) return;
+
   // Windows by type; a type priced 0 is left for the team to quote.
   for (const type of WINDOW_TYPES) {
     const count = Math.max(0, Math.floor(input.windows?.[type] ?? 0));
@@ -279,7 +291,23 @@ function priceCleaning(input: QuoteInput, context: PricingContext, lines: PriceL
 
 // ── Disposal ───────────────────────────────────────────────────────────────
 
+function hasDisposalCounts(input: QuoteInput): boolean {
+  return DISPOSAL_KINDS.some((kind) => (input.disposalCounts?.[kind] ?? 0) > 0);
+}
+
 function priceDisposal(input: QuoteInput, context: PricingContext, lines: PriceLine[]): void {
+  // By kind, as the planner asks: one all-inclusive price per piece.
+  if (hasDisposalCounts(input)) {
+    for (const kind of DISPOSAL_KINDS) {
+      const count = Math.max(0, Math.floor(input.disposalCounts?.[kind] ?? 0));
+      if (count === 0) continue;
+      const rate = context.rates.disposal[kind];
+      if (rate <= 0) throw new PricingError(`No clearance price is set for ${kind}.`, "INVALID_INPUT");
+      lines.push(line(`line.disposal_${kind}`, multiply(rate, count), { count, rate: formatMoney(rate) }));
+    }
+    return;
+  }
+
   if (input.calculationMethod === "area") {
     throw new PricingError("A clearance by floor area is quoted by the team.", "INVALID_INPUT");
   }
@@ -301,7 +329,9 @@ function priceDisposal(input: QuoteInput, context: PricingContext, lines: PriceL
 /** A conservative duration for cleaning and clearance, for the second-day check. */
 function estimateOtherHours(input: QuoteInput): number {
   const area = input.calculationMethod === "area" ? input.areaSqm ?? 0 : 0;
-  const items = Object.values(input.selectedItems ?? {}).reduce((n, quantity) => n + quantity, 0);
+  const items =
+    Object.values(input.selectedItems ?? {}).reduce((n, quantity) => n + quantity, 0) +
+    DISPOSAL_KINDS.reduce((n, kind) => n + (input.disposalCounts?.[kind] ?? 0), 0);
   const windows = WINDOW_TYPES.reduce((n, type) => n + (input.windows?.[type] ?? 0), 0);
   return Math.round(Math.max(2, 1.5 + area * 0.05 + items * 0.25 + windows * 0.15) * 4) / 4;
 }

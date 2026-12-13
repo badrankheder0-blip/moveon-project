@@ -10,6 +10,10 @@
 export const WINDOW_TYPES = ["standard", "patio", "large", "roof"] as const;
 export type WindowType = (typeof WINDOW_TYPES)[number];
 
+/** What a clearance takes away, as the planner asks for it. */
+export const DISPOSAL_KINDS = ["largeFurniture", "smallFurniture", "largeElectronics", "smallElectronics"] as const;
+export type DisposalKind = (typeof DISPOSAL_KINDS)[number];
+
 /** Items a move handles with extra care, each with its own per-item rate. */
 export interface QuoteInput {
   serviceType: "moving" | "disposal" | "cleaning";
@@ -39,6 +43,11 @@ export interface QuoteInput {
   crewSize: 2 | 3;
   secondVan: boolean;
 
+  /**
+   * A clearance by kind → how many pieces, each at an all-inclusive price
+   * (carrying, transport, disposal fees). Priced instead of catalogue items.
+   */
+  disposalCounts?: Partial<Record<DisposalKind, number>>;
   /** Windows to clean, by type (cleaning). Large glass and roof windows are quoted when their rate is 0. */
   windows?: Partial<Record<WindowType, number>>;
   /**

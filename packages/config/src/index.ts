@@ -97,6 +97,16 @@ const envSchema = z.object({
    */
   RESEND_API_KEY: optionalString,
 
+  /**
+   * Online payment through Stripe Checkout (card, PayPal, SEPA, Apple/Google
+   * Pay — whichever are switched on in the Stripe dashboard). Both empty: no
+   * online payment is offered and customers pay by transfer or cash as before.
+   * The webhook secret comes from the endpoint created in Stripe for
+   * {API origin}/api/payments/online/webhook.
+   */
+  STRIPE_SECRET_KEY: optionalString,
+  STRIPE_WEBHOOK_SECRET: optionalString,
+
   SMTP_HOST: optionalString,
   SMTP_PORT: z.coerce.number().int().positive().default(465),
   /**
@@ -207,8 +217,26 @@ const resolvedEnvSchema = envSchema
 
 export type Env = z.infer<typeof resolvedEnvSchema>;
 
+/**
+ * The environment with any Windows line ending removed from its values.
+ *
+ * An env file saved on Windows and handed to `docker --env-file` or a shell's
+ * `source` arrives with "\r" on every value: the database password, the JWT
+ * secrets and WEB_ORIGIN then differ from the real ones by one invisible
+ * character, and the symptoms (refused logins, CORS errors) point anywhere
+ * but here. dotenv strips it; the other two do not.
+ */
+function cleanEnv(): NodeJS.ProcessEnv {
+  const cleaned: NodeJS.ProcessEnv = {};
+  for (const [key, value] of Object.entries(process.env)) {
+    cleaned[key] = value?.replace(/\r+$/, "");
+    if (value !== undefined && cleaned[key] !== value) process.env[key] = cleaned[key];
+  }
+  return cleaned;
+}
+
 function loadEnv(): Env {
-  const parsed = resolvedEnvSchema.safeParse(process.env);
+  const parsed = resolvedEnvSchema.safeParse(cleanEnv());
 
   if (!parsed.success) {
     // Fail loudly at boot rather than throwing a confusing runtime error later.

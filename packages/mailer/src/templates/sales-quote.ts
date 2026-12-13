@@ -25,6 +25,11 @@ export interface SalesQuotePayload {
   validUntil?: string | undefined;
   /** Where the customer can reach the office, e.g. the contact page. */
   url?: string | undefined;
+  /**
+   * The customer's account, where a signed-up customer accepts the offer
+   * online. With it the mail says so and the button opens the account.
+   */
+  accountUrl?: string | undefined;
 }
 
 interface Copy {
@@ -40,6 +45,8 @@ interface Copy {
   valid: (date: string) => string;
   accept: string;
   button: string;
+  acceptOnline: string;
+  buttonOnline: string;
   regards: string;
 }
 
@@ -57,6 +64,8 @@ const COPY: Record<Locale, Copy> = {
     valid: (d) => `Das Angebot ist gültig bis zum ${d}.`,
     accept: "Antworten Sie einfach auf diese E-Mail, um das Angebot anzunehmen.",
     button: "Kontakt aufnehmen",
+    acceptOnline: "Sie können das Angebot mit einem Klick in Ihrem Kundenkonto annehmen. Fragen? Antworten Sie einfach auf diese E-Mail.",
+    buttonOnline: "Angebot ansehen & annehmen",
     regards: "Mit freundlichen Grüßen",
   },
   en: {
@@ -72,6 +81,8 @@ const COPY: Record<Locale, Copy> = {
     valid: (d) => `This quote is valid until ${d}.`,
     accept: "Simply reply to this email to accept the quote.",
     button: "Contact us",
+    acceptOnline: "You can accept the quote with one click in your account. Questions? Simply reply to this email.",
+    buttonOnline: "View & accept the quote",
     regards: "Kind regards",
   },
   ar: {
@@ -87,6 +98,8 @@ const COPY: Record<Locale, Copy> = {
     valid: (d) => `العرض صالح حتى ${d}.`,
     accept: "للموافقة على العرض، ردّ على هذه الرسالة مباشرة.",
     button: "تواصل معنا",
+    acceptOnline: "يمكنك قبول العرض بنقرة واحدة من حسابك. لديك سؤال؟ ردّ على هذه الرسالة.",
+    buttonOnline: "عرض العرض وقبوله",
     regards: "مع أطيب التحيات",
   },
   tr: {
@@ -102,6 +115,8 @@ const COPY: Record<Locale, Copy> = {
     valid: (d) => `Bu teklif ${d} tarihine kadar geçerlidir.`,
     accept: "Teklifi kabul etmek için bu e-postayı yanıtlamanız yeterli.",
     button: "Bize ulaşın",
+    acceptOnline: "Teklifi hesabınızdan tek tıkla kabul edebilirsiniz. Sorunuz mu var? Bu e-postayı yanıtlayın.",
+    buttonOnline: "Teklifi görüntüle ve kabul et",
     regards: "Saygılarımızla",
   },
 };
@@ -146,8 +161,13 @@ export function salesQuoteTemplate(payload: SalesQuotePayload, locale: Locale): 
   if (payload.validUntil) {
     blocks.push({ paragraph: copy.valid(formatCalendarDate(payload.validUntil, locale)) });
   }
-  blocks.push({ paragraph: copy.accept });
-  if (payload.url) blocks.push({ button: { label: copy.button, url: payload.url } });
+  if (payload.accountUrl) {
+    blocks.push({ paragraph: copy.acceptOnline });
+    blocks.push({ button: { label: copy.buttonOnline, url: payload.accountUrl } });
+  } else {
+    blocks.push({ paragraph: copy.accept });
+    if (payload.url) blocks.push({ button: { label: copy.button, url: payload.url } });
+  }
   // Two paragraphs: HTML would fold a newline inside one into a space.
   blocks.push({ paragraph: copy.regards }, { paragraph: payload.sender });
 

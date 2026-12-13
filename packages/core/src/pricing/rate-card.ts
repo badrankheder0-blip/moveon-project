@@ -1,4 +1,4 @@
-import type { WindowType } from "../domain-types.js";
+import type { DisposalKind, WindowType } from "../domain-types.js";
 import { parseMoney, type Cents } from "../money.js";
 
 /**
@@ -34,6 +34,12 @@ export const RATE_KEYS = [
   "win_patio",
   "win_large",
   "win_roof",
+  // Clearance, per piece, all-inclusive (carrying, transport, disposal fees)
+  "disp_large_furniture",
+  "disp_small_furniture",
+  "disp_large_electronics",
+  "disp_small_electronics",
+  "disp_min",
   // Dismantling & assembly, per piece
   "asm_dis",
   "asm_re",
@@ -68,6 +74,10 @@ export interface RateCard {
   cleaningPerSqm: Cents;
   cleaningMinimum: Cents;
   windows: Record<WindowType, Cents>;
+
+  /** A clearance, per piece by kind, all-inclusive; and its minimum order. */
+  disposal: Record<DisposalKind, Cents>;
+  disposalMinimum: Cents;
 
   disassembly: Cents;
   reassembly: Cents;
@@ -136,6 +146,13 @@ export function buildRateCard(rows: readonly { key: string; value: string; label
       large: money("win_large"),
       roof: money("win_roof"),
     },
+    disposal: {
+      largeFurniture: money("disp_large_furniture"),
+      smallFurniture: money("disp_small_furniture"),
+      largeElectronics: money("disp_large_electronics"),
+      smallElectronics: money("disp_small_electronics"),
+    },
+    disposalMinimum: money("disp_min"),
     disassembly: money("asm_dis"),
     reassembly: money("asm_re"),
     disassemblyAndReassembly: money("asm_both"),

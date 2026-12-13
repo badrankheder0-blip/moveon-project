@@ -19,6 +19,11 @@ const PROTOTYPE_RATES: Record<(typeof RATE_KEYS)[number], string> = {
   win_patio: "12.00",
   win_large: "0.00",
   win_roof: "0.00",
+  disp_large_furniture: "45.00",
+  disp_small_furniture: "20.00",
+  disp_large_electronics: "40.00",
+  disp_small_electronics: "10.00",
+  disp_min: "99.00",
   asm_dis: "10.00",
   asm_re: "12.00",
   asm_both: "20.00",
@@ -167,23 +172,46 @@ describe("calculatePrice, version 2 (the booking prototype's model)", () => {
     expect(amount(free, "line.zone_surcharge")).toBeUndefined();
   });
 
-  it("prices a moving clean by area and windows, and tops it up to the minimum", () => {
+  it("prices a moving clean by area, windows included, and tops it up to the minimum", () => {
     const small = calculatePrice(
       { ...move(), serviceType: "cleaning", destinationAddress: undefined, areaSqm: 10, windows: { standard: 2, large: 1 } },
       { rates, catalog, distanceKm: 0 },
     );
     expect(amount(small, "line.cleaning_area")).toBe("49.00");
-    expect(amount(small, "line.windows_standard")).toBe("22.00");
-    // Large glass is priced 0 → left for the team, not a line.
+    // The moving clean includes the windows: none is charged on top.
+    expect(amount(small, "line.windows_standard")).toBeUndefined();
     expect(amount(small, "line.windows_large")).toBeUndefined();
-    expect(amount(small, "line.minimum_order_value")).toBe("28.00");
+    expect(amount(small, "line.minimum_order_value")).toBe("50.00");
     expect(small.totalGross).toBe("99.00");
+  });
+
+  it("prices windows alone by type; large glass is left to the team", () => {
+    const windows = calculatePrice(
+      { ...move(), serviceType: "cleaning", destinationAddress: undefined, areaSqm: undefined, windows: { standard: 2, large: 1 } },
+      { rates, catalog, distanceKm: 0 },
+    );
+    expect(amount(windows, "line.windows_standard")).toBe("22.00");
+    expect(amount(windows, "line.windows_large")).toBeUndefined();
   });
 
   it("applies a discount code to the gross and never goes below zero", () => {
     const result = calculatePrice(move(), { rates, catalog, distanceKm: 42, discount: { code: "WILLKOMMEN10", kind: "percentage", value: 10 } });
     expect(amount(result, "line.discount_code")).toBe("-81.18");
     expect(result.totalGross).toBe("730.62");
+  });
+
+  it("prices a clearance by kind at all-inclusive rates, up to its minimum", () => {
+    const base = { ...move(), serviceType: "disposal", destinationAddress: undefined, calculationMethod: "items" } as const;
+    const big = calculatePrice({ ...base, disposalCounts: { largeFurniture: 2, smallFurniture: 3, smallElectronics: 1 } }, { rates, catalog, distanceKm: 0 });
+    expect(amount(big, "line.disposal_largeFurniture")).toBe("90.00");
+    expect(amount(big, "line.disposal_smallFurniture")).toBe("60.00");
+    expect(amount(big, "line.disposal_smallElectronics")).toBe("10.00");
+    expect(big.lines.find((l) => l.key === "line.disposal_largeFurniture")?.params).toEqual({ count: 2, rate: "45.00" });
+    expect(big.totalGross).toBe("160.00");
+
+    const small = calculatePrice({ ...base, disposalCounts: { smallElectronics: 2 } }, { rates, catalog, distanceKm: 0 });
+    expect(amount(small, "line.minimum_order_value")).toBe("79.00");
+    expect(small.totalGross).toBe("99.00");
   });
 
   it("leaves a clearance by area to the team", () => {

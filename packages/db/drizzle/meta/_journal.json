@@ -267,6 +267,55 @@
       "when": 1796987578951,
       "tag": "0037_crew_options",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1797089311233,
+      "tag": "0038_sales_quote_locale",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1797150000000,
+      "tag": "0039_disposal_rates",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1797160000000,
+      "tag": "0040_order_job_reports",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1797170000000,
+      "tag": "0041_imprint_legal_references",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1797180000000,
+      "tag": "0042_terms_withdrawal_function",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1797190000000,
+      "tag": "0043_invoice_cancellations",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1797200000000,
+      "tag": "0044_invoice_dunning",
+      "breakpoints": true
     }
   ]
 }

@@ -12,6 +12,7 @@ import { salesQuoteTemplate, type SalesQuotePayload } from "./sales-quote.js";
 import { serviceRequestTemplate, type ServiceRequestPayload } from "./service-request.js";
 import { verifyEmailTemplate, type VerifyEmailPayload } from "./verify-email.js";
 import { websiteLeadTemplate, type WebsiteLeadPayload } from "./website-lead.js";
+import { withdrawalReceiptTemplate, type WithdrawalReceiptPayload } from "./withdrawal-receipt.js";
 
 /**
  * The one place that knows which emails exist.
@@ -33,6 +34,7 @@ const TEMPLATES = {
   "job-application": jobApplicationTemplate,
   "website-lead": websiteLeadTemplate,
   "team-offer": teamOfferTemplate,
+  "withdrawal-receipt": withdrawalReceiptTemplate,
 } as const;
 
 export type TemplateKey = keyof typeof TEMPLATES;
@@ -51,6 +53,7 @@ export type {
   ServiceRequestPayload,
   VerifyEmailPayload,
   WebsiteLeadPayload,
+  WithdrawalReceiptPayload,
 };
 
 /**

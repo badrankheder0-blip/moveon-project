@@ -123,12 +123,16 @@ interface RequestOptions {
   signal?: AbortSignal;
   /** Overrides the client's timeout — an upload takes longer than a JSON call. */
   timeoutMs?: number;
+  /** Extra request headers, e.g. a one-off key for an upload. */
+  headers?: Record<string, string>;
 }
 
 const DEFAULT_TIMEOUT_MS = 15_000;
 
 export class ApiClient {
   private refreshInFlight: Promise<string | null> | null = null;
+  /** The one refresh after a page load, which every first request waits for. */
+  private restoring: Promise<unknown> | null = null;
 
   constructor(private readonly options: ApiClientOptions) {}
 
@@ -143,12 +147,23 @@ export class ApiClient {
   }
 
   async request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+    // The access token lives in memory, so every page load starts without
+    // one: each first request went out bare, came back 401 and was sent again
+    // after a refresh — a dozen failed calls per dashboard page. Restoring the
+    // session once, before the first such request, sends them signed in.
+    if (!options.anonymous && !this.options.tokens?.get()?.accessToken) {
+      this.restoring ??= this.refreshAccessToken();
+      await this.restoring;
+    }
+
+    const hadToken = Boolean(this.options.tokens?.get()?.accessToken);
     const response = await this.send(path, options);
 
     // One transparent refresh attempt, then give up. Retrying repeatedly on a
-    // dead session would loop forever.
+    // dead session would loop forever. Sent without a token, the restore just
+    // above already asked and there is no session: no second refresh.
     if (response.status === 401 && !options.anonymous) {
-      const refreshed = await this.refreshAccessToken();
+      const refreshed = hadToken ? await this.refreshAccessToken() : null;
 
       if (refreshed) {
         return this.parse<T>(await this.send(path, options));
@@ -186,7 +201,7 @@ export class ApiClient {
       if (value !== undefined) url.searchParams.set(key, String(value));
     }
 
-    const headers: Record<string, string> = { Accept: "application/json" };
+    const headers: Record<string, string> = { Accept: "application/json", ...(options.headers ?? {}) };
 
     // A FormData body is sent as-is: the browser writes the multipart
     // Content-Type itself, boundary included, and a hand-set one lacks it.

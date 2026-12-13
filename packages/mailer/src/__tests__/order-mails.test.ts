@@ -13,18 +13,35 @@ const order = {
 };
 
 describe("order status emails", () => {
-  it("carries the reference in the subject at every stage", () => {
-    for (const stage of ["submitted", "offer", "confirmed", "completed", "cancelled"] as const) {
-      const mail = renderTemplate("order-status", { ...order, stage }, "de");
+  it.each(["de", "en", "ar", "tr"] as const)("carries the reference in the subject at every stage in %s", (locale) => {
+    for (const stage of ["submitted", "offer", "booked", "confirmed", "completed", "cancelled", "rescheduled", "date_declined"] as const) {
+      const mail = renderTemplate("order-status", { ...order, stage }, locale);
       expect(mail.subject).toContain("UP-2026-000142");
       expect(mail.text).toContain("UP-2026-000142");
     }
+  });
+
+  it("answers a date change: the new date when approved, the kept date when declined", () => {
+    const moved = renderTemplate("order-status", { ...order, stage: "rescheduled" }, "de");
+    expect(moved.subject).toContain("Neuer Termin");
+    expect(moved.text).toContain("Neuer Termin:");
+    const kept = renderTemplate("order-status", { ...order, stage: "date_declined" }, "ar");
+    expect(kept.text).toContain("يبقى طلبك في موعده الحالي");
   });
 
   it.each(["de", "en", "ar", "tr"] as const)("mentions the attached offer PDF in %s", (locale) => {
     const mail = renderTemplate("order-status", { ...order, stage: "offer" }, locale);
     expect(mail.text).toContain("PDF");
     expect(mail.html).toContain(order.url);
+  });
+
+  it("calls a booking confirmed on the spot a confirmed booking, not an offer", () => {
+    const de = renderTemplate("order-status", { ...order, stage: "booked" }, "de");
+    expect(de.subject).toBe("Buchung UP-2026-000142 bestätigt");
+    expect(de.text).toContain("Ihre Buchung ist bestätigt");
+    expect(de.text).not.toContain("Angebot");
+    expect(de.text).toContain("PDF");
+    expect(renderTemplate("order-status", { ...order, stage: "booked" }, "ar").subject).toContain("تم تأكيد حجزك");
   });
 
   it("describes a new order as received, not as 'quoted'", () => {
@@ -155,12 +172,11 @@ describe("payment receipt emails", () => {
     expect(mail.text).not.toContain("recorded your payment");
   });
 
-  it("includes the payment method when one was recorded", () => {
-    const mail = renderTemplate(
-      "payment-receipt",
-      { ...payment, kind: "deposit", method: "bank_transfer" },
-      "en",
-    );
-    expect(mail.text).toContain("bank_transfer");
+  it("names the payment method in the customer's words, not the stored code", () => {
+    const en = renderTemplate("payment-receipt", { ...payment, kind: "deposit", method: "bank_transfer" }, "en");
+    expect(en.text).toContain("Method: Bank transfer");
+    expect(en.text).not.toContain("bank_transfer");
+    const de = renderTemplate("payment-receipt", { ...payment, kind: "balance", method: "cash" }, "de");
+    expect(de.text).toContain("Zahlungsart: Bar");
   });
 });

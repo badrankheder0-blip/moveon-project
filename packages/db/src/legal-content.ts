@@ -11,7 +11,7 @@
  * OpenStreetMap's Nominatim for geocoding. Naming a processor that does not
  * process anything is a compliance defect, not a typo, so it is corrected here.
  *
- * **German is the source.** The obligations are German (TMG, MStV, DSGVO), so
+ * **German is the source.** The obligations are German (DDG, MStV, DSGVO), so
  * the German column is authoritative and the other three are translations
  * offered for comprehension. The pages say so.
  *
@@ -55,10 +55,10 @@ export const LEGAL_CONTENT: ContentSeed[] = [
     tr: "Künye",
   }, "text"),
   row(I, "hero.subline", "Imprint — lead", 2, {
-    de: "Angaben gemäß § 5 TMG.",
-    en: "Information pursuant to § 5 TMG.",
-    ar: "بيانات وفقاً للمادة 5 من قانون TMG الألماني.",
-    tr: "§ 5 TMG uyarınca bilgiler.",
+    de: "Angaben gemäß § 5 DDG.",
+    en: "Information pursuant to § 5 DDG.",
+    ar: "بيانات وفقاً للمادة 5 من قانون الخدمات الرقمية الألماني (DDG).",
+    tr: "§ 5 DDG uyarınca bilgiler.",
   }),
   row(I, "notice", "Imprint — review notice", 3, REVIEW_NOTICE),
 
@@ -111,16 +111,16 @@ export const LEGAL_CONTENT: ContentSeed[] = [
     tr: "Ticaret sicili ve § 27a UStG uyarınca KDV no: tamamlanacak.",
   }),
   row(I, "5.title", "Section 5 — title", 18, {
-    de: "EU-Streitschlichtung",
-    en: "EU dispute resolution",
-    ar: "تسوية النزاعات في الاتحاد الأوروبي",
-    tr: "AB uyuşmazlık çözümü",
+    de: "Verbraucherstreitbeilegung",
+    en: "Consumer dispute resolution",
+    ar: "تسوية نزاعات المستهلكين",
+    tr: "Tüketici uyuşmazlıklarının çözümü",
   }, "text"),
   row(I, "5.body", "Section 5 — body", 19, {
-    de: "Die Europäische Kommission stellt eine Plattform zur Online-Streitbeilegung bereit. Wir sind nicht verpflichtet und nicht bereit, an einem Streitbeilegungsverfahren vor einer Verbraucherschlichtungsstelle teilzunehmen.",
-    en: "The European Commission provides a platform for online dispute resolution. We are neither obliged nor willing to take part in dispute resolution proceedings before a consumer arbitration board.",
-    ar: "توفّر المفوضية الأوروبية منصّة لتسوية النزاعات إلكترونياً. ولسنا ملزمين ولا مستعدّين للمشاركة في إجراءات تسوية أمام هيئة تحكيم استهلاكية.",
-    tr: "Avrupa Komisyonu çevrimiçi uyuşmazlık çözümü için bir platform sunar. Tüketici tahkim kurulu önünde uyuşmazlık çözüm sürecine katılmakla yükümlü değiliz ve katılmaya istekli değiliz.",
+    de: "Wir sind nicht bereit oder verpflichtet, an Streitbeilegungsverfahren vor einer Verbraucherschlichtungsstelle teilzunehmen.",
+    en: "We are neither willing nor obliged to take part in dispute resolution proceedings before a consumer arbitration board.",
+    ar: "لسنا مستعدّين ولا ملزمين للمشاركة في إجراءات تسوية النزاعات أمام هيئة تحكيم استهلاكية.",
+    tr: "Tüketici tahkim kurulu önünde uyuşmazlık çözüm sürecine katılmaya istekli veya yükümlü değiliz.",
   }),
 
   // ══ Privacy ════════════════════════════════════════════════════════
@@ -293,9 +293,9 @@ export const LEGAL_CONTENT: ContentSeed[] = [
     tr: "§ 6 Cayma hakkı",
   }, "text"),
   row(T, "6.body", "§ 6 — body", 21, {
-    de: "Verbraucher haben ein vierzehntägiges Widerrufsrecht. Es erlischt, wenn die Leistung auf ausdrücklichen Wunsch vor Ablauf der Frist vollständig erbracht wurde.",
-    en: "Consumers have a fourteen-day right of withdrawal. It lapses where the service has been performed in full before the period expires, at the consumer's express request.",
-    ar: "للمستهلكين حقّ الانسحاب خلال أربعة عشر يوماً. ويسقط هذا الحقّ إذا نُفّذت الخدمة بالكامل قبل انقضاء المهلة بناءً على طلب صريح.",
-    tr: "Tüketicilerin on dört günlük cayma hakkı vardır. Hizmet, tüketicinin açık talebi üzerine süre dolmadan tamamen ifa edilmişse bu hak sona erer.",
+    de: "Verbraucher haben ein vierzehntägiges Widerrufsrecht. Es erlischt, wenn die Leistung auf ausdrücklichen Wunsch vor Ablauf der Frist vollständig erbracht wurde. Den Widerruf können Sie auch online über die Schaltfläche „Vertrag widerrufen“ erklären, die unten auf jeder Seite unserer Website steht; den Eingang bestätigen wir sofort per E-Mail.",
+    en: "Consumers have a fourteen-day right of withdrawal. It lapses where the service has been performed in full before the period expires, at the consumer's express request. You can also declare the withdrawal online with the “Withdraw from contract” button at the bottom of every page of our website; we confirm receipt by email straight away.",
+    ar: "للمستهلكين حقّ الانسحاب خلال أربعة عشر يوماً. ويسقط هذا الحقّ إذا نُفّذت الخدمة بالكامل قبل انقضاء المهلة بناءً على طلب صريح. ويمكنك أيضاً إعلان الانسحاب عبر الإنترنت بزر «إلغاء العقد» الموجود أسفل كل صفحة من موقعنا، ونؤكد الاستلام فوراً عبر البريد الإلكتروني.",
+    tr: "Tüketicilerin on dört günlük cayma hakkı vardır. Hizmet, tüketicinin açık talebi üzerine süre dolmadan tamamen ifa edilmişse bu hak sona erer. Caymayı web sitemizin her sayfasının altındaki “Sözleşmeden cay” düğmesiyle çevrimiçi olarak da bildirebilirsiniz; alındığını hemen e-postayla onaylarız.",
   }),
 ];
