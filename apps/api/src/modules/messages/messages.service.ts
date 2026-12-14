@@ -19,6 +19,7 @@ import {
 } from "./messages.defaults.js";
 import { greetingName } from "../../lib/names.js";
 import { bankDetailsFor, bankDetailsText } from "../orders/payment-details.js";
+import { getBundle } from "../orders/order-bundles.js";
 
 const { messageTemplates, messageCategories, messageLog, orders, invoices, reviews } = schema;
 
@@ -177,8 +178,13 @@ async function variablesFor(trigger: Trigger, orderId: string, locale: Locale, i
     due: formatDay(invoice?.dueDate, locale, false),
     // The booking in the customer's account; a review is left on its page.
     link: web(`/${locale}/konto/auftraege/${order.id}${trigger === "after_service" ? "#review" : ""}`),
-    // Where to transfer the money, for a customer paying by transfer; empty otherwise.
-    bank: bankDetailsText(await bankDetailsFor(order, locale)),
+    // Where to transfer the money, for a customer paying by transfer; empty
+    // otherwise. A service booked with others is paid under the booking's one
+    // reference, together with them.
+    bank: bankDetailsText(await bankDetailsFor(
+      order.bundleId ? { ...order, reference: (await getBundle(order.bundleId))?.reference ?? order.reference } : order,
+      locale,
+    )),
   };
 
   return { order, vars };

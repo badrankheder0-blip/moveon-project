@@ -1,10 +1,11 @@
 "use client";
 
 import { GERMAN_STATES, SERVICE_COUNTRY_CODES, germanStateName } from "@mon/core";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 
 import { AdminShell, useToast } from "@/app/components/admin/AdminShell";
+import { EditorDialog, TeamsEditor } from "@/app/components/admin/crew-editors";
 import { teamLabel, useFleet } from "@/app/components/admin/orders/fleet";
 import { useDrafts } from "@/lib/admin/drafts";
 import { defineText, useText } from "@/lib/admin/text";
@@ -15,6 +16,7 @@ import { useI18n } from "@/lib/i18n/provider";
 import { CITIES, POSTCODE_CITY, areaKm2, cityName, inside, insideBoundary, type Boundary, type Point } from "./geo";
 import { loadLeaflet, type Leaflet } from "./leaflet";
 import styles from "./page.module.css";
+import { TownPicker, type ZonePlace } from "./TownPicker";
 
 /**
  * Service zones, as the admin prototype draws them: a map where each area
@@ -31,14 +33,40 @@ import styles from "./page.module.css";
 const TEXT = defineText({
   znTitle: { de: "Servicegebiete", en: "Service zones", ar: "مناطق الخدمة", tr: "Hizmet bölgeleri" },
   znSub: {
-    de: "Zeichne Gebiete auf der Karte ein oder füge ein ganzes Bundesland oder Land mit seiner offiziellen Grenze hinzu. Für jedes Gebiet legst du Anfahrtszuschlag, Team und Status fest.",
-    en: "Draw areas on the map, or add a whole German state or country with its official boundary. Set a travel surcharge, team and status for each zone.",
-    ar: "ارسم مناطق على الخريطة، أو أضف ولاية ألمانية كاملة أو دولة بحدودها الرسمية. حدّد لكل منطقة رسوم التنقل والفريق والحالة.",
-    tr: "Haritada bölge çizin veya resmi sınırlarıyla bütün bir eyalet ya da ülke ekleyin. Her bölge için yol ücreti, ekip ve durumu belirleyin.",
+    de: "Zeichne Gebiete auf der Karte ein, wähle einzelne Städte oder füge ein ganzes Bundesland oder Land mit seiner offiziellen Grenze hinzu. Für jedes Gebiet legst du Anfahrtszuschlag, Team und Status fest.",
+    en: "Draw areas on the map, pick single towns, or add a whole German state or country with its official boundary. Set a travel surcharge, team and status for each zone.",
+    ar: "ارسم مناطق على الخريطة، أو اختر مدناً بعينها، أو أضف ولاية ألمانية كاملة أو دولة بحدودها الرسمية. حدّد لكل منطقة رسوم التنقل والفريق والحالة.",
+    tr: "Haritada bölge çizin, tek tek şehirler seçin veya resmi sınırlarıyla bütün bir eyalet ya da ülke ekleyin. Her bölge için yol ücreti, ekip ve durumu belirleyin.",
   },
   znAddDraw: { de: "Gebiet auf der Karte zeichnen", en: "Draw an area on the map", ar: "ارسم منطقة على الخريطة", tr: "Haritada bölge çiz" },
   znAddState: { de: "Bundesland hinzufügen", en: "Add a German state", ar: "إضافة ولاية ألمانية", tr: "Alman eyaleti ekle" },
   znAddCountry: { de: "Land hinzufügen", en: "Add a country", ar: "إضافة دولة", tr: "Ülke ekle" },
+  znAddTowns: { de: "Städte hinzufügen", en: "Add towns", ar: "إضافة مدن", tr: "Şehir ekle" },
+  znCountry: { de: "Land", en: "Country", ar: "الدولة", tr: "Ülke" },
+  znState: { de: "Bundesland", en: "State", ar: "الولاية", tr: "Eyalet" },
+  znAnyState: { de: "Alle Bundesländer", en: "Any state", ar: "كل الولايات", tr: "Tüm eyaletler" },
+  znTowns: { de: "Städte", en: "Towns", ar: "المدن", tr: "Şehirler" },
+  znTownsHint: {
+    de: "Wähle eine oder mehrere Städte. Sie bilden zusammen ein Gebiet mit derselben Farbe, demselben Zuschlag und demselben Team.",
+    en: "Choose one or more towns. Together they make one zone with the same colour, surcharge and team.",
+    ar: "اختر مدينة أو أكثر. بتشكّل مع بعض منطقة وحدة بنفس اللون ونفس رسوم التنقل ونفس الفريق.",
+    tr: "Bir veya birden fazla şehir seçin. Birlikte aynı renk, ücret ve ekiple tek bir bölge oluştururlar.",
+  },
+  znCreateTowns: { de: "Gebiet aus {n} Städten anlegen", en: "Create a zone of {n} towns", ar: "إنشاء منطقة من {n} مدن", tr: "{n} şehirden bölge oluştur" },
+  znCreateTown: { de: "Gebiet aus 1 Stadt anlegen", en: "Create a zone of 1 town", ar: "إنشاء منطقة من مدينة واحدة", tr: "1 şehirden bölge oluştur" },
+  znTownsLoading: { de: "Grenzen werden geladen …", en: "Loading the boundaries…", ar: "جارٍ تحميل الحدود…", tr: "Sınırlar yükleniyor…" },
+  znTownFailed: { de: "Die Grenze von {name} konnte nicht geladen werden.", en: "The boundary of {name} could not be loaded.", ar: "تعذّر تحميل حدود {name}.", tr: "{name} sınırı yüklenemedi." },
+  znKindTowns: { de: "Städte · {name}", en: "Towns · {name}", ar: "مدن · {name}", tr: "Şehirler · {name}" },
+  znLastTown: { de: "Ein Gebiet braucht mindestens eine Stadt. Lösche sonst das Gebiet.", en: "A zone needs at least one town. Delete the zone instead.", ar: "المنطقة بحاجة لمدينة وحدة على الأقل. احذف المنطقة بدلاً من ذلك.", tr: "Bir bölgenin en az bir şehri olmalı. Bunun yerine bölgeyi silin." },
+  znTeamsEdit: { de: "Teams bearbeiten", en: "Edit teams", ar: "تعديل الفرق", tr: "Ekipleri düzenle" },
+  znTeamsTitle: { de: "Teams", en: "Teams", ar: "الفرق", tr: "Ekipler" },
+  znTeamsHint: {
+    de: "Hinzufügen, umbenennen, Gebiet und Farbe ändern oder löschen. Änderungen gelten sofort überall.",
+    en: "Add, rename, change area and colour, or delete. Changes apply everywhere at once.",
+    ar: "أضف أو غيّر الاسم أو المنطقة أو اللون أو احذف. التغييرات بتنطبق فوراً بكل مكان.",
+    tr: "Ekleyin, yeniden adlandırın, bölgeyi ve rengi değiştirin veya silin. Değişiklikler her yerde hemen geçerli olur.",
+  },
+  znDone: { de: "Fertig", en: "Done", ar: "تم", tr: "Tamam" },
   znPickState: { de: "Bundesland wählen …", en: "Choose a state…", ar: "اختر ولاية…", tr: "Eyalet seçin…" },
   znPickCountry: { de: "Land wählen …", en: "Choose a country…", ar: "اختر دولة…", tr: "Ülke seçin…" },
   znAdding: { de: "Offizielle Grenze wird geladen …", en: "Loading the official boundary…", ar: "جارٍ تحميل الحدود الرسمية…", tr: "Resmi sınır yükleniyor…" },
@@ -48,10 +76,10 @@ const TEXT = defineText({
   znOfficial: { de: "Offizielle Grenze", en: "Official boundary", ar: "حدود رسمية", tr: "Resmi sınır" },
   znChecking: { de: "Wird geprüft …", en: "Checking…", ar: "جارٍ الفحص…", tr: "Kontrol ediliyor…" },
   znRegionHint: {
-    de: "Kleinere gezeichnete Gebiete haben Vorrang, dann Bundesländer, dann Länder.",
-    en: "Smaller drawn areas take priority, then states, then countries.",
-    ar: "المناطق المرسومة الأصغر لها الأولوية، ثم الولايات، ثم الدول.",
-    tr: "Önce çizilen küçük bölgeler, sonra eyaletler, sonra ülkeler geçerlidir.",
+    de: "Gezeichnete Gebiete haben Vorrang, dann Städte, dann Bundesländer, dann Länder.",
+    en: "Drawn areas take priority, then towns, then states, then countries.",
+    ar: "المناطق المرسومة لها الأولوية، ثم المدن، ثم الولايات، ثم الدول.",
+    tr: "Önce çizilen bölgeler, sonra şehirler, sonra eyaletler, sonra ülkeler geçerlidir.",
   },
   znNew: { de: "Neues Gebiet", en: "New zone", ar: "منطقة جديدة", tr: "Yeni bölge" },
   znDrawHint: {
@@ -125,7 +153,7 @@ type Tx = ReturnType<typeof useText<typeof TEXT>>;
 const SWATCHES = ["#d71635", "#ffcb08", "#252b28", "#8a8f87", "#e06a2c", "#2f7d6d"];
 const PLUS = "M12 5v14M5 12h14";
 
-type ZoneKind = "custom" | "state" | "country";
+type ZoneKind = "custom" | "cities" | "state" | "country";
 
 interface ZoneValue {
   name: string;
@@ -133,6 +161,8 @@ interface ZoneValue {
   kind?: ZoneKind;
   regionCode?: string | null;
   boundary?: Boundary | null;
+  /** A zone of several towns: which ones; their boundaries make `boundary`. */
+  places?: ZonePlace[];
   polygon: Point[];
   postcodePrefixes: string[];
   surcharge: string;
@@ -172,7 +202,7 @@ function zoneByPostcode(zones: Zone[], postcode: string): Zone | undefined {
 }
 
 const kindOf = (zone: ZoneValue): ZoneKind => zone.kind ?? "custom";
-const KIND_RANK: Record<ZoneKind, number> = { custom: 0, state: 1, country: 2 };
+const KIND_RANK: Record<ZoneKind, number> = { custom: 0, cities: 1, state: 2, country: 3 };
 
 function hits(zone: ZoneValue, point: Point): boolean {
   return kindOf(zone) === "custom" ? inside(point, zone.polygon) : insideBoundary(point, zone.boundary);
@@ -186,7 +216,8 @@ const zoneAt = (zones: Zone[], point: Point) => zoneHit(zones, point, true);
 
 function regionName(kind: ZoneKind, code: string | null | undefined, locale: "de" | "en" | "ar" | "tr"): string {
   if (!code) return "";
-  if (kind === "state") return germanStateName(code, locale);
+  // A towns zone is labelled by its state ("DE-NW") or its country ("AT").
+  if (kind === "state" || (kind === "cities" && code.includes("-"))) return germanStateName(code, locale);
   return new Intl.DisplayNames([locale], { type: "region" }).of(code) ?? code;
 }
 
@@ -209,6 +240,7 @@ function zoneForPlace(zones: Zone[], place: LocatedPlace): Zone | undefined {
   const point: Point = [place.lat, place.lng];
   return (
     active.find((zone) => kindOf(zone) === "custom" && inside(point, zone.polygon)) ??
+    active.find((zone) => kindOf(zone) === "cities" && insideBoundary(point, zone.boundary)) ??
     active.find((zone) => kindOf(zone) === "state" && (place.stateCode ? zone.regionCode === place.stateCode : insideBoundary(point, zone.boundary))) ??
     active.find((zone) => kindOf(zone) === "country" && (place.countryCode ? zone.regionCode === place.countryCode : insideBoundary(point, zone.boundary)))
   );
@@ -230,6 +262,10 @@ export default function ZonesPage() {
   const [local, setLocal] = useState<Record<string, DraftValue>>({});
   const [menu, setMenu] = useState(false);
   const [loadingRegion, setLoadingRegion] = useState(false);
+  // A new zone of towns, before it is created.
+  const [towns, setTowns] = useState<{ country: string; state: string; places: ZonePlace[] }>({ country: "DE", state: "", places: [] });
+  const [teamsOpen, setTeamsOpen] = useState(false);
+  const queryClient = useQueryClient();
   const menuBox = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -331,6 +367,63 @@ export default function ZonesPage() {
   };
 
   const taken = (kind: ZoneKind, code: string) => zones.some((zone) => kindOf(zone) === kind && zone.regionCode === code);
+
+  /** The towns' boundaries together, as one boundary for the zone. */
+  async function townBoundary(places: ZonePlace[]): Promise<Boundary | null> {
+    const parts: Boundary = [];
+    for (const place of places) {
+      try {
+        const { boundary } = await sdk.http.get<{ name: string; boundary: Boundary }>("/api/zones/city-boundary", { ref: place.ref });
+        parts.push(...boundary);
+      } catch {
+        toast(tx("znTownFailed", { name: place.name }));
+        return null;
+      }
+    }
+    return parts;
+  }
+
+  async function addTowns() {
+    if (!towns.places.length) return;
+    setLoadingRegion(true);
+    try {
+      const boundary = await townBoundary(towns.places);
+      if (!boundary) return;
+      const ref = `new:${uuid()}`;
+      const n = zones.length;
+      await write(ref, {
+        name: towns.places.map((place) => place.name).join(", ").slice(0, 80),
+        colour: SWATCHES[n % SWATCHES.length]!,
+        kind: "cities",
+        regionCode: towns.country === "DE" && towns.state ? towns.state : towns.country,
+        boundary,
+        places: towns.places,
+        polygon: [],
+        postcodePrefixes: [],
+        surcharge: "0",
+        teamId: null,
+        isActive: true,
+        sortOrder: Math.max(0, ...zones.map((zone) => zone.sortOrder)) + 1,
+      });
+      setTowns((current) => ({ ...current, places: [] }));
+      setMenu(false);
+      showOnMap(ref);
+    } finally {
+      setLoadingRegion(false);
+    }
+  }
+
+  /** A towns zone gains or loses a town: its boundary follows. */
+  async function changeTowns(zone: Zone, places: ZonePlace[]) {
+    if (!places.length) return void toast(tx("znLastTown"));
+    setLoadingRegion(true);
+    try {
+      const boundary = await townBoundary(places);
+      if (boundary) update(zone.ref, { places, boundary });
+    } finally {
+      setLoadingRegion(false);
+    }
+  }
 
   async function addRegion(kind: "state" | "country", code: string) {
     setMenu(false);
@@ -476,6 +569,54 @@ export default function ZonesPage() {
                         ))}
                     </select>
                   </label>
+                  <div style={{ display: "flex", flexDirection: "column", gap: 8, paddingTop: 10, borderTop: "1px solid #eef0ea" }}>
+                    <span style={{ fontSize: 11.5, fontWeight: 650, color: "#4a514d" }}>{tx("znAddTowns")}</span>
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
+                      <label style={{ display: "flex", flexDirection: "column", gap: 3, minWidth: 0 }}>
+                        <small style={{ fontSize: 10.5, color: "#737870" }}>{tx("znCountry")}</small>
+                        <select value={towns.country} onChange={(event) => setTowns({ country: event.target.value, state: "", places: [] })} style={{ ...field, height: 34 }}>
+                          {[...SERVICE_COUNTRY_CODES]
+                            .map((code) => ({ code, name: regionName("country", code, locale) }))
+                            .sort((a, b) => a.name.localeCompare(b.name, locale))
+                            .map((country) => (
+                              <option key={country.code} value={country.code}>
+                                {country.name}
+                              </option>
+                            ))}
+                        </select>
+                      </label>
+                      <label style={{ display: "flex", flexDirection: "column", gap: 3, minWidth: 0 }}>
+                        <small style={{ fontSize: 10.5, color: "#737870" }}>{tx("znState")}</small>
+                        <select value={towns.state} disabled={towns.country !== "DE"} onChange={(event) => setTowns((current) => ({ ...current, state: event.target.value }))} style={{ ...field, height: 34 }}>
+                          <option value="">{tx("znAnyState")}</option>
+                          {GERMAN_STATES.map((state) => (
+                            <option key={state.code} value={state.code}>
+                              {state[locale]}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+                    <TownPicker
+                      country={towns.country}
+                      state={towns.state}
+                      chosen={towns.places}
+                      colour={SWATCHES[zones.length % SWATCHES.length]!}
+                      disabled={loadingRegion}
+                      onAdd={(place) => setTowns((current) => ({ ...current, places: [...current.places, place] }))}
+                      onRemove={(ref) => setTowns((current) => ({ ...current, places: current.places.filter((place) => place.ref !== ref) }))}
+                    />
+                    <small style={{ fontSize: 11, color: "#92958e", lineHeight: 1.45 }}>{tx("znTownsHint")}</small>
+                    <button
+                      type="button"
+                      disabled={!towns.places.length || loadingRegion}
+                      onClick={() => void addTowns()}
+                      className="a-btn is-sm"
+                      style={{ alignSelf: "stretch", justifyContent: "center" }}
+                    >
+                      {loadingRegion ? tx("znTownsLoading") : towns.places.length === 1 ? tx("znCreateTown") : tx("znCreateTowns", { n: towns.places.length })}
+                    </button>
+                  </div>
                   <small style={{ fontSize: 11, color: "#92958e", lineHeight: 1.45 }}>{tx("znRegionHint")}</small>
                 </div>
               ) : null}
@@ -556,6 +697,9 @@ export default function ZonesPage() {
                 toast={toast}
                 teams={fleet.data?.teams ?? []}
                 locale={locale}
+                busy={loadingRegion}
+                onTowns={(places) => void changeTowns(zone, places)}
+                onEditTeams={() => setTeamsOpen(true)}
               />
             ))}
 
@@ -592,6 +736,11 @@ export default function ZonesPage() {
           </aside>
         </div>
       </section>
+      {teamsOpen ? (
+        <EditorDialog title={tx("znTeamsTitle")} hint={tx("znTeamsHint")} doneLabel={tx("znDone")} onClose={() => setTeamsOpen(false)}>
+          <TeamsEditor bare onChanged={() => void queryClient.invalidateQueries({ queryKey: ["admin", "orders", "fleet"] })} />
+        </EditorDialog>
+      ) : null}
     </AdminShell>
   );
 }
@@ -610,6 +759,9 @@ function ZoneCard({
   toast,
   teams,
   locale,
+  busy,
+  onTowns,
+  onEditTeams,
 }: {
   zone: Zone;
   tx: Tx;
@@ -622,6 +774,10 @@ function ZoneCard({
   toast: (message: string) => void;
   teams: { id: string; name: string; area?: string | null }[];
   locale: "de" | "en" | "ar" | "tr";
+  busy: boolean;
+  /** A towns zone's new list of towns. */
+  onTowns: (places: ZonePlace[]) => void;
+  onEditTeams: () => void;
 }) {
   const on = zone.isActive;
   const [feeError, setFeeError] = useState(false);
@@ -663,9 +819,23 @@ function ZoneCard({
       {!drawn ? (
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
           <span style={{ padding: "3px 9px", borderRadius: 999, background: "#eef3fb", color: "#2d5a8c", fontSize: 11, fontWeight: 650 }}>
-            {tx(kind === "state" ? "znKindState" : "znKindCountry", { name: regionName(kind, zone.regionCode, locale) })}
+            {tx(kind === "state" ? "znKindState" : kind === "cities" ? "znKindTowns" : "znKindCountry", { name: regionName(kind, zone.regionCode, locale) })}
           </span>
           <span style={{ fontSize: 11, color: "#92958e" }}>{tx("znOfficial")}</span>
+        </div>
+      ) : null}
+      {kind === "cities" ? (
+        <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
+          <span style={{ fontSize: 10.5, fontWeight: 600, color: "#737870" }}>{tx("znTowns")}</span>
+          <TownPicker
+            country={(zone.regionCode ?? "DE").slice(0, 2)}
+            state={zone.regionCode?.includes("-") ? zone.regionCode : ""}
+            chosen={zone.places ?? []}
+            colour={zone.colour}
+            disabled={busy}
+            onAdd={(place) => onTowns([...(zone.places ?? []), place])}
+            onRemove={(ref) => onTowns((zone.places ?? []).filter((place) => place.ref !== ref))}
+          />
         </div>
       ) : null}
       <div style={{ display: "grid", gridTemplateColumns: drawn ? "repeat(2, minmax(0, 1fr))" : "minmax(0, 1fr)", gap: 8 }}>
@@ -708,7 +878,19 @@ function ZoneCard({
         ) : null}
       </div>
       <label style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
-        <span style={{ fontSize: 10.5, fontWeight: 600, color: "#737870" }}>{tx("znTeam")}</span>
+        <span style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8 }}>
+          <span style={{ fontSize: 10.5, fontWeight: 600, color: "#737870" }}>{tx("znTeam")}</span>
+          <button
+            type="button"
+            onClick={(event) => {
+              event.preventDefault();
+              onEditTeams();
+            }}
+            style={{ padding: 0, border: 0, background: "transparent", color: "#b7122b", fontSize: 11, fontWeight: 600, cursor: "pointer" }}
+          >
+            {tx("znTeamsEdit")}
+          </button>
+        </span>
         <select
           value={zone.teamId ?? ""}
           onChange={(event) => onUpdate({ teamId: event.target.value || null })}

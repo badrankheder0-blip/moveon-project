@@ -57,6 +57,10 @@ const scripts = [
   "privacy.mjs",
   "e-invoice.mjs",
   "online-payment.mjs",
+  "booking-bundle.mjs",
+  "request-cancel.mjs",
+  "request-address.mjs",
+  "documents-and-exports.mjs",
 ];
 let passed = 0;
 let total = 0;

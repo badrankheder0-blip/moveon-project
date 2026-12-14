@@ -8,14 +8,14 @@ import { AdminShell, useToast } from "@/app/components/admin/AdminShell";
 import { BookingInfo } from "@/app/components/admin/orders/BookingInfo";
 import { teamLabel, useFleet, vehicleLabel } from "@/app/components/admin/orders/fleet";
 import styles from "@/app/components/admin/orders/orders.module.css";
-import { PRICE_TEXT, PricePanel, usePriceLabels, type LineSave } from "@/app/components/admin/orders/PricePanel";
+import { PricePanel, type LineSave } from "@/app/components/admin/orders/PricePanel";
 import { OrderRecords } from "@/app/components/admin/orders/OrderRecords";
 import { JobDayPanel } from "@/app/components/admin/orders/JobDayPanel";
 import { WithdrawalBanner } from "@/app/components/admin/orders/WithdrawalBanner";
 import { PaymentsPanel } from "@/app/components/admin/orders/PaymentsPanel";
-import { orderPrintHtml } from "@/app/components/admin/orders/print";
+import { BundlePanel } from "@/app/components/admin/orders/BundlePanel";
 import type { Invoice, OrderDetail } from "@/app/components/admin/orders/types";
-import { SERVICE_COLOURS, SERVICE_TEXT, STATUS_TEXT, ORDER_STATUSES, dateTag, money, type OrderStatus } from "@/lib/admin/format";
+import { SERVICE_COLOURS, SERVICE_TEXT, STATUS_TEXT, dateTag, money, type OrderStatus } from "@/lib/admin/format";
 import { ADMIN_PATHS } from "@/lib/admin/nav";
 import { defineText, useText } from "@/lib/admin/text";
 import { useDocumentExport } from "@/lib/admin/document-export";
@@ -67,6 +67,29 @@ const TEXT = defineText({
   },
   quoteToast: { de: "Das Angebot wurde an den Kunden gesendet.", en: "The quote was emailed to the customer.", ar: "أُرسل عرض السعر إلى الزبون بالبريد الإلكتروني.", tr: "Teklif müşteriye e-postayla gönderildi." },
   quoteFailed: { de: "Das Angebot konnte nicht gesendet werden.", en: "The quote could not be sent.", ar: "تعذّر إرسال عرض السعر.", tr: "Teklif gönderilemedi." },
+  st_deposit: { de: "Anzahlung erhalten", en: "Deposit received", ar: "وصلت الدفعة الأولى", tr: "Ön ödeme alındı" },
+  st_paid: { de: "Vollständig bezahlt", en: "Paid in full", ar: "مدفوع بالكامل", tr: "Tamamı ödendi" },
+  depositAsk: {
+    de: "Anzahlung von {v} als erhalten verbuchen? Der Kunde bekommt eine Zahlungsbestätigung per E-Mail.",
+    en: "Book the deposit of {v} as received? The customer gets a payment receipt by email.",
+    ar: "تسجيل الدفعة الأولى بقيمة {v} كمستلمة؟ بيوصل للزبون إيصال دفع بالإيميل.",
+    tr: "{v} tutarındaki ön ödeme alındı olarak kaydedilsin mi? Müşteri e-postayla makbuz alır.",
+  },
+  depositAskBundle: {
+    de: "Anzahlung der ganzen Buchung {r} ({v}) als erhalten verbuchen? Sie wird auf alle Leistungen verteilt, der Kunde bekommt eine Zahlungsbestätigung.",
+    en: "Book the deposit of the whole booking {r} ({v}) as received? It is split across all its services; the customer gets a receipt.",
+    ar: "تسجيل الدفعة الأولى للحجز كامل {r} ({v}) كمستلمة؟ بتتوزع على كل الخدمات وبيوصل للزبون إيصال.",
+    tr: "{r} rezervasyonunun tüm ön ödemesi ({v}) alındı olarak kaydedilsin mi? Tüm hizmetlere dağıtılır; müşteri makbuz alır.",
+  },
+  paidAsk: {
+    de: "Restbetrag von {v} als erhalten verbuchen? Der Auftrag ist dann vollständig bezahlt, der Kunde bekommt eine Zahlungsbestätigung.",
+    en: "Book the remaining {v} as received? The order is then paid in full; the customer gets a receipt.",
+    ar: "تسجيل المبلغ المتبقي {v} كمستلم؟ بيصير الطلب مدفوع بالكامل وبيوصل للزبون إيصال.",
+    tr: "Kalan {v} alındı olarak kaydedilsin mi? Sipariş tamamen ödenmiş olur; müşteri makbuz alır.",
+  },
+  payStepFirst: { de: "Bitte zuerst bestätigen.", en: "Please confirm the order first.", ar: "أكّد الطلب أولاً.", tr: "Lütfen önce siparişi onaylayın." },
+  payBooked: { de: "Zahlung verbucht. Der Kunde bekommt eine Zahlungsbestätigung.", en: "Payment booked. The customer gets a receipt.", ar: "تم تسجيل الدفعة وبيوصل للزبون إيصال.", tr: "Ödeme kaydedildi. Müşteri makbuz alır." },
+  payRequested: { de: "Zur Freigabe an den Inhaber gesendet.", en: "Sent to the owner for approval.", ar: "أُرسلت إلى المالك للموافقة.", tr: "Onay için sahibine gönderildi." },
   statusToast: {
     de: "Status geändert. Der Kunde sieht ihn in seinem Konto.",
     en: "Status changed. The customer sees it in their account.",
@@ -105,16 +128,9 @@ const TEXT = defineText({
   iv_overdue: { de: "Überfällig", en: "Overdue", ar: "متأخرة", tr: "Gecikmiş" },
   iv_paid: { de: "Bezahlt", en: "Paid", ar: "مدفوعة", tr: "Ödendi" },
   // The printed page
-  pQuote: { de: "Angebot {r}", en: "Quote {r}", ar: "عرض سعر {r}", tr: "Teklif {r}" },
-  pCustomer: { de: "Kunde", en: "Customer", ar: "الزبون", tr: "Müşteri" },
-  pSchedule: { de: "Termine", en: "Schedule", ar: "المواعيد", tr: "Takvim" },
-  pAddresses: { de: "Adressen", en: "Addresses", ar: "العناوين", tr: "Adresler" },
-  pNet: { de: "Netto", en: "Net", ar: "الصافي", tr: "Net" },
-  pVat: { de: "MwSt.", en: "VAT", ar: "الضريبة", tr: "KDV" },
   aFrom: { de: "Auszug", en: "Pickup", ar: "عنوان الاستلام", tr: "Alış" },
   aTo: { de: "Einzug", en: "Delivery", ar: "عنوان التسليم", tr: "Teslim" },
   aService: { de: "Einsatzadresse", en: "Service address", ar: "عنوان الخدمة", tr: "Hizmet adresi" },
-  secondDay: { de: "zweiter Tag", en: "second day", ar: "اليوم الثاني", tr: "ikinci gün" },
   // Service area and routing
   routing: { de: "Gebiet & Zuweisung", en: "Area & assignment", ar: "المنطقة والإسناد", tr: "Bölge ve atama" },
   noArea: { de: "Außerhalb der Servicegebiete", en: "Outside the service zones", ar: "خارج مناطق الخدمة", tr: "Hizmet bölgeleri dışında" },
@@ -147,6 +163,25 @@ const NEXT: Record<OrderStatus, OrderStatus[]> = {
   completed: [],
   cancelled: [],
 };
+
+/**
+ * The stages the office walks an order through. "Anzahlung erhalten" and
+ * "Vollständig bezahlt" are not statuses of their own: choosing one books the
+ * payment (with a receipt to the customer), and the stage is read back off
+ * what the order has been paid.
+ */
+type Stage = OrderStatus | "deposit" | "paid";
+const STAGES: Stage[] = ["quoted", "confirmed", "deposit", "paid", "completed", "cancelled"];
+const PAY_STYLE = { bg: "#eaf4ee", fg: "#2f5e47", border: "#bfdcc9" };
+
+function stageOf(order: { status: OrderStatus; paidAmount: string; depositAmount: string; totalGross: string }): Stage {
+  if (order.status !== "confirmed") return order.status;
+  const paid = Number(order.paidAmount) || 0;
+  if (paid > 0 && paid + 0.004 >= (Number(order.totalGross) || 0)) return "paid";
+  const deposit = Number(order.depositAmount) || 0;
+  if (deposit > 0 && paid + 0.004 >= deposit) return "deposit";
+  return "confirmed";
+}
 
 const INVOICE_PILL: Record<string, { bg: string; fg: string }> = {
   draft: { bg: "#f5f5f0", fg: "#4a514d" },
@@ -184,7 +219,6 @@ function Detail({ id, detail }: { id: string; detail: UseQueryResult<OrderDetail
   const { sdk, can } = useApi();
   const { locale, t } = useI18n();
   const tx = useText(TEXT);
-  const px = useText(PRICE_TEXT);
   const sx = useText(SERVICE_TEXT);
   const st = useText(STATUS_TEXT);
   const toast = useToast();
@@ -194,7 +228,6 @@ function Detail({ id, detail }: { id: string; detail: UseQueryResult<OrderDetail
   const fleet = useFleet();
   const site = useSiteSettings();
   const { cancellation } = site;
-  const priceLabels = usePriceLabels();
   const rtl = LOCALE_META[locale].dir === "rtl";
   const loc = dateTag(locale);
   const listHref = `/${locale}${ADMIN_PATHS.orders}`;
@@ -249,6 +282,18 @@ function Detail({ id, detail }: { id: string; detail: UseQueryResult<OrderDetail
       await detail.refetch();
       void queryClient.invalidateQueries({ queryKey: ["admin", "orders", "list"] });
       void queryClient.invalidateQueries({ queryKey: ["admin", "counts"] });
+    },
+    onError: failed,
+  });
+
+  const bookPayment = useMutation({
+    mutationFn: (input: { path: string; body: Record<string, string> }) => sdk.http.post<{ approval?: unknown; approvals?: unknown }>(input.path, input.body),
+    onSuccess: async (result) => {
+      toast(result.approval || result.approvals ? tx("payRequested") : tx("payBooked"));
+      await detail.refetch();
+      void queryClient.invalidateQueries({ queryKey: ["admin", "orders", "payments", id] });
+      void queryClient.invalidateQueries({ queryKey: ["admin", "orders", "invoice", id] });
+      void queryClient.invalidateQueries({ queryKey: ["admin", "orders", "list"] });
     },
     onError: failed,
   });
@@ -309,7 +354,22 @@ function Detail({ id, detail }: { id: string; detail: UseQueryResult<OrderDetail
   const serviceName = (key: string) => (key in SERVICE_TEXT ? sx(key as keyof typeof SERVICE_TEXT) : key);
   const longDate = (day: string) => new Date(`${day}T12:00:00`).toLocaleDateString(loc, { weekday: "long", day: "numeric", month: "long" });
   const created = new Date(order.createdAt).toLocaleString(loc, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
-  const sStyle = STATUS_STYLE[order.status];
+  const stage = stageOf(order);
+  const sStyle = stage === "deposit" || stage === "paid" ? PAY_STYLE : STATUS_STYLE[order.status];
+  const fmt = (cents: number) => money((cents / 100).toFixed(2));
+  const cents = (value: string | number | null | undefined) => Math.round((Number(value) || 0) * 100);
+  const payMethod = /Zahlungswunsch:\s*bar/i.test(order.notes ?? "") || order.answers?.["pay.method"]?.value === "cash" ? "cash" : "bank_transfer";
+  const depositOpen = Math.max(cents(order.depositAmount) - cents(order.paidAmount), 0);
+  const balanceOpen = Math.max(cents(order.totalGross) - cents(order.paidAmount), 0);
+  const bundleDue = order.bundle ? cents(order.bundle.depositDue) : 0;
+  /** Which stages the select offers from here. */
+  const reachable = (next: Stage): boolean => {
+    if (next === stage) return true;
+    if (next === "deposit") return order.status === "confirmed" && cents(order.depositAmount) > 0 && depositOpen > 0;
+    if (next === "paid") return order.status === "confirmed" && balanceOpen > 0;
+    if (next === "cancelled" && !canCancel) return false;
+    return NEXT[order.status].includes(next as OrderStatus);
+  };
   const company = order.answers?.company?.value;
   const request = order.status !== "cancelled" ? order.dateRequests.find((r) => r.status === "requested") : undefined;
   const teams = fleet.data?.teams ?? [];
@@ -319,6 +379,26 @@ function Detail({ id, detail }: { id: string; detail: UseQueryResult<OrderDetail
   const vehicleOptions = order.vehicle && !vehicles.some((v) => v.id === order.vehicle!.id) ? [...vehicles, order.vehicle] : vehicles;
 
   const saveLines = (lines: LineSave[]) => (lastSave.current = patch.mutateAsync({ lines }).catch(() => undefined));
+
+  const onStage = (next: Stage) => {
+    if (next === stage) return;
+    if (next === "deposit" || next === "paid") {
+      if (order.status !== "confirmed") return void toast(tx("payStepFirst"));
+      if (next === "deposit" && order.bundle && bundleDue > 0) {
+        if (!window.confirm(tx("depositAskBundle", { r: order.bundle.reference, v: fmt(bundleDue) }))) return;
+        bookPayment.mutate({ path: `/api/payments/bundles/${order.bundle.id}`, body: { amount: (bundleDue / 100).toFixed(2), method: payMethod } });
+        return;
+      }
+      const amount = next === "deposit" ? depositOpen : balanceOpen;
+      if (!window.confirm(tx(next === "deposit" ? "depositAsk" : "paidAsk", { v: fmt(amount) }))) return;
+      bookPayment.mutate({
+        path: `/api/payments/${order.id}`,
+        body: { amount: (amount / 100).toFixed(2), kind: next === "deposit" && cents(order.paidAmount) === 0 ? "deposit" : "balance", method: payMethod },
+      });
+      return;
+    }
+    onStatus(next);
+  };
 
   const onStatus = (next: OrderStatus) => {
     if (next === order.status) return;
@@ -357,42 +437,10 @@ function Detail({ id, detail }: { id: string; detail: UseQueryResult<OrderDetail
     const win = window.open("", "_blank");
     if (!win) return toast(tx("popup"));
     try {
-      if (!(await documentExport.authorize("order", order.id))) {
+      if (!(await documentExport.open("order", order.id, win, `Auftrag_${order.reference}.pdf`))) {
         win.close();
         toast(documentExport.text("pending"));
-        return;
       }
-      const vat = Number.parseFloat(order.vatRate) || 0;
-      const total = Number.parseFloat(order.totalGross) || 0;
-      const net = Number.parseFloat(order.netAmount) || total / (1 + vat / 100);
-      const time = order.scheduledTime?.slice(0, 5);
-      win.document.write(
-        orderPrintHtml({
-          dir: rtl ? "rtl" : "ltr",
-          lang: locale,
-          logo: new URL(site.logo, window.location.href).href,
-          title: tx("pQuote", { r: order.reference }),
-          date: new Date().toLocaleDateString(loc, { day: "numeric", month: "long", year: "numeric" }),
-          labels: { customer: tx("pCustomer"), schedule: tx("pSchedule"), addresses: tx("pAddresses"), price: px("price"), subtotal: px("subtotal"), discount: px("discount"), net: tx("pNet"), vat: tx("pVat"), total: px("total") },
-          customer: [order.contactName, company ?? "", order.contactEmail, order.contactPhone].filter(Boolean),
-          schedule: [
-            order.scheduledDate ? `${serviceName(order.serviceType)} · ${longDate(order.scheduledDate)}${time ? ` · ${time}` : ""}` : "",
-            order.scheduledSecondDate ? `${serviceName(order.serviceType)} · ${longDate(order.scheduledSecondDate)} (${tx("secondDay")})` : "",
-          ].filter(Boolean),
-          addresses: [
-            { label: order.destinationAddress ? tx("aFrom") : tx("aService"), text: order.originAddress },
-            ...(order.destinationAddress ? [{ label: tx("aTo"), text: order.destinationAddress }] : []),
-          ],
-          lines: order.price.lines.map((line) => ({ label: priceLabels.label(line), rate: priceLabels.rate(line), amount: money(line.gross) })),
-          subtotal: money(order.price.subtotalGross),
-          discount: order.price.discount ? { code: order.price.discount.code, amount: money(order.price.discount.gross) } : null,
-          net: money(net),
-          vatRate: String(Number.isInteger(vat) ? vat : vat.toFixed(2)),
-          vat: money(total - net),
-          total: money(total),
-        }),
-      );
-      win.document.close();
     } catch {
       win.close();
       toast(documentExport.text("failed"));
@@ -474,15 +522,15 @@ function Detail({ id, detail }: { id: string; detail: UseQueryResult<OrderDetail
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
           <select
-            value={order.status}
+            value={stage}
             aria-label={tx("status")}
-            disabled={!canWrite || changeStatus.isPending || NEXT[order.status].length === 0}
-            onChange={(e) => onStatus(e.target.value as OrderStatus)}
+            disabled={!canWrite || changeStatus.isPending || bookPayment.isPending || STAGES.every((s) => s === stage || !reachable(s))}
+            onChange={(e) => onStage(e.target.value as Stage)}
             style={{ height: 41, whiteSpace: "nowrap", padding: "0 12px", border: `1px solid ${sStyle.border}`, borderRadius: 8, background: sStyle.bg, color: sStyle.fg, fontSize: 12.5, fontWeight: 650, opacity: 1 }}
           >
-            {ORDER_STATUSES.map((s) => (
-              <option key={s} value={s} disabled={s !== order.status && (!NEXT[order.status].includes(s) || (s === "cancelled" && !canCancel))}>
-                {st(s)}
+            {STAGES.map((s) => (
+              <option key={s} value={s} disabled={s !== stage && !reachable(s)}>
+                {s === "deposit" ? tx("st_deposit") : s === "paid" ? tx("st_paid") : st(s)}
               </option>
             ))}
           </select>
@@ -610,6 +658,19 @@ function Detail({ id, detail }: { id: string; detail: UseQueryResult<OrderDetail
             <p style={{ ...card, padding: "14px 20px", fontSize: 13 }}>
               {t("orders.cancellationFee", { values: { amount: money(order.cancellationFee) } })}
             </p>
+          ) : null}
+
+          {order.bundle ? (
+            <BundlePanel
+              bundle={order.bundle}
+              orderId={id}
+              canPay={can("payments.write")}
+              onChanged={() => {
+                void queryClient.invalidateQueries({ queryKey: ["admin", "orders", "detail", id] });
+                void queryClient.invalidateQueries({ queryKey: ["admin", "orders", "payments", id] });
+                void queryClient.invalidateQueries({ queryKey: ["admin", "orders", "invoice", id] });
+              }}
+            />
           ) : null}
 
           {order.status !== "quoted" || Number(order.paidAmount) > 0 ? (

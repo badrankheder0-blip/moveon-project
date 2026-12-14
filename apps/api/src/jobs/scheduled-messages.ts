@@ -2,6 +2,7 @@ import { logger } from "../lib/logger.js";
 import { redis } from "../lib/redis.js";
 import { runScheduledMessages } from "../modules/messages/messages.service.js";
 import { retryOrderQuotes } from "../modules/orders/order-quote.js";
+import { retryBundles } from "../modules/orders/order-bundles.js";
 import { runDunning } from "../modules/invoices/dunning.js";
 
 /**
@@ -34,6 +35,8 @@ async function tick(): Promise<void> {
       logger.info(run, "Scheduled customer messages sent");
     }
     await retryOrderQuotes(now);
+    // A booking of several services whose overview the planner never asked for.
+    await retryBundles(now);
     // The first and final Mahnung, after the payment reminder above.
     const dunned = await runDunning(now);
     if (dunned) logger.info({ dunned }, "Dunning letters sent");

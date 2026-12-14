@@ -20,9 +20,23 @@ export function workingDay(ahead) { const d = new Date(); d.setUTCDate(d.getUTCD
 export const FROM = "Königsallee 1, 40212 Düsseldorf", TO = "Schadowstraße 10, 40212 Düsseldorf";
 export const results = [];
 export function check(label, ok, detail = "") { results.push({ label, ok }); console.log(`  ${ok ? "✓" : "✗"} ${label}${detail ? `  — ${detail}` : ""}`); return ok; }
-export async function book(token, email, { code, ahead = 45, area = 40 } = {}) {
+let ownerToken;
+/** The owner's session, for steps only the office takes (confirming a booking). */
+export async function ownerSession() {
+  ownerToken ??= await login(process.env.OWNER_EMAIL ?? "owner@moveongo.test", process.env.OWNER_PASSWORD ?? "OwnerPass123!");
+  return ownerToken;
+}
+/**
+ * A booking, confirmed by the office as it would be on the order page (every
+ * booking waits for that); `confirm: false` leaves it new.
+ */
+export async function book(token, email, { code, ahead = 45, area = 40, confirm = true } = {}) {
   const q = await call("POST", "/api/quotes", { token, body: { input: { serviceType: "moving", originAddress: FROM, destinationAddress: TO, calculationMethod: "area", areaSqm: area, extras: {}, crewSize: 2, ...(code ? { discountCode: code } : {}) } } });
   if (q.status !== 201) return { quote: q };
   const o = await call("POST", "/api/orders", { token, body: { quoteId: q.json.id, contactName: "QA Kunde", contactEmail: email, contactPhone: "+49 176 1234567", scheduledDate: workingDay(ahead), scheduledTime: "09:00" } });
+  if (confirm && o.status === 201 && o.json?.status === "quoted") {
+    const confirmed = await call("PATCH", `/api/orders/${o.json.id}/status`, { token: await ownerSession(), body: { status: "confirmed" } });
+    if (confirmed.status === 200) o.json = { ...o.json, ...confirmed.json };
+  }
   return { quote: q, order: o };
 }

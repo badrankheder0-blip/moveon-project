@@ -75,6 +75,23 @@ export default function MyBookingsPage() {
     }
   }
 
+  /** Cancelling a request the office has not answered with an offer yet. */
+  const [cancelling, setCancelling] = useState<{ id: string; reason: string } | null>(null);
+  async function cancelRequest(request: MyBookingRequest, reason: string) {
+    setAnswering(request.id);
+    setNotice(null);
+    try {
+      await sdk.http.post(`/api/requests/mine/${request.id}/cancel`, reason.trim() ? { reason: reason.trim() } : {});
+      setCancelling(null);
+      setNotice({ text: tx("requestCancelled"), bad: false });
+      await requests.refetch();
+    } catch (caught) {
+      setNotice({ text: tx("quoteFailed", { m: caught instanceof ApiError ? caught.message : "—" }), bad: true });
+    } finally {
+      setAnswering(null);
+    }
+  }
+
   const tabs: [Tab, string][] = [
     ["up", tx("upcoming")],
     ["past", tx("past")],
@@ -106,8 +123,10 @@ export default function MyBookingsPage() {
           if (row.kind === "request") {
             const { request } = row;
             const answerable = request.status === "sent" && (!request.validUntil || request.validUntil >= new Date().toISOString().slice(0, 10));
+            const cancellable = request.status === "request" || request.status === "visit";
+            const asking = cancelling?.id === request.id;
             return (
-              <div key={request.id} className="ac-row" data-rv={String((i % 4) + 1)} style={answerable ? { flexWrap: "wrap" } : undefined}>
+              <div key={request.id} className="ac-row" data-rv={String((i % 4) + 1)} style={answerable || cancellable ? { flexWrap: "wrap" } : undefined}>
                 <span className="ac-row-ic is-grey"><Icon d={IC.doc} size={20} /></span>
                 <span className="ac-row-t">
                   <b>
@@ -121,13 +140,43 @@ export default function MyBookingsPage() {
                   </small>
                 </span>
                 <span className="ac-pill" style={{ background: "#f1f3f5", color: "#4a514d" }}>
-                  {tx(REQUEST_LABEL[request.status] ?? "stNew")}
+                  {tx(request.withdrawnAt ? "requestWithdrawn" : REQUEST_LABEL[request.status] ?? "stNew")}
                 </span>
                 {request.totalGross !== null ? <b dir="ltr" className="ac-row-sum">{money(request.totalGross, locale)}</b> : null}
                 {request.orderId ? (
                   <Link href={`/${locale}/konto/auftraege/${request.orderId}`} aria-label={tx("tracking")}>
                     <Icon d={IC.chevron} size={16} sw={2.2} color="#a0a49c" flip />
                   </Link>
+                ) : null}
+                {cancellable && !asking ? (
+                  <span className="ac-btns" style={{ flexBasis: "100%", justifyContent: "flex-end" }}>
+                    <button type="button" className="ac-btn-line" style={{ minHeight: 36, fontSize: 13 }} disabled={answering !== null} onClick={() => setCancelling({ id: request.id, reason: "" })}>
+                      {tx("requestCancel")}
+                    </button>
+                  </span>
+                ) : null}
+                {cancellable && asking ? (
+                  <span style={{ flexBasis: "100%", display: "flex", flexDirection: "column", gap: 10, padding: "12px 14px", borderRadius: 10, background: "#fff6f7" }}>
+                    <span style={{ fontSize: 14, color: "#1d2220", lineHeight: 1.5 }}>{tx("requestCancelAsk", { r: request.reference })}</span>
+                    <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12.5, fontWeight: 600, color: "#5b625e" }}>
+                      {tx("requestCancelReason")}
+                      <textarea
+                        rows={2}
+                        maxLength={500}
+                        value={cancelling.reason}
+                        onChange={(event) => setCancelling({ id: request.id, reason: event.target.value })}
+                        style={{ padding: "8px 10px", border: "1px solid #e3e5de", borderRadius: 8, font: "inherit", fontSize: 14, fontWeight: 400, resize: "vertical" }}
+                      />
+                    </label>
+                    <span className="ac-btns" style={{ justifyContent: "flex-end" }}>
+                      <button type="button" className="ac-btn-line" style={{ minHeight: 40 }} disabled={answering !== null} onClick={() => setCancelling(null)}>
+                        {tx("requestCancelKeep")}
+                      </button>
+                      <button type="button" className="ac-btn-red" style={{ minHeight: 40 }} disabled={answering !== null} onClick={() => void cancelRequest(request, cancelling.reason)}>
+                        {tx("requestCancelYes")}
+                      </button>
+                    </span>
+                  </span>
                 ) : null}
                 {answerable ? (
                   <span className="ac-btns" style={{ flexBasis: "100%", justifyContent: "flex-end", alignItems: "center" }}>

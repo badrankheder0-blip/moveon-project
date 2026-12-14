@@ -30,7 +30,9 @@ const boundary = z
 
 export const zoneValue = z.object({
   name: z.string().trim().min(1).max(80),
-  kind: z.enum(["custom", "state", "country"]).default("custom"),
+  kind: z.enum(["custom", "cities", "state", "country"]).default("custom"),
+  /** A zone of several towns: which ones (their boundaries make `boundary`). */
+  places: z.array(z.object({ ref: z.string().regex(/^R\d{1,12}$/), name: z.string().trim().min(1).max(120), area: z.string().trim().max(120).optional() })).max(100).optional(),
   regionCode: z.string().trim().max(10).nullable().optional(),
   boundary: boundary.nullable().optional(),
   colour: z.string().regex(/^#[0-9a-fA-F]{6}$/),
@@ -50,6 +52,13 @@ export const zoneValue = z.object({
 const checkedZone = zoneValue.superRefine((zone, context) => {
   if (zone.kind === "custom") return;
   const code = zone.regionCode ?? "";
+  if (zone.kind === "cities") {
+    // Its state (Germany) or its country, for the labels; the towns decide.
+    if (code && !isGermanStateCode(code) && !isServiceCountryCode(code)) context.addIssue({ code: z.ZodIssueCode.custom, path: ["regionCode"], message: "Choose a German state or a country from the list." });
+    if (!zone.places?.length) context.addIssue({ code: z.ZodIssueCode.custom, path: ["places"], message: "Choose at least one town." });
+    if (!zone.boundary?.length) context.addIssue({ code: z.ZodIssueCode.custom, path: ["boundary"], message: "The towns' boundaries are missing." });
+    return;
+  }
   const known = zone.kind === "state" ? isGermanStateCode(code) : isServiceCountryCode(code);
   if (!known) context.addIssue({ code: z.ZodIssueCode.custom, path: ["regionCode"], message: "Choose a German state or a country from the list." });
   if (!zone.boundary?.length) context.addIssue({ code: z.ZodIssueCode.custom, path: ["boundary"], message: "The region's boundary is missing." });
@@ -92,6 +101,7 @@ registerPublisher("zones", {
         kind: parsed.kind,
         regionCode: parsed.kind === "custom" ? null : (parsed.regionCode ?? null),
         boundary: parsed.kind === "custom" ? null : (parsed.boundary ?? null),
+        places: parsed.kind === "cities" ? (parsed.places ?? []).map((place) => ({ ref: place.ref, name: place.name, ...(place.area ? { area: place.area } : {}) })) : [],
         polygon: parsed.kind === "custom" ? (parsed.polygon as [number, number][]) : [],
         postcodePrefixes: parsed.kind === "custom" ? [...new Set(parsed.postcodePrefixes)] : [],
         surcharge: parsed.surcharge,

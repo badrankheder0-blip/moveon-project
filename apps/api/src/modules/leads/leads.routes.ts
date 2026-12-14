@@ -31,7 +31,7 @@ const { leads, salesQuotes } = schema;
  */
 export const leadsRouter: Router = Router();
 
-export const LEAD_KINDS = ["contact", "business", "partner", "job", "withdrawal"] as const;
+export const LEAD_KINDS = ["contact", "business", "partner", "job", "withdrawal", "request_cancelled"] as const;
 /** What the public forms may send; a withdrawal has its own route below. */
 const FORM_KINDS = ["contact", "business", "partner", "job"] as const;
 export const LEAD_STATUSES = ["new", "read", "replied", "closed"] as const;
@@ -284,6 +284,7 @@ const KIND_LABEL: Record<(typeof LEAD_KINDS)[number], string> = {
   partner: "Partneranfrage",
   job: "Bewerbung",
   withdrawal: "Widerruf",
+  request_cancelled: "Anfrage vom Kunden storniert",
 };
 
 /** The form's fields as multipart text (`payload`, JSON) and at most one file (`file`). */
@@ -462,7 +463,12 @@ leadsRouter.get(
 
     const quotes = await quotesFor(rows.map((row) => row.id));
 
-    res.json({ leads: rows.map((row) => ({ ...row, quote: quotes.get(row.id) ?? null })) });
+    // A cancelled request points at its own quote rather than being its source.
+    const ownQuote = (row: (typeof rows)[number]) => {
+      const data = (row.data ?? {}) as Record<string, string>;
+      return row.kind === "request_cancelled" && data.quoteId ? { id: data.quoteId, number: data.number ?? "" } : null;
+    };
+    res.json({ leads: rows.map((row) => ({ ...row, quote: ownQuote(row) ?? quotes.get(row.id) ?? null })) });
   }),
 );
 

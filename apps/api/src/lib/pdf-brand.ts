@@ -33,6 +33,15 @@ export function registerPdfBrandFonts(doc: PDFKit.PDFDocument): void {
 export const pdfTextFont = (text: string, bold = false) =>
   ARABIC_TEXT.test(text) ? (bold ? "ArabicBold" : "Arabic") : (bold ? "B" : "R");
 
+/**
+ * PDFKit lays a line with Arabic in it out right to left as one run, which
+ * turns the numbers and Latin words inside it around ("641" → "146"). Such
+ * runs are turned around beforehand so they read correctly on the page.
+ */
+const LTR_RUN = /[0-9A-Za-z\u00C0-\u024F@€$%+#&_][0-9A-Za-z\u00C0-\u024F@€$%+#&_.,:/\-–·' ]*[0-9A-Za-z\u00C0-\u024F@€$%+#&_]|[0-9A-Za-z€]/g;
+export const pdfVisualText = (text: string) =>
+  ARABIC_TEXT.test(text) ? text.replace(LTR_RUN, (run) => Array.from(run).reverse().join("")) : text;
+
 // PDFKit shapes the full Arabic line with explicit features. Its default word
 // cache would lay out each word separately in left-to-right order.
 export const pdfTextFeatures = (text: string) => ARABIC_TEXT.test(text) ? { features: [] } : {};

@@ -8,6 +8,7 @@ import { ExportButton } from "@/app/components/admin/ExportButton";
 import { defineText, useText, type TextFn } from "@/lib/admin/text";
 import { ApiError, useApi } from "@/lib/api";
 import { optionLabel, optionPill, useCrewOptions, type CrewOption } from "@/lib/admin/crew-options";
+import { CrewOptionsEditor, TeamsEditor } from "@/app/components/admin/crew-editors";
 import type { Locale } from "@/lib/i18n/config";
 import { useI18n } from "@/lib/i18n/provider";
 
@@ -41,6 +42,17 @@ const TEXT = defineText({
   phone: { de: "Telefon", en: "Phone", ar: "الهاتف", tr: "Telefon" },
   lic: { de: "Führerschein", en: "Licence", ar: "رخصة القيادة", tr: "Ehliyet" },
   status: { de: "Status", en: "Status", ar: "الحالة", tr: "Durum" },
+  editList: { de: "Auswahl bearbeiten", en: "Edit choices", ar: "تعديل الخيارات", tr: "Seçenekleri düzenle" },
+  listRoles: { de: "Rollen bearbeiten", en: "Edit roles", ar: "تعديل الأدوار", tr: "Rolleri düzenle" },
+  listTeams: { de: "Teams bearbeiten", en: "Edit teams", ar: "تعديل الفرق", tr: "Ekipleri düzenle" },
+  listStatuses: { de: "Status bearbeiten", en: "Edit statuses", ar: "تعديل الحالات", tr: "Durumları düzenle" },
+  listHint: {
+    de: "Hinzufügen, umbenennen, Farbe ändern oder löschen. Änderungen gelten sofort für alle Mitarbeiter.",
+    en: "Add, rename, recolour or delete. Changes apply to every employee at once.",
+    ar: "أضف أو غيّر الاسم أو اللون أو احذف. التغييرات بتنطبق فوراً على كل الموظفين.",
+    tr: "Ekleyin, yeniden adlandırın, rengini değiştirin veya silin. Değişiklikler tüm çalışanlara hemen uygulanır.",
+  },
+  done: { de: "Fertig", en: "Done", ar: "تم", tr: "Tamam" },
   manageOptions: { de: "Rollen, Teams und Status in den Einstellungen bearbeiten", en: "Edit roles, teams and statuses in Settings", ar: "تعديل الأدوار والفرق والحالات من الإعدادات", tr: "Rolleri, ekipleri ve durumları Ayarlar’da düzenle" },
   hours: { de: "Diese Woche", en: "This week", ar: "هذا الأسبوع", tr: "Bu hafta" },
   pin: { de: "PIN", en: "PIN", ar: "PIN", tr: "PIN" },
@@ -119,6 +131,9 @@ interface CrewData {
 type EmployeePatch = Partial<Pick<Employee, "fullName" | "role" | "teamId" | "phone" | "licence" | "status" | "workDays">>;
 
 const QUERY_KEY = ["admin", "crew", "employees"];
+
+/** The lists the employee form chooses from, each editable in place. */
+type ListKind = "roles" | "teams" | "statuses";
 
 const teamLabel = (team: Team) => (team.area ? `${team.name} · ${team.area}` : team.name);
 
@@ -200,8 +215,14 @@ export default function EmployeesPage() {
   const crewOptions = useCrewOptions();
   const counts = crewOptions.roles.map((option) => ({ option, n: employees.filter((e) => e.role === option.key).length }));
   const card: CSSProperties = { background: "#ffffff", border: "1px solid #e3e5de", borderRadius: 10, boxShadow: "0 12px 36px #202a2308" };
+  const [list, setList] = useState<ListKind | null>(null);
+  const listChanged = () => {
+    void queryClient.invalidateQueries({ queryKey: QUERY_KEY });
+    void crewOptions.refresh();
+  };
   const renderEmployee = (employee: Employee) => (
     <EmployeeRow
+      onEditList={setList}
       key={employee.id}
       employee={employee}
       teams={teams}
@@ -313,6 +334,34 @@ export default function EmployeesPage() {
           ) : null}
         </div>
       </section>
+      {list ? (
+        <div
+          role="presentation"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setList(null);
+          }}
+          style={{ position: "fixed", inset: 0, zIndex: 60, display: "grid", placeItems: "center", padding: 16, background: "#1d222066" }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={tx(list === "roles" ? "listRoles" : list === "teams" ? "listTeams" : "listStatuses")}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") setList(null);
+            }}
+            style={{ width: "min(560px, 100%)", maxHeight: "86vh", overflow: "auto", display: "flex", flexDirection: "column", gap: 14, padding: "22px 24px", borderRadius: 12, background: "#ffffff", boxShadow: "0 24px 60px #1d222033" }}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+              <h2 style={{ fontSize: 18, fontWeight: 650 }}>{tx(list === "roles" ? "listRoles" : list === "teams" ? "listTeams" : "listStatuses")}</h2>
+              <button type="button" className="a-btn is-sm" onClick={() => setList(null)}>
+                {tx("done")}
+              </button>
+            </div>
+            {list === "teams" ? <p style={{ fontSize: 12, color: "#737870", marginTop: -6 }}>{tx("listHint")}</p> : null}
+            {list === "teams" ? <TeamsEditor bare onChanged={listChanged} /> : <CrewOptionsEditor bare kind={list === "roles" ? "role" : "status"} onChanged={listChanged} />}
+          </div>
+        </div>
+      ) : null}
     </AdminShell>
   );
 }
@@ -330,6 +379,7 @@ function EmployeeRow({
   onChange,
   onPin,
   onRemove,
+  onEditList,
 }: {
   employee: Employee;
   teams: Team[];
@@ -343,6 +393,8 @@ function EmployeeRow({
   onChange: (patch: EmployeePatch) => void;
   onPin: (pin?: string) => void;
   onRemove: () => void;
+  /** Opens the editor of the list a field chooses from. */
+  onEditList: (list: ListKind) => void;
 }) {
   const role = employee.role;
   const status = employee.status;
@@ -456,7 +508,19 @@ function EmployeeRow({
             <input ref={nameRef} value={name} onChange={(event) => setName(event.target.value)} onBlur={commitText} style={control} />
           </label>
           <label style={{ ...field, paddingTop: 12 }}>
-            {tx("role")}
+            <span style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8 }}>
+              {tx("role")}
+              <button
+                type="button"
+                onClick={(event) => {
+                  event.preventDefault();
+                  onEditList("roles");
+                }}
+                style={{ padding: 0, border: 0, background: "transparent", color: "#b7122b", fontSize: 11, fontWeight: 600, cursor: "pointer" }}
+              >
+                {tx("editList")}
+              </button>
+            </span>
             <select value={role} onChange={(event) => onChange({ role: event.target.value })} style={select}>
               {roleOption ? null : <option value={role}>{roleName}</option>}
               {roles.map((option) => (
@@ -467,7 +531,19 @@ function EmployeeRow({
             </select>
           </label>
           <label style={{ ...field, paddingTop: 12 }}>
-            {tx("team")}
+            <span style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8 }}>
+              {tx("team")}
+              <button
+                type="button"
+                onClick={(event) => {
+                  event.preventDefault();
+                  onEditList("teams");
+                }}
+                style={{ padding: 0, border: 0, background: "transparent", color: "#b7122b", fontSize: 11, fontWeight: 600, cursor: "pointer" }}
+              >
+                {tx("editList")}
+              </button>
+            </span>
             <select value={employee.teamId ?? ""} onChange={(event) => onChange({ teamId: event.target.value || null })} style={select}>
               <option value="">—</option>
               {teams
@@ -480,7 +556,19 @@ function EmployeeRow({
             </select>
           </label>
           <label style={{ ...field, paddingTop: 12 }}>
-            {tx("status")}
+            <span style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8 }}>
+              {tx("status")}
+              <button
+                type="button"
+                onClick={(event) => {
+                  event.preventDefault();
+                  onEditList("statuses");
+                }}
+                style={{ padding: 0, border: 0, background: "transparent", color: "#b7122b", fontSize: 11, fontWeight: 600, cursor: "pointer" }}
+              >
+                {tx("editList")}
+              </button>
+            </span>
             <select value={status} onChange={(event) => onChange({ status: event.target.value })} style={select}>
               {statusOption ? null : <option value={status}>{statusName}</option>}
               {statuses.map((option) => (
@@ -489,9 +577,6 @@ function EmployeeRow({
                 </option>
               ))}
             </select>
-            <a href={`/${locale}/admin/einstellungen`} style={{ fontSize: 11, fontWeight: 500, color: "#b7122b" }}>
-              {tx("manageOptions")}
-            </a>
           </label>
           <label style={field}>
             {tx("phone")}

@@ -14,6 +14,7 @@ export type {
   VerifyEmailPayload,
   WebsiteLeadPayload,
   WithdrawalReceiptPayload,
+  BookingSummaryPayload,
 } from "./templates/registry.js";
 export { createSmtpTransport, type SmtpOptions } from "./transports/smtp.js";
 export { createResendTransport, type ResendOptions } from "./transports/resend.js";

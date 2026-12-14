@@ -4354,6 +4354,30 @@ export const MESSAGES = {
     ar: "كيف نصل إلى مكان الجمع؟",
     tr: "Toplama noktasına nasıl ulaşırız?",
   },
+  "plan.property.site.title": {
+    de: "Einsatzort",
+    en: "Job site",
+    ar: "مكان العمل",
+    tr: "İş yeri",
+  },
+  "plan.property.site.sub": {
+    de: "Wie kommt unser Team zu dir?",
+    en: "How does our team get to you?",
+    ar: "كيف يصل فريقنا إليك؟",
+    tr: "Ekibimiz size nasıl ulaşır?",
+  },
+  "plan.property.parkingVan": {
+    de: "Parken für unser Fahrzeug",
+    en: "Parking for our van",
+    ar: "موقف سيارة الفريق",
+    tr: "Aracımız için park yeri",
+  },
+  "plan.property.chooseParkingVan": {
+    de: "Wo kann unser Fahrzeug parken?",
+    en: "Where can our van park?",
+    ar: "أين يمكن أن تقف سيارتنا؟",
+    tr: "Aracımız nereye park edebilir?",
+  },
   "plan.property.address": {
     de: "Adresse",
     en: "Address",
@@ -6154,10 +6178,10 @@ export const MESSAGES = {
     tr: "Çevrimiçi öde",
   },
   "plan.pay.onlineHint": {
-    de: "Karte, PayPal oder Lastschrift – sicher über Stripe, direkt nach der Buchung",
-    en: "Card, PayPal or direct debit – securely via Stripe, right after booking",
-    ar: "بطاقة أو PayPal أو خصم مباشر – بأمان عبر Stripe بعد الحجز مباشرة",
-    tr: "Kart, PayPal veya otomatik ödeme – rezervasyondan hemen sonra Stripe ile güvenle",
+    de: "Karte, PayPal oder Lastschrift – sicher über Stripe, nach unserer Bestätigung in deinem Konto",
+    en: "Card, PayPal or direct debit – securely via Stripe, in your account once we have confirmed",
+    ar: "بطاقة أو PayPal أو خصم مباشر – بأمان عبر Stripe، من حسابك بعد تأكيدنا",
+    tr: "Kart, PayPal veya otomatik ödeme – onayımızdan sonra hesabınızda, Stripe ile güvenle",
   },
 
   "plan.payment.confirmTitle": {
@@ -6497,11 +6521,18 @@ export const MESSAGES = {
     tr: "Teşekkürler {name}! Talebiniz bize ulaştı.",
   },
   "plan.done.ordersLead": {
-    de: "Wir haben dir eine Bestätigung per E-Mail geschickt. Deine Aufträge findest du jederzeit in deinem Konto.",
-    en: "We’ve sent you a confirmation by email. You’ll find your orders in your account at any time.",
-    ar: "أرسلنا لك تأكيداً عبر البريد الإلكتروني. ستجد طلباتك في حسابك في أي وقت.",
-    tr: "Size e-postayla onay gönderdik. Siparişlerinizi her zaman hesabınızda bulabilirsiniz.",
-  },  "plan.done.payOpening": {
+    de: "Deine Buchung ist bei uns eingegangen – die Eingangsbestätigung ist per E-Mail unterwegs. Sobald unser Team alles geprüft hat, bekommst du die Buchungsbestätigung mit allen Details und Zahlungsangaben.",
+    en: "Your booking has reached us – the confirmation of receipt is on its way by email. Once our team has checked everything, you’ll get the booking confirmation with all details and payment information.",
+    ar: "وصل حجزك إلينا، وتأكيد الاستلام في طريقه إلى بريدك. بعد ما يراجع فريقنا كل التفاصيل، بيوصلك تأكيد الحجز مع كل التفاصيل ومعلومات الدفع.",
+    tr: "Rezervasyonunuz bize ulaştı – alındı onayı e-postayla geliyor. Ekibimiz her şeyi kontrol edince tüm ayrıntılar ve ödeme bilgileriyle rezervasyon onayını alacaksınız.",
+  },
+  "plan.done.payLater": {
+    de: "Online bezahlen kannst du, sobald wir deine Buchung bestätigt haben – direkt in deinem Konto.",
+    en: "You can pay online as soon as we have confirmed your booking – right in your account.",
+    ar: "بتقدر تدفع أونلاين أول ما نأكد حجزك، مباشرة من حسابك.",
+    tr: "Rezervasyonunuzu onayladığımız anda doğrudan hesabınızdan çevrimiçi ödeyebilirsiniz.",
+  },
+  "plan.done.payOpening": {
     de: "Gebucht. Wir leiten dich jetzt zur sicheren Zahlung weiter …",
     en: "Booked. Taking you to the secure payment page now…",
     ar: "تم الحجز. ننقلك الآن إلى صفحة الدفع الآمنة …",

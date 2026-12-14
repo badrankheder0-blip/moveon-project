@@ -9,8 +9,9 @@ import { requestCan } from "../../middleware/require-permission.js";
 import { validate, validatedParams, validatedQuery } from "../../middleware/validate.js";
 import { consumeExportApproval, ownerApprovalRequired } from "../approvals/approvals.service.js";
 import { recordAudit } from "../audit/audit.service.js";
-import { documentParams, resolveExportDocument } from "./documents.js";
+import { documentParams, exportDocumentPdf, resolveExportDocument } from "./documents.js";
 import { DATASETS, DATASET_KEYS, EXPORT_MAX_ROWS, isDatasetKey, normaliseFilters, type DatasetKey, type Lang } from "./datasets.js";
+import { renderTablePdf } from "./table-pdf.js";
 import { renderTableXlsx } from "./workbook.js";
 
 /**
@@ -71,6 +72,8 @@ exportsRouter.get(
 
     const needsApproval = await ownerApprovalRequired(req.user!.id);
     if (needsApproval && !approvalId) throw new AppError("APPROVAL_REQUIRED", 403, "Ask the owner to approve this PDF first.");
+    // Drawn before the approval is used up, so a failure leaves it usable.
+    const pdf = await exportDocumentPdf(params);
 
     await db.transaction(async (tx) => {
       if (needsApproval && approvalId) {
@@ -88,7 +91,18 @@ exportsRouter.get(
       }, tx);
     });
 
-    res.set("Cache-Control", "no-store").json({ allowed: true });
+    if (!pdf) {
+      res.set("Cache-Control", "no-store").json({ allowed: true });
+      return;
+    }
+    res
+      .set({
+        "Content-Type": "application/pdf",
+        "Content-Disposition": `inline; filename*=UTF-8''${encodeURIComponent(pdf.filename)}`,
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
+      })
+      .send(pdf.data);
   }),
 );
 
@@ -112,10 +126,10 @@ exportsRouter.get(
     const truncated = all.length > EXPORT_MAX_ROWS;
     const rows = truncated ? all.slice(0, EXPORT_MAX_ROWS) : all;
     const columns = definition.columns.map((column) => ({ key: column.key, label: column.label[lang], type: column.type ?? "text" as const }));
-    const xlsx = format === "excel" ? await renderTableXlsx({
-      title: title || { de: "Datenexport", en: "Data export", ar: "تصدير البيانات", tr: "Veri dışa aktarma" }[lang],
-      lang, columns, rows, totals: dataset === "invoices",
-    }) : null;
+    const heading = title || { de: "Datenexport", en: "Data export", ar: "تصدير البيانات", tr: "Veri dışa aktarma" }[lang];
+    // Both files come from the shared templates: lib/excel-kit.ts and lib/pdf-kit.ts.
+    const xlsx = format === "excel" ? await renderTableXlsx({ title: heading, lang, columns, rows, totals: dataset === "invoices" }) : null;
+    const pdf = format === "pdf" ? await renderTablePdf({ title: heading, lang, columns, rows, totals: dataset === "invoices" }) : null;
 
     await db.transaction(async (tx) => {
       if (needsApproval && approvalId) {
@@ -146,6 +160,7 @@ exportsRouter.get(
       rows,
       truncated,
       ...(xlsx ? { xlsx: xlsx.toString("base64") } : {}),
+      ...(pdf ? { pdf: pdf.toString("base64") } : {}),
     });
   }),
 );

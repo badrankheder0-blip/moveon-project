@@ -126,6 +126,38 @@ async function rowFor(id: string): Promise<SalesQuoteRow> {
   return row;
 }
 
+/**
+ * The quote as the customer receives it: the PDF on the shared letterhead
+ * (sales-quote-pdf.ts). Sent with the email and opened from the dashboard.
+ */
+export async function salesQuotePdf(quote: SalesQuoteRow, locale: Awaited<ReturnType<typeof quoteLocale>>, issuedAt: Date) {
+  const totals = quoteTotals(quote.lines, quote.vatRate);
+  const company = await companyDetails();
+  const named = await db.select({ key: services.key, name: services.name }).from(services);
+  const groupOf = (key: string | null | undefined) => {
+    if (!key) return null;
+    const name = named.find((row) => row.key === key)?.name;
+    return name?.[locale] || name?.de || key;
+  };
+  const pdf = await renderSalesQuotePdf({
+    number: quote.number,
+    issuedAt,
+    validUntil: quote.validUntil ?? null,
+    customer: { name: quote.customerName, company: quote.company ?? null, address: quote.address ?? null },
+    lines: quote.lines.map((line) => ({ description: line.description, qty: Number(line.qty) || 0, unitNet: Number(line.unitNet) || 0, group: groupOf(line.service) })),
+    vatRate: Number(quote.vatRate) || 0,
+    totals,
+    company,
+  });
+  return { pdf, company, groupOf };
+}
+
+/** The saved quote's PDF, for the dashboard's "PDF" button. */
+export async function salesQuotePdfById(id: string) {
+  const quote = await rowFor(id);
+  return (await salesQuotePdf(quote, await quoteLocale(db, quote), quote.sentAt ?? new Date())).pdf;
+}
+
 function actorOf(req: Request) {
   return { id: req.user!.id, email: req.user!.email };
 }
@@ -465,25 +497,7 @@ salesQuotesRouter.post(
     if (totals.gross < 0) throw AppError.unprocessable("The quote total cannot be negative.", { field: "lines" });
 
     const locale = await quoteLocale(db, quote);
-    const company = await companyDetails();
-    const named = await db.select({ key: services.key, name: services.name }).from(services);
-    const groupOf = (key: string | null | undefined) => {
-      if (!key) return null;
-      const name = named.find((row) => row.key === key)?.name;
-      return name?.[locale] || name?.de || key;
-    };
-
-    // The same quote as a PDF, attached: what the customer keeps and forwards.
-    const pdf = await renderSalesQuotePdf({
-      number: quote.number,
-      issuedAt: new Date(),
-      validUntil: quote.validUntil ?? null,
-      customer: { name: quote.customerName, company: quote.company ?? null, address: quote.address ?? null },
-      lines: quote.lines.map((line) => ({ description: line.description, qty: Number(line.qty) || 0, unitNet: Number(line.unitNet) || 0, group: groupOf(line.service) })),
-      vatRate: Number(quote.vatRate) || 0,
-      totals,
-      company,
-    });
+    const { pdf, company, groupOf } = await salesQuotePdf(quote, locale, new Date());
 
     await mailer.send({
       template: "sales-quote",

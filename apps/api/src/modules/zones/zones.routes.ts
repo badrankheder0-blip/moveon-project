@@ -5,7 +5,7 @@ import { asyncHandler } from "../../middleware/error-handler.js";
 import { requireAuth } from "../../middleware/require-auth.js";
 import { requireAnyPermission } from "../../middleware/require-permission.js";
 import { validate, validatedQuery } from "../../middleware/validate.js";
-import { fetchRegionBoundary, reverseAddress, searchAddresses } from "../geocoding/geocoding.service.js";
+import { fetchCityBoundary, fetchRegionBoundary, reverseAddress, searchAddresses, searchCities } from "../geocoding/geocoding.service.js";
 import { listZones, matchZone, zoneDto, zoneForAddress } from "./zones.service.js";
 import "./zones.publisher.js";
 
@@ -108,6 +108,37 @@ zonesRouter.get(
   asyncHandler(async (req, res) => {
     const { kind, code } = validatedQuery<z.infer<typeof boundaryQuery>>(req);
     res.json(await fetchRegionBoundary(kind, code));
+  }),
+);
+
+const citiesQuery = z.object({
+  q: z.string().trim().min(2).max(80),
+  country: z.string().trim().regex(/^[A-Z]{2}$/),
+  state: z.string().trim().regex(/^[A-Z]{2}-[A-Z0-9]{1,3}$/).optional(),
+});
+
+/** Towns for a zone made of several of them, in a country and (Germany) a state. */
+zonesRouter.get(
+  "/cities",
+  requireAuth,
+  requireAnyPermission("settings.write"),
+  validate({ query: citiesQuery }),
+  asyncHandler(async (req, res) => {
+    const { q, country, state } = validatedQuery<z.infer<typeof citiesQuery>>(req);
+    res.json({ results: await searchCities(q, { country, state }) });
+  }),
+);
+
+const cityQuery = z.object({ ref: z.string().trim().regex(/^R\d{1,12}$/) });
+
+zonesRouter.get(
+  "/city-boundary",
+  requireAuth,
+  requireAnyPermission("settings.write"),
+  validate({ query: cityQuery }),
+  asyncHandler(async (req, res) => {
+    const { ref } = validatedQuery<z.infer<typeof cityQuery>>(req);
+    res.json(await fetchCityBoundary(ref));
   }),
 );
 

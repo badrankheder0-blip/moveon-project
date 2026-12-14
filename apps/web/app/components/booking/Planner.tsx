@@ -100,6 +100,8 @@ interface Booked {
   visit?: boolean;
   /** Photos that reached the office, and how many were chosen. */
   photos?: { sent: number; chosen: number };
+  /** The services the request is for, by name, e.g. "Renovierung". */
+  requestServices?: string[];
 }
 
 /**
@@ -170,11 +172,14 @@ export function Planner({
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const [booked, setBooked] = useState<Booked | null>(null);
-  const [onlinePay, setOnlinePay] = useState<"idle" | "opening" | "failed">("idle");
+  // Online payment opens once the office has confirmed: the account offers it then.
+  const [onlinePay, setOnlinePay] = useState<"idle" | "later">("idle");
   // Orders already placed in this attempt, so a retry never books a job twice.
   const placed = useRef(new Map<string, string>());
   /** The created orders' ids by job, for adding the customer's photos. */
   const placedIds = useRef(new Map<string, string>());
+  /** The bundle the services of this booking share, once opened. */
+  const bundleId = useRef<string | null>(null);
   const photoFiles = useRef(new Map<string, File>());
 
   useEffect(() => {
@@ -487,7 +492,17 @@ export function Planner({
     // The request's own jobs decide: a renovation sent beside booked jobs is
     // still a site visit, however the rest of the plan was priced.
     const visit = asksForVisit(plan) || isBusiness(plan) || jobs.every((job) => job.service === "renovation");
-    finish({ orders: extra, request: response.reference, visit, ...(await sendPhotos(quoteTargets)) });
+    // What the request is for, by name: a business visit covers every service chosen.
+    const nameOf = (key: string) =>
+      (SERVICE_KEYS as readonly string[]).includes(key) ? textIn(findService(catalog, key)?.name, locale) || t(`plan.service.${key}`) : customName(key);
+    const requestServices = [
+      ...new Set(
+        jobs.flatMap((job) =>
+          job.service === "visit" ? [...SERVICE_KEYS.filter((key) => plan.services[key]), ...plan.customServices].map(nameOf) : [nameOf(job.service)],
+        ),
+      ),
+    ];
+    finish({ orders: extra, request: response.reference, visit, requestServices, ...(await sendPhotos(quoteTargets)) });
   }
 
   /**
@@ -518,6 +533,10 @@ export function Planner({
     const orders: Booked["orders"] = [];
 
     try {
+      // Several services booked at once share one overview email and one
+      // deposit. Opened once; a retry after a partial failure keeps it.
+      if (priced.length > 1 && !bundleId.current) bundleId.current = (await sdk.orders.bundles.create()).id;
+
       for (const job of priced) {
         const state = quotes.stateOf(job.id);
         if (state?.status !== "ready") throw new Error("unpriced");
@@ -547,12 +566,21 @@ export function Planner({
                     ? disposalNotes(plan, job.id)
                     : cleaningNotes(plan, job.id),
               ...(Object.keys(answers).length ? { answers } : {}),
+              ...(bundleId.current ? { bundleId: bundleId.current } : {}),
             });
         const reference = placed.current.get(job.id) ?? created!.reference;
         if (created) placedIds.current.set(job.id, created.id);
 
         placed.current.set(job.id, reference);
         orders.push({ service: job.service, reference, date: slot.date });
+      }
+
+      // Every service is booked: the one email that gathers them.
+      if (bundleId.current) {
+        const bundle = bundleId.current;
+        await sdk.orders.bundles.send(bundle).catch(() => {
+          // The server sends it on its own a few minutes later.
+        });
       }
 
       await submitRequest(orders);
@@ -570,27 +598,11 @@ export function Planner({
     }
   }
 
-  /**
-   * Online payment chosen: once the bookings exist, the customer goes to
-   * Stripe's payment page for the deposit (or the whole amount). Stripe's
-   * webhook books the payment; if the page cannot be opened, the booking
-   * stands and the account offers the payment again.
-   */
-  async function openCheckout(orderIds: string[]) {
-    setOnlinePay("opening");
-    try {
-      const { url } = await sdk.http.post<{ url: string | null }>("/api/payments/online/checkout", { orderIds, locale });
-      if (!url) throw new Error("no url");
-      window.location.assign(url);
-    } catch {
-      setOnlinePay("failed");
-    }
-  }
-
   function finish(result: Booked) {
     const payOnline = plan.payMethod === "online" ? [...placedIds.current.values()] : [];
     placed.current.clear();
     placedIds.current.clear();
+    bundleId.current = null;
     photoFiles.current.clear();
     try {
       sessionStorage.removeItem(STORAGE_KEY);
@@ -600,7 +612,7 @@ export function Planner({
     }
     setBooked(result);
     window.scrollTo({ top: 0 });
-    if (payOnline.length) void openCheckout(payOnline);
+    if (payOnline.length) setOnlinePay("later");
   }
 
   async function guardedRequest() {
@@ -1211,7 +1223,7 @@ function PhaseBar({ phase, onSteps }: { phase: number; onSteps: () => void }) {
   );
 }
 
-function Confirmation({ booked, onlinePay = "idle", onRestart }: { booked: Booked; onlinePay?: "idle" | "opening" | "failed"; onRestart: () => void }) {
+function Confirmation({ booked, onlinePay = "idle", onRestart }: { booked: Booked; onlinePay?: "idle" | "later"; onRestart: () => void }) {
   const { t, locale, formatDate } = useI18n();
   const { user } = useApi();
   const { serviceName } = usePlanner();
@@ -1237,7 +1249,7 @@ function Confirmation({ booked, onlinePay = "idle", onRestart }: { booked: Booke
         </p>
         {onlinePay !== "idle" ? (
           <p role="status" className="max-w-lg rounded-lg bg-surface-page px-4 py-3 text-body-sm font-semibold text-text-heading">
-            {t(onlinePay === "opening" ? "plan.done.payOpening" : "plan.done.payFailed")}
+            {t("plan.done.payLater")}
           </p>
         ) : null}
       </div>
@@ -1264,8 +1276,13 @@ function Confirmation({ booked, onlinePay = "idle", onRestart }: { booked: Booke
         {booked.request ? (
           <div className="flex flex-wrap items-center justify-between gap-3 p-4">
             <span className="flex flex-col">
-              <span className="text-body-sm font-bold text-text-heading">{t("plan.done.request")}</span>
-              <span className="text-caption text-text-default">{t(booked.visit === false ? "plan.done.requestQuoteHint" : "plan.done.requestHint")}</span>
+              <span className="text-body-sm font-bold text-text-heading">
+                {booked.requestServices?.length ? booked.requestServices.join(" · ") : t("plan.done.request")}
+              </span>
+              <span className="text-caption font-normal text-text-muted">
+                {booked.requestServices?.length ? `${t("plan.done.request")} · ` : ""}
+                {t(booked.visit === false ? "plan.done.requestQuoteHint" : "plan.done.requestHint")}
+              </span>
             </span>
             <span className="rounded-md bg-surface-page px-3 py-1.5 font-mono text-body-sm font-bold text-text-heading">{booked.request}</span>
           </div>

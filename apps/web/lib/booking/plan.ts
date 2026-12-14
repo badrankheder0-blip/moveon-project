@@ -658,6 +658,11 @@ export function propertyKeys(plan: Plan): string[] {
     for (const key of locationKeys(plan, "disposal")) keys.add(key);
   }
 
+  // Where the team works on site: how to get in, the floor, where to park.
+  for (const service of ["renovation", "cleaning"] as const) {
+    if (plan.services[service] && !isBusiness(plan)) for (const key of locationKeys(plan, service)) keys.add(key);
+  }
+
   return [...keys];
 }
 

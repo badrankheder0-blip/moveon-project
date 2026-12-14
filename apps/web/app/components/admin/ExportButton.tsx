@@ -3,18 +3,15 @@
 import { useState } from "react";
 
 import { useToast } from "@/app/components/admin/AdminShell";
-import { listPrintHtml } from "@/app/components/admin/orders/print";
 import { useMyApprovals, type Approval, type ApprovalAnswer } from "@/lib/admin/approvals";
-import { dateTag, dayKey, money } from "@/lib/admin/format";
+import { dayKey } from "@/lib/admin/format";
 import { defineText, useText } from "@/lib/admin/text";
 import { useApi } from "@/lib/api";
-import { LOCALE_META } from "@/lib/i18n/config";
 import { useI18n } from "@/lib/i18n/provider";
-import { useSiteSettings } from "@/lib/site/useSiteSettings";
 
 /**
  * The Export button every dashboard table carries: Excel (a formatted XLSX
- * workbook) or PDF (a printable page), of exactly what the table's
+ * workbook) or PDF, both on the company's templates, of exactly what the table's
  * filters show.
  *
  * Every export by anyone but the owner waits for the owner's approval: the
@@ -63,6 +60,7 @@ interface ExportAnswer {
   rows: Record<string, string | number | null>[];
   truncated: boolean;
   xlsx?: string;
+  pdf?: string;
 }
 
 type Format = "excel" | "pdf";
@@ -104,7 +102,6 @@ export function ExportButton({
   const { locale } = useI18n();
   const tx = useText(TEXT);
   const toast = useToast();
-  const site = useSiteSettings();
   const [busy, setBusy] = useState(false);
   const owner = user?.role === "super_admin";
   const mine = useMyApprovals(!owner);
@@ -112,23 +109,6 @@ export function ExportButton({
   const ours = (mine.data?.items ?? []).filter((item) => item.kind === "export.data" && item.payload.dataset === dataset);
   const approved = ours.find((item) => item.status === "approved" && !item.consumedAt);
   const waiting = ours.some((item) => item.status === "pending");
-
-  const loc = dateTag(locale);
-  const show = (value: string | number | null, column: ExportColumn): string => {
-    if (value === null || value === undefined || value === "") return "";
-    switch (column.type) {
-      case "money":
-        return money(value);
-      case "number":
-        return String(value);
-      case "date":
-        return new Date(`${value}T12:00:00`).toLocaleDateString(loc, { day: "2-digit", month: "2-digit", year: "numeric" });
-      case "datetime":
-        return new Date(String(value)).toLocaleString(loc, { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
-      default:
-        return String(value);
-    }
-  };
 
   /** Fetches the rows (with the approval when there is one) and draws the file. */
   const produce = async (format: Format, useFilters: Record<string, unknown>, approval: Approval | null, win: Window | null) => {
@@ -154,22 +134,19 @@ export function ExportButton({
       return;
     }
 
-    const html = listPrintHtml({
-      dir: LOCALE_META[locale].dir === "rtl" ? "rtl" : "ltr",
-      lang: locale,
-      logo: new URL(site.logo, window.location.href).href,
-      title,
-      sub: tx("rows", { n: answer.rows.length, d: new Date().toLocaleString(loc, { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }) }),
-      head: answer.columns.map((c) => c.label),
-      numeric: answer.columns.flatMap((c, i) => (c.type === "money" || c.type === "number" ? [i] : [])),
-      rows: answer.rows.map((row) => answer.columns.map((c) => show(row[c.key] ?? null, c))),
-    });
-    if (!win) {
-      toast(tx("popup"));
-      return;
+    // The PDF is drawn by the server on the shared letterhead.
+    if (!answer.pdf) throw new Error("Missing PDF");
+    const pdfBytes = Uint8Array.from(atob(answer.pdf), (character) => character.charCodeAt(0));
+    const pdfUrl = URL.createObjectURL(new Blob([pdfBytes], { type: "application/pdf" }));
+    if (win && !win.closed) {
+      win.location.href = pdfUrl;
+    } else {
+      const link = document.createElement("a");
+      link.href = pdfUrl;
+      link.download = `${base}.pdf`;
+      link.click();
     }
-    win.document.write(html);
-    win.document.close();
+    setTimeout(() => URL.revokeObjectURL(pdfUrl), 120_000);
   };
 
   const run = async (format: Format) => {

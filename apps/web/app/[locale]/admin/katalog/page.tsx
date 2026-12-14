@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState, type CSSProperties } from "react";
 
 import { AdminShell, useToast } from "@/app/components/admin/AdminShell";
+import { ComboSelect } from "@/app/components/admin/ComboSelect";
 import { ExportButton } from "@/app/components/admin/ExportButton";
 import { FilterBar, FilterSelect, SearchField } from "@/app/components/admin/FilterSelect";
 import { defineText, useText } from "@/lib/admin/text";
@@ -56,6 +57,7 @@ const TEXT = defineText({
   searchPh: { de: "Name oder Kategorie…", en: "Name or category…", ar: "الاسم أو الفئة…", tr: "Ad veya kategori…" },
   name: { de: "Name", en: "Name", ar: "الاسم", tr: "Ad" },
   category: { de: "Kategorie", en: "Category", ar: "الفئة", tr: "Kategori" },
+  pickCategory: { de: "Kategorie wählen", en: "Choose a category", ar: "اختر فئة", tr: "Kategori seçin" },
   price: { de: "Transport €", en: "Transport €", ar: "النقل €", tr: "Taşıma €" },
   disposal: { de: "Entsorgung €", en: "Disposal €", ar: "التخلص €", tr: "İmha €" },
   assembly: { de: "Aufbau €", en: "Assembly €", ar: "التركيب €", tr: "Kurulum €" },
@@ -359,18 +361,14 @@ export default function CatalogPage() {
             ) : (
               <label style={{ ...label, flex: "1 1 160px" }}>
                 {tx("category")}
-                <input
+                <ComboSelect
                   value={form.category}
-                  maxLength={60}
-                  list="catalog-categories"
-                  onChange={(event) => setForm({ ...form, category: event.target.value })}
-                  style={input}
+                  options={categories}
+                  ariaLabel={tx("category")}
+                  placeholder={tx("pickCategory")}
+                  onChange={(category) => setForm({ ...form, category: category.slice(0, 60) })}
+                  style={{ width: "100%" }}
                 />
-                <datalist id="catalog-categories">
-                  {categories.map((name) => (
-                    <option key={name} value={name} />
-                  ))}
-                </datalist>
               </label>
             )}
             <label style={{ ...label, flex: "0 1 120px" }}>
@@ -446,7 +444,7 @@ export default function CatalogPage() {
                     </td>
                   ) : (
                     <td style={cell}>
-                      <input defaultValue={item.category} maxLength={60} list="catalog-categories" onBlur={(event) => edit(item, "category", event.target.value)} style={{ ...rowInput, minWidth: 110 }} />
+                      <ComboSelect compact value={item.category} options={categories} ariaLabel={tx("category")} onChange={(category) => edit(item, "category", category.slice(0, 60))} style={{ minWidth: 130 }} />
                     </td>
                   )}
                   {(kind === "special" ? (["price"] as const) : (["price", "disposalPrice", "assemblyPrice", "disassemblyPrice"] as const)).map((field) => (

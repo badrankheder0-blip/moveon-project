@@ -7,6 +7,7 @@ import { mailer } from "../../lib/mailer.js";
 import { sendForTrigger } from "../messages/messages.service.js";
 import { greetingName } from "../../lib/names.js";
 import { bankDetailsFor } from "./payment-details.js";
+import { getBundle } from "./order-bundles.js";
 
 /**
  * The customer-facing email for each point in an order's life.
@@ -131,13 +132,16 @@ export async function sendOrderStageMail(
  * The caller is told whether it went out so it can record the sent offer.
  */
 export async function sendQuoteMail(
-  order: OrderMailSubject & { status: string; answers?: Record<string, { value: string }> | null; notes?: string | null },
+  order: OrderMailSubject & { status: string; answers?: Record<string, { value: string }> | null; notes?: string | null; bundleId?: string | null },
   attachment?: MailAttachment,
 ): Promise<boolean> {
   const locale = toLocale(order.locale);
+  // Booked with other services: the deposit is paid once for all of them, so
+  // this email points to the overview instead of asking for its own transfer.
+  const bundle = order.bundleId ? await getBundle(order.bundleId) : null;
   // A confirmed booking's email is its confirmation: it carries the account
   // the booking page promised ("our IBAN comes with the confirmation").
-  const bank = order.status === "confirmed"
+  const bank = order.status === "confirmed" && !bundle
     ? await bankDetailsFor({ answers: order.answers ?? null, notes: order.notes ?? null, reference: order.reference }, locale)
     : null;
   // A booking confirmed as it was made says so ("Buchung bestätigt"), not
@@ -159,6 +163,7 @@ export async function sendQuoteMail(
       ...(order.scheduledDate ? { scheduledDate: order.scheduledDate } : {}),
       ...(order.scheduledTime ? { scheduledTime: order.scheduledTime } : {}),
       ...(bank ? { bank } : {}),
+      ...(bundle ? { bundle: { reference: bundle.reference } } : {}),
     },
   });
 

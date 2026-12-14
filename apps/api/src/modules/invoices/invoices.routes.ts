@@ -5,9 +5,11 @@ import multer from "multer";
 import { z } from "zod";
 
 import { AppError } from "../../lib/errors.js";
+import { brandedWorkbook } from "../../lib/excel-kit.js";
 import { PDF_AND_EXCEL, detectOfficeFile, officeFileName } from "../../lib/office-files.js";
 import { uploadRateLimit } from "../../middleware/rate-limit.js";
 import { resolveExportDocument } from "../exports/documents.js";
+import { companyDetails } from "../sales-quotes/sales-quotes.service.js";
 import { renderInvoicePdf, renderInvoiceXlsx } from "./invoice-documents.js";
 import { logger } from "../../lib/logger.js";
 import { asyncHandler } from "../../middleware/error-handler.js";
@@ -211,6 +213,41 @@ const datevQuery = datevParams.extend({
   /** The owner's approval for this exact export, when the caller's account needs one. */
   approvalId: z.string().uuid().optional(),
 });
+
+const TEMPLATE_WORDS = {
+  de: { title: "Rechnungen importieren", sheet: "Import", sub: "Eine Zeile je Auftrag. „Bezahlt am“ ist optional und markiert die Rechnung als bezahlt.", order: "Auftrag", paid: "Bezahlt am" },
+  en: { title: "Import invoices", sheet: "Import", sub: "One row per order. “Paid on” is optional and marks the invoice as paid.", order: "Order", paid: "Paid on" },
+  ar: { title: "استيراد الفواتير", sheet: "استيراد", sub: "سطر لكل طلب. «تاريخ الدفع» اختياري ويسجّل الفاتورة مدفوعة.", order: "الطلب", paid: "تاريخ الدفع" },
+  tr: { title: "Faturaları içe aktar", sheet: "İçe aktarma", sub: "Sipariş başına bir satır. “Ödeme tarihi” isteğe bağlıdır ve faturayı ödenmiş işaretler.", order: "Sipariş", paid: "Ödeme tarihi" },
+};
+
+/** The import template, on the shared Excel template: fill it in and upload it again. */
+invoicesRouter.get(
+  "/import-template",
+  requirePermission("payments.read"),
+  validate({ query: z.object({ lang: z.enum(["de", "en", "ar", "tr"]).default("de") }) }),
+  asyncHandler(async (req, res) => {
+    const { lang } = validatedQuery<{ lang: "de" | "en" | "ar" | "tr" }>(req);
+    const words = TEMPLATE_WORDS[lang];
+    const kit = await brandedWorkbook({ lang, company: await companyDetails() });
+    const sheet = kit.sheet(words.sheet, { title: words.title, subtitle: words.sub, columns: 2, landscape: false });
+    kit.table(
+      sheet,
+      6,
+      [{ key: "order", label: words.order, width: 26 }, { key: "paid", label: words.paid, type: "date", width: 18 }],
+      [{ order: "UP-2026-000001", paid: null }, { order: "UP-2026-000002", paid: "2026-11-22" }],
+      { name: "Import" },
+    );
+    const file = await kit.finish({ footer: false });
+    res
+      .set({
+        "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent("mon-rechnungen-import-vorlage.xlsx")}`,
+        "Cache-Control": "no-store",
+      })
+      .send(file);
+  }),
+);
 
 /** One month's invoices as a DATEV booking batch (EXTF CSV). */
 invoicesRouter.get(

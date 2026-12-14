@@ -9,14 +9,13 @@ import { DateRangePicker, inDayRange, type DayRange } from "@/app/components/adm
 import { ExportButton } from "@/app/components/admin/ExportButton";
 import { FilterBar, FilterSelect, SearchField, matchesText } from "@/app/components/admin/FilterSelect";
 import { PhotoGrid } from "@/app/components/admin/office-files";
-import { SERVICE_TEXT, dateTag, dayKey, euroDe, money } from "@/lib/admin/format";
+import { SERVICE_TEXT, dateTag, dayKey, money } from "@/lib/admin/format";
 import { ADMIN_PATHS } from "@/lib/admin/nav";
 import { defineText, useText } from "@/lib/admin/text";
 import { useDocumentExport } from "@/lib/admin/document-export";
 import { ApiError, useApi } from "@/lib/api";
 import { LOCALE_META } from "@/lib/i18n/config";
 import { useI18n } from "@/lib/i18n/provider";
-import { logoSrc } from "@/lib/site/defaults";
 
 import type { Plan } from "@/lib/booking/plan";
 
@@ -40,7 +39,6 @@ import {
   selectStyle,
   textArea,
   vatOf,
-  type Company,
   type CustomerType,
   type FileKind,
   type Line,
@@ -86,6 +84,14 @@ const TEXT = defineText({
   s_sent: { de: "Angebot gesendet", en: "Quote sent", ar: "أُرسل العرض", tr: "Teklif gönderildi" },
   s_accepted: { de: "Angenommen", en: "Accepted", ar: "مقبول", tr: "Kabul edildi" },
   s_declined: { de: "Abgelehnt", en: "Declined", ar: "مرفوض", tr: "Reddedildi" },
+  s_withdrawn: { de: "Vom Kunden storniert", en: "Cancelled by customer", ar: "ألغاه الزبون", tr: "Müşteri iptal etti" },
+  withdrawnNote: {
+    de: "Der Kunde hat diese Anfrage am {d} in seinem Konto storniert. Eine geplante Besichtigung entfällt.",
+    en: "The customer cancelled this request in their account on {d}. Any planned site visit is off.",
+    ar: "ألغى الزبون هذا الطلب من حسابه بتاريخ {d}. أي معاينة مخطط لها ملغاة.",
+    tr: "Müşteri bu talebi {d} tarihinde hesabından iptal etti. Planlanan keşif iptal.",
+  },
+  withdrawnReason: { de: "Grund: {r}", en: "Reason: {r}", ar: "السبب: {r}", tr: "Sebep: {r}" },
   visitOn: { de: "Besichtigung", en: "Visit", ar: "معاينة", tr: "Keşif" },
   unnamed: { de: "Neuer Kunde", en: "New customer", ar: "زبون جديد", tr: "Yeni müşteri" },
   src_website: { de: "Über die Website", en: "From the website", ar: "من الموقع", tr: "Web sitesinden" },
@@ -207,7 +213,6 @@ const ST: Record<Status, [string, string]> = {
 const OTHER = "__other__";
 
 const BUILTIN_SERVICES = ["moving", "cleaning", "renovation", "disposal"] as const;
-const GERMAN_SERVICE: Record<(typeof BUILTIN_SERVICES)[number], string> = { moving: "Umzug", cleaning: "Reinigung", renovation: "Renovierung", disposal: "Entrümpelung" };
 
 const FILE_MAX_BYTES = 10 * 1024 * 1024;
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
@@ -315,12 +320,6 @@ function Quotes() {
     return () => window.removeEventListener("popstate", sync);
   }, []);
 
-  const serviceNameDe = (key: string) => {
-    if ((BUILTIN_SERVICES as readonly string[]).includes(key)) return GERMAN_SERVICE[key as (typeof BUILTIN_SERVICES)[number]];
-    const custom = services.data?.find((s) => s.key === key);
-    return custom?.name.de || custom?.name[locale] || key;
-  };
-
   // A link from the inbox opens its quote, and says so when it was just made.
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -385,7 +384,6 @@ function Quotes() {
         teams={(teams.data?.teams ?? []).filter((t) => t.isActive !== false).map((t) => t.name)}
         bookingSetup={bookingSetup}
         serviceName={serviceName}
-        serviceNameDe={serviceNameDe}
         onBack={() => select(null)}
         onChange={setQuote}
         onDeleted={() => {
@@ -529,7 +527,7 @@ function Quotes() {
                   <b className={css.qHide} style={{ fontSize: 13, fontWeight: 650, fontVariantNumeric: "tabular-nums", textAlign: "end" }}>
                     <bdi>{q.lines.length ? money(grossOf(q.lines, vatOf(q))) : "—"}</bdi>
                   </b>
-                  <span style={{ justifySelf: "end", padding: "4px 10px", borderRadius: 999, background: c[0], color: c[1], fontSize: 11, fontWeight: 650, whiteSpace: "nowrap" }}>{tx(`s_${q.status}`)}</span>
+                  <span style={{ justifySelf: "end", padding: "4px 10px", borderRadius: 999, background: q.withdrawnAt ? "#fff1f3" : c[0], color: q.withdrawnAt ? "#b7122b" : c[1], fontSize: 11, fontWeight: 650, whiteSpace: "nowrap" }}>{tx(q.withdrawnAt ? "s_withdrawn" : `s_${q.status}`)}</span>
                 </button>
               );
             })}
@@ -582,7 +580,6 @@ function Detail({
   teams,
   bookingSetup,
   serviceName,
-  serviceNameDe,
   onBack,
   onChange,
   onDeleted,
@@ -592,7 +589,6 @@ function Detail({
   teams: string[];
   bookingSetup: BookingSetup;
   serviceName: (key: string | null) => string;
-  serviceNameDe: (key: string) => string;
   onBack: () => void;
   onChange: (quote: Quote) => void;
   onDeleted: () => void;
@@ -713,16 +709,10 @@ function Detail({
     if (!w) return toast(tx("popup"));
     try {
       await chain.current;
-      if (!(await documentExport.authorize("quote", quote.id))) {
+      if (!(await documentExport.open("quote", quote.id, w, `Angebot_${quote.number}.pdf`))) {
         w.close();
         toast(documentExport.text("pending"));
-        return;
       }
-      const { company } = await sdk.http.get<{ company: Company }>("/api/sales-quotes/company");
-      const html = angebotHtml({ ...quote, lines: parsed }, company, { from, to, services: chosen, groupName: serviceNameDe });
-      const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
-      w.location.href = url;
-      setTimeout(() => URL.revokeObjectURL(url), 60_000);
     } catch {
       w.close();
       toast(tx("failed"));
@@ -773,7 +763,7 @@ function Detail({
           <div style={{ display: "flex", flexDirection: "column", gap: 6, minWidth: 0 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
               <h1 style={{ fontSize: 28, fontWeight: 600, letterSpacing: "var(--a-ls-h1)", lineHeight: 1.2 }}>{who}</h1>
-              <span style={{ padding: "4px 12px", borderRadius: 999, background: c[0], color: c[1], fontSize: 12, fontWeight: 650 }}>{tx(`s_${quote.status}`)}</span>
+              <span style={{ padding: "4px 12px", borderRadius: 999, background: quote.withdrawnAt ? "#fff1f3" : c[0], color: quote.withdrawnAt ? "#b7122b" : c[1], fontSize: 12, fontWeight: 650 }}>{tx(quote.withdrawnAt ? "s_withdrawn" : `s_${quote.status}`)}</span>
             </div>
             <small style={{ fontSize: 12, color: "#737870" }}>
               <bdi style={{ fontWeight: 650, color: "#252b28", fontVariantNumeric: "tabular-nums" }}>{quote.number}</bdi> · {tx("createdOn")} {new Date(quote.createdAt).toLocaleDateString(loc, { day: "numeric", month: "short", year: "numeric" })} ·{" "}
@@ -818,6 +808,13 @@ function Detail({
           </div>
         </div>
       </div>
+
+      {quote.withdrawnAt ? (
+        <div role="status" style={{ ...card, padding: "14px 20px", background: "#fff6f7", borderColor: "#f3c7cf", color: "#7d1022", fontSize: 13, lineHeight: 1.55 }}>
+          <b>{tx("s_withdrawn")}.</b> {tx("withdrawnNote", { d: new Date(quote.withdrawnAt).toLocaleString(loc, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) })}
+          {quote.withdrawReason ? <span style={{ display: "block", marginTop: 4, whiteSpace: "pre-wrap" }}>{tx("withdrawnReason", { r: quote.withdrawReason })}</span> : null}
+        </div>
+      ) : null}
 
       {quote.status !== "declined" ? (
         <div style={{ ...card, padding: "16px 22px", display: "flex", alignItems: "flex-start" }}>
@@ -1254,67 +1251,3 @@ function QuoteFiles({ quote, canEdit, onChange }: { quote: Quote; canEdit: boole
   );
 }
 
-// ── The printed Angebot ───────────────────────────────────────────────────
-
-const esc = (value: unknown) =>
-  String(value ?? "").replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]!);
-const deDate = (value: string | number | Date) => new Date(typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T12:00:00` : value).toLocaleDateString("de-DE");
-const rate = (value: number) => String(value).replace(".", ",");
-
-function angebotHtml(q: Quote, co: Company, extra: { from: string; to: string; services: string[]; groupName: (key: string) => string }): string {
-  const vat = vatOf(q);
-  const net = r2(netOf(q.lines));
-  const gross = grossOf(q.lines, vat);
-  const logo = new URL(logoSrc(co.logo), window.location.origin).href;
-  const name = [co.name, co.legalForm && !co.name.includes(co.legalForm) ? co.legalForm : ""].filter(Boolean).join(" ");
-  const row = (l: Line) => `<tr><td>${esc(l.description || "—")}</td><td class="r">${euroDe(l.qty * l.unitNet)}</td></tr>`;
-  const grouped = q.lines.some((l) => l.service && extra.services.includes(l.service));
-  const rows = grouped
-    ? [...extra.services, null]
-        .map((key) => {
-          const lines = q.lines.filter((l) => (key ? l.service === key : !l.service || !extra.services.includes(l.service)));
-          if (lines.length === 0) return "";
-          return `<tr class="g"><td colspan="2">${esc(key ? extra.groupName(key) : "Weitere Positionen")}</td></tr>${lines.map(row).join("")}<tr class="s"><td>Zwischensumme</td><td class="r">${euroDe(netOf(lines))}</td></tr>`;
-        })
-        .join("")
-    : q.lines.map(row).join("");
-  const places = extra.from && extra.to ? `<br>Von: ${esc(extra.from)}<br>Nach: ${esc(extra.to)}` : extra.from ? `<br>Leistungsort: ${esc(extra.from)}` : extra.to ? `<br>Nach: ${esc(extra.to)}` : "";
-  const foot = [
-    [`<b>${esc(name)}</b>`, esc(co.address), co.managingDirector ? `Geschäftsführung: ${esc(co.managingDirector)}` : ""],
-    [esc(co.email), esc(co.phone), esc(co.website)],
-    [
-      co.register ? esc(co.register) : "",
-      co.vatId ? `USt-IdNr.: ${esc(co.vatId)}` : "",
-      co.taxNumber ? `St.-Nr.: ${esc(co.taxNumber)}` : "",
-      co.iban ? `IBAN: ${esc(co.iban)}${co.bic ? ` · BIC: ${esc(co.bic)}` : ""}` : "",
-      co.bank ? esc(co.bank) : "",
-    ],
-  ]
-    .map((col) => `<div>${col.filter(Boolean).join("<br>")}</div>`)
-    .join("");
-  const script = "scr" + "ipt";
-
-  return `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><title>Angebot ${esc(q.number)}</title><style>
-body{font-family:Helvetica,Arial,sans-serif;color:#252b28;margin:48px;font-size:12.5px;line-height:1.5}
-header{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #d71635;padding-bottom:18px;margin-bottom:26px}
-header img{height:34px}h1{font-size:24px;margin:0 0 4px}small{color:#737870}p{margin:0 0 6px}
-.grid{display:grid;grid-template-columns:1.2fr 1fr;gap:28px;margin-bottom:22px}
-.meta td{padding:2px 0;border:0}.meta td:first-child{color:#737870;padding-right:18px}
-table{width:100%;border-collapse:collapse}td{padding:9px 0;border-bottom:1px solid #e3e5de;vertical-align:top}td+td{padding-left:14px}
-.r{text-align:right;white-space:nowrap}.h td{color:#737870;font-size:11px}.t td{border-bottom:0;font-weight:700;font-size:15px;padding-top:12px}
-.g td{padding-top:16px;font-weight:700;font-size:13px;color:#d71635;border-bottom:1px solid #252b28}.s td{color:#4a514d;font-weight:600;border-bottom:2px solid #e3e5de}
-footer{margin-top:40px;padding-top:14px;border-top:1px solid #e3e5de;display:grid;grid-template-columns:repeat(3,1fr);gap:18px;font-size:10.5px;color:#4a514d}
-@media print{body{margin:18mm 16mm}}
-</style></head><body>
-<header>${logo ? `<img src="${esc(logo)}" alt="${esc(co.name)}">` : `<b style="font-size:20px;color:#d71635">${esc(co.name)}</b>`}<div style="text-align:right"><h1>Angebot</h1><small>${esc(q.number)}</small></div></header>
-<div class="grid"><div><small>${esc(name)}${co.address ? ` · ${esc(co.address)}` : ""}</small><p style="margin-top:8px"><b>${esc(q.company || q.customerName)}</b>${q.company && q.customerName ? `<br>${esc(q.customerName)}` : ""}${places}</p></div>
-<table class="meta"><tr><td>Angebotsnr.</td><td>${esc(q.number)}</td></tr><tr><td>Datum</td><td>${deDate(q.sentAt ?? Date.now())}</td></tr>${q.validUntil ? `<tr><td>Gültig bis</td><td><b>${deDate(q.validUntil)}</b></td></tr>` : ""}</table></div>
-<table><tr class="h"><td>Leistung</td><td class="r">Preis (netto)</td></tr>${rows}
-<tr><td>Nettobetrag</td><td class="r">${euroDe(net)}</td></tr>
-<tr><td>zzgl. ${esc(rate(vat))} % USt.</td><td class="r">${euroDe(gross - net)}</td></tr>
-<tr class="t"><td>Angebotssumme</td><td class="r">${euroDe(gross)}</td></tr></table>
-<p style="margin-top:22px">Wir freuen uns auf Ihren Auftrag. Bitte bestätigen Sie das Angebot per E-Mail oder telefonisch.</p>
-<footer>${foot}</footer>
-<${script}>window.onload=function(){setTimeout(function(){window.print()},350)}</${script}>
-</body></html>`;
-}

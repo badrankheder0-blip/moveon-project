@@ -79,7 +79,11 @@ export default function AccountOrderPage() {
     if (!order) return;
     setPaying(true);
     try {
-      const { url } = await sdk.http.post<{ url: string | null }>("/api/payments/online/checkout", { orderIds: [order.id], locale });
+      // Booked with other services: the deposit is one payment for all of them.
+      const orderIds = order.bundle
+        ? order.bundle.orders.filter((entry) => entry.status === "confirmed" || entry.status === "completed").map((entry) => entry.id).slice(0, 5)
+        : [order.id];
+      const { url } = await sdk.http.post<{ url: string | null }>("/api/payments/online/checkout", { orderIds: orderIds.length ? orderIds : [order.id], locale });
       if (url) window.location.assign(url);
       else setPaying(false);
     } catch {
@@ -230,11 +234,21 @@ export default function AccountOrderPage() {
     setDownloadingQuote(true);
     try {
       const file = await fetchSigned(sdk, `/api/orders/${order.id}/quote.pdf`);
-      saveBlob(file, `Angebot-${order.reference}.pdf`);
+      saveBlob(file, `${order.status === "confirmed" || order.status === "completed" ? "Auftragsbestaetigung" : "Angebot"}-${order.reference}.pdf`);
     } catch {
       say(tx("quoteDownloadFailed"), true);
     } finally {
       setDownloadingQuote(false);
+    }
+  }
+
+  async function downloadOverview() {
+    if (!order?.bundle) return;
+    try {
+      const file = await fetchSigned(sdk, `/api/orders/bundles/${order.bundle.id}/overview.pdf`);
+      saveBlob(file, `Buchungsuebersicht-${order.bundle.reference}.pdf`);
+    } catch {
+      say(tx("quoteDownloadFailed"), true);
     }
   }
 
@@ -446,6 +460,12 @@ export default function AccountOrderPage() {
             <button type="button" className="ac-act" disabled={downloadingQuote} onClick={() => void downloadQuote()}>
               <Icon d={IC.download} size={16} sw={1.9} />
               {tx("downloadQuote")}
+            </button>
+          ) : null}
+          {order.bundle ? (
+            <button type="button" className="ac-act" onClick={() => void downloadOverview()}>
+              <Icon d={IC.download} size={16} sw={1.9} />
+              {tx("downloadOverview", { r: order.bundle.reference })}
             </button>
           ) : null}
           {withdrawable(order) ? (
@@ -810,6 +830,7 @@ function withdrawable(order: AccountOrder): boolean {
 
 /** Something is still open on the booking and the business takes online payment. */
 function payable(order: AccountOrder, enabled: boolean | undefined): boolean {
-  if (!enabled || order.status === "cancelled") return false;
+  // Once the office has confirmed the booking.
+  if (!enabled || (order.status !== "confirmed" && order.status !== "completed")) return false;
   return Number(order.totalGross) - Number(order.paidAmount ?? 0) > 0.004;
 }

@@ -1,6 +1,6 @@
-import ExcelJS from "exceljs";
-
-import { dayDe, euroDe, startPdf } from "../../lib/pdf.js";
+import { dayDe, euroDe } from "../../lib/pdf.js";
+import { brandedWorkbook, type KitColumn } from "../../lib/excel-kit.js";
+import { createKitDocument } from "../../lib/pdf-kit.js";
 import type { CustomerSnapshot, InvoiceRow } from "./invoices.service.js";
 
 const instantDe = (value: Date | null) =>
@@ -51,273 +51,203 @@ function facts({ invoice, orderReference }: InvoiceDocumentInput) {
   return { customer, seller, details, rate, rateText, sellerName, detailed, meta, service, storno };
 }
 
-export function renderInvoicePdf(input: InvoiceDocumentInput): Promise<Buffer> {
+/**
+ * The invoice (or cancellation invoice) as a PDF, on the same letterhead as
+ * every other customer document (lib/pdf-kit.ts): § 14 UStG details in the
+ * meta block and the footer, positions with quantity and unit price when the
+ * invoice has them, net / VAT / gross, and how to pay with a GiroCode.
+ */
+export async function renderInvoicePdf(input: InvoiceDocumentInput): Promise<Buffer> {
   const { invoice } = input;
   const { customer, seller, details, rateText, sellerName, detailed, meta, service, storno } = facts(input);
-  const { doc, done } = startPdf({ info: { Title: `${storno ? "Stornorechnung" : "Rechnung"} ${invoice.number}`, Author: sellerName } });
-
-  const left = 50;
-  const right = doc.page.width - 50;
-  const width = right - left;
-  const ink = "#252b28";
-  const muted = "#737870";
-  const red = "#d71635";
-  const bottom = () => doc.page.height - 130;
-  const ensure = (space: number) => {
-    if (doc.y + space > bottom()) {
-      doc.addPage();
-      doc.y = 50;
-    }
-  };
-
-  doc.font("B").fontSize(20).fillColor(red).text(sellerName, left, 50, { width: width / 2 });
-  doc.font("B").fontSize(22).fillColor(ink).text(storno ? "Stornorechnung" : "Rechnung", left, 48, { width, align: "right" });
-  doc.font("R").fontSize(10).fillColor(muted).text(invoice.number, left, doc.y, { width, align: "right" });
-  if (invoice.status === "cancelled") doc.font("B").fontSize(11).fillColor(red).text("STORNIERT", left, doc.y + 2, { width, align: "right" });
-  const ruleY = Math.max(doc.y + 8, 98);
-  doc.moveTo(left, ruleY).lineTo(right, ruleY).lineWidth(2).strokeColor(red).stroke();
-
-  const blockTop = ruleY + 22;
-  doc.font("R").fontSize(7.5).fillColor(muted).text([sellerName, seller.address].filter(Boolean).join(" · "), left, blockTop, { width: 270, underline: true });
-  doc.moveDown(0.6);
-  doc.font("B").fontSize(11).fillColor(ink).text(customer.company || customer.name, { width: 270 });
-  doc.font("R").fontSize(10.5).fillColor(ink);
-  if (customer.company) doc.text(customer.name, { width: 270 });
-  for (const line of addressLines(customer.address)) doc.text(line, { width: 270 });
-  if (customer.vatId) doc.font("R").fontSize(9).fillColor(muted).text(`USt-IdNr. ${customer.vatId}`, { width: 270 });
-  const leftEnd = doc.y;
-
-  let metaY = blockTop;
-  for (const [label, value] of meta) {
-    doc.font("R").fontSize(9.5).fillColor(muted).text(label, 340, metaY, { width: 95 });
-    doc.font(label === "Fällig am" ? "B" : "R").fontSize(9.5).fillColor(ink).text(value, 435, metaY, { width: right - 435 });
-    metaY = Math.max(doc.y, metaY + 14) + 2;
-  }
-  doc.y = Math.max(leftEnd, metaY) + 20;
-
-  if (service.length || details.description) {
-    ensure(60);
-    const top = doc.y;
-    doc.font("B").fontSize(10).fillColor(ink).text("Leistungsbeschreibung", left + 12, top + 10, { width: width - 24 });
-    doc.moveDown(0.3);
-    for (const [label, value] of service) {
-      const rowY = doc.y;
-      doc.font("R").fontSize(9.5).fillColor(muted).text(label, left + 12, rowY, { width: 90 });
-      doc.font("R").fontSize(9.5).fillColor(ink).text(value, left + 104, rowY, { width: width - 116 });
-      doc.y = Math.max(doc.y, rowY + 13) + 1;
-    }
-    if (details.description) {
-      doc.moveDown(0.3);
-      doc.font("R").fontSize(9.5).fillColor(ink).text(details.description, left + 12, doc.y, { width: width - 24 });
-    }
-    const end = doc.y + 10;
-    doc.save().roundedRect(left, top, width, end - top, 6).lineWidth(0.8).strokeColor("#e3e5de").stroke().restore();
-    doc.y = end + 16;
-  }
-
-  const cols = detailed
-    ? [
-        { key: "pos", x: left, w: 28, align: "left" as const, title: "Pos." },
-        { key: "label", x: left + 30, w: 225, align: "left" as const, title: "Leistung" },
-        { key: "qty", x: left + 258, w: 70, align: "right" as const, title: "Menge" },
-        { key: "unit", x: left + 330, w: 85, align: "right" as const, title: "Einzelpreis netto" },
-        { key: "amount", x: left + 417, w: width - 417, align: "right" as const, title: "Betrag brutto" },
-      ]
-    : [
-        { key: "label", x: left, w: width - 130, align: "left" as const, title: "Leistung" },
-        { key: "amount", x: right - 120, w: 120, align: "right" as const, title: "Betrag (brutto)" },
-      ];
-
-  const head = () => {
-    const y = doc.y;
-    doc.font("B").fontSize(8.5).fillColor(muted);
-    for (const col of cols) doc.text(col.title, col.x, y, { width: col.w, align: col.align });
-    doc.y = y + 14;
-    doc.moveTo(left, doc.y).lineTo(right, doc.y).lineWidth(0.8).strokeColor(ink).stroke();
-    doc.y += 6;
-  };
-  ensure(40);
-  head();
-
-  invoice.lines.forEach((line, index) => {
-    if (doc.y + 30 > bottom()) {
-      doc.addPage();
-      doc.y = 50;
-      head();
-    }
-    const y = doc.y;
-    let end = y;
-    for (const col of cols) {
-      doc.fillColor(ink);
-      if (col.key === "pos") doc.font("R").fontSize(9.5).text(String(index + 1), col.x, y, { width: col.w });
-      if (col.key === "label") {
-        doc.font("R").fontSize(9.5).text(line.label, col.x, y, { width: col.w });
-        if (line.detail) doc.font("R").fontSize(8.5).fillColor(muted).text(line.detail, col.x, doc.y, { width: col.w });
-      }
-      if (col.key === "qty" && typeof line.qty === "number") doc.font("R").fontSize(9.5).text(`${qtyDe(line.qty)}${line.unit ? ` ${line.unit}` : ""}`, col.x, y, { width: col.w, align: "right" });
-      if (col.key === "unit" && typeof line.unitNet === "number") doc.font("R").fontSize(9.5).text(euroDe(line.unitNet), col.x, y, { width: col.w, align: "right" });
-      if (col.key === "amount") doc.font("R").fontSize(9.5).text(line.amount < 0 ? `−${euroDe(Math.abs(line.amount))}` : euroDe(line.amount), col.x, y, { width: col.w, align: "right" });
-      end = Math.max(end, doc.y);
-    }
-    doc.y = end + 5;
-    doc.moveTo(left, doc.y).lineTo(right, doc.y).lineWidth(0.5).strokeColor("#e3e5de").stroke();
-    doc.y += 6;
+  const title = storno ? "Stornorechnung" : "Rechnung";
+  const kit = await createKitDocument({
+    title,
+    number: invoice.number,
+    company: {
+      name: sellerName,
+      address: seller.address ?? null,
+      email: seller.email ?? null,
+      phone: seller.phone ?? null,
+      website: seller.website ?? null,
+      register: seller.register ?? null,
+      vatId: seller.vatId ?? null,
+      taxNumber: seller.taxNumber ?? null,
+      managingDirector: seller.managingDirector ?? null,
+      iban: seller.iban ?? null,
+      bic: seller.bic ?? null,
+      bank: seller.bank ?? null,
+    },
   });
 
-  ensure(70);
-  const sums: [string, string, boolean][] = [
-    ["Nettobetrag", euroDe(invoice.netAmount), false],
-    [`Umsatzsteuer ${rateText}`, euroDe(invoice.vatAmount), false],
-    [storno ? "Stornobetrag" : "Rechnungsbetrag", euroDe(invoice.totalGross), true],
-  ];
-  for (const [label, value, strong] of sums) {
-    const y = doc.y;
-    doc.font(strong ? "B" : "R").fontSize(strong ? 12 : 10).fillColor(ink).text(label, right - 260, y, { width: 150 });
-    doc.text(value, right - 110, y, { width: 110, align: "right" });
-    doc.y = y + (strong ? 20 : 15);
+  kit.letterhead();
+  kit.addressBlock({
+    recipient: [
+      customer.company || customer.name,
+      ...(customer.company ? [customer.name] : []),
+      ...addressLines(customer.address),
+      ...(customer.vatId ? [`USt-IdNr. ${customer.vatId}`] : []),
+    ].filter(Boolean),
+    meta,
+  });
+  kit.title(title, invoice.status === "cancelled" ? "STORNIERT" : invoice.paidAt && !storno ? "BEZAHLT" : undefined);
+
+  // Street over town, as an address is read.
+  const shown = service.map(([label, value]): [string, string] => [label, label === "Leistungen" ? value : value.split(/,\s*/).join("\n")]);
+  if (shown.length) kit.facts(shown, Math.min(shown.length, 3));
+  if (details.description) kit.paragraph(details.description, { gap: 12 });
+
+  const money = (amount: number) => (amount < 0 ? `−${euroDe(Math.abs(amount))}` : euroDe(amount));
+  if (detailed) {
+    kit.table(
+      [
+        { title: "Leistung", width: 0 },
+        { title: "Menge", width: 62, align: "right" },
+        { title: "Einzelpreis netto", width: 88, align: "right" },
+        { title: "Betrag brutto", width: 84, align: "right" },
+      ],
+      invoice.lines.map((line, index) => ({
+        cells: [
+          `${index + 1}.  ${line.label}`,
+          typeof line.qty === "number" ? `${qtyDe(line.qty)}${line.unit ? ` ${line.unit}` : ""}` : "",
+          typeof line.unitNet === "number" ? euroDe(line.unitNet) : "",
+          money(line.amount),
+        ],
+        ...(line.detail ? { detail: line.detail } : {}),
+      })),
+    );
+  } else {
+    kit.table(
+      [
+        { title: "Leistung", width: 0 },
+        { title: "Betrag brutto", width: 96, align: "right" },
+      ],
+      invoice.lines.map((line, index) => ({ cells: [`${index + 1}.  ${line.label}`, money(line.amount)], ...(line.detail ? { detail: line.detail } : {}) })),
+    );
   }
+
+  kit.totals([
+    { label: "Nettobetrag", value: money(Number(invoice.netAmount)) },
+    { label: `Umsatzsteuer ${rateText}`, value: money(Number(invoice.vatAmount)) },
+    { label: storno ? "Stornobetrag" : "Rechnungsbetrag", value: money(Number(invoice.totalGross)), strong: true, ...(storno || invoice.paidAt || invoice.status === "cancelled" ? {} : { accent: true }) },
+  ]);
 
   if (details.notes) {
-    ensure(40);
-    doc.moveDown(0.5);
-    doc.font("B").fontSize(9.5).fillColor(ink).text("Bemerkungen", left, doc.y, { width });
-    doc.font("R").fontSize(9.5).fillColor(ink).text(details.notes, left, doc.y, { width });
+    kit.callout("Bemerkungen", details.notes);
   }
 
-  ensure(90);
-  doc.moveDown(0.8);
-  doc.font("R").fontSize(10).fillColor(ink);
+  // Settings may hold the office's own wording; an empty one prints nothing.
+  const own = seller.textsSet === "1";
   if (storno) {
-    doc.text(`Diese Stornorechnung hebt die Rechnung ${details.cancels} vollständig auf. Ein bereits gezahlter Betrag wird erstattet.`, left, doc.y, { width });
-    if (details.cancelReason) doc.moveDown(0.3).text(`Grund: ${details.cancelReason}`, left, doc.y, { width });
+    kit.paragraph(`Diese Stornorechnung hebt die Rechnung ${details.cancels} vollständig auf. Ein bereits gezahlter Betrag wird erstattet.${details.cancelReason ? `\nGrund: ${details.cancelReason}` : ""}`);
   } else if (invoice.status === "cancelled") {
-    doc.text(
+    kit.callout(
+      "Storniert",
       details.cancellation
         ? `Diese Rechnung wurde durch die Stornorechnung ${details.cancellation.number} vom ${dayDe(details.cancellation.issueDate)} aufgehoben und ist nicht zu bezahlen.`
         : "Diese Rechnung wurde storniert und ist nicht zu bezahlen.",
-      left,
-      doc.y,
-      { width },
     );
   } else if (invoice.paidAt) {
-    doc.text(`Betrag dankend erhalten am ${instantDe(invoice.paidAt)}.`, left, doc.y, { width });
+    kit.callout("Bezahlt", `Betrag dankend erhalten am ${instantDe(invoice.paidAt)}.`);
   } else {
-    doc.text(`Bitte überweisen Sie den Rechnungsbetrag bis zum ${dayDe(invoice.dueDate)} unter Angabe der Rechnungsnummer ${invoice.number}${seller.iban ? " auf das folgende Konto:" : "."}`, left, doc.y, { width });
+    const ask = own
+      ? (seller.paymentText ?? "").replace(/\{datum\}/g, dayDe(invoice.dueDate)).replace(/\{nummer\}/g, invoice.number)
+      : `Bitte überweisen Sie den Rechnungsbetrag bis zum ${dayDe(invoice.dueDate)} unter Angabe der Rechnungsnummer.`;
     if (seller.iban) {
-      doc.moveDown(0.4);
-      const bank: [string, string][] = [
-        ["Kontoinhaber", sellerName],
-        ["IBAN", seller.iban],
-        ...(seller.bic ? ([["BIC", seller.bic]] as [string, string][]) : []),
-        ...(seller.bank ? ([["Bank", seller.bank]] as [string, string][]) : []),
-        ["Verwendungszweck", invoice.number],
-      ];
-      for (const [label, value] of bank) {
-        const y = doc.y;
-        doc.font("R").fontSize(9.5).fillColor(muted).text(label, left, y, { width: 110 });
-        doc.font("R").fontSize(9.5).fillColor(ink).text(value, left + 112, y, { width: width - 112 });
-        doc.y = Math.max(doc.y, y + 13);
-      }
+      await kit.payment({ title: `Zahlbar bis ${dayDe(invoice.dueDate)}`, intro: ask, amount: Number(invoice.totalGross), reference: invoice.number });
+    } else if (ask) {
+      kit.paragraph(ask);
     }
   }
-  if (!storno) {
-    doc.moveDown(0.8);
-    doc.font("R").fontSize(10).fillColor(ink).text("Vielen Dank für Ihren Auftrag.", left, doc.y, { width });
-  }
 
-  const footer = [
-    [sellerName, ...addressLines(seller.address), seller.managingDirector ? `Geschäftsführung: ${seller.managingDirector}` : ""],
-    [seller.email ?? "", seller.phone ?? "", seller.website ?? ""],
-    [seller.iban ? `IBAN ${seller.iban}` : "", seller.bic ? `BIC ${seller.bic}` : "", seller.vatId ? `USt-IdNr. ${seller.vatId}` : "", seller.taxNumber ? `St.-Nr. ${seller.taxNumber}` : "", seller.register ?? ""],
-  ].map((col) => col.filter(Boolean).join("\n"));
-  const range = doc.bufferedPageRange();
-  for (let page = range.start; page < range.start + range.count; page += 1) {
-    doc.switchToPage(page);
-    doc.page.margins.bottom = 0;
-    const top = doc.page.height - 100;
-    doc.moveTo(left, top).lineTo(right, top).lineWidth(0.6).strokeColor("#e3e5de").stroke();
-    const colWidth = (width - 24) / 3;
-    footer.forEach((text, i) => {
-      doc.font("R").fontSize(7.5).fillColor("#4a514d").text(text, left + i * (colWidth + 12), top + 8, { width: colWidth, lineBreak: true, height: 60 });
-    });
-    if (range.count > 1) doc.font("R").fontSize(7.5).fillColor(muted).text(`Seite ${page + 1} von ${range.count}`, left, doc.page.height - 30, { width, align: "right" });
-  }
+  const closing = storno ? "" : own ? seller.closingText ?? "" : "Vielen Dank für Ihren Auftrag.";
+  if (closing) kit.paragraph(closing, { gap: 0 });
 
-  doc.end();
-  return done;
+  return kit.end();
 }
 
+/**
+ * The invoice as an Excel workbook on the shared template (lib/excel-kit.ts):
+ * letterhead, the invoice's facts, the customer, the positions as a real
+ * Excel table and net / VAT / gross under it.
+ */
 export async function renderInvoiceXlsx(input: InvoiceDocumentInput): Promise<Buffer> {
   const { invoice } = input;
-  const { customer, details, rateText, sellerName, meta, service } = facts(input);
-  const book = new ExcelJS.Workbook();
-  book.creator = sellerName;
-  book.created = new Date();
-  const sheet = book.addWorksheet("Rechnung", { views: [{ showGridLines: false }], pageSetup: { paperSize: 9, orientation: "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
-  sheet.columns = [{ width: 18 }, { width: 46 }, { width: 30 }, { width: 10 }, { width: 10 }, { width: 18 }, { width: 18 }];
-  const euroFormat = '#,##0.00 "€";-#,##0.00 "€"';
+  const { customer, seller, details, rateText, sellerName, meta, service, storno } = facts(input);
+  const kit = await brandedWorkbook({
+    lang: "de",
+    company: { name: sellerName, address: seller.address ?? null, email: seller.email ?? null, phone: seller.phone ?? null, vatId: seller.vatId ?? null },
+  });
+  const columns: KitColumn[] = [
+    { key: "pos", label: "Pos.", type: "number", width: 7 },
+    { key: "label", label: "Leistung", width: 38 },
+    { key: "detail", label: "Details", width: 30 },
+    { key: "qty", label: "Menge", type: "number", width: 10 },
+    { key: "unit", label: "Einheit", width: 10 },
+    { key: "unitNet", label: "Einzelpreis netto", type: "money", width: 18 },
+    { key: "amount", label: "Betrag brutto", type: "money", width: 18 },
+  ];
+  const span = columns.length;
+  const title = `${storno ? "Stornorechnung" : "Rechnung"} ${invoice.number}`;
+  const sheet = kit.sheet(storno ? "Stornorechnung" : "Rechnung", {
+    title,
+    subtitle: invoice.status === "cancelled" ? `${sellerName}  ·  STORNIERT` : sellerName,
+    columns: span,
+    landscape: false,
+  });
 
-  const title = sheet.addRow([`Rechnung ${invoice.number}`]);
-  title.font = { bold: true, size: 16, color: { argb: "FFD71635" } };
-  sheet.addRow([sellerName]).font = { color: { argb: "FF737870" } };
-  if (invoice.status === "cancelled") sheet.addRow(["STORNIERT"]).font = { bold: true, color: { argb: "FFD71635" } };
-  sheet.addRow([]);
+  // Column widths first, so the facts above the table line up with it.
+  columns.forEach((column, index) => {
+    sheet.getColumn(index + 2).width = column.width ?? 12;
+  });
+  let row = kit.heading(sheet, 6, storno ? "Stornorechnung" : "Rechnung", span);
+  row = kit.facts(sheet, row, meta.map(([label, value]) => [label, value] as [string, string]), span);
 
-  for (const [label, value] of meta) {
-    sheet.addRow([label, value]).getCell(1).font = { color: { argb: "FF737870" } };
-  }
-  sheet.addRow([]);
-  sheet.addRow(["Kunde"]).font = { bold: true };
-  const who: [string, string | undefined][] = [
+  const who = ([
     ["Firma", customer.company],
     ["Name", customer.name],
     ["Adresse", customer.address],
     ["E-Mail", customer.email],
     ["Telefon", customer.phone],
     ["USt-IdNr.", customer.vatId],
-  ];
-  for (const [label, value] of who) if (value) sheet.addRow([label, value]).getCell(1).font = { color: { argb: "FF737870" } };
+  ] as [string, string | undefined][]).filter((pair): pair is [string, string] => Boolean(pair[1]));
+  row = kit.heading(sheet, row, "Kunde", span);
+  row = kit.facts(sheet, row, who, span);
 
   if (service.length || details.description) {
-    sheet.addRow([]);
-    sheet.addRow(["Leistungsbeschreibung"]).font = { bold: true };
-    for (const [label, value] of service) sheet.addRow([label, value]).getCell(1).font = { color: { argb: "FF737870" } };
-    if (details.description) sheet.addRow(["", details.description]).getCell(2).alignment = { wrapText: true, vertical: "top" };
+    row = kit.heading(sheet, row, "Leistungsbeschreibung", span);
+    row = kit.facts(sheet, row, [...service, ...(details.description ? ([["Beschreibung", details.description]] as [string, string][]) : [])], span);
   }
 
-  sheet.addRow([]);
-  const header = sheet.addRow(["Pos.", "Leistung", "Details", "Menge", "Einheit", "Einzelpreis netto", "Betrag brutto"]);
-  header.eachCell((cell) => {
-    cell.font = { bold: true, color: { argb: "FFFFFFFF" } };
-    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF252B28" } };
-    cell.alignment = { vertical: "middle" };
-  });
-  invoice.lines.forEach((line, index) => {
-    const row = sheet.addRow([index + 1, line.label, line.detail ?? "", line.qty ?? null, line.unit ?? "", line.unitNet ?? null, line.amount]);
-    row.getCell(6).numFmt = euroFormat;
-    row.getCell(7).numFmt = euroFormat;
-    row.getCell(2).alignment = { wrapText: true, vertical: "top" };
-    row.eachCell((cell) => {
-      cell.border = { bottom: { style: "thin", color: { argb: "FFE3E5DE" } } };
-    });
-  });
-  sheet.addRow([]);
-  const totals: [string, number, boolean][] = [
-    ["Nettobetrag", Number(invoice.netAmount), false],
-    [`Umsatzsteuer ${rateText}`, Number(invoice.vatAmount), false],
-    ["Rechnungsbetrag", Number(invoice.totalGross), true],
-  ];
-  for (const [label, value, strong] of totals) {
-    const row = sheet.addRow(["", "", "", "", "", label, value]);
-    row.getCell(7).numFmt = euroFormat;
-    if (strong) row.font = { bold: true };
-  }
+  row = kit.heading(sheet, row, "Positionen", span);
+  row = kit.table(
+    sheet,
+    row,
+    columns,
+    invoice.lines.map((line, index) => ({
+      pos: index + 1,
+      label: line.label,
+      detail: line.detail ?? "",
+      qty: line.qty ?? null,
+      unit: line.unit ?? "",
+      unitNet: line.unitNet ?? null,
+      amount: line.amount,
+    })),
+    { name: `Positionen ${invoice.number}`, freeze: false },
+  );
+  row = kit.summary(
+    sheet,
+    row - 1,
+    [
+      { label: "Nettobetrag", value: Number(invoice.netAmount) },
+      { label: `Umsatzsteuer ${rateText}`, value: Number(invoice.vatAmount) },
+      { label: storno ? "Gutschriftsbetrag" : "Rechnungsbetrag", value: Number(invoice.totalGross), strong: true },
+    ],
+    span,
+  );
   if (details.notes) {
-    sheet.addRow([]);
-    sheet.addRow(["Bemerkungen"]).font = { bold: true };
-    sheet.addRow(["", details.notes]).getCell(2).alignment = { wrapText: true, vertical: "top" };
+    row = kit.heading(sheet, row, "Bemerkungen", span);
+    kit.note(sheet, row, details.notes, span, { colour: "FF1D2220" });
   }
-
-  const data = await book.xlsx.writeBuffer();
-  return Buffer.from(data);
+  return kit.finish();
 }

@@ -27,17 +27,24 @@ async function booking(pay, area, locale = "de") {
     o = await call("POST", "/api/orders", { token: t, body: { quoteId: q.json?.id, contactName: "Bank Test", contactEmail: email, contactPhone: "+49 176 1234567", scheduledDate: workingDay(ahead), scheduledTime: "09:00", locale, notes: `Buchungsplaner\nZahlungswunsch: ${pay}` } });
     if (o.status !== 409) break;
   }
-  if (o.status !== 201) console.log("   booking", pay, area, "→", o.status, q.status, o.json?.error?.message ?? q.json?.error?.message); return { email, order: o.json, since, status: o.status };
+  if (o.status !== 201) console.log("   booking", pay, area, "→", o.status, q.status, o.json?.error?.message ?? q.json?.error?.message);
+  return { email, order: o.json, since, status: o.status };
 }
-const a = await booking("Überweisung", 40); await wait(2000);
+/** The office confirms: that is when the customer gets the confirmation and how to pay. */
+async function confirm(order) {
+  await call("PATCH", `/api/orders/${order?.id}/status`, { token: owner, body: { status: "confirmed" } });
+}
+const a = await booking("Überweisung", 40); await wait(1500);
+check("A new booking waits for the office: no bank details yet", a.order?.status === "quoted" && mail(a.email, a.since).every((m) => !m.includes(IBAN)), `${a.order?.status}`);
+await confirm(a.order); await wait(2500);
 const ma = mail(a.email, a.since);
-check("Auto-confirmed, paying by transfer: the confirmation carries the IBAN and the reference", ma.some((m) => m.includes(IBAN) && m.includes(`Verwendungszweck: ${a.order?.reference}`)), `${a.order?.status} · ${ma.length} mails`);
-const c = await booking("bar bei Abschluss", 40); await wait(2000);
+check("Confirmed, paying by transfer: the confirmation carries the IBAN and the reference", ma.some((m) => m.includes(IBAN) && m.includes(`Verwendungszweck: ${a.order?.reference}`)), `${ma.length} mails`);
+const c = await booking("bar bei Abschluss", 40); await confirm(c.order); await wait(2500);
 check("Paying cash: no bank details", mail(c.email, c.since).every((m) => !m.includes(IBAN)), `${mail(c.email, c.since).length} mails`);
 const b = await booking("Überweisung", 260); await wait(1000);
 const since = Date.now();
 await call("PATCH", `/api/orders/${b.order?.id}/status`, { token: owner, body: { status: "confirmed" } }); await wait(2000);
 const mb = mail(b.email, since);
-check("Confirmed by the office: the 'booking confirmed' message carries the IBAN", mb.some((m) => /bestätigt/.test(m) && m.includes(IBAN)), `${b.order?.status} → ${mb.map((m) => m.match(/^Subject:\s+(.+)$/m)?.[1]).join(" | ")}`);
-const ar = await booking("Überweisung", 40, "ar"); await wait(2000);
+check("Confirmed by the office: the confirmation carries the IBAN", mb.some((m) => /bestätigt/.test(m) && m.includes(IBAN)), `${b.order?.status} → ${mb.map((m) => m.match(/^Subject:\s+(.+)$/m)?.[1]).join(" | ")}`);
+const ar = await booking("Überweisung", 40, "ar"); await confirm(ar.order); await wait(2500);
 check("In Arabic the details are in Arabic", mail(ar.email, ar.since).some((m) => m.includes("مرجع التحويل")), "");

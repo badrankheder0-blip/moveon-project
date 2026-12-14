@@ -103,6 +103,7 @@ export function zoneDto(row: ZoneRow) {
     regionCode: row.regionCode,
     polygon: row.polygon,
     boundary: row.boundary,
+    places: row.places,
     postcodePrefixes: row.postcodePrefixes,
     surcharge: row.surcharge,
     teamId: row.teamId,
@@ -156,6 +157,10 @@ export function pickZone(all: readonly ZoneRow[], postcode: string | undefined, 
     if (drawn) return drawn;
   }
 
+  // Towns the office picked come before the state around them.
+  const byTown = point ? zones.find((zone) => zone.kind === "cities" && inBoundary(point, zone.boundary)) : undefined;
+  if (byTown) return byTown;
+
   const byState = zones.find((zone) => zone.kind === "state" && (state ? zone.regionCode === state : !!point && inBoundary(point, zone.boundary)));
   if (byState) return byState;
   return zones.find((zone) => zone.kind === "country" && (country ? zone.regionCode === country : !!point && inBoundary(point, zone.boundary))) ?? null;
@@ -165,7 +170,7 @@ export function serviceCountryCodes(all: readonly ZoneRow[]): string[] {
   const codes = new Set<string>();
   for (const zone of all) {
     if (!zone.isActive) continue;
-    codes.add(zone.kind === "country" && zone.regionCode ? zone.regionCode.toLowerCase() : "de");
+    codes.add((zone.kind === "country" || zone.kind === "cities") && zone.regionCode ? zone.regionCode.slice(0, 2).toLowerCase() : "de");
   }
   if (!codes.size) codes.add("de");
   return [...codes].sort();

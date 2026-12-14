@@ -61,6 +61,18 @@ const compose = (parts: Pick<PlanAddress, "streetName" | "houseNumber" | "postco
   };
 };
 
+/**
+ * "Oedenburgstraße 28, 58135 Hagen" read into its fields, for a request saved
+ * as one line (before the planner sent the parts). Left as it is when the
+ * line does not read as a German street address.
+ */
+export function withParts(address: PlanAddress | undefined): PlanAddress | undefined {
+  if (!address || address.streetName || address.postcode) return address;
+  const match = address.text.trim().match(/^(.+?)\s+(\d+\s*[a-zA-Z]?(?:\s*[-/]\s*\d+\s*[a-zA-Z]?)?)\s*,\s*(\d{5})\s+(.+?)(?:,\s*(?:Deutschland|Germany))?$/);
+  if (!match) return address;
+  return { ...address, streetName: match[1]!.trim(), houseNumber: match[2]!.replace(/\s+/g, ""), postcode: match[3]!, city: match[4]!.trim() };
+}
+
 export function QuoteAddresses({
   plan,
   legacy,
@@ -74,7 +86,7 @@ export function QuoteAddresses({
 }) {
   const tx = useText(TEXT);
   const aKey = primaryAddressKey(plan);
-  const a = primaryAddress(plan) ?? (legacy?.trim() ? { text: legacy.trim(), served: false, manual: true } : undefined);
+  const a = withParts(primaryAddress(plan) ?? (legacy?.trim() ? { text: legacy.trim(), served: false, manual: true } : undefined));
 
   const setAddress = (key: string, next: PlanAddress | null) =>
     onChange((current) => {
@@ -102,7 +114,7 @@ export function QuoteAddresses({
         badge="B"
         title={plan.services.moving ? tx("to") : tx("toOptional")}
         tx={tx}
-        address={plan.addresses.to}
+        address={withParts(plan.addresses.to)}
         access={plan.access.to ?? emptyAccess()}
         canEdit={canEdit}
         onAddress={(next) => setAddress("to", next)}

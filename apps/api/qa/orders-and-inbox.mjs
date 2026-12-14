@@ -9,7 +9,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 console.log("\n── A booking that needs review (over 200 m²)");
 const cust = `qa3-${stamp}@test.de`; const customer = await register(cust);
 let since = Date.now();
-const big = await book(customer, cust, { ahead: 58, area: 260 });
+const big = await book(customer, cust, { ahead: 58, area: 260, confirm: false });
 const o = big.order?.json;
 check("Booked, but waiting for the office", o?.status === "quoted", `status ${o?.status}`);
 await wait(1500);

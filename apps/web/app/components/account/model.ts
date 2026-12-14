@@ -270,6 +270,8 @@ export interface AccountOrder extends OrderDetail {
   quoteDeliveryPending?: boolean;
   price?: PriceView;
   answers?: Record<string, { value: string; byTeam?: boolean }> | null;
+  /** Booked together with other services: one overview PDF, one deposit. */
+  bundle?: { id: string; reference: string; orders: { id: string; status: string }[] } | null;
 }
 
 /**

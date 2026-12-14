@@ -34,10 +34,10 @@ import styles from "./page.module.css";
 const TEXT = defineText({
   title: { de: "Rechnungen & Zahlungen", en: "Invoices & payments", ar: "الفواتير والمدفوعات", tr: "Faturalar ve ödemeler" },
   sub: {
-    de: "Erstellen Sie deutsche Rechnungen aus Ihren Aufträgen, behalten Sie Zahlungen im Blick und versenden Sie Erinnerungen.",
-    en: "Create German invoices from your orders, track payments and send reminders.",
-    ar: "أنشئ فواتير ألمانية من طلباتك، وتابع الدفعات، وأرسل التذكيرات.",
-    tr: "Siparişlerinizden Almanca faturalar oluşturun, ödemeleri takip edin ve hatırlatmalar gönderin.",
+    de: "Das Archiv Ihrer Rechnungen: ansehen, senden, exportieren und von Hand neue anlegen. Zahlungen verbuchen Sie im Auftrag; Erinnerungen und Mahnungen gehen automatisch hinaus.",
+    en: "Your invoice archive: view, send, export and create new ones by hand. Payments are booked on the order; reminders and dunning go out on their own.",
+    ar: "أرشيف الفواتير: عرض وإرسال وتصدير وإنشاء فواتير يدوية. الدفعات بتتسجل من صفحة الطلب، والتذكيرات والإنذارات بتروح لحالها.",
+    tr: "Fatura arşiviniz: görüntüleyin, gönderin, dışa aktarın ve elle yenilerini oluşturun. Ödemeler siparişte kaydedilir; hatırlatma ve ihtarlar kendiliğinden gider.",
   },
   datev: { de: "Export für Steuerberater", en: "Export for accountant", ar: "تصدير للمحاسب", tr: "Muhasebeci için dışa aktar" },
   datevMonth: { de: "Monat für den Export", en: "Export month", ar: "شهر التصدير", tr: "Dışa aktarma ayı" },
@@ -289,18 +289,6 @@ function Invoices() {
       { id: inv.id, run: async () => mailToast(await sdk.http.post<MailAnswer>(`/api/invoices/${inv.id}/send`, choice), "sentTo") },
       { onSuccess: () => setSending(null) },
     );
-  const remind = (inv: Invoice) =>
-    act.mutate({ id: inv.id, run: async () => mailToast(await sdk.http.post<MailAnswer>(`/api/invoices/${inv.id}/remind`), "remindedTo") });
-  const pay = (inv: Invoice, paid: boolean) =>
-    act.mutate({
-      id: inv.id,
-      run: async () => {
-        const answer = await sdk.http.patch<{ invoice?: Invoice } & ApprovalAnswer>(`/api/invoices/${inv.id}`, { paid });
-        void mine.refetch();
-        return answer.approval ? tx("pendingSent") : tx(paid ? "paidToast" : "unpaidToast");
-      },
-    });
-
   const cancelInvoice = (inv: Invoice) => {
     const sent = inv.status !== "draft";
     let reason: string | null = "";
@@ -580,22 +568,7 @@ function Invoices() {
                       {tx("send")}
                     </button>
                   ) : null}
-                  {canWrite && (inv.status === "sent" || inv.status === "overdue") && inv.remindersSent < 3 ? (
-                    // The next letter in line: the reminder, then the first, then the final Mahnung.
-                    <button type="button" disabled={disabled} onClick={() => remind(inv)} style={rowBtn}>
-                      {tx(inv.remindersSent === 0 ? "remind" : inv.remindersSent === 1 ? "dun2" : "dun3")}
-                    </button>
-                  ) : null}
-                  {canWrite && inv.status !== "paid" && inv.status !== "cancelled" ? (
-                    <button type="button" disabled={disabled} onClick={() => pay(inv, true)} className={styles.pay} style={{ ...rowBtn, border: "1px solid #d71635", background: "#d71635", color: "#ffffff" }}>
-                      {tx("markPaid")}
-                    </button>
-                  ) : null}
-                  {canWrite && inv.status === "paid" ? (
-                    <button type="button" disabled={disabled} onClick={() => pay(inv, false)} style={{ ...rowBtn, border: 0, background: "transparent", color: "#737870" }}>
-                      {tx("unpay")}
-                    </button>
-                  ) : null}
+                  {/* Payments are booked on the order (its stages), reminders go out on their own. */}
                   {canWrite && inv.status !== "paid" && inv.status !== "cancelled" ? (
                     <button type="button" disabled={disabled} onClick={() => cancelInvoice(inv)} style={{ ...rowBtn, border: 0, background: "transparent", color: "#b7122b" }}>
                       {tx("cancelInv")}

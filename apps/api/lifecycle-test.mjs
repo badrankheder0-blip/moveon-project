@@ -152,9 +152,15 @@ const booked = await call("POST", "/api/orders", {
 });
 const order = booked.json;
 check("Booking is created", booked.status === 201, `HTTP ${booked.status} ${order?.reference ?? order?.error?.message ?? ""}`);
-check("Fully priced booking is confirmed on creation", order?.status === "confirmed", `status ${order?.status}`);
+check("A new booking waits for the office", order?.status === "quoted", `status ${order?.status}`);
 let mails = await mailsAfter(since);
-check("Customer gets the booking confirmation", mails.some((m) => m.to === customerEmail), describeMails(mails));
+check("Customer gets the email that it arrived", mails.some((m) => m.to === customerEmail), describeMails(mails));
+since = Date.now();
+const confirmedByOffice = await call("PATCH", `/api/orders/${order?.id}/status`, { token: admin, body: { status: "confirmed" } });
+check("The office confirms it", confirmedByOffice.status === 200 && confirmedByOffice.json?.status === "confirmed", `HTTP ${confirmedByOffice.status}`);
+await new Promise((r) => setTimeout(r, 2500));
+mails = await mailsAfter(since);
+check("Customer gets the booking confirmation", mails.some((m) => m.to === customerEmail && /bestätigt/i.test(m.subject ?? "")), describeMails(mails));
 
 section("1b. The booking on the dashboard");
 const list = await call("GET", "/api/orders?limit=50", { token: admin });
@@ -261,6 +267,7 @@ check("Invoice shows paid", invStatus === "paid", `status ${invStatus}`);
 section("1h. Paid in cash on the day, invoiced afterwards");
 const qCash = await call("POST", "/api/quotes", { token: customer, body: { input: { serviceType: "moving", originAddress: FROM, destinationAddress: TO, calculationMethod: "area", areaSqm: 30, extras: {}, crewSize: 2 } } });
 const cash = (await call("POST", "/api/orders", { token: customer, body: { quoteId: qCash.json?.id, contactName: "Lena Lifecycle", contactEmail: customerEmail, contactPhone: "+49 176 1112223", scheduledDate: workingDay(40), scheduledTime: "09:00" } })).json;
+await call("PATCH", `/api/orders/${cash?.id}/status`, { token: admin, body: { status: "confirmed" } });
 await call("PATCH", `/api/orders/${cash?.id}/status`, { token: admin, body: { status: "completed" } });
 const cashPaid = await call("POST", `/api/payments/${cash?.id}`, { token: owner, body: { amount: String(cash?.totalGross), kind: "balance", method: "cash" } });
 check("Cash payment recorded before any invoice", cashPaid.status === 201 || cashPaid.status === 200, `HTTP ${cashPaid.status} ${cashPaid.json?.error?.message ?? ""}`);

@@ -12,6 +12,7 @@ import { validate, validatedParams } from "../../middleware/validate.js";
 import { requesterOf } from "../approvals/approvals.routes.js";
 import { ownerApprovalRequired, presentApproval, requestApproval } from "../approvals/approvals.service.js";
 import { sendPaymentReceiptMail } from "../orders/order-mail.js";
+import { bundleOrders, getBundle } from "../orders/order-bundles.js";
 import { recordPayment } from "./payments.service.js";
 
 const { payments, orders } = schema;
@@ -129,6 +130,106 @@ paymentsRouter.post(
     // contract — the endpoint answered with the entry and the new total before
     // this change and still does.
     res.status(201).json({ entry: result.entry, paidAmount: result.paidAmount });
+  }),
+);
+
+const bundleParam = z.object({ bundleId: z.string().uuid() });
+const bundleBody = recordBody.omit({ kind: true });
+
+/**
+ * One transfer for a booking of several services (the deposit the overview
+ * asked for, under the booking's reference), split across its services:
+ * each one's open deposit first, in the order of their dates, then any rest
+ * towards their open balances. One receipt goes to the customer.
+ */
+paymentsRouter.post(
+  "/bundles/:bundleId",
+  requirePermission("payments.write"),
+  validate({ params: bundleParam, body: bundleBody }),
+  asyncHandler(async (req, res) => {
+    const bundleId = validatedParams<{ bundleId: string }>(req).bundleId;
+    const body = req.body as z.infer<typeof bundleBody>;
+    const bundle = await getBundle(bundleId);
+    if (!bundle) throw AppError.notFound("Booking");
+
+    const list = (await bundleOrders(bundleId)).filter((order) => order.status === "confirmed" || order.status === "completed");
+    let rest = Math.round(parseMoney(body.amount) * 100);
+    if (rest <= 0) throw AppError.unprocessable("Enter an amount above zero.");
+    const shares: { orderId: string; reference: string; kind: "deposit" | "balance"; cents: number }[] = [];
+    const open = new Map(list.map((order) => [order.id, Math.round((parseMoney(order.totalGross) - parseMoney(order.paidAmount)) * 100)]));
+    for (const order of list) {
+      const depositOpen = Math.max(Math.round((parseMoney(order.depositAmount) - parseMoney(order.paidAmount)) * 100), 0);
+      const share = Math.min(rest, depositOpen, open.get(order.id) ?? 0);
+      if (share > 0) {
+        shares.push({ orderId: order.id, reference: order.reference, kind: "deposit", cents: share });
+        open.set(order.id, (open.get(order.id) ?? 0) - share);
+        rest -= share;
+      }
+    }
+    for (const order of list) {
+      const share = Math.min(rest, open.get(order.id) ?? 0);
+      if (share > 0) {
+        shares.push({ orderId: order.id, reference: order.reference, kind: "balance", cents: share });
+        open.set(order.id, (open.get(order.id) ?? 0) - share);
+        rest -= share;
+      }
+    }
+    if (rest > 0) throw AppError.unprocessable("The amount is more than the booking still owes.");
+    if (!shares.length) throw AppError.unprocessable("Nothing is open on this booking.");
+
+    const reference = body.reference ?? bundle.reference;
+    const note = [`Sammelzahlung ${bundle.reference}`, body.note].filter(Boolean).join(" · ");
+    const paymentOf = (share: (typeof shares)[number]) => ({
+      amount: formatMoney(share.cents / 100),
+      kind: share.kind,
+      ...(body.method ? { method: body.method } : {}),
+      reference,
+      note,
+    });
+
+    if (await ownerApprovalRequired(req.user!.id)) {
+      const byId = new Map(list.map((order) => [order.id, order]));
+      const approvals = [];
+      for (const share of shares) {
+        const order = byId.get(share.orderId)!;
+        const payment = paymentOf(share);
+        approvals.push(presentApproval(await requestApproval(requesterOf(req), "payment.record", { orderId: share.orderId, payment }, {
+          action: "payment",
+          orderId: share.orderId,
+          orderReference: order.reference,
+          customer: order.contactName,
+          amount: payment.amount,
+          kind: payment.kind,
+          method: body.method ?? null,
+          orderTotal: order.totalGross,
+        })));
+      }
+      res.status(202).json({ approvals });
+      return;
+    }
+
+    const context = { actor: { id: req.user!.id, email: req.user!.email }, ipAddress: req.ip, requestId: req.requestId };
+    const results = await db.transaction(async (tx) => {
+      const done = [];
+      for (const share of shares) done.push(await recordPayment(tx, share.orderId, paymentOf(share), req.user!.id, context));
+      return done;
+    });
+
+    // One receipt for the one transfer, under the booking's reference.
+    const after = await bundleOrders(bundleId);
+    const counted = after.filter((order) => order.status !== "cancelled" && order.status !== "quoted");
+    const first = results[0]!.order;
+    await sendPaymentReceiptMail(
+      {
+        ...first,
+        reference: bundle.reference,
+        paidAmount: formatMoney(counted.reduce((sum, order) => sum + parseMoney(order.paidAmount), 0)),
+        totalGross: formatMoney(counted.reduce((sum, order) => sum + parseMoney(order.totalGross), 0)),
+      },
+      { amount: body.amount, kind: shares.every((share) => share.kind === "deposit") ? "deposit" : "balance", method: body.method ?? null },
+    );
+
+    res.status(201).json({ shares: shares.map((share) => ({ orderId: share.orderId, reference: share.reference, kind: share.kind, amount: formatMoney(share.cents / 100) })) });
   }),
 );
 

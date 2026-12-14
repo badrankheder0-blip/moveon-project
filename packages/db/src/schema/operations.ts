@@ -124,6 +124,9 @@ export const salesQuotes = pgTable(
     sentAt: timestamp("sent_at", { withTimezone: true }),
     acceptedAt: timestamp("accepted_at", { withTimezone: true }),
     declinedAt: timestamp("declined_at", { withTimezone: true }),
+    /** The customer cancelled the request themselves, in their account (status "declined"). */
+    withdrawnAt: timestamp("withdrawn_at", { withTimezone: true }),
+    withdrawReason: text("withdraw_reason"),
     /** The booking an accepted quote became. */
     orderId: uuid("order_id").references(() => orders.id, { onDelete: "set null" }),
     /** The signed-in customer who submitted the website request. */
@@ -606,7 +609,13 @@ export const messageLog = pgTable(
 // ── Service zones ─────────────────────────────────────────────────────────
 
 /** An area m.on serves, drawn on a map, matched by postcode prefix. */
-export type ZoneKind = "custom" | "state" | "country";
+export type ZoneKind = "custom" | "cities" | "state" | "country";
+/** One town of a zone made of several, by its OpenStreetMap boundary. */
+export interface ZonePlace {
+  ref: string;
+  name: string;
+  area?: string;
+}
 export type ZoneBoundary = [number, number][][][];
 
 export const serviceZones = pgTable(
@@ -621,6 +630,8 @@ export const serviceZones = pgTable(
     kind: text("kind").$type<ZoneKind>().notNull().default("custom"),
     regionCode: text("region_code"),
     boundary: jsonb("boundary").$type<ZoneBoundary>(),
+    /** For a zone of several towns: which, whose boundaries make `boundary`. */
+    places: jsonb("places").$type<ZonePlace[]>().notNull().default([]),
     /** Travel surcharge added as a price line, in euros. */
     surcharge: money("surcharge").notNull().default("0"),
     /**
@@ -635,7 +646,7 @@ export const serviceZones = pgTable(
   },
   (table) => [
     check("service_zones_surcharge_non_negative", sql`${table.surcharge} >= 0`),
-    check("service_zones_kind_valid", sql`${table.kind} in ('custom', 'state', 'country')`),
+    check("service_zones_kind_valid", sql`${table.kind} in ('custom', 'cities', 'state', 'country')`),
   ],
 );
 

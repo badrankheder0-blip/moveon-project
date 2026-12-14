@@ -4,7 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 
 import { approvalsKey, type Approval, type ApprovalAnswer } from "@/lib/admin/approvals";
 import { defineText, useText } from "@/lib/admin/text";
-import { ApiError, useApi } from "@/lib/api";
+import { useApi } from "@/lib/api";
 
 type Document = "invoice" | "order" | "quote";
 
@@ -23,24 +23,44 @@ const TEXT = defineText({
   },
 });
 
+const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
+
+/**
+ * The dashboard's "PDF" buttons (order, quote, invoice): the server draws the
+ * document on the shared letterhead and it opens in the browser's PDF viewer,
+ * where it can be printed or saved. Anyone but the owner needs an approval
+ * per document, asked for here when there is none yet.
+ */
 export function useDocumentExport() {
   const { sdk, user } = useApi();
   const cache = useQueryClient();
   const text = useText(TEXT);
 
-  const authorize = async (document: Document, id: string): Promise<boolean> => {
+  const fetchPdf = async (path: string): Promise<Blob | "approval"> => {
+    const get = (token: string) => fetch(`${API_URL}${path}`, { headers: token ? { Authorization: `Bearer ${token}` } : {}, credentials: "include" });
+    let response = await get(sdk.http.getAccessToken());
+    if (response.status === 401) {
+      const renewed = await sdk.http.renewAccessToken();
+      if (renewed) response = await get(renewed);
+    }
+    if (!response.ok) {
+      const body = (await response.json().catch(() => null)) as { error?: { code?: string } } | null;
+      if (body?.error?.code === "APPROVAL_REQUIRED") return "approval";
+      throw new Error(String(response.status));
+    }
+    return new Blob([await response.blob()], { type: "application/pdf" });
+  };
+
+  /** The document's PDF, or null when it waits for the owner's approval. */
+  const load = async (document: Document, id: string): Promise<Blob | null> => {
     const path = `/api/exports/documents/${document}/${id}`;
     if (user?.role !== "super_admin") {
       const { items } = await sdk.http.get<{ items: Approval[] }>("/api/approvals", { scope: "mine" });
       for (const item of items) {
         if (item.kind !== "export.document" || item.status !== "approved" || item.consumedAt || item.payload.document !== document || item.payload.id !== id) continue;
-        try {
-          await sdk.http.get(path, { approvalId: item.id });
-          void cache.invalidateQueries({ queryKey: approvalsKey });
-          return true;
-        } catch (error) {
-          if (!(error instanceof ApiError) || error.code !== "APPROVAL_REQUIRED") throw error;
-        }
+        const pdf = await fetchPdf(`${path}?approvalId=${item.id}`);
+        void cache.invalidateQueries({ queryKey: approvalsKey });
+        if (pdf !== "approval") return pdf;
       }
     }
 
@@ -49,11 +69,32 @@ export function useDocumentExport() {
       params: { document, id },
     });
     void cache.invalidateQueries({ queryKey: approvalsKey });
-    if (answer.required) return false;
+    if (answer.required) return null;
+    const pdf = await fetchPdf(path);
+    if (pdf === "approval") return null;
+    return pdf;
+  };
 
-    await sdk.http.get(path);
+  /**
+   * Opens the PDF in `win` (opened by the click, so it is not a blocked
+   * pop-up), or downloads it when there is no window. False while it waits
+   * for approval.
+   */
+  const open = async (document: Document, id: string, win: Window | null, filename = "Dokument.pdf"): Promise<boolean> => {
+    const pdf = await load(document, id);
+    if (!pdf) return false;
+    const url = URL.createObjectURL(pdf);
+    if (win && !win.closed) {
+      win.location.href = url;
+    } else {
+      const link = window.document.createElement("a");
+      link.href = url;
+      link.download = filename;
+      link.click();
+    }
+    setTimeout(() => URL.revokeObjectURL(url), 120_000);
     return true;
   };
 
-  return { authorize, text };
+  return { load, open, text };
 }

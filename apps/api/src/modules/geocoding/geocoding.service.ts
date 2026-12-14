@@ -370,6 +370,99 @@ export async function fetchRegionBoundary(kind: RegionKind, code: string): Promi
   return result;
 }
 
+// ── Cities, for service zones made of several towns ─────────────────────
+
+export interface CityCandidate {
+  /** OpenStreetMap's id of the town's boundary, e.g. "R62578". */
+  ref: string;
+  name: string;
+  /** Its county or state, to tell towns of one name apart. */
+  area: string;
+  stateCode: string;
+  countryCode: string;
+}
+
+interface CityPlace {
+  osm_type?: string;
+  osm_id?: number;
+  name?: string;
+  addresstype?: string;
+  address?: Record<string, string | undefined>;
+  geojson?: { type: string; coordinates: unknown };
+}
+
+/**
+ * Towns matching what the office types, inside one country and, in Germany,
+ * one state. Only places with a boundary (OSM relations) come back, since the
+ * zone is that boundary.
+ */
+export async function searchCities(query: string, region: { country: string; state?: string | undefined }): Promise<CityCandidate[]> {
+  const text = query.trim();
+  const country = region.country.toUpperCase();
+  const cacheKey = `geo2:cities:${country}:${region.state ?? ""}:${text.toLowerCase()}`;
+  const cached = await redis.get(cacheKey).catch(() => null);
+  if (cached) return JSON.parse(cached) as CityCandidate[];
+
+  const url = new URL(NOMINATIM_URL);
+  url.searchParams.set("format", "jsonv2");
+  url.searchParams.set("addressdetails", "1");
+  url.searchParams.set("limit", "15");
+  url.searchParams.set("featureType", "settlement");
+  url.searchParams.set("countrycodes", country.toLowerCase());
+  url.searchParams.set("q", region.state ? `${text}, ${germanStateName(region.state, "de")}` : text);
+
+  const response = await fetchWithTimeout(url, { headers: { "User-Agent": env.GEOCODING_USER_AGENT, "Accept-Language": "de" } });
+  if (!response.ok) {
+    logger.error({ status: response.status }, "Geocoding provider returned an error");
+    throw new AppError("SERVICE_UNAVAILABLE", 503, "The town search is unavailable right now.");
+  }
+
+  const seen = new Set<string>();
+  const results: CityCandidate[] = [];
+  for (const place of (await response.json()) as CityPlace[]) {
+    if (place.osm_type !== "relation" || !place.osm_id || !place.name) continue;
+    const a = place.address ?? {};
+    const stateCode = a["ISO3166-2-lvl4"] ?? "";
+    if (region.state && stateCode !== region.state) continue;
+    const area = a.county ?? a.state_district ?? a.state ?? "";
+    const key = `${place.name}|${area}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    results.push({ ref: `R${place.osm_id}`, name: place.name, area, stateCode, countryCode: (a.country_code ?? country).toUpperCase() });
+  }
+
+  await redis.set(cacheKey, JSON.stringify(results), "EX", CACHE_TTL_SECONDS).catch(() => undefined);
+  return results;
+}
+
+/** A town's official boundary, by its OpenStreetMap id. */
+export async function fetchCityBoundary(ref: string): Promise<RegionBoundary> {
+  const cacheKey = `geo2:cityboundary:${ref}`;
+  const cached = await redis.get(cacheKey).catch(() => null);
+  if (cached) return JSON.parse(cached) as RegionBoundary;
+
+  const url = new URL(NOMINATIM_URL.replace(/\/search$/, "/lookup"));
+  url.searchParams.set("format", "jsonv2");
+  url.searchParams.set("polygon_geojson", "1");
+  url.searchParams.set("polygon_threshold", "0.002");
+  url.searchParams.set("osm_ids", ref);
+
+  const response = await fetchWithTimeout(url, { headers: { "User-Agent": env.GEOCODING_USER_AGENT, "Accept-Language": "de" } });
+  if (!response.ok) {
+    logger.error({ status: response.status }, "Geocoding provider returned an error");
+    throw new AppError("SERVICE_UNAVAILABLE", 503, "The boundary lookup is unavailable right now.");
+  }
+  const [place] = (await response.json()) as CityPlace[];
+  if (!place?.geojson || (place.geojson.type !== "Polygon" && place.geojson.type !== "MultiPolygon")) {
+    throw AppError.unprocessable("No official boundary was found for this town.");
+  }
+  const raw = place.geojson.type === "Polygon" ? [place.geojson.coordinates as number[][][]] : (place.geojson.coordinates as number[][][][]);
+  const boundary = raw.map((polygon) => polygon.map((ring) => ring.map(([lng = 0, lat = 0]) => [round5(lat), round5(lng)] as [number, number])));
+  const result: RegionBoundary = { name: place.name ?? ref, boundary };
+  await redis.set(cacheKey, JSON.stringify(result), "EX", CACHE_TTL_SECONDS).catch(() => undefined);
+  return result;
+}
+
 /** Enforced server-side; the legacy check was a string match in the browser. */
 export async function assertWithinServiceArea(result: GeocodeResult): Promise<void> {
   const zone = pickZone(await listZones(), result.postcode || postcodeIn(result.displayName), [result.latitude, result.longitude], { country: result.countryCode, state: result.stateCode });

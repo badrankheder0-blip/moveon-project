@@ -1,5 +1,6 @@
 import { randomInt } from "node:crypto";
 
+import { env } from "@mon/config";
 import { db, schema } from "@mon/db";
 import { and, count, desc, eq, inArray } from "drizzle-orm";
 import { Router } from "express";
@@ -66,6 +67,27 @@ const requestBody = z.object({
         window: z.string().trim().max(20).optional(),
         /** What the customer asked for, already summarised by the planner (answers included). */
         summary: z.string().trim().max(3000).default(""),
+        /** The address in its parts, as the planner's lookup found it. */
+        place: z
+          .object({
+            streetName: z.string().trim().max(120).optional(),
+            houseNumber: z.string().trim().max(20).optional(),
+            postcode: z.string().trim().max(12).optional(),
+            city: z.string().trim().max(120).optional(),
+            lat: z.number().min(-90).max(90).optional(),
+            lng: z.number().min(-180).max(180).optional(),
+          })
+          .optional(),
+        /** Floor, lift, parking and notes at the place, as the planner asks them. */
+        access: z
+          .object({
+            floor: z.number().int().min(-1).max(10).nullable(),
+            lift: z.boolean().default(false),
+            fit: z.enum(["", "all", "small", "unsure"]).default(""),
+            parking: z.enum(["", "driveway", "streetClose", "streetMedium", "lotClose", "lotMedium", "lotFar"]).default(""),
+            notes: z.string().trim().max(600).default(""),
+          })
+          .optional(),
       }),
     )
     .min(1)
@@ -105,6 +127,7 @@ requestsRouter.get(
       validUntil: salesQuotes.validUntil,
       company: salesQuotes.company,
       visitDate: salesQuotes.visitDate,
+      withdrawnAt: salesQuotes.withdrawnAt,
       createdAt: salesQuotes.createdAt,
       orderId: orders.id,
       lines: salesQuotes.lines,
@@ -215,6 +238,94 @@ requestsRouter.post(
         tx,
       );
     });
+    res.status(204).end();
+  }),
+);
+
+/**
+ * The customer cancels their own request in their account, while the office
+ * has not sent an offer yet (an offer they decline instead). The request
+ * closes, a planned site visit leaves the calendar, and the office hears of
+ * it: a message in the inbox and an email.
+ */
+const cancelBody = z.object({ reason: z.string().trim().max(500).optional() });
+
+requestsRouter.post(
+  "/mine/:id/cancel",
+  requireAuth,
+  validate({ params: quoteParam, body: cancelBody }),
+  asyncHandler(async (req, res) => {
+    const { id } = validatedParams<{ id: string }>(req);
+    const reason = (req.body as z.infer<typeof cancelBody>).reason || null;
+    const { salesQuotes, leads, siteSettings } = schema;
+    const now = new Date();
+
+    const quote = await db.transaction(async (tx) => {
+      const [row] = await tx.select().from(salesQuotes).where(eq(salesQuotes.id, id)).for("update").limit(1);
+      if (!row || row.customerUserId !== req.user!.id) throw AppError.notFound("Quote");
+      if (row.status !== "request" && row.status !== "visit") {
+        throw AppError.conflict("INVALID_STATE_TRANSITION", row.status === "sent" ? "This request already has an offer: decline the offer instead." : "This request is already closed.");
+      }
+      await tx.update(salesQuotes).set({ status: "declined", declinedAt: now, withdrawnAt: now, withdrawReason: reason, updatedAt: now }).where(eq(salesQuotes.id, id));
+      await recordAudit(
+        {
+          actor: { id: req.user!.id, email: req.user!.email },
+          action: "sales_quote.withdrawn",
+          entityType: "sales_quote",
+          entityId: id,
+          entityLabel: row.number,
+          changes: { status: { from: row.status, to: "declined" }, by: "customer", ...(reason ? { reason } : {}) },
+          ipAddress: req.ip,
+          requestId: req.requestId,
+        },
+        tx,
+      );
+      return row;
+    });
+
+    const reference = quote.requestReference ?? quote.number;
+    const service = quote.service ? SERVICE_NAME[quote.service as BuiltinJob] ?? quote.service : "Anfrage";
+    const lines = [
+      `Anfrage: ${reference}`,
+      ...(quote.number !== reference ? [`Angebot: ${quote.number}`] : []),
+      `Leistung: ${service}`,
+      ...(quote.visitDate ? [`Geplante Besichtigung: ${quote.visitDate.split("-").reverse().join(".")}${quote.visitTime ? ` ${quote.visitTime}` : ""} – entfällt`] : []),
+    ];
+    const message = [`Der Kunde hat die Anfrage ${reference} (${service}) in seinem Konto storniert.`, reason ? `Grund: ${reason}` : ""].filter(Boolean).join("\n");
+
+    await db.insert(leads).values({
+      kind: "request_cancelled",
+      name: quote.customerName,
+      firstName: quote.customerFirstName,
+      lastName: quote.customerLastName,
+      email: quote.customerEmail,
+      phone: quote.customerPhone,
+      company: quote.company,
+      message,
+      data: { quoteId: quote.id, number: quote.number, reference, service, ...(quote.visitDate ? { visitDate: quote.visitDate } : {}) },
+      locale: quote.locale ?? "de",
+    });
+
+    const [office] = await db.select({ value: siteSettings.value }).from(siteSettings).where(eq(siteSettings.key, "contact.email")).limit(1);
+    if (office?.value.trim()) {
+      await mailer.trySend({
+        template: "website-lead",
+        to: office.value.trim(),
+        locale: "de",
+        payload: {
+          kindLabel: "Anfrage vom Kunden storniert",
+          name: quote.customerName,
+          ...(quote.customerEmail ? { email: quote.customerEmail } : {}),
+          ...(quote.customerPhone ? { phone: quote.customerPhone } : {}),
+          ...(quote.company ? { company: quote.company } : {}),
+          message,
+          lines,
+          locale: quote.locale ?? "de",
+          inboxUrl: `${env.WEB_ORIGIN}/de/admin/posteingang`,
+        },
+      });
+    }
+
     res.status(204).end();
   }),
 );
@@ -394,7 +505,7 @@ async function storeAsQuoteRequests(
         .filter((line, at) => line !== "" || at > 1)
         .join("\n")
         .slice(0, 8000);
-      rows.push(await storeOne(tx, { body, reference, actor, service, needs, address: job.address, visitDate: job.date ?? null, visitTime, vatRate }));
+      rows.push(await storeOne(tx, { body, reference, actor, service, needs, address: job.address, visitDate: job.date ?? null, visitTime, vatRate, booking: bookingOf(job, service) }));
     }
     return rows;
   });
@@ -412,6 +523,47 @@ function visitService(summary: string): string {
   return known[first] ?? guessService(first || summary);
 }
 
+const BUILTIN_SERVICES = ["moving", "renovation", "cleaning", "disposal"];
+
+/**
+ * "Oedenburgstraße 28, 58135 Hagen" in its parts, for a request whose planner
+ * sent the address as one line only. Null when it does not read as a German
+ * street address; the office then fills the fields in.
+ */
+export function addressParts(text: string): { streetName: string; houseNumber: string; postcode: string; city: string } | null {
+  const match = text.trim().match(/^(.+?)\s+(\d+\s*[a-zA-Z]?(?:\s*[-/]\s*\d+\s*[a-zA-Z]?)?)\s*,\s*(\d{5})\s+(.+?)(?:,\s*(?:Deutschland|Germany))?$/);
+  if (!match) return null;
+  return { streetName: match[1]!.trim(), houseNumber: match[2]!.replace(/\s+/g, ""), postcode: match[3]!, city: match[4]!.trim() };
+}
+
+/**
+ * What the dashboard's quote page reads (Quotes & visits → Addresses): the
+ * service and its place in parts with floor, lift, parking and notes, in the
+ * planner's own shape, so the office sees what the customer entered instead
+ * of one line typed by hand.
+ */
+function bookingOf(job: RequestBody["jobs"][number], service: string): Record<string, unknown> {
+  const key = service === "moving" ? "from" : "service";
+  const parts = job.place?.streetName || job.place?.postcode ? job.place : addressParts(job.address);
+  const line1 = [parts?.streetName, parts?.houseNumber].filter(Boolean).join(" ");
+  const line2 = [parts?.postcode, parts?.city].filter(Boolean).join(" ");
+  return {
+    services: BUILTIN_SERVICES.includes(service) ? { [service]: true } : {},
+    customServices: BUILTIN_SERVICES.includes(service) ? [] : [service],
+    addresses: {
+      [key]: {
+        text: job.address,
+        ...(parts ? { line1, line2, streetName: parts.streetName ?? "", houseNumber: parts.houseNumber ?? "", postcode: parts.postcode ?? "", city: parts.city ?? "" } : {}),
+        ...(job.place?.lat !== undefined && job.place?.lng !== undefined ? { lat: job.place.lat, lng: job.place.lng } : {}),
+        // Geocoded and checked against the service areas before the request was filed.
+        served: true,
+        manual: false,
+      },
+    },
+    ...(job.access ? { access: { [key]: job.access } } : {}),
+  };
+}
+
 async function storeOne(
   tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
   input: {
@@ -424,6 +576,7 @@ async function storeOne(
     visitDate: string | null;
     visitTime: string | null;
     vatRate: string;
+    booking: Record<string, unknown>;
   },
 ) {
   const { body, reference, actor, service, needs, vatRate } = input;
@@ -447,6 +600,7 @@ async function storeOne(
         customerPhone: body.contactPhone,
         company: body.company || null,
         address: input.address,
+        booking: input.booking,
         service,
         needs,
         visitDate: input.visitDate,

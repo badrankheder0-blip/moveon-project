@@ -1,14 +1,13 @@
 "use client";
 
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, type CSSProperties, type ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useState, type CSSProperties } from "react";
 
 import { AdminShell, useToast } from "@/app/components/admin/AdminShell";
 import { useDrafts } from "@/lib/admin/drafts";
 import { defineText, useText } from "@/lib/admin/text";
 import { useApi } from "@/lib/api";
-import { CREW_OPTIONS_KEY, optionLabel, useCrewOptions, type CrewOption, type CrewOptionKind } from "@/lib/admin/crew-options";
-import { useI18n } from "@/lib/i18n/provider";
+import { AddRow, CrewOptionsEditor, LiveInput, TeamsEditor, X, useFleet } from "@/app/components/admin/crew-editors";
 
 import { errorText, useSiteSettingsDrafts } from "../inhalte/_lib/cms";
 import { KIT_TEXT, UploadIcon, kit, useMediaDialog } from "../inhalte/_lib/ui";
@@ -132,15 +131,6 @@ const TEXT = defineText({
   fleetFailed: { de: "Teams und Fahrzeuge konnten nicht geladen werden.", en: "Teams and vehicles could not be loaded.", ar: "تعذّر تحميل الفرق والسيارات.", tr: "Ekipler ve araçlar yüklenemedi." },
 });
 
-interface Team {
-  id: string;
-  name: string;
-  area: string | null;
-  colour: string;
-  isActive: boolean;
-  sortOrder: number;
-  activeJobs?: number;
-}
 
 interface Vehicle {
   id: string;
@@ -156,7 +146,6 @@ const H2: CSSProperties = { fontSize: 17, fontWeight: 600, letterSpacing: "var(-
 const LABEL: CSSProperties = { display: "flex", flexDirection: "column", gap: 5, fontSize: 11.5, color: "#737870" };
 const INPUT: CSSProperties = { width: "100%", height: 41, padding: "0 12px", border: "1px solid #cfd3cb", borderRadius: 6, background: "#ffffff", fontSize: 13, color: "#252b28" };
 const DASHED: CSSProperties = { ...INPUT, border: "1px dashed #c4c7bf", background: "#fafaf7" };
-const ADD_BTN: CSSProperties = { display: "inline-flex", alignItems: "center", gap: 7, minHeight: 41, padding: "0 14px", border: "1px solid #d71635", borderRadius: 6, background: "#ffffff", color: "#252b28", fontSize: 12, fontWeight: 550, whiteSpace: "nowrap" };
 const X_BTN: CSSProperties = { width: 32, height: 32, display: "grid", placeItems: "center", border: 0, borderRadius: 5, background: "transparent", color: "#92958e", padding: 0, flex: "none" };
 
 const COMPANY_FIELDS: { key: string; label: keyof typeof TEXT; ph?: string; ltr?: boolean; type?: string }[] = [
@@ -315,29 +304,13 @@ function Settings() {
           </p>
         </div>
 
-        <Teams />
-        <CrewOptions kind="role" />
-        <CrewOptions kind="status" />
+        <TeamsEditor />
+        <CrewOptionsEditor kind="role" />
+        <CrewOptionsEditor kind="status" />
         <Vehicles />
       </div>
       {mediaDialog}
     </section>
-  );
-}
-
-function X({ size = 14, width = 2 }: { size?: number; width?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={width} strokeLinecap="round" aria-hidden="true">
-      <path d="M18 6 6 18M6 6l12 12" />
-    </svg>
-  );
-}
-
-function Plus() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
-      <path d="M12 5v14M5 12h14" />
-    </svg>
   );
 }
 
@@ -483,129 +456,7 @@ function VatField({ label, value, edited, onCommit }: { label: string; value: st
 }
 
 /** The dashed "new …" input with its "+ Add" button. */
-function AddRow({ placeholder, label, ariaLabel, onAdd, solid, extra }: { placeholder: string; label: string; ariaLabel?: string; onAdd: (value: string) => void; solid?: boolean; extra?: ReactNode }) {
-  const [value, setValue] = useState("");
-  const add = () => {
-    if (!value.trim()) return;
-    onAdd(value.trim());
-    setValue("");
-  };
-  return (
-    <div style={{ display: "flex", gap: 8, paddingTop: solid ? 0 : 4 }}>
-      <input
-        value={value}
-        onChange={(event) => setValue(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") {
-            event.preventDefault();
-            add();
-          }
-        }}
-        placeholder={placeholder}
-        aria-label={ariaLabel ?? placeholder}
-        style={{ ...(solid ? INPUT : DASHED), flex: 1, minWidth: 0 }}
-      />
-      {extra}
-      <button type="button" onClick={add} style={ADD_BTN}>
-        <Plus />
-        {label}
-      </button>
-    </div>
-  );
-}
-
 // ── Teams and vehicles: saved at once ─────────────────────────────────
-
-function useFleet<T>(kind: "teams" | "vehicles") {
-  const { sdk } = useApi();
-  const client = useQueryClient();
-  const toast = useToast();
-  const kx = useText(KIT_TEXT);
-  const tx = useText(TEXT);
-  const key = ["admin", "fleet", kind];
-  const query = useQuery({ queryKey: key, queryFn: () => sdk.http.get<Record<string, T[]>>(`/api/fleet/${kind}`).then((data) => data[kind] ?? []) });
-
-  const run = async (call: Promise<unknown>) => {
-    try {
-      await call;
-      toast(tx("saved"));
-    } catch (error) {
-      toast(errorText(error, kx("saveFailed")));
-    } finally {
-      await client.invalidateQueries({ queryKey: key });
-    }
-  };
-
-  return {
-    rows: query.data ?? [],
-    error: query.error,
-    create: (body: Record<string, unknown>) => run(sdk.http.post(`/api/fleet/${kind}`, body)),
-    update: (id: string, body: Record<string, unknown>) => run(sdk.http.patch(`/api/fleet/${kind}/${id}`, body)),
-    remove: (id: string) => run(sdk.http.delete(`/api/fleet/${kind}/${id}`)),
-  };
-}
-
-/** A field that saves itself on blur when its text changed. */
-function LiveInput({ value, onSave, style, placeholder, ariaLabel, inputMode, dir }: { value: string; onSave: (value: string) => void; style?: CSSProperties; placeholder?: string; ariaLabel: string; inputMode?: "decimal"; dir?: "ltr" }) {
-  const [typing, setTyping] = useState<string | null>(null);
-  return (
-    <input
-      value={typing ?? value}
-      placeholder={placeholder}
-      aria-label={ariaLabel}
-      inputMode={inputMode}
-      dir={dir}
-      onChange={(event) => setTyping(event.target.value)}
-      onBlur={() => {
-        if (typing !== null && typing.trim() !== value) onSave(typing.trim());
-        setTyping(null);
-      }}
-      style={{ ...INPUT, ...style }}
-    />
-  );
-}
-
-function Teams() {
-  const tx = useText(TEXT);
-  const fleet = useFleet<Team>("teams");
-  return (
-    <div style={{ ...CARD, gap: 12 }}>
-      <h2 style={H2}>{tx("teams")}</h2>
-      {fleet.error ? <p className="a-note is-error">{tx("fleetFailed")}</p> : null}
-      {fleet.rows.map((team) => (
-        <div key={team.id} style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <label title={tx("colour")} style={{ position: "relative", width: 18, height: 18, borderRadius: "50%", background: team.colour, flex: "none", cursor: "pointer", boxShadow: "inset 0 0 0 1px #0000001f" }}>
-            <input
-              type="color"
-              value={team.colour}
-              aria-label={`${tx("colour")} ${team.name}`}
-              onChange={(event) => void fleet.update(team.id, { colour: event.target.value })}
-              style={{ position: "absolute", inset: 0, opacity: 0, width: "100%", height: "100%", cursor: "pointer", border: 0, padding: 0 }}
-            />
-          </label>
-          <LiveInput value={team.name} ariaLabel={tx("teamPh")} onSave={(name) => name && void fleet.update(team.id, { name })} style={{ flex: 1, minWidth: 0 }} />
-          <LiveInput value={team.area ?? ""} ariaLabel={tx("areaPh")} placeholder={tx("areaPh")} onSave={(area) => void fleet.update(team.id, { area: area || null })} style={{ flex: "0 1 130px", minWidth: 0 }} />
-          <span title={tx("openJobs")} style={{ flex: "none", minWidth: 40, padding: "4px 8px", borderRadius: 4, background: "#f5f5f0", fontSize: 11.5, fontWeight: 600, textAlign: "center" }}>
-            <bdi>{team.activeJobs ?? 0}</bdi>
-          </span>
-          <button
-            type="button"
-            aria-label={`${tx("remove")} ${team.name}`}
-            className={kit.rowX}
-            onClick={() => {
-              if ((team.activeJobs ?? 0) > 0 && !window.confirm(tx("deleteTeam", { name: team.name, n: team.activeJobs ?? 0 }))) return;
-              void fleet.remove(team.id);
-            }}
-            style={X_BTN}
-          >
-            <X />
-          </button>
-        </div>
-      ))}
-      <AddRow placeholder={tx("teamPh")} label={tx("add")} onAdd={(name) => void fleet.create({ name })} />
-    </div>
-  );
-}
 
 function Vehicles() {
   const tx = useText(TEXT);
@@ -660,75 +511,3 @@ function Vehicles() {
 
 // ── Employee roles and statuses: saved at once ────────────────────────
 
-function CrewOptions({ kind }: { kind: CrewOptionKind }) {
-  const tx = useText(TEXT);
-  const kx = useText(KIT_TEXT);
-  const { locale } = useI18n();
-  const { sdk } = useApi();
-  const toast = useToast();
-  const client = useQueryClient();
-  const options = useCrewOptions();
-  const rows = kind === "role" ? options.roles : options.statuses;
-
-  const run = async (call: Promise<unknown>) => {
-    try {
-      await call;
-      toast(tx("saved"));
-    } catch (error) {
-      toast(errorText(error, kx("saveFailed")));
-    } finally {
-      await client.invalidateQueries({ queryKey: CREW_OPTIONS_KEY });
-      await client.invalidateQueries({ queryKey: ["admin", "crew"] });
-    }
-  };
-  const update = (option: CrewOption, body: Record<string, unknown>) => run(sdk.http.patch(`/api/crew/options/${option.id}`, body));
-
-  return (
-    <div style={{ ...CARD, gap: 12 }}>
-      <h2 style={H2}>{tx(kind === "role" ? "crewRoles" : "crewStatuses")}</h2>
-      <small style={{ fontSize: 11.5, color: "#737870", marginTop: -6 }}>{tx("crewOptionsSub")}</small>
-      {options.error ? <p className="a-note is-error">{kx("saveFailed")}</p> : null}
-      {rows.map((option) => {
-        const name = optionLabel(option, locale);
-        return (
-          <div key={option.id} style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <label title={tx("colour")} style={{ position: "relative", width: 18, height: 18, borderRadius: "50%", background: option.colour, flex: "none", cursor: "pointer", boxShadow: "inset 0 0 0 1px #0000001f" }}>
-              <input
-                type="color"
-                value={option.colour}
-                aria-label={`${tx("colour")} ${name}`}
-                onChange={(event) => void update(option, { colour: event.target.value })}
-                style={{ position: "absolute", inset: 0, opacity: 0, width: "100%", height: "100%", cursor: "pointer", border: 0, padding: 0 }}
-              />
-            </label>
-            <LiveInput
-              value={name}
-              ariaLabel={tx(kind === "role" ? "rolePh" : "statusPh")}
-              onSave={(label) => {
-                if (label) void update(option, { label });
-                else if (option.builtIn) void update(option, { label: null });
-              }}
-              style={{ flex: 1, minWidth: 0 }}
-            />
-            <span title={tx("usedBy")} style={{ flex: "none", minWidth: 40, padding: "4px 8px", borderRadius: 4, background: "#f5f5f0", fontSize: 11.5, fontWeight: 600, textAlign: "center" }}>
-              <bdi>{option.used}</bdi>
-            </span>
-            <button
-              type="button"
-              aria-label={`${tx("remove")} ${name}`}
-              className={kit.rowX}
-              onClick={() => {
-                if (option.used > 0) return toast(tx("optionInUse", { n: option.used }));
-                void run(sdk.http.delete(`/api/crew/options/${option.id}`));
-              }}
-              style={X_BTN}
-            >
-              <X />
-            </button>
-          </div>
-        );
-      })}
-      <AddRow placeholder={tx(kind === "role" ? "rolePh" : "statusPh")} label={tx("add")} onAdd={(label) => void run(sdk.http.post("/api/crew/options", { kind, label }))} />
-    </div>
-  );
-}

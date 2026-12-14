@@ -231,7 +231,18 @@ export class MonSdk {
       locale?: string;
       /** Answers to the office's custom booking questions, `extra.<step>.<id>`. */
       answers?: Record<string, string>;
+      /** Booked together with other services: see `bundles.create`. */
+      bundleId?: string;
     }): Promise<OrderSummary> => this.http.post("/api/orders", body),
+
+    /**
+     * Several services booked in one go share one overview email and one
+     * deposit: open a bundle first, name it on each order, then send it.
+     */
+    bundles: {
+      create: (): Promise<{ id: string; reference: string }> => this.http.post("/api/orders/bundles", {}),
+      send: (id: string): Promise<{ reference: string }> => this.http.post(`/api/orders/bundles/${id}/send`, {}),
+    },
 
     /** Customers receive only their own orders; the server enforces it. */
     list: (query?: ListOrdersQuery): Promise<Paginated<OrderSummary>> =>

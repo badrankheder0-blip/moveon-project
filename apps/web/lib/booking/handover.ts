@@ -24,6 +24,7 @@ import {
   windowLabel,
   type Access,
   type Plan,
+  type PlanAddress,
 } from "./plan";
 import { joinName } from "@/lib/name";
 
@@ -262,6 +263,36 @@ export interface RequestJob {
   date?: string;
   window?: string;
   summary: string;
+  /** The address in its parts, for the office's quote page. */
+  place?: { streetName?: string; houseNumber?: string; postcode?: string; city?: string; lat?: number; lng?: number };
+  /** Floor, lift, parking and notes there, as the customer answered them. */
+  access?: Access;
+}
+
+/** The parts of an address the lookup found, without empty ones. */
+function placeOf(address: PlanAddress | undefined): RequestJob["place"] | undefined {
+  if (!address) return undefined;
+  const place: NonNullable<RequestJob["place"]> = {};
+  if (address.streetName?.trim()) place.streetName = address.streetName.trim();
+  if (address.houseNumber?.trim()) place.houseNumber = address.houseNumber.trim();
+  if (address.postcode?.trim()) place.postcode = address.postcode.trim();
+  if (address.city?.trim()) place.city = address.city.trim();
+  if (typeof address.lat === "number" && typeof address.lng === "number") {
+    place.lat = address.lat;
+    place.lng = address.lng;
+  }
+  return Object.keys(place).length ? place : undefined;
+}
+
+/** The place and its access answers, for one request line. */
+function whereOf(plan: Plan, key: string): Pick<RequestJob, "place" | "access"> {
+  const place = placeOf(plan.addresses[key]);
+  const access = plan.access[key];
+  const answered = access && (access.floor !== null || access.parking || access.notes.trim());
+  return {
+    ...(place ? { place } : {}),
+    ...(answered ? { access: { ...access, notes: access.notes.trim().slice(0, 600) } } : {}),
+  };
 }
 
 /** A job line and its answers, bounded to what the requests endpoint accepts. */
@@ -293,6 +324,7 @@ export function requestJobs(plan: Plan, catalog: BookingCatalog = null): Request
     jobs.push({
       service: "visit",
       address: plan.addresses.service?.text ?? "",
+      ...whereOf(plan, "service"),
       ...when("visit"),
       summary: withAnswers(
         [
@@ -324,6 +356,7 @@ export function requestJobs(plan: Plan, catalog: BookingCatalog = null): Request
     jobs.push({
       service: "renovation",
       address: job.address?.text ?? "",
+      ...whereOf(plan, job.addressKey),
       ...when(job.id),
       summary: withAnswers(job.details.work.map((work) => `${WORK[work]} ca. ${job.details.areas[work] ?? "?"} m²`).join("; "), answersOnce("renovation")),
     });
@@ -338,6 +371,7 @@ export function requestJobs(plan: Plan, catalog: BookingCatalog = null): Request
     jobs.push({
       service: "cleaning",
       address: job.address?.text ?? "",
+      ...whereOf(plan, job.addressKey),
       ...when(job.id),
       summary: withAnswers(
         `Fensterreinigung: ${CLEAN_WINDOWS.filter((key) => job.details.windowCounts[key])
@@ -353,6 +387,7 @@ export function requestJobs(plan: Plan, catalog: BookingCatalog = null): Request
     jobs.push({
       service: "disposal",
       address: job.address?.text ?? "",
+      ...whereOf(plan, job.addressKey),
       ...when(job.id),
       summary: withAnswers(
         [
@@ -378,6 +413,7 @@ export function requestJobs(plan: Plan, catalog: BookingCatalog = null): Request
     jobs.push({
       service: key,
       address: plan.addresses[place]?.text ?? "",
+      ...whereOf(plan, place),
       ...when(customTaskId(key)),
       summary: withAnswers(access ? accessLine("Zugang", undefined, access).replace(/^Zugang: — /, "Zugang ") : "", answersOnce(key)),
     });

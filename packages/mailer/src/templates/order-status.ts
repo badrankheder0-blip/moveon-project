@@ -36,7 +36,20 @@ export interface OrderStatusPayload {
   url?: string | undefined;
   /** Where to transfer the money, already in the customer's language; on a confirmation. */
   bank?: { intro: string; lines: string[] } | undefined;
+  /**
+   * Set when this service was booked together with others: the deposit is
+   * paid once for all of them, so this email points to the combined overview
+   * instead of asking for its own transfer.
+   */
+  bundle?: { reference: string } | undefined;
 }
+
+const BUNDLE_NOTE: Record<Locale, (reference: string) => string> = {
+  de: (r) => `Diese Leistung ist Teil Ihrer Buchung ${r}. Die Anzahlung zahlen Sie nur einmal für alle Leistungen zusammen. Die Gesamtübersicht mit den Zahlungsdaten erhalten Sie in einer separaten E-Mail.`,
+  en: (r) => `This service is part of your booking ${r}. You pay the deposit only once for all services together. The overview with the payment details comes in a separate email.`,
+  ar: (r) => `هذه الخدمة جزء من حجزك ${r}. تُدفع الدفعة الأولى مرة واحدة فقط لجميع الخدمات معاً، وستصلك الخلاصة الشاملة مع بيانات الدفع في رسالة منفصلة.`,
+  tr: (r) => `Bu hizmet ${r} numaralı rezervasyonunuzun bir parçasıdır. Ön ödemeyi tüm hizmetler için yalnızca bir kez yaparsınız. Ödeme bilgilerini içeren genel bakış ayrı bir e-postayla gelir.`,
+};
 
 interface Copy {
   subject: (reference: string) => string;
@@ -338,7 +351,9 @@ export function orderStatusTemplate(
 
   // Shown only when it is money the customer still owes — a zero deposit is a
   // line that raises a question rather than answering one.
-  if (payload.depositAmount && Number.parseFloat(payload.depositAmount) > 0) {
+  // A service booked with others has no deposit of its own to pay: the one
+  // for all of them is in the overview email.
+  if (!payload.bundle && payload.depositAmount && Number.parseFloat(payload.depositAmount) > 0) {
     facts.push(`${copy.labels.deposit}: ${formatCurrency(payload.depositAmount, locale)}`);
   }
 
@@ -348,7 +363,9 @@ export function orderStatusTemplate(
 
   blocks.push({ lines: facts });
 
-  if (payload.bank && payload.bank.lines.length > 0) {
+  if (payload.bundle) {
+    blocks.push({ paragraph: BUNDLE_NOTE[locale](payload.bundle.reference) });
+  } else if (payload.bank && payload.bank.lines.length > 0) {
     blocks.push({ paragraph: payload.bank.intro });
     blocks.push({ lines: payload.bank.lines });
   }

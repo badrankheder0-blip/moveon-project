@@ -2,12 +2,12 @@ import { insurance } from "@mon/core";
 import { db, schema } from "@mon/db";
 import type { InsuranceAnswers } from "@mon/db/schema";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
-import ExcelJS from "exceljs";
 import { Router, type RequestHandler } from "express";
 import multer from "multer";
 import { z } from "zod";
 
 import { AppError } from "../../lib/errors.js";
+import { brandedWorkbook, type KitColumn } from "../../lib/excel-kit.js";
 import { detectOfficeFile, officeFileName } from "../../lib/office-files.js";
 import { asyncHandler } from "../../middleware/error-handler.js";
 import { uploadRateLimit } from "../../middleware/rate-limit.js";
@@ -16,6 +16,7 @@ import { requirePermission } from "../../middleware/require-permission.js";
 import { validate, validatedParams, validatedQuery } from "../../middleware/validate.js";
 import { recordAudit } from "../audit/audit.service.js";
 import { businessToday } from "../invoices/invoices.service.js";
+import { companyDetails } from "../sales-quotes/sales-quotes.service.js";
 
 const { documentCounters, insuranceApplicationFiles, insuranceApplications, users } = schema;
 
@@ -458,26 +459,23 @@ insuranceRouter.get(
     const application = await loadApplication(id);
     const fields = insurance.INSURANCE_LIST_DEFS.vehicles.fields;
     const def = (key: string) => fields.find((field) => field.key === key);
-    const book = new ExcelJS.Workbook();
-    const sheet = book.addWorksheet("Fahrzeugliste");
-    sheet.columns = [
-      { header: "Kennzeichen", key: "plate", width: 16 },
-      { header: "FIN", key: "vin", width: 22 },
-      { header: "Erstzulassung", key: "first", width: 14 },
-      { header: "Fahrzeugart", key: "type", width: 16 },
-      { header: "zGG", key: "gvw", width: 10 },
-      { header: "Geltungsbereich", key: "scope", width: 26 },
-      { header: "Deckung gewünscht", key: "coverage", width: 20 },
-      { header: "SB TK", key: "tk", width: 10 },
-      { header: "SB VK", key: "vk", width: 10 },
-      { header: "SF-Klasse", key: "sf", width: 10 },
-      { header: "Leasing", key: "leased", width: 9 },
+    const columns: KitColumn[] = [
+      { key: "plate", label: "Kennzeichen", width: 16 },
+      { key: "vin", label: "FIN", width: 22 },
+      { key: "first", label: "Erstzulassung", width: 15 },
+      { key: "type", label: "Fahrzeugart", width: 18 },
+      { key: "gvw", label: "zGG", width: 11 },
+      { key: "scope", label: "Geltungsbereich", width: 26 },
+      { key: "coverage", label: "Deckung gewünscht", width: 20 },
+      { key: "tk", label: "SB TK", width: 10 },
+      { key: "vk", label: "SB VK", width: 10 },
+      { key: "sf", label: "SF-Klasse", width: 11 },
+      { key: "leased", label: "Leasing", width: 10 },
     ];
-    sheet.getRow(1).font = { bold: true };
-    for (const row of application.lists.vehicles) {
+    const rows = application.lists.vehicles.map((row) => {
       const data = row.data;
       const coverage = insurance.listOf(insurance.partOf(data.coverage, "desired"));
-      sheet.addRow({
+      return {
         plate: insurance.textOf(data.plate),
         vin: insurance.textOf(insurance.partOf(data.vin_first_reg, "vin")),
         first: insurance.formatDateDE(insurance.textOf(insurance.partOf(data.vin_first_reg, "first_registration"))),
@@ -489,9 +487,16 @@ insuranceRouter.get(
         vk: insurance.textOf(insurance.partOf(data.deductible, "comprehensive")),
         sf: optionLabel(def("sf_class")?.options, insurance.textOf(data.sf_class)),
         leased: insurance.answerOf(data.leased) === "yes" ? "ja" : insurance.answerOf(data.leased) === "no" ? "nein" : "",
-      });
-    }
-    const buffer = Buffer.from(await book.xlsx.writeBuffer());
+      };
+    });
+    const kit = await brandedWorkbook({ lang: "de", company: await companyDetails() });
+    const sheet = kit.sheet("Fahrzeugliste", {
+      title: `Fahrzeugliste · ${application.number}`,
+      subtitle: `${rows.length} ${rows.length === 1 ? "Fahrzeug" : "Fahrzeuge"}`,
+      columns: columns.length,
+    });
+    kit.table(sheet, 6, columns, rows, { name: `Fahrzeuge ${application.number}` });
+    const buffer = await kit.finish();
     res
       .set({
         "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

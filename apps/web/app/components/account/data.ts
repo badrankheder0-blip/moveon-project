@@ -37,6 +37,8 @@ export interface MyBookingRequest {
   validUntil: string | null;
   company: string | null;
   visitDate: string | null;
+  /** Cancelled by the customer in their account. */
+  withdrawnAt?: string | null;
   createdAt: string;
   orderId: string | null;
   totalGross: string | null;

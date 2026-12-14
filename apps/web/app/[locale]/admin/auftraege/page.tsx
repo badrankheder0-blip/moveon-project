@@ -42,6 +42,9 @@ const TEXT = defineText({
   col_customer: { de: "Kunde", en: "Customer", ar: "الزبون", tr: "Müşteri" },
   col_services: { de: "Leistungen", en: "Services", ar: "الخدمات", tr: "Hizmetler" },
   col_date: { de: "Einsatztermin", en: "Job date", ar: "موعد التنفيذ", tr: "İş tarihi" },
+  col_sent: { de: "Angebot vom", en: "Offer sent", ar: "تاريخ العرض", tr: "Teklif tarihi" },
+  st_deposit: { de: "Anzahlung erhalten", en: "Deposit received", ar: "وصلت الدفعة الأولى", tr: "Ön ödeme alındı" },
+  st_paid: { de: "Bezahlt", en: "Paid", ar: "مدفوع", tr: "Ödendi" },
   col_team: { de: "Team", en: "Team", ar: "الفريق", tr: "Ekip" },
   col_total: { de: "Summe", en: "Total", ar: "المجموع", tr: "Toplam" },
   col_status: { de: "Status", en: "Status", ar: "الحالة", tr: "Durum" },
@@ -284,12 +287,13 @@ function Orders() {
 
       <div style={{ background: "#ffffff", border: "1px solid #e3e5de", borderRadius: 10, overflow: "hidden", boxShadow: "0 12px 36px #202a2308" }}>
         <div className={styles.wideOnly} style={{ gap: 20, padding: "11px 20px", background: "#fafaf7", borderBottom: "1px solid #e3e5de", fontSize: 10.5, fontWeight: 650, letterSpacing: rtl ? 0 : "1.5px", color: "#737870" }}>
-          <span style={{ flex: "1 1 220px" }}>{tx("col_customer")}</span>
-          <span style={{ flex: "1 1 150px" }}>{tx("col_services")}</span>
-          <span style={{ flex: "0 0 118px" }}>{tx("col_date")}</span>
-          <span style={{ flex: "0 0 132px" }}>{tx("col_team")}</span>
-          <span style={{ flex: "0 0 98px", textAlign: "end" }}>{tx("col_total")}</span>
-          <span style={{ flex: "0 0 104px" }}>{tx("col_status")}</span>
+          <span style={{ flex: "1 1 200px" }}>{tx("col_customer")}</span>
+          <span style={{ flex: "1 1 120px" }}>{tx("col_services")}</span>
+          <span style={{ flex: "0 0 104px", whiteSpace: "nowrap" }}>{tx("col_sent")}</span>
+          <span style={{ flex: "0 0 112px" }}>{tx("col_date")}</span>
+          <span style={{ flex: "0 0 128px" }}>{tx("col_team")}</span>
+          <span style={{ flex: "0 0 92px", textAlign: "end" }}>{tx("col_total")}</span>
+          <span style={{ flex: "0 0 128px" }}>{tx("col_status")}</span>
         </div>
 
         {list.isLoading
@@ -301,7 +305,10 @@ function Orders() {
           : null}
 
         {rows.map((o) => {
-          const pill = PILL[o.status];
+          // A confirmed order shows how far its payment has come.
+          const paid = Number(o.paidAmount) || 0;
+          const payStage = o.status !== "confirmed" ? null : paid > 0 && paid + 0.004 >= total(o) ? "st_paid" : Number(o.depositAmount ?? 0) > 0 && paid + 0.004 >= Number(o.depositAmount) ? "st_deposit" : null;
+          const pill = payStage ? { bg: "#eaf4ee", fg: "#2f5e47" } : PILL[o.status];
           const day = jobDate(o);
           const team = teamOf(o);
           return (
@@ -312,33 +319,35 @@ function Orders() {
               onClick={() => router.push(`/${locale}${ADMIN_PATHS.orders}/${o.id}`)}
               style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "10px 20px", width: "100%", padding: "15px 20px", border: 0, borderBottom: "1px solid #eef0ea", background: "#ffffff", textAlign: "start", color: "#252b28" }}
             >
-              <span style={{ flex: "1 1 220px", minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}>
+              <span style={{ flex: "1 1 200px", minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}>
                 <b style={{ fontSize: 13.5, fontWeight: 600, textDecoration: o.status === "cancelled" ? "line-through" : "none" }}>{o.contactName || "—"}</b>
                 <small style={{ fontSize: 11.5, color: "#737870" }}>
                   <bdi dir="ltr">{o.reference}</bdi>
                   {o.company ? ` · ${o.company}` : ""}
-                  {o.quoteSentAt ? ` · ${tx("quoteSent")}` : ""}
                 </small>
               </span>
-              <span style={{ flex: "1 1 150px", display: "flex", flexWrap: "wrap", gap: 4 }}>
+              <span style={{ flex: "1 1 120px", display: "flex", flexWrap: "wrap", gap: 4 }}>
                 <span style={{ padding: "3px 7px", borderRadius: 4, background: "#f5f5f0", fontSize: 11, fontWeight: 550 }}>{serviceName(o.serviceType)}</span>
               </span>
+              <span style={{ flex: "0 0 104px", fontSize: 12.5, color: o.quoteSentAt ? "#252b28" : "#92958e" }}>
+                {o.quoteSentAt ? new Date(o.quoteSentAt).toLocaleDateString(loc, { day: "numeric", month: "short", year: "numeric" }) : "—"}
+              </span>
               {day ? (
-                <span style={{ flex: "0 0 118px", fontSize: 12.5 }}>{shortDate(day)}</span>
+                <span style={{ flex: "0 0 112px", fontSize: 12.5 }}>{shortDate(day)}</span>
               ) : o.status === "confirmed" ? (
                 // Booked work nobody has put in the calendar: the team cannot plan it.
-                <span style={{ flex: "0 0 118px", fontSize: 12.5, fontWeight: 650, color: "#b7122b" }}>{tx("noDateSet")}</span>
+                <span style={{ flex: "0 0 112px", fontSize: 12.5, fontWeight: 650, color: "#b7122b" }}>{tx("noDateSet")}</span>
               ) : (
-                <span style={{ flex: "0 0 118px", fontSize: 12.5 }}>{tx("noDate")}</span>
+                <span style={{ flex: "0 0 112px", fontSize: 12.5 }}>{tx("noDate")}</span>
               )}
-              <span style={{ flex: "0 0 132px", fontSize: 12.5, color: team ? "#252b28" : "#92958e" }}>{team || tx("unassigned")}</span>
-              <span style={{ flex: "0 0 98px", textAlign: "end", fontSize: 13.5, fontWeight: 650, fontVariantNumeric: "tabular-nums" }}>
+              <span style={{ flex: "0 0 128px", fontSize: 12.5, color: team ? "#252b28" : "#92958e" }}>{team || tx("unassigned")}</span>
+              <span style={{ flex: "0 0 92px", textAlign: "end", fontSize: 13.5, fontWeight: 650, fontVariantNumeric: "tabular-nums" }}>
                 <span dir="ltr">{total(o) > 0 ? money(total(o)) : tx("toQuote")}</span>
               </span>
-              <span style={{ flex: "0 0 104px", display: "flex" }}>
+              <span style={{ flex: "0 0 128px", display: "flex" }}>
                 <span style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "4px 9px", borderRadius: 4, background: pill.bg, color: pill.fg, fontSize: 11, fontWeight: 650, whiteSpace: "nowrap" }}>
                   <i style={{ display: "block", width: 6, height: 6, borderRadius: "50%", background: STATUS_DOT[o.status] }} />
-                  {st(o.status)}
+                  {payStage ? tx(payStage) : st(o.status)}
                 </span>
               </span>
             </button>

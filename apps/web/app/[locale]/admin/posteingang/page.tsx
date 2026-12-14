@@ -42,12 +42,16 @@ const TEXT = defineText({
   k_partner: { de: "Partnerschaft", en: "Partnership", ar: "شراكة", tr: "Ortaklık" },
   k_job: { de: "Bewerbung", en: "Job application", ar: "طلب توظيف", tr: "İş başvurusu" },
   k_withdrawal: { de: "Widerruf", en: "Withdrawal", ar: "إلغاء عقد", tr: "Cayma" },
+  k_request_cancelled: { de: "Anfrage storniert", en: "Request cancelled", ar: "طلب ملغى", tr: "Talep iptal edildi" },
   f_contract: { de: "Vertrag (wie angegeben)", en: "Contract (as entered)", ar: "العقد (كما أُدخل)", tr: "Sözleşme (girildiği gibi)" },
   f_matched: { de: "Zugeordnet", en: "Matched to", ar: "مرتبط بـ", tr: "Eşleşen" },
   f_unmatched: { de: "Nicht zugeordnet — Nummer und E-Mail passen zu keiner Buchung. Bitte prüfen.", en: "Not matched — number and email fit no booking. Please check.", ar: "غير مرتبط — الرقم والبريد لا يطابقان أي حجز. يرجى التحقق.", tr: "Eşleşmedi — numara ve e-posta hiçbir rezervasyona uymuyor. Lütfen kontrol edin." },
   f_receivedAt: { de: "Eingegangen", en: "Received", ar: "وقت الاستلام", tr: "Alındı" },
   wdNote: { de: "Widerruf über die Website (§ 356a BGB). Der Kunde hat die Eingangsbestätigung per E-Mail erhalten. Bitte den Auftrag prüfen und stornieren bzw. erstatten.", en: "Withdrawal via the website (§ 356a BGB). The customer was emailed the confirmation of receipt. Please check the order and cancel or refund it.", ar: "إلغاء عقد عبر الموقع (§ 356a BGB). وصل الزبون تأكيد الاستلام بالبريد. يرجى مراجعة الطلب وإلغاؤه أو استرداد المبلغ.", tr: "Web sitesi üzerinden cayma (§ 356a BGB). Müşteriye alındı onayı e-postayla gönderildi. Lütfen siparişi kontrol edip iptal veya iade edin." },
   openOrder: { de: "Auftrag öffnen", en: "Open order", ar: "فتح الطلب", tr: "Siparişi aç" },
+  f_request: { de: "Anfrage", en: "Request", ar: "الطلب", tr: "Talep" },
+  f_service: { de: "Leistung", en: "Service", ar: "الخدمة", tr: "Hizmet" },
+  f_visitOff: { de: "Besichtigung entfällt", en: "Site visit cancelled", ar: "المعاينة ملغاة", tr: "Keşif iptal" },
   s_new: { de: "Neu", en: "New", ar: "جديدة", tr: "Yeni" },
   s_read: { de: "Gelesen", en: "Read", ar: "مقروءة", tr: "Okundu" },
   s_replied: { de: "Beantwortet", en: "Replied", ar: "تم الرد", tr: "Yanıtlandı" },
@@ -86,7 +90,7 @@ const TEXT = defineText({
   failed: { de: "Das hat nicht geklappt. Bitte erneut versuchen.", en: "That didn't work. Please try again.", ar: "لم تنجح العملية. حاول مرة أخرى.", tr: "Olmadı. Lütfen tekrar deneyin." },
 });
 
-type Kind = "contact" | "business" | "partner" | "job" | "withdrawal";
+type Kind = "contact" | "business" | "partner" | "job" | "withdrawal" | "request_cancelled";
 type Status = "new" | "read" | "replied" | "closed";
 
 interface Lead {
@@ -108,7 +112,7 @@ interface Lead {
   quote: { id: string; number: string } | null;
 }
 
-const KINDS: Kind[] = ["withdrawal", "contact", "business", "partner", "job"];
+const KINDS: Kind[] = ["withdrawal", "request_cancelled", "contact", "business", "partner", "job"];
 const STATUSES: Status[] = ["new", "read", "replied", "closed"];
 
 /** The prototype's pill colours per status: background, text. */
@@ -125,6 +129,7 @@ const KIND_ICON: Record<Kind, string> = {
   business: "M3 21h18M5 21V5h10v16M15 9h4v12M8 9h4M8 13h4M8 17h4",
   partner: "M8 12l3 3 5-5M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z",
   withdrawal: "M9 14 4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3",
+  request_cancelled: "M18 6 6 18M6 6l12 12",
 };
 
 /**
@@ -432,8 +437,14 @@ function Detail({
     facts.push({ k: tx("f_matched"), v: data.matched || tx("f_unmatched") });
     if (data.receivedAt) facts.push({ k: tx("f_receivedAt"), v: new Date(data.receivedAt).toLocaleString(loc, { dateStyle: "medium", timeStyle: "medium" }) });
   }
-  const known = withdrawal ? [] : FIELD_ORDER.filter((key) => data[key]);
-  const extra = withdrawal ? [] : Object.keys(data).filter((key) => data[key] && !(FIELD_ORDER as readonly string[]).includes(key));
+  const cancelledRequest = lead.kind === "request_cancelled";
+  if (cancelledRequest) {
+    facts.push({ k: tx("f_request"), v: data.reference || "—" });
+    if (data.service) facts.push({ k: tx("f_service"), v: data.service });
+    if (data.visitDate) facts.push({ k: tx("f_visitOff"), v: new Date(`${data.visitDate}T12:00:00`).toLocaleDateString(loc, { day: "numeric", month: "short", year: "numeric" }) });
+  }
+  const known = withdrawal || cancelledRequest ? [] : FIELD_ORDER.filter((key) => data[key]);
+  const extra = withdrawal || cancelledRequest ? [] : Object.keys(data).filter((key) => data[key] && !(FIELD_ORDER as readonly string[]).includes(key));
   for (const key of known) facts.push({ k: tx(FIELD_LABEL[key]!), v: data[key]! });
   for (const key of extra) facts.push({ k: key.charAt(0).toUpperCase() + key.slice(1).replace(/([a-z])([A-Z])/g, "$1 $2"), v: data[key]! });
 
@@ -487,7 +498,7 @@ function Detail({
             {tx("openOrder")}
           </a>
         ) : null}
-        {!lead.quote && lead.kind !== "job" && !withdrawal && mayQuote ? (
+        {!lead.quote && lead.kind !== "job" && lead.kind !== "request_cancelled" && !withdrawal && mayQuote ? (
           <button type="button" className={css.line} style={btn} disabled={busy} onClick={onQuote}>
             <Icon d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M12 12v6M9 15h6" size={15} width={2} />
             {tx("toQuote")}

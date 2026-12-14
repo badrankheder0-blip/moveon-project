@@ -2,6 +2,7 @@ import { relations, sql } from "drizzle-orm";
 import {
   boolean,
   check,
+  customType,
   date,
   index,
   integer,
@@ -78,6 +79,38 @@ export const quotes = pgTable(
     index("quotes_user_idx").on(table.userId),
     index("quotes_expires_idx").on(table.expiresAt),
     check("quotes_total_non_negative", sql`${table.totalGross} >= 0`),
+  ],
+);
+
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => "bytea" });
+
+/**
+ * Several services booked together in one go (e.g. moving, cleaning and
+ * clearance). Each stays its own order, with its own confirmation, price and
+ * invoice; the bundle gives them one reference, one overview email with a
+ * PDF, and one deposit the customer transfers once for all of them.
+ */
+export const orderBundles = pgTable(
+  "order_bundles",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    // "SB-2026-000012": the customer's transfer reference for the deposit.
+    reference: text("reference").notNull(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    // The overview PDF as it was emailed.
+    filename: text("filename"),
+    data: bytea("data"),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    // A worker moves it forward when it claims the send.
+    sendAfter: timestamp("send_after", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("order_bundles_reference_idx").on(table.reference),
+    index("order_bundles_user_idx").on(table.userId),
+    index("order_bundles_unsent_idx").on(table.createdAt).where(sql`${table.sentAt} is null`),
   ],
 );
 
@@ -163,6 +196,8 @@ export const orders = pgTable(
     // Every answer the customer gave in the booking flow, by question, plus
     // the ones the office filled in after calling them (`byTeam`).
     answers: jsonb("answers").$type<Record<string, { value: string; byTeam?: boolean }>>(),
+    // Booked together with other services: one overview and one deposit.
+    bundleId: uuid("bundle_id").references(() => orderBundles.id, { onDelete: "set null" }),
 
     // ── Lifecycle timestamps ──
     confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
@@ -182,6 +217,7 @@ export const orders = pgTable(
     // Supports capacity counting for a given day.
     index("orders_scheduled_date_idx").on(table.scheduledDate),
     index("orders_user_idx").on(table.userId),
+    index("orders_bundle_idx").on(table.bundleId),
     check("orders_paid_not_negative", sql`${table.paidAmount} >= 0`),
     check("orders_capacity_positive", sql`${table.capacityUnits} > 0`),
   ],

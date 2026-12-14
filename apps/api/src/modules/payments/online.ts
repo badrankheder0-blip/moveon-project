@@ -60,7 +60,8 @@ const CHECKOUT_LOCALE: Record<string, Stripe.Checkout.SessionCreateParams.Locale
 
 /** What one order would be charged now: the deposit first, else what is open. */
 export function chargeFor(order: Pick<typeof orders.$inferSelect, "id" | "totalGross" | "paidAmount" | "depositAmount" | "status">): Charge | null {
-  if (order.status === "cancelled") return null;
+  // Paid once the office has confirmed the booking, not while it is checked.
+  if (order.status !== "confirmed" && order.status !== "completed") return null;
   const total = parseMoney(order.totalGross);
   const paid = parseMoney(order.paidAmount);
   const deposit = parseMoney(order.depositAmount ?? "0");

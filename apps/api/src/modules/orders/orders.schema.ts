@@ -21,6 +21,8 @@ export const createOrderSchema = z.object({
     .record(z.string().regex(/^extra\.[A-Za-z0-9_-]{1,40}\.[A-Za-z0-9_-]{1,40}$/), z.string().trim().max(2000))
     .refine((value) => Object.keys(value).length <= 60, "Too many answers.")
     .optional(),
+  /** Booked together with other services (POST /api/orders/bundles). */
+  bundleId: z.string().uuid().optional(),
 });
 
 export const changeStatusSchema = z.object({

@@ -6,6 +6,7 @@ import {
   LIFT_FIT,
   PARKING,
   emptyAccess,
+  locationKeys,
   movingSelected,
   propertyKeys,
   validAddress,
@@ -51,7 +52,14 @@ export function PropertyStep() {
   const keys = propertyKeys(plan);
   const notesRequired = fieldRequired("property.notes");
 
-  const titleFor = (key: string) => (key === "from" ? "pickup" : key === "to" ? "delivery" : "collection");
+  // A clearance's place is where the truck collects; renovation and cleaning
+  // are worked on site, where our van parks.
+  const onSite = new Set(
+    (["renovation", "cleaning"] as const).flatMap((service) => (plan.services[service] ? locationKeys(plan, service) : [])),
+  );
+  const collecting = new Set(plan.services.disposal ? locationKeys(plan, "disposal") : []);
+  const titleFor = (key: string) =>
+    key === "from" ? "pickup" : key === "to" ? "delivery" : collecting.has(key) && !onSite.has(key) ? "collection" : "site";
 
   return (
     <div className="flex flex-col gap-6">
@@ -65,6 +73,7 @@ export function PropertyStep() {
             title={t(`plan.property.${titleFor(key)}.title`)}
             sub={t(`plan.property.${titleFor(key)}.sub`)}
             notesRequired={notesRequired}
+            van={titleFor(key) === "site" && !collecting.has(key)}
           />
         ))}
       </div>
@@ -102,11 +111,14 @@ export function AccessCard({
   sub,
   notesRequired,
   showAddress = true,
+  van = false,
 }: {
   addressKey: string;
   title: string;
   sub: string;
   notesRequired: boolean;
+  /** Our team's van parks there, not the removal truck. */
+  van?: boolean;
   /** The place as a read-only line; off where the address is asked right above. */
   showAddress?: boolean;
 }) {
@@ -228,7 +240,7 @@ export function AccessCard({
         ) : null}
       </div>
 
-      <Field id={`${id}-parking`} label={t("plan.property.parking")} icon="truck" required error={error(key, "parking")}>
+      <Field id={`${id}-parking`} label={t(van ? "plan.property.parkingVan" : "plan.property.parking")} icon="truck" required error={error(key, "parking")}>
         <select
           id={`${id}-parking`}
           className={selectClass}
@@ -243,7 +255,7 @@ export function AccessCard({
           {...describedBy(`${id}-parking`, error(key, "parking"))}
         >
           <option value="" disabled>
-            {t("plan.property.chooseParking")}
+            {t(van ? "plan.property.chooseParkingVan" : "plan.property.chooseParking")}
           </option>
           {PARKING.map((parking) => (
             <option key={parking} value={parking}>

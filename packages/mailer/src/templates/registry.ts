@@ -13,6 +13,7 @@ import { serviceRequestTemplate, type ServiceRequestPayload } from "./service-re
 import { verifyEmailTemplate, type VerifyEmailPayload } from "./verify-email.js";
 import { websiteLeadTemplate, type WebsiteLeadPayload } from "./website-lead.js";
 import { withdrawalReceiptTemplate, type WithdrawalReceiptPayload } from "./withdrawal-receipt.js";
+import { bookingSummaryTemplate, type BookingSummaryPayload } from "./booking-summary.js";
 
 /**
  * The one place that knows which emails exist.
@@ -35,6 +36,7 @@ const TEMPLATES = {
   "website-lead": websiteLeadTemplate,
   "team-offer": teamOfferTemplate,
   "withdrawal-receipt": withdrawalReceiptTemplate,
+  "booking-summary": bookingSummaryTemplate,
 } as const;
 
 export type TemplateKey = keyof typeof TEMPLATES;
@@ -54,6 +56,7 @@ export type {
   VerifyEmailPayload,
   WebsiteLeadPayload,
   WithdrawalReceiptPayload,
+  BookingSummaryPayload,
 };
 
 /**

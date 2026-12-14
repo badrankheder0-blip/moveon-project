@@ -3,8 +3,9 @@
 import { useRef, useState } from "react";
 
 import { useToast } from "@/app/components/admin/AdminShell";
-import { downloadCsv } from "@/app/components/admin/orders/print";
+import { downloadFrom } from "@/lib/admin/approvals";
 import type { ApprovalAnswer } from "@/lib/admin/approvals";
+import { useI18n } from "@/lib/i18n/provider";
 import { money } from "@/lib/admin/format";
 import { defineText, useText } from "@/lib/admin/text";
 import { ApiError, useApi } from "@/lib/api";
@@ -29,7 +30,7 @@ import type { Invoice } from "./invoice-types";
 
 const TEXT = defineText({
   import: { de: "Rechnungen importieren", en: "Import invoices", ar: "استيراد فواتير", tr: "Fatura içe aktar" },
-  template: { de: "Vorlage (CSV)", en: "Template (CSV)", ar: "نموذج الملف (CSV)", tr: "Şablon (CSV)" },
+  template: { de: "Vorlage (Excel)", en: "Template (Excel)", ar: "نموذج الملف (Excel)", tr: "Şablon (Excel)" },
   title: { de: "Rechnungen importieren", en: "Import invoices", ar: "استيراد الفواتير", tr: "Faturaları içe aktar" },
   how: {
     de: "Excel (.xlsx) oder CSV mit „Auftrag“ und optional „Bezahlt am“. Die Aufträge müssen bereits im System existieren. Beträge kommen aus dem Auftrag, nicht aus der Datei. Ein Zahlungsdatum markiert die Rechnung als bezahlt. Prüfen Sie die Vorschau vor dem Bestätigen.",
@@ -70,6 +71,7 @@ const TEXT = defineText({
     ar: "أُرسل الاستيراد إلى المالك للموافقة.",
     tr: "İçe aktarma onay için sahibine gönderildi.",
   },
+  templateFailed: { de: "Die Vorlage konnte nicht geladen werden.", en: "The template could not be downloaded.", ar: "تعذّر تنزيل النموذج.", tr: "Şablon indirilemedi." },
   failed: { de: "Der Import ist fehlgeschlagen.", en: "The import failed.", ar: "فشل الاستيراد.", tr: "İçe aktarma başarısız oldu." },
   tooBig: { de: "Die Datei ist zu groß (höchstens 10 MB).", en: "The file is too large (at most 10 MB).", ar: "الملف كبير جداً (الحد الأقصى 10 ميغابايت).", tr: "Dosya çok büyük (en fazla 10 MB)." },
   unsupported: { de: "Bitte PDF, Excel (.xlsx, .xls) oder CSV wählen.", en: "Choose PDF, Excel (.xlsx, .xls) or CSV.", ar: "اختر ملف PDF أو Excel (.xlsx، .xls) أو CSV.", tr: "PDF, Excel (.xlsx, .xls) veya CSV seçin." },
@@ -106,6 +108,12 @@ const BTN = { display: "inline-flex", alignItems: "center", gap: 7, minHeight: 4
 
 export function InvoiceImport({ onImported }: { onImported: () => void }) {
   const { sdk } = useApi();
+  const { locale } = useI18n();
+  // The template on the company's Excel template: fill it in, upload it again.
+  const downloadTemplate = async () => {
+    const done = await downloadFrom(sdk, `/api/invoices/import-template?lang=${locale}`, "mon-rechnungen-import-vorlage.xlsx");
+    if (!done.ok) toast(tx("templateFailed"));
+  };
   const tx = useText(TEXT);
   const toast = useToast();
   const input = useRef<HTMLInputElement>(null);
@@ -206,7 +214,7 @@ export function InvoiceImport({ onImported }: { onImported: () => void }) {
         </svg>
         {tx("import")}
       </button>
-      <button type="button" onClick={() => downloadCsv("mon-rechnungen-import-vorlage.csv", [[tx("order"), tx("paidHeader")], ["UP-2026-000001", ""], ["UP-2026-000002", "22.11.2026"]])} style={{ ...BTN, border: 0, background: "transparent", color: "#737870", padding: "0 6px" }}>
+      <button type="button" onClick={() => void downloadTemplate()} style={{ ...BTN, border: 0, background: "transparent", color: "#737870", padding: "0 6px" }}>
         {tx("template")}
       </button>
       <input

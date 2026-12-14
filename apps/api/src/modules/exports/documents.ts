@@ -35,3 +35,34 @@ export async function resolveExportDocument(req: Request, params: DocumentParams
     reference: row.reference,
   };
 }
+
+/**
+ * The document itself, as the PDF the customer gets (one letterhead for all:
+ * lib/pdf-kit.ts). The dashboard's "PDF" and "Drucken" buttons open this.
+ * Damage reports have their own route (claims), so they answer null here.
+ */
+export async function exportDocumentPdf(params: DocumentParams): Promise<{ filename: string; data: Buffer } | null> {
+  const { document, id } = params;
+  if (document === "invoice") {
+    const { invoices, orders } = schema;
+    const [found] = await db
+      .select({ invoice: invoices, reference: orders.reference })
+      .from(invoices)
+      .innerJoin(orders, eq(orders.id, invoices.orderId))
+      .where(eq(invoices.id, id))
+      .limit(1);
+    if (!found) throw AppError.notFound("Invoice");
+    const { renderInvoicePdf } = await import("../invoices/invoice-documents.js");
+    return { filename: `Rechnung_${found.invoice.number}.pdf`, data: await renderInvoicePdf({ invoice: found.invoice, orderReference: found.reference }) };
+  }
+  if (document === "order") {
+    const { getOrderById } = await import("../orders/orders.service.js");
+    const { renderQuote } = await import("../orders/order-quote.js");
+    return renderQuote(await getOrderById(id), new Date());
+  }
+  if (document === "quote") {
+    const { salesQuotePdfById } = await import("../sales-quotes/sales-quotes.routes.js");
+    return salesQuotePdfById(id);
+  }
+  return null;
+}

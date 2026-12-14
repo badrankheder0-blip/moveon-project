@@ -18,6 +18,7 @@ import { notifyTeamOffer } from "../crew/team-offers.js";
 import { sendOrderStageMail, stageForStatus } from "./order-mail.js";
 import { fillProfileFromBooking } from "../../lib/profile-from-booking.js";
 import { deliverOrderQuote, hasPricedOrderQuote, orderQuoteFile, sendOrderQuoteAgain } from "./order-quote.js";
+import { bundleOverviewFile, bundleSummaryFor, createBundle, deliverBundle, getBundle } from "./order-bundles.js";
 import { calendarVisits } from "./order-day.routes.js";
 import * as ordersAdmin from "./orders.admin.js";
 import * as ordersService from "./orders.service.js";
@@ -46,6 +47,53 @@ const contextOf = (req: Request) => ({
   ipAddress: req.ip,
   requestId: req.requestId,
 });
+
+const bundleParam = z.object({ id: z.string().uuid() });
+
+/**
+ * Several services booked in one go: the planner opens a bundle first and
+ * names it on each order, then asks for the one overview email.
+ */
+ordersRouter.post(
+  "/bundles",
+  asyncHandler(async (req, res) => {
+    res.status(201).json(await createBundle(req.user!.id));
+  }),
+);
+
+ordersRouter.post(
+  "/bundles/:id/send",
+  validate({ params: bundleParam }),
+  asyncHandler(async (req, res) => {
+    const bundle = await getBundle(validatedParams<{ id: string }>(req).id);
+    if (!bundle || bundle.userId !== req.user!.id) throw AppError.notFound("Booking");
+    // After the response: the per-service confirmations go out first.
+    res.status(202).json({ reference: bundle.reference });
+    setTimeout(() => void deliverBundle(bundle.id), 1500);
+  }),
+);
+
+/** The combined overview PDF, for the customer and for staff. */
+ordersRouter.get(
+  "/bundles/:id/overview.pdf",
+  validate({ params: bundleParam }),
+  asyncHandler(async (req, res) => {
+    const bundle = await getBundle(validatedParams<{ id: string }>(req).id);
+    if (!bundle || (bundle.userId !== req.user!.id && !(await hasPermission(req.user!.id, "orders.read")))) throw AppError.notFound("Booking");
+    const file = await bundleOverviewFile(bundle);
+    res.set("Cache-Control", "private, no-store").attachment(file.filename).send(file.data);
+  }),
+);
+
+ordersRouter.get(
+  "/bundles/:id",
+  validate({ params: bundleParam }),
+  asyncHandler(async (req, res) => {
+    const bundle = await getBundle(validatedParams<{ id: string }>(req).id);
+    if (!bundle || (bundle.userId !== req.user!.id && !(await hasPermission(req.user!.id, "orders.read")))) throw AppError.notFound("Booking");
+    res.json(await bundleSummaryFor(bundle.id));
+  }),
+);
 
 /** Book a quote. The price comes from the stored quote, never the request. */
 ordersRouter.post(
@@ -175,7 +223,8 @@ ordersRouter.get(
       throw AppError.notFound("Order");
     }
 
-    res.json(await ordersAdmin.orderDetail(order, staff));
+    // Booked with other services: the booking they share, with its one deposit.
+    res.json({ ...(await ordersAdmin.orderDetail(order, staff)), bundle: await bundleSummaryFor(order.bundleId) });
   }),
 );
 
@@ -323,7 +372,19 @@ ordersRouter.patch(
       );
     }
 
-    await sendOrderStageMail(order, stageForStatus(order.status));
+    // Confirming a priced booking sends the confirmation the customer waits
+    // for: the PDF and how to pay the deposit (once for a booking of several
+    // services). Other changes send the stage's own email.
+    if (order.status === "confirmed" && hasPricedOrderQuote(order)) {
+      void sendOrderQuoteAgain(order, contextOf(req)).catch(() => undefined);
+    } else {
+      await sendOrderStageMail(order, stageForStatus(order.status));
+    }
+    // A booking of several services gets its one overview once every service is decided.
+    if (order.bundleId && (order.status === "confirmed" || order.status === "cancelled")) {
+      const bundleId = order.bundleId;
+      setTimeout(() => void deliverBundle(bundleId), 2500);
+    }
 
     res.json(order);
   }),

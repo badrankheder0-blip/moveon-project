@@ -1,147 +1,131 @@
 import { db, schema } from "@mon/db";
 import { and, desc, eq, isNotNull, isNull, lte, sql } from "drizzle-orm";
 
-import { dayDe, euroDe, startPdf } from "../../lib/pdf.js";
-import { drawPdfBrandHeader, loadPdfBrandLogo, pdfBrand, pdfTextFeatures, pdfTextFont, registerPdfBrandFonts } from "../../lib/pdf-brand.js";
+import { dayDe, euroDe } from "../../lib/pdf.js";
+import { createKitDocument } from "../../lib/pdf-kit.js";
+import { greetingName } from "../../lib/names.js";
 import { logger } from "../../lib/logger.js";
 import { feedRoom, publishToMany } from "../../realtime/gateway.js";
 import { lineLabel } from "../invoices/invoices.service.js";
 import { companyDetails } from "../sales-quotes/sales-quotes.service.js";
 import { sendQuoteMail } from "./order-mail.js";
+import { paymentPreference } from "./payment-details.js";
 import { markQuoteSent, priceView } from "./orders.admin.js";
 import type { RequestContext } from "./orders.service.js";
 
-const { orderQuoteDocuments, orders } = schema;
+const { orderBundles, orderQuoteDocuments, orders } = schema;
 type Order = typeof orders.$inferSelect;
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type QuoteDocument = typeof orderQuoteDocuments.$inferSelect;
 
-const TITLES: Record<Order["serviceType"], string> = {
-  moving: "Umzugsangebot",
-  cleaning: "Reinigungsangebot",
-  disposal: "Angebot für Entrümpelung",
-  renovation: "Renovierungsangebot",
+const SERVICES: Record<Order["serviceType"], string> = {
+  moving: "Umzug",
+  cleaning: "Reinigung",
+  disposal: "Entrümpelung",
+  renovation: "Renovierung",
 };
 
 export function hasPricedOrderQuote(order: Order): boolean {
   return Boolean(order.priceBreakdown?.lines.length);
 }
 
-async function renderQuote(order: Order, issuedAt: Date, tx?: Tx) {
-  const [company, logo] = await Promise.all([
+/**
+ * The PDF a booking gets: an order confirmation once the booking stands, an
+ * offer while the office still checks it. Same letterhead as every other
+ * document (lib/pdf-kit.ts). The positions are listed without single prices:
+ * the customer books the job at its total, as the planner showed it.
+ */
+export async function renderQuote(order: Order, issuedAt: Date, tx?: Tx) {
+  const [company, bundle] = await Promise.all([
     companyDetails(tx),
-    loadPdfBrandLogo(),
+    order.bundleId ? (tx ?? db).select().from(orderBundles).where(eq(orderBundles.id, order.bundleId)).limit(1).then((rows) => rows[0] ?? null) : null,
   ]);
   const price = priceView(order);
-  const title = TITLES[order.serviceType];
-  const { doc, done } = startPdf({
-    margins: { top: 42, right: 50, bottom: 96, left: 50 },
-    info: { Title: `${title} ${order.reference}`, Author: company.name, CreationDate: issuedAt },
-  });
-  registerPdfBrandFonts(doc);
-  const left = doc.page.margins.left;
-  const right = doc.page.width - doc.page.margins.right;
-  const width = right - left;
-  const { ink, muted, red, border } = pdfBrand;
+  const confirmed = order.status === "confirmed" || order.status === "completed";
+  const service = SERVICES[order.serviceType];
+  const title = confirmed ? "Auftragsbestätigung" : "Angebot";
+  const kit = await createKitDocument({ title, number: order.reference, company, issuedAt });
   const issued = new Intl.DateTimeFormat("de-DE", { dateStyle: "medium", timeZone: "Europe/Berlin" }).format(issuedAt);
-  const time = [dayDe(order.scheduledDate), order.scheduledTime ? `${order.scheduledTime.slice(0, 5)} Uhr` : ""].filter(Boolean).join(" · ");
-  const dates = [time, dayDe(order.scheduledSecondDate)].filter(Boolean).join("\n");
+  const time = [dayDe(order.scheduledDate), order.scheduledTime ? `${order.scheduledTime.slice(0, 5)} Uhr` : ""].filter(Boolean).join(", ");
+  const customerCompany = order.answers?.company?.value?.trim();
 
-  drawPdfBrandHeader(doc, {
-    logo, companyName: company.name, title, subtitle: `${order.reference} · ${issued}`,
+  kit.letterhead();
+  kit.addressBlock({
+    recipient: [customerCompany ?? "", order.contactName, ...order.originAddress.split(/,\s*/)].filter(Boolean),
+    meta: [
+      [confirmed ? "Auftragsnr." : "Angebotsnr.", order.reference],
+      ["Datum", issued],
+      ...(bundle ? ([["Buchung", bundle.reference]] as [string, string][]) : []),
+    ],
   });
+  kit.title(`${title} · ${service}`, confirmed ? "BESTÄTIGT" : undefined);
 
-  const details = [
-    [["Kontaktperson", order.contactName], ["Termin", dates]],
-    [[order.serviceType === "moving" || order.serviceType === "disposal" ? "Abholung" : "Einsatzort", order.originAddress], ["Zieladresse", order.destinationAddress]],
-  ] as const;
-  const gutter = 24;
-  const colWidth = (width - gutter) / 2;
-  let detailY = doc.y;
-  for (const columns of details) {
-    let endY = detailY;
-    for (const [j, [label, value]] of columns.entries()) {
-      if (!value) continue;
-      const x = left + j * (colWidth + gutter);
-      doc.font("B").fontSize(8.5).fillColor(muted).text(label, x, detailY, { width: colWidth });
-      doc.font(pdfTextFont(value)).fontSize(11).fillColor(ink)
-        .text(value, x, detailY + 14, { width: colWidth, ...pdfTextFeatures(value) });
-      endY = Math.max(endY, doc.y);
-    }
-    detailY = endY + 14;
-  }
-  doc.y = detailY + 11;
+  const name = greetingName(order.contactFirstName, order.contactName);
+  kit.paragraph(`Guten Tag ${name || order.contactName},`, { gap: 4 });
+  kit.paragraph(
+    confirmed
+      ? "vielen Dank für Ihren Auftrag. Hiermit bestätigen wir Termin und Leistungen verbindlich."
+      : "vielen Dank für Ihre Anfrage. Gerne bieten wir Ihnen die nachfolgenden Leistungen an. Der Termin wird mit unserer Bestätigung verbindlich.",
+    { gap: 14 },
+  );
 
-  const labelWidth = width - 18;
-  const tableHeader = () => {
-    const y = doc.y;
-    doc.font("Heading").fontSize(17).fillColor(ink).text("Leistungen", left, y, { width });
-    doc.moveTo(left, doc.y + 5).lineTo(right, doc.y + 5).lineWidth(0.6).strokeColor(border).stroke();
-    doc.y += 15;
-  };
-  const row = (label: string) => {
-    const options = { width: labelWidth, ...pdfTextFeatures(label) };
-    const font = pdfTextFont(label);
-    const height = doc.font(font).fontSize(10.5).heightOfString(label, options);
-    if (doc.y + height + 10 > doc.page.height - doc.page.margins.bottom) {
-      doc.addPage();
-      tableHeader();
-    }
-    const top = doc.y;
-    doc.circle(left + 3, top + 7, 1.6).fill(red);
-    doc.font(font).fontSize(10.5).fillColor(ink).text(label, left + 14, top, options);
-    doc.y = top + height + 7;
-  };
+  const isMove = order.serviceType === "moving" || order.serviceType === "disposal";
+  // Street over town, as an address is read.
+  const lines = (address: string) => address.split(/,\s*/).join("\n");
+  kit.facts([
+    ["Termin", [time, dayDe(order.scheduledSecondDate) ? `Folgetag ${dayDe(order.scheduledSecondDate)}` : ""].filter(Boolean).join("\n")],
+    [isMove ? "Abholadresse" : "Einsatzort", lines(order.originAddress)],
+    ...(order.destinationAddress ? ([["Zieladresse", lines(order.destinationAddress)]] as [string, string][]) : [["Telefon", order.contactPhone] as [string, string]]),
+  ], 3, [0.9, 1, 1]);
 
-  tableHeader();
-  for (const line of price.lines) {
-    row(lineLabel({ key: line.key, params: line.params, amount: line.gross }, { showUnitRate: false }));
-  }
-  if (price.discount) row(`Rabatt ${price.discount.code} berücksichtigt`);
+  kit.table(
+    [{ title: "Leistungsumfang", width: 0 }],
+    [
+      ...price.lines.map((line) => ({ cells: [lineLabel({ key: line.key, params: line.params, amount: line.gross }, { showUnitRate: false })] })),
+      ...(price.discount ? [{ cells: [`Rabattcode ${price.discount.code} berücksichtigt`] }] : []),
+    ],
+  );
 
-  const hasDeposit = Number(order.depositAmount) > 0;
-  const summaryHeight = hasDeposit ? 96 : 49;
-  if (doc.y + 8 + summaryHeight > doc.page.height - doc.page.margins.bottom) doc.addPage();
-  const summaryTop = doc.y + 8;
-  const amountWidth = 120;
-  const summaryLabelWidth = width - amountWidth - 36;
-  const amountX = right - amountWidth - 12;
-  const amountOptions = { width: amountWidth, align: "right" } as const;
-  if (hasDeposit) {
-    doc.save().roundedRect(left, summaryTop, width, summaryHeight, 6).clip();
-    doc.rect(left, summaryTop + 49, width, summaryHeight - 49).fill("#fff2f3");
-    doc.restore();
-  }
-  doc.roundedRect(left, summaryTop, width, summaryHeight, 6).lineWidth(0.7).strokeColor(border).stroke();
-  doc.font("B").fontSize(12).fillColor(ink).text("Gesamtpreis", left + 12, summaryTop + 10, { width: summaryLabelWidth });
-  doc.font("R").fontSize(8.5).fillColor(muted)
-    .text(`Darin ${euroDe(price.vatAmount)} MwSt. (${Number(price.vatRate).toLocaleString("de-DE")} %)`, left + 12, summaryTop + 28, { width: summaryLabelWidth });
-  doc.font("Heading").fontSize(16).fillColor(hasDeposit ? ink : red)
-    .text(euroDe(price.totalGross), amountX, summaryTop + 14, amountOptions);
-  if (hasDeposit) {
-    doc.font("B").fontSize(12).fillColor(ink)
-      .text("Anzahlung", left + 12, summaryTop + 58, { width: summaryLabelWidth });
-    doc.font("R").fontSize(8.5).fillColor(muted)
-      .text("Im Gesamtpreis enthalten", left + 12, summaryTop + 76, { width: summaryLabelWidth });
-    doc.font("Heading").fontSize(19).fillColor(red)
-      .text(euroDe(order.depositAmount), amountX, summaryTop + 61, amountOptions);
+  const rate = Number(price.vatRate).toLocaleString("de-DE");
+  const deposit = Number(order.depositAmount) || 0;
+  kit.totals([
+    { label: "Nettobetrag", value: euroDe(Number(price.totalGross) - Number(price.vatAmount)) },
+    { label: `Umsatzsteuer ${rate} %`, value: euroDe(price.vatAmount) },
+    { label: "Gesamtpreis", value: euroDe(price.totalGross), strong: true },
+    ...(deposit > 0 && !bundle ? [{ label: "Anzahlung", value: euroDe(deposit), strong: true, accent: true, hint: "im Gesamtpreis enthalten" }] : []),
+    ...(deposit > 0 && bundle ? [{ label: "Anteil an der Anzahlung", value: euroDe(deposit) }] : []),
+  ]);
+
+  const due = Math.max(deposit - (Number(order.paidAmount) || 0), 0);
+  const preference = paymentPreference(order);
+  if (bundle) {
+    kit.callout(
+      `Teil Ihrer Buchung ${bundle.reference}`,
+      "Diese Leistung haben Sie zusammen mit weiteren Leistungen gebucht. Die Anzahlung zahlen Sie nur einmal für alle Leistungen gemeinsam – Betrag und Zahlungsdaten finden Sie in der Buchungsübersicht, die Sie per E-Mail erhalten.",
+    );
+  } else if (confirmed && deposit > 0 && due <= 0) {
+    kit.callout("Anzahlung erhalten", `Die Anzahlung von ${euroDe(deposit)} ist bei uns eingegangen. Vielen Dank! Den Restbetrag stellen wir nach der Ausführung in Rechnung.`);
+  } else if (confirmed && due > 0 && preference === "online") {
+    kit.callout("Online-Zahlung", `Sie haben die Online-Zahlung gewählt. Die Anzahlung von ${euroDe(due)} können Sie jederzeit in Ihrem Kundenkonto bezahlen.`);
+  } else if (confirmed && due > 0 && preference === "cash") {
+    kit.callout("Barzahlung", `Sie haben Barzahlung gewählt. Die Anzahlung von ${euroDe(due)} begleichen Sie am Termin.`);
+  } else if (confirmed && due > 0) {
+    await kit.payment({
+      title: "Anzahlung überweisen",
+      intro: "Den Restbetrag stellen wir nach der Ausführung in Rechnung.",
+      amount: due,
+      reference: order.reference,
+      fallback: "Die Bankverbindung teilen wir Ihnen gesondert mit.",
+    });
+  } else if (!confirmed) {
+    kit.paragraph("Wir prüfen Ihre Angaben und melden uns in der Regel innerhalb eines Werktags mit der Bestätigung. Erst danach ist eine Anzahlung fällig.", { muted: true });
   }
 
-  const pages = doc.bufferedPageRange();
-  for (let page = pages.start; page < pages.start + pages.count; page += 1) {
-    doc.switchToPage(page);
-    doc.page.margins.bottom = 0;
-    const y = doc.page.height - 69;
-    doc.moveTo(left, y).lineTo(right, y).lineWidth(0.5).strokeColor(border).stroke();
-    doc.font(pdfTextFont(company.name, true)).fontSize(8).fillColor(ink)
-      .text(company.name, left, y + 8, { width: width - 110, height: 12, ...pdfTextFeatures(company.name) });
-    const contact = [company.address, company.email, company.phone].filter(Boolean).join(" · ");
-    doc.font(pdfTextFont(contact)).fontSize(8).fillColor(muted)
-      .text(contact, left, y + 20, { width: width - 110, height: 32, ...pdfTextFeatures(contact) });
-    doc.font("R").text(`Seite ${page - pages.start + 1} / ${pages.count}`, right - 100, y + 8, { width: 100, align: "right" });
-  }
-  doc.end();
-  return { filename: `Angebot-${order.reference}.pdf`, data: await done };
+  const contact = [company.phone ? `telefonisch unter ${company.phone}` : "", company.email ? `per E-Mail an ${company.email}` : ""].filter(Boolean).join(" oder ");
+  kit.closing(`Bei Fragen erreichen Sie uns ${contact || "jederzeit über Ihr Kundenkonto"}.`, `Ihr Team von ${company.name}`);
+
+  const data = await kit.end();
+  return { filename: `${confirmed ? "Auftragsbestaetigung" : "Angebot"}-${order.reference}.pdf`, data };
 }
 
 function mailSnapshot(order: Order): QuoteDocument["mail"] {

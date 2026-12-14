@@ -21,10 +21,9 @@ import { claimDiscountUse } from "../discounts/discounts.service.js";
 import {
   consumeQuote,
   loadUsableQuote,
-  reviewReasonsFor,
 } from "../quotes/quotes.service.js";
 import { assertServedAddresses } from "../zones/zones.service.js";
-import { queueOrderQuote } from "./order-quote.js";
+import { bundleForOrder } from "./order-bundles.js";
 import { assertTransition, type OrderStatus } from "./orders.state-machine.js";
 
 const { orders, quotes, teams } = schema;
@@ -70,6 +69,8 @@ export interface CreateOrderInput {
   locale?: string | undefined;
   /** Custom booking questions, `extra.<step>.<question id>` → answer. */
   answers?: Record<string, string> | undefined;
+  /** Booked together with other services (see order-bundles.ts). */
+  bundleId?: string | undefined;
 }
 
 /** The booking's custom answers in the column's shape, or null when there are none. */
@@ -153,8 +154,11 @@ export async function createOrder(
       ? await claimDiscountUse(tx, quoteInput.discountCode, input.contactEmail)
       : null;
 
+    const bundleId = input.bundleId ? await bundleForOrder(tx, input.bundleId, userId) : null;
     const reference = await nextReference(tx);
-    const autoConfirm = quote.breakdown.lines.length > 0 && reviewReasonsFor(quoteInput, quote.breakdown).length === 0;
+    // Every booking waits for the office: it is confirmed on the order page,
+    // which is when the customer gets the confirmation with its PDF and the
+    // deposit to pay. Until then they have the email that it arrived.
 
     const [created] = await tx
       .insert(orders)
@@ -162,8 +166,8 @@ export async function createOrder(
         reference,
         userId,
         quoteId: quote.id,
-        status: autoConfirm ? "confirmed" : "quoted",
-        confirmedAt: autoConfirm ? new Date() : null,
+        status: "quoted",
+        confirmedAt: null,
         serviceType: quote.serviceType,
         customerType: quote.customerType,
 
@@ -206,6 +210,7 @@ export async function createOrder(
         locale: input.locale ?? "de",
         // Empty answers carry nothing; the order page lists the question as unanswered.
         answers: answersOf(input.answers),
+        bundleId,
       })
       .returning();
 
@@ -215,7 +220,6 @@ export async function createOrder(
 
     await consumeQuote(tx, quote.id, userId);
     if (team) await setTeamOffer(tx, created.id, team, pickupZone?.name ?? null);
-    if (autoConfirm) await queueOrderQuote(tx, created);
 
 
     await recordAudit(
@@ -514,6 +518,7 @@ async function staffColumns(ids: string[]) {
         id: orders.id,
         contactPhone: orders.contactPhone,
         customerType: orders.customerType,
+        depositAmount: orders.depositAmount,
         scheduledTime: orders.scheduledTime,
         scheduledSecondDate: orders.scheduledSecondDate,
         teamId: orders.teamId,

@@ -1,5 +1,7 @@
 import type { OrderStatus } from "@/lib/admin/format";
 
+import type { OrderBundle } from "./BundlePanel";
+
 /** What `/api/orders` returns to staff, one row of the orders table. */
 export interface OrderRow {
   id: string;
@@ -24,6 +26,8 @@ export interface OrderRow {
   discountCode: string | null;
   discountGross: string;
   quoteSentAt: string | null;
+  /** Staff columns: the deposit the offer asks for. */
+  depositAmount?: string;
   createdAt: string;
 }
 
@@ -128,6 +132,8 @@ export interface OrderDetail {
   quoteSentAt: string | null;
   items: { id: string; name: string; category: string | null; count: number; volumeM3: string | null }[];
   price: PriceView;
+  /** Booked together with other services: one overview, one deposit. */
+  bundle?: OrderBundle | null;
   /** The office's view only: the service areas of the addresses, and every team assignment so far. */
   routing?: OrderRouting | null;
 }

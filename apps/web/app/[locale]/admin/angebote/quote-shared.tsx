@@ -51,6 +51,9 @@ export interface Quote {
   sentAt: string | null;
   acceptedAt: string | null;
   declinedAt: string | null;
+  /** The customer cancelled the request in their account (status "declined"). */
+  withdrawnAt?: string | null;
+  withdrawReason?: string | null;
   orderId: string | null;
   leadId: string | null;
   createdAt: string;

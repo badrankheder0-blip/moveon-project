@@ -29,6 +29,8 @@ const email = `withdraw-${stamp}@test.de`;
 const token = await register(email);
 const { order } = await book(token, email, { ahead: 50 });
 const reference = order?.json?.reference;
+// The confirmation the office's yes sends goes out first.
+await new Promise((r) => setTimeout(r, 2500));
 check("A customer books", Boolean(reference), `HTTP ${order?.status}`);
 
 const sent = await call("POST", "/api/leads/withdrawal", { body: { name: "QA Kunde", contract: reference.toLowerCase(), email, locale: "de" } });
