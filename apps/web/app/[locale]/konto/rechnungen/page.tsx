@@ -1,22 +1,38 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 
 import { useAccountText } from "@/app/components/account/AccountShell";
 import { useMyInvoices, useMyOrders } from "@/app/components/account/data";
 import { Icon } from "@/app/components/account/Icon";
 import { IC, day, invoicePill, money, serviceOf } from "@/app/components/account/model";
+import { fetchSigned, saveBlob } from "@/app/components/admin/office-files";
+import { useApi } from "@/lib/api";
 import { useI18n } from "@/lib/i18n/provider";
 
 /**
  * The customer's invoices, once the office has sent them (drafts stay the
- * office's). Each opens as the printable Rechnung in its own tab, to print or
- * save as PDF.
+ * office's). Each downloads as the PDF the office sends.
  */
 export default function AccountInvoicesPage() {
   const { locale } = useI18n();
   const tx = useAccountText();
+  const { sdk } = useApi();
   const invoices = useMyInvoices();
+  const [busy, setBusy] = useState("");
+  const [failed, setFailed] = useState(false);
+
+  const download = async (invoice: { id: string; number: string }) => {
+    setBusy(invoice.id);
+    setFailed(false);
+    try {
+      saveBlob(await fetchSigned(sdk, `/api/invoices/mine/${invoice.id}/pdf`), `Rechnung_${invoice.number}.pdf`);
+    } catch {
+      setFailed(true);
+    } finally {
+      setBusy("");
+    }
+  };
   const orders = useMyOrders();
 
   const serviceByOrder = useMemo(
@@ -33,7 +49,6 @@ export default function AccountInvoicesPage() {
         {rows.map((invoice, i) => {
           const pill = invoicePill(invoice.status);
           const type = serviceByOrder.get(invoice.orderId);
-          const href = `/${locale}/dashboard/rechnungen/${invoice.id}`;
           return (
             <div key={invoice.id} className="ac-row" data-rv={String((i % 4) + 1)}>
               <span className="ac-row-ic is-grey">
@@ -51,12 +66,13 @@ export default function AccountInvoicesPage() {
               <b dir="ltr" className="ac-row-sum" style={{ fontWeight: 700 }}>
                 {money(invoice.totalGross, locale)}
               </b>
-              <a className="ac-dl" href={href} target="_blank" rel="noopener noreferrer" aria-label={tx("downloadInvoice")} title={tx("downloadInvoice")}>
+              <button type="button" className="ac-dl" disabled={busy === invoice.id} onClick={() => void download(invoice)} aria-label={tx("downloadInvoice")} title={tx("downloadInvoice")} style={{ opacity: busy === invoice.id ? 0.5 : 1 }}>
                 <Icon d={IC.download} size={16} sw={2} />
-              </a>
+              </button>
             </div>
           );
         })}
+        {failed ? <p className="ac-none" role="alert" style={{ color: "#b7122b" }}>{tx("invoiceDownloadFailed")}</p> : null}
         {invoices.isError ? (
           <p className="ac-none">
             {tx("loadFailed")}{" "}

@@ -78,6 +78,18 @@ const TEXT = defineText({
   creating: { de: "Wird erstellt …", en: "Creating…", ar: "جارٍ الإنشاء…", tr: "Oluşturuluyor…" },
   draftNote: { de: "Die Rechnung wird als Entwurf erstellt und kann danach geprüft und gesendet werden.", en: "The invoice is created as a draft; check it, then send it.", ar: "تُنشأ الفاتورة كمسودة، وبعدها تراجعها وترسلها.", tr: "Fatura taslak olarak oluşturulur; kontrol edip sonra gönderin." },
   needOrder: { de: "Wählen Sie zuerst einen Auftrag.", en: "Choose an order first.", ar: "اختر الطلب أولاً.", tr: "Önce bir sipariş seçin." },
+  needAddress: {
+    de: "Die Rechnungsadresse fehlt. Der Kunde hat keine Adresse im Profil – bitte hier eintragen.",
+    en: "The billing address is missing. The customer has no address in their profile – please enter it here.",
+    ar: "عنوان الفاتورة ناقص. الزبون ما عنده عنوان بملفه الشخصي – الرجاء كتابته هنا.",
+    tr: "Fatura adresi eksik. Müşterinin profilinde adres yok – lütfen buraya girin.",
+  },
+  addressHint: {
+    de: "Aus dem Kundenprofil. Die Adressen des Auftrags (von / nach) sind keine Rechnungsadresse.",
+    en: "From the customer's profile. The order's addresses (from / to) are not a billing address.",
+    ar: "من الملف الشخصي للزبون. عناوين الطلب (من / إلى) ما بتنفع كعنوان فاتورة.",
+    tr: "Müşteri profilinden. Siparişin adresleri (nereden / nereye) fatura adresi değildir.",
+  },
   needName: { de: "Der Name des Rechnungsempfängers fehlt.", en: "The name of the person billed is missing.", ar: "اسم صاحب الفاتورة مفقود.", tr: "Fatura alıcısının adı eksik." },
   needLines: { de: "Jede Position braucht eine Bezeichnung und eine Menge über 0.", en: "Every line needs a name and a quantity above 0.", ar: "كل بند يحتاج اسماً وكمية أكبر من صفر.", tr: "Her kalemin bir adı ve 0'dan büyük bir miktarı olmalı." },
   needTotal: { de: "Der Rechnungsbetrag muss über 0 liegen.", en: "The invoice total must be above 0.", ar: "يجب أن يكون إجمالي الفاتورة أكبر من صفر.", tr: "Fatura toplamı 0'dan büyük olmalı." },
@@ -207,6 +219,7 @@ function NewInvoice() {
   const submit = async () => {
     if (!form) return toast(tx("needOrder"));
     if (!form.customer.name.trim()) return toast(tx("needName"));
+    if (!form.customer.address.trim()) return toast(tx("needAddress"));
     if (form.customer.email.trim() && !EMAIL.test(form.customer.email.trim())) return toast(tx("badEmail"));
     if (form.lines.length === 0 || form.lines.some((line) => !line.label.trim() || !(parseNum(line.qty) > 0))) return toast(tx("needLines"));
     if (!(gross > 0)) return toast(tx("needTotal"));
@@ -316,7 +329,10 @@ function NewInvoice() {
                   {field(tx("email"), form.customer.email, (value) => setCustomer("email", value), { type: "email" })}
                   {field(tx("phone"), form.customer.phone, (value) => setCustomer("phone", value), { type: "tel" })}
                   {form.details.customerType === "business" ? field(tx("vatId"), form.customer.vatId, (value) => setCustomer("vatId", value), { placeholder: "DE123456789" }) : null}
-                  {field(tx("address"), form.customer.address, (value) => setCustomer("address", value), { full: true })}
+                  {field(tx("address"), form.customer.address, (value) => setCustomer("address", value), { full: true, placeholder: "Musterstraße 1, 40212 Düsseldorf" })}
+                  <p style={{ gridColumn: "1 / -1", margin: "-4px 0 0", fontSize: 11.5, color: form.customer.address.trim() ? "#737870" : "#b7122b" }}>
+                    {form.customer.address.trim() ? tx("addressHint") : tx("needAddress")}
+                  </p>
                 </div>
               </Section>
 

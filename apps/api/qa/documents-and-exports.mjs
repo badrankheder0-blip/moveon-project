@@ -92,6 +92,25 @@ if (invoice) {
   check("there is an invoice to open", false);
 }
 
+// ── The customer downloads their own invoice ─────────────────────────────────
+{
+  await call("PATCH", `/api/orders/${order.json.id}/status`, { token: owner, body: { status: "completed" } });
+  await call("PATCH", "/api/users/me", { token: customer, body: { profileAddress: { street: "Bebelstraße", houseNumber: "64", zip: "46049", city: "Oberhausen" } } });
+  const issued = (await call("POST", "/api/invoices", { token: owner, body: { orderId: order.json.id } })).json?.invoice;
+  const asCustomer = async (token, id) => {
+    const res = await fetch(`${API}/api/invoices/mine/${id}/pdf`, { headers: { Authorization: `Bearer ${token}`, Origin: "http://localhost:3200" } });
+    return { status: res.status, bytes: Buffer.from(await res.arrayBuffer()) };
+  };
+  const draft = await asCustomer(customer, issued?.id);
+  check("A draft invoice is not the customer's to download yet", draft.status === 404, `HTTP ${draft.status}`);
+  await call("POST", `/api/invoices/${issued?.id}/send`, { token: owner, body: { attachPdf: true } });
+  const mine = await asCustomer(customer, issued?.id);
+  check("The customer downloads their sent invoice as a PDF", mine.status === 200 && isPdf(mine.bytes), `HTTP ${mine.status}`);
+  const stranger = await register(`files-other-${stamp}@test.de`);
+  const theirs = await asCustomer(stranger, issued?.id);
+  check("Another customer cannot download it", theirs.status === 404, `HTTP ${theirs.status}`);
+}
+
 // ── The import template reads back ───────────────────────────────────────────
 const template = await raw("/api/invoices/import-template?lang=de");
 check("the import template is an Excel file", template.status === 200 && template.type.includes("spreadsheetml"), `HTTP ${template.status}`);

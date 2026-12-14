@@ -99,6 +99,34 @@ invoicesRouter.get(
   }),
 );
 
+/**
+ * A customer's own invoice as the PDF the office sends (lib/pdf-kit.ts): only
+ * for their own orders and only once it has been sent, as in the list above.
+ */
+invoicesRouter.get(
+  "/mine/:id/pdf",
+  validate({ params: idParam }),
+  asyncHandler(async (req, res) => {
+    const { id } = validatedParams<{ id: string }>(req);
+    const [found] = await db
+      .select({ invoice: invoices, reference: orders.reference })
+      .from(invoices)
+      .innerJoin(orders, eq(orders.id, invoices.orderId))
+      .where(and(eq(invoices.id, id), eq(orders.userId, req.user!.id), inArray(invoices.status, ["sent", "paid"])))
+      .limit(1);
+    if (!found) throw AppError.notFound("Invoice");
+    const pdf = await renderInvoicePdf({ invoice: found.invoice, orderReference: found.reference });
+    res
+      .set({
+        "Content-Type": "application/pdf",
+        "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(`Rechnung_${found.invoice.number}.pdf`)}`,
+        "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff",
+      })
+      .send(pdf);
+  }),
+);
+
 // ── The office ────────────────────────────────────────────────────────────
 
 /** The invoice details card: bank and tax numbers and the payment term. */

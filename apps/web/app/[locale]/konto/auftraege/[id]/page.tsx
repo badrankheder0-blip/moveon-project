@@ -242,6 +242,15 @@ export default function AccountOrderPage() {
     }
   }
 
+  async function downloadInvoice(invoice: { id: string; number: string }) {
+    try {
+      const file = await fetchSigned(sdk, `/api/invoices/mine/${invoice.id}/pdf`);
+      saveBlob(file, `Rechnung_${invoice.number}.pdf`);
+    } catch {
+      say(tx("invoiceDownloadFailed"), true);
+    }
+  }
+
   async function downloadOverview() {
     if (!order?.bundle) return;
     try {
@@ -451,10 +460,10 @@ export default function AccountOrderPage() {
             </button>
           ) : null}
           {invoice ? (
-            <a className="ac-act" href={`/${locale}/dashboard/rechnungen/${invoice.id}`} target="_blank" rel="noopener noreferrer">
+            <button type="button" className="ac-act" onClick={() => void downloadInvoice(invoice)}>
               <Icon d={IC.doc} size={16} sw={1.9} />
               {tx("downloadInvoice")}
-            </a>
+            </button>
           ) : null}
           {downloadableQuote ? (
             <button type="button" className="ac-act" disabled={downloadingQuote} onClick={() => void downloadQuote()}>

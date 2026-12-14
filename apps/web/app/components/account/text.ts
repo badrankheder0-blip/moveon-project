@@ -93,6 +93,7 @@ export const AC = defineText({
   total: { de: "Gesamt", en: "Total", ar: "المجموع", tr: "Toplam" },
   changeDate: { de: "Termin ändern", en: "Change date", ar: "تغيير الموعد", tr: "Tarihi değiştir" },
   downloadInvoice: { de: "Rechnung herunterladen", en: "Download invoice", ar: "تحميل الفاتورة", tr: "Faturayı indir" },
+  invoiceDownloadFailed: { de: "Die Rechnung konnte nicht heruntergeladen werden. Bitte erneut versuchen.", en: "The invoice could not be downloaded. Please try again.", ar: "تعذّر تحميل الفاتورة. حاول مرة أخرى.", tr: "Fatura indirilemedi. Lütfen tekrar deneyin." },
   downloadQuote: { de: "Angebot als PDF herunterladen", en: "Download quote PDF", ar: "تحميل عرض السعر PDF", tr: "Teklifi PDF olarak indir" },
   downloadOverview: { de: "Gesamtübersicht {r} (PDF)", en: "Booking overview {r} (PDF)", ar: "الملخص الشامل {r} (PDF)", tr: "Genel bakış {r} (PDF)" },
   quoteDownloadFailed: { de: "Das Angebot konnte nicht heruntergeladen werden.", en: "The quote could not be downloaded.", ar: "تعذّر تحميل عرض السعر.", tr: "Teklif indirilemedi." },

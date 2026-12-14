@@ -13,28 +13,27 @@ export function parseGermanAddress(line: string | null | undefined): { street: s
 }
 
 /**
- * A customer who books before filling in their profile leaves it without an
- * address, phone and company name, and the office then finds an empty customer. What they
- * typed while booking fills those gaps — only the gaps: anything the customer
- * or the office already entered stays as it is.
+ * A customer who books before filling in their profile leaves it without a
+ * phone and company name, and the office then finds an empty customer. What
+ * they typed while booking fills those gaps — only the gaps: anything the
+ * customer or the office already entered stays as it is.
  *
- * The address is where they are when they book (the pickup of a move, the
- * place of any other service). Never fails the booking: a profile that could
- * not be filled is logged and left for the office.
+ * The address is not taken over: the addresses of a job (where a move starts
+ * or ends, where the work is done) are not the customer's own address, and
+ * the profile address is what invoices are addressed to. Never fails the
+ * booking: a profile that could not be filled is logged and left for the office.
  */
 export async function fillProfileFromBooking(userId: string | null | undefined, booking: { address?: string | null | undefined; phone?: string | null | undefined; company?: string | null | undefined }): Promise<void> {
   if (!userId) return;
   try {
     const [user] = await db
-      .select({ role: users.role, phone: users.phone, profileAddress: users.profileAddress, customerType: users.customerType, companyName: users.companyName })
+      .select({ role: users.role, phone: users.phone, customerType: users.customerType, companyName: users.companyName })
       .from(users)
       .where(eq(users.id, userId))
       .limit(1);
     if (!user || user.role !== "customer") return;
 
     const patch: Partial<typeof users.$inferInsert> = {};
-    const address = parseGermanAddress(booking.address);
-    if (!user.profileAddress && address) patch.profileAddress = address;
     const phone = booking.phone?.trim();
     if (!user.phone && phone) patch.phone = phone;
     const company = booking.company?.trim();

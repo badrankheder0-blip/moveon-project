@@ -428,13 +428,15 @@ function profileAddressLine(address: { street?: string; houseNumber?: string; zi
 }
 
 /**
- * Where the invoice is addressed: the customer's profile address. Only when
- * the profile has none does it fall back to the order's addresses, so the
- * document is never left without one.
+ * Where the invoice is addressed: the address in the customer's profile, and
+ * nothing else. The addresses of the job (from, to, place of work) are never
+ * the billing address: a move's destination is not where the customer lives
+ * yet. With no profile address it stays empty, and the invoice form asks the
+ * office for it.
  */
-async function billingAddressOf(runner: Pick<Tx, "select">, order: { userId: string; destinationAddress: string | null; originAddress: string }): Promise<string> {
+async function billingAddressOf(runner: Pick<Tx, "select">, order: { userId: string }): Promise<string> {
   const [customer] = await runner.select({ profileAddress: users.profileAddress }).from(users).where(eq(users.id, order.userId)).limit(1);
-  return profileAddressLine(customer?.profileAddress) ?? order.destinationAddress ?? order.originAddress;
+  return profileAddressLine(customer?.profileAddress) ?? "";
 }
 
 /**

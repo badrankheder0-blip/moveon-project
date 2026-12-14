@@ -12,6 +12,8 @@ console.log("E-invoice (XRechnung)");
 
 const email = `einv-${Date.now()}@test.de`;
 const token = await register(email);
+// The invoice is addressed to the customer's profile address (never to the job's addresses).
+await call("PATCH", "/api/users/me", { token, body: { profileAddress: { street: "Königsallee", houseNumber: "1", zip: "40212", city: "Düsseldorf" } } });
 const { order } = await book(token, email, { ahead: 61 });
 await call("PATCH", `/api/orders/${order.json.id}/status`, { token: owner, body: { status: "completed" } });
 const invoice = (await call("POST", "/api/invoices", { token: owner, body: { orderId: order.json.id } })).json?.invoice;
