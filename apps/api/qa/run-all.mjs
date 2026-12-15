@@ -61,6 +61,8 @@ const scripts = [
   "request-cancel.mjs",
   "request-address.mjs",
   "documents-and-exports.mjs",
+  "catalog-rooms.mjs",
+  "plan-pdf.mjs",
 ];
 let passed = 0;
 let total = 0;

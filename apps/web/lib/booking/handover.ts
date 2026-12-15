@@ -15,6 +15,7 @@ import {
   DISPOSAL_TYPES,
   customLocation,
   customTaskId,
+  cleaningPriceable,
   disposalPriceable,
   isBusiness,
   pendingScope,
@@ -23,6 +24,7 @@ import {
   selectedServices,
   windowLabel,
   type Access,
+  type CleanWindow,
   type Plan,
   type PlanAddress,
 } from "./plan";
@@ -147,7 +149,12 @@ export function movingNotes(plan: Plan, customName: (room: Plan["moving"]["rooms
   if (m.specials.length > 0) {
     lines.push("Sondergegenstände (im Preis, Aufwand bitte prüfen):");
     for (const special of m.specials) {
-      lines.push(`- ${SPECIAL[special.kind]} × ${special.count}${special.notes.trim() ? ` — ${special.notes.trim()}` : ""}`);
+      // Each figure under its own name, so "5-3-7" never has to be guessed at.
+      const weight = special.weightKg?.trim() ? `Gewicht ca. ${special.weightKg.trim()} kg` : "";
+      const size = [special.lengthCm, special.widthCm, special.heightCm].map((value) => value?.trim() || "?");
+      const sized = size.some((value) => value !== "?") ? `Maße (L × B × H) ${size.join(" × ")} cm` : "";
+      const details = [weight, sized, special.notes.trim()].filter(Boolean).join(" · ");
+      lines.push(`- ${SPECIAL[special.kind] ?? special.kind} × ${special.count}${details ? ` — ${details}` : ""}`);
     }
   }
 
@@ -161,15 +168,23 @@ export function cleaningNotes(plan: Plan, jobId: string): string {
   const job = jobsFor(plan, "cleaning").find((entry) => entry.id === jobId);
   if (!job) return clip(commonLines(plan));
 
-  const lines = ["Buchungsplaner — Reinigung", accessLine("Adresse", job.address?.text, plan.access[job.addressKey])];
+  const role =
+    job.addressKey === "from" ? "Alte Wohnung — Reinigung nach dem Auszug (Übergabe an den Vermieter)" : job.addressKey === "to" ? "Neue Wohnung — Reinigung vor dem Einzug" : "";
+  const lines = ["Buchungsplaner — Reinigung", ...(role ? [role] : []), accessLine("Adresse", job.address?.text, plan.access[job.addressKey])];
   const included = job.details.moveClean && Number(job.details.areaSqm) > 0;
   if (job.details.moveClean) lines.push(`Umzugsreinigung: ${job.details.areaSqm} m² (inkl. Fenster)`);
   if (job.details.windows) {
-    lines.push(
-      `Fenster (${included ? "in der Umzugsreinigung enthalten" : "separat zu bepreisen"}): ${CLEAN_WINDOWS.filter((key) => job.details.windowCounts[key])
-        .map((key) => `${job.details.windowCounts[key]} × ${WINDOWS[key]}`)
-        .join(", ")}`,
-    );
+    const list = (keys: readonly CleanWindow[]) =>
+      keys.filter((key) => job.details.windowCounts[key]).map((key) => `${job.details.windowCounts[key]} × ${WINDOWS[key]}`).join(", ");
+    if (included) {
+      lines.push(`Fenster (in der Umzugsreinigung enthalten): ${list(CLEAN_WINDOWS)}`);
+    } else {
+      // Ordinary windows and balcony doors are in this price; large glass and roof windows are quoted apart.
+      const priced = list(["standard", "patio"]);
+      const special = list(["large", "roof"]);
+      if (priced) lines.push(`Fenster (im Preis enthalten): ${priced}`);
+      if (special) lines.push(`Groß- und Dachfenster (separat per Anfrage bepreist): ${special}`);
+    }
   }
 
   return clip([...lines, ...commonLines(plan)]);
@@ -186,7 +201,8 @@ export function disposalNotes(plan: Plan, jobId: string): string {
   const counted = DISPOSAL_TYPES.filter((key) => job.details.counts[key])
     .map((key) => `${DISPOSAL[key]} × ${job.details.counts[key]}`)
     .join(", ");
-  const lines = ["Buchungsplaner — Entrümpelung (Pauschalpreis je Stück)", accessLine("Adresse", job.address?.text, plan.access[job.addressKey])];
+  const role = job.addressKey === "from" ? "Alte Wohnung" : job.addressKey === "to" ? "Neue Wohnung" : "";
+  const lines = ["Buchungsplaner — Entrümpelung (Pauschalpreis je Stück)", ...(role ? [role] : []), accessLine("Adresse", job.address?.text, plan.access[job.addressKey])];
   if (counted) lines.push(`  – ${counted}`);
   if (job.details.notes.trim()) lines.push(`Außerdem: ${job.details.notes.trim()}`);
 
@@ -373,10 +389,16 @@ export function requestJobs(plan: Plan, catalog: BookingCatalog = null): Request
       address: job.address?.text ?? "",
       ...whereOf(plan, job.addressKey),
       ...when(job.id),
+      // When the ordinary windows are booked as an order, only the special glass is left to quote.
       summary: withAnswers(
-        `Fensterreinigung: ${CLEAN_WINDOWS.filter((key) => job.details.windowCounts[key])
-          .map((key) => `${job.details.windowCounts[key]} × ${WINDOWS[key]}`)
-          .join(", ")}`,
+        cleaningPriceable(job.details)
+          ? `Fensterreinigung (nur Groß- und Dachfenster; die übrigen Fenster sind bereits als Auftrag gebucht): ${(["large", "roof"] as const)
+              .filter((key) => job.details.windowCounts[key])
+              .map((key) => `${job.details.windowCounts[key]} × ${WINDOWS[key]}`)
+              .join(", ")}`
+          : `Fensterreinigung: ${CLEAN_WINDOWS.filter((key) => job.details.windowCounts[key])
+              .map((key) => `${job.details.windowCounts[key]} × ${WINDOWS[key]}`)
+              .join(", ")}`,
         answersOnce("cleaning"),
       ),
     });

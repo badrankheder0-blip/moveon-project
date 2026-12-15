@@ -403,10 +403,12 @@ export function Planner({
   }
 
   function scrollToError() {
+    // To the first field that needs something, not to the summary above it.
     setTimeout(() => {
-      document
-        .querySelector('[aria-invalid="true"], [role="alert"]')
-        ?.scrollIntoView({ block: "center", behavior: "smooth" });
+      const target =
+        document.querySelector('[data-step-body] [aria-invalid="true"], [data-step-body] [role="alert"]') ??
+        document.querySelector('[aria-invalid="true"], [role="alert"]');
+      target?.scrollIntoView({ block: "center", behavior: "smooth" });
     }, 50);
   }
 
@@ -655,7 +657,7 @@ export function Planner({
   if (welcome) {
     return (
       <PlannerContext.Provider value={value}>
-        <Shell footer={footer} onHelp={() => setHelp(true)} plan={plan} onCustomer={() => navigate("type")} welcome>
+        <Shell footer={footer} onHelp={() => setHelp(true)} plan={plan} onCustomer={() => navigate("type")} lockedType={accountType} welcome>
           <main id="planner-main" className="mx-auto flex w-full max-w-[1040px] flex-col gap-8 px-4 py-10 md:px-6 lg:py-14">
             <div className="flex flex-col justify-between gap-6 md:flex-row md:items-end">
               <div className="flex flex-col gap-3">
@@ -789,7 +791,7 @@ export function Planner({
 
   return (
     <PlannerContext.Provider value={value}>
-      <Shell footer={footer} onHelp={() => setHelp(true)} plan={plan} onCustomer={() => navigate("type")}>
+      <Shell footer={footer} onHelp={() => setHelp(true)} plan={plan} onCustomer={(type) => (type === plan.customerType ? undefined : pickCustomer(type))} lockedType={accountType}>
         <div className="mx-auto grid w-full max-w-[1440px] lg:grid-cols-[210px_minmax(0,1fr)]">
           <Sidebar steps={steps} current={step} label={stepLabel} plan={plan} onGo={go} open={stepsOpen} onClose={() => setStepsOpen(false)} />
 
@@ -829,13 +831,11 @@ export function Planner({
                     </p>
                   ) : null}
 
-                  {Object.keys(errors).length > 0 ? (
-                    <p role="alert" className="rounded-md border border-danger bg-danger-soft px-3 py-2.5 text-body-sm font-semibold text-danger-text">
-                      {t("plan.fixFields")}
-                    </p>
-                  ) : null}
+                  {Object.keys(errors).length > 0 ? <ErrorSummary errors={errors} /> : null}
 
-                  <StepView step={step} quotes={quotes} priced={priced} />
+                  <div data-step-body className="contents">
+                    <StepView step={step} quotes={quotes} priced={priced} />
+                  </div>
 
                   {submitError ? (
                     <p role="alert" className="rounded-md border border-danger bg-danger-soft px-3 py-2.5 text-body-sm text-danger-text">
@@ -1013,18 +1013,97 @@ function BuiltinStepView({
 
 // ── Chrome ──────────────────────────────────────────────────────────────
 
+/**
+ * The customer type in the header. It used to send the customer back to the
+ * start screen; now it opens a small menu and stays on the page. Switching
+ * to the other type asks first, because a business plan starts afresh.
+ */
+function CustomerSwitch({ current, locked, onSwitch }: { current: CustomerType; locked: CustomerType | undefined; onSwitch: (type: CustomerType) => void }) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: MouseEvent | KeyboardEvent) => {
+      if (event instanceof KeyboardEvent ? event.key === "Escape" : box.current && !box.current.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", close);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", close);
+    };
+  }, [open]);
+
+  const options: { type: CustomerType; icon: string; label: string }[] = [
+    { type: "private", icon: "home", label: t("plan.header.private") },
+    { type: "business", icon: "business", label: t("plan.header.business") },
+  ];
+
+  return (
+    <div ref={box} className="relative hidden md:block">
+      <button
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={t("plan.header.switchTo")}
+        onClick={() => setOpen(!open)}
+        className={`flex items-center gap-1.5 rounded-md px-2 py-1 text-caption font-semibold text-text-heading hover:bg-surface-sunken ${focusRing}`}
+      >
+        <Icon name={current === "business" ? "business" : "home"} size={14} />
+        {t(current === "business" ? "plan.header.business" : "plan.header.private")}
+        <Icon name="down" size={12} />
+      </button>
+      {open ? (
+        <div role="menu" className="absolute start-0 top-full z-30 mt-1 flex min-w-[190px] flex-col rounded-md border border-border-default bg-surface-card p-1 shadow-lg">
+          {options.map((option) => {
+            const disabled = Boolean(locked && option.type !== locked);
+            return (
+              <button
+                key={option.type}
+                type="button"
+                role="menuitemradio"
+                aria-checked={option.type === current}
+                disabled={disabled}
+                onClick={() => {
+                  setOpen(false);
+                  if (option.type === current) return;
+                  if (!window.confirm(t("plan.header.switchConfirm"))) return;
+                  onSwitch(option.type);
+                }}
+                className={`flex items-center gap-2 rounded-sm px-3 py-2 text-start text-caption font-semibold hover:bg-surface-sunken disabled:opacity-40 ${focusRing} ${
+                  option.type === current ? "text-brand-red" : "text-text-heading"
+                }`}
+              >
+                <Icon name={option.icon} size={14} />
+                <span className="flex-1">{option.label}</span>
+                {option.type === current ? <Icon name="check" size={13} /> : null}
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 function Shell({
   children,
   footer,
   onHelp,
   onCustomer,
+  lockedType,
   plan,
   welcome = false,
 }: {
   children: ReactNode;
   footer: ReactNode;
   onHelp: () => void;
-  onCustomer: () => void;
+  /** Switches the customer type in place; the page stays where it is. */
+  onCustomer: (type: CustomerType) => void;
+  /** A signed-in customer's account decides the type. */
+  lockedType?: CustomerType | undefined;
   plan: Plan;
   welcome?: boolean;
 }) {
@@ -1058,11 +1137,7 @@ function Shell({
               <span className="hidden h-[72px] items-center border-b-2 border-brand-red text-body-sm font-semibold text-text-heading md:flex">
                 {t("plan.header.booking")}
               </span>
-              <button type="button" onClick={onCustomer} className={`hidden items-center gap-1.5 rounded-md px-2 py-1 text-caption font-semibold text-text-heading hover:bg-surface-sunken md:flex ${focusRing}`}>
-                <Icon name={plan.customerType === "business" ? "business" : "home"} size={14} />
-                {t(plan.customerType === "business" ? "plan.header.business" : "plan.header.private")}
-                <Icon name="down" size={12} />
-              </button>
+              <CustomerSwitch current={plan.customerType === "business" ? "business" : "private"} locked={lockedType} onSwitch={onCustomer} />
             </>
           )}
         </div>
@@ -1330,5 +1405,55 @@ function HelpDialog({ onClose, welcome = false }: { onClose: () => void; welcome
         </details>
       ))}
     </Dialog>
+  );
+}
+
+/**
+ * What is still missing on this step, by name — not just "fix the marked
+ * fields". Each line takes the customer to its field.
+ */
+function ErrorSummary({ errors }: { errors: Record<string, string> }) {
+  const { t } = useI18n();
+  const items: Array<{ key: string; text: string }> = [];
+  for (const [key, message] of Object.entries(errors)) {
+    const text = t(message);
+    if (!items.some((item) => item.text === text)) items.push({ key, text });
+  }
+
+  const goTo = (key: string, text: string) => {
+    const body = document.querySelector("[data-step-body]") ?? document;
+    const byId = body.querySelector<HTMLElement>(`[id="${CSS.escape(key)}"]`);
+    const alert = [...body.querySelectorAll<HTMLElement>('[role="alert"]')].find((element) => element.textContent?.trim() === text);
+    const target = byId ?? alert ?? body.querySelector<HTMLElement>('[aria-invalid="true"]');
+    if (!target) return;
+    target.scrollIntoView({ block: "center", behavior: "smooth" });
+    // The field itself, or the first one beside its message.
+    const field =
+      target.matches("input, select, textarea, button")
+        ? target
+        : (target.closest("label, fieldset, section, div")?.querySelector<HTMLElement>("input, select, textarea") ?? null);
+    field?.focus({ preventScroll: true });
+  };
+
+  return (
+    <div role="alert" className="flex flex-col gap-2 rounded-md border-2 border-danger bg-danger-soft px-4 py-3 text-danger-text">
+      <p className="flex items-center gap-2 text-body-sm font-bold">
+        <Icon name="info" size={16} />
+        {t("plan.fixList", { count: items.length })}
+      </p>
+      <ul className="flex flex-col gap-1">
+        {items.map((item) => (
+          <li key={item.key}>
+            <button
+              type="button"
+              onClick={() => goTo(item.key, item.text)}
+              className="text-start text-body-sm font-semibold underline decoration-danger/40 underline-offset-2 hover:decoration-danger"
+            >
+              • {item.text}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }

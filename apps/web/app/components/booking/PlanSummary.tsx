@@ -7,6 +7,7 @@ import { usePlanner } from "./context";
 import { overview } from "./overview";
 import { SERVICE_ICON } from "./steps/Start";
 import { Icon, focusRing } from "./ui";
+import { localName, useSpecialCatalog } from "@/lib/booking/lookups";
 
 /**
  * "Your plan." — the answers so far, beside every step.
@@ -29,7 +30,12 @@ export function PlanSummary({
 }) {
   const { t, locale, formatDate, dir } = useI18n();
   const { plan, go, catalog } = usePlanner();
-  const blocks = overview(plan, t, formatDate, locale, catalog);
+  const specials = useSpecialCatalog();
+  const specialName = (code: string) => {
+    const entry = specials.data?.find((item) => item.code === code);
+    return entry ? localName(entry, locale) : undefined;
+  };
+  const blocks = overview(plan, t, formatDate, locale, catalog, specialName);
 
   return (
     <div className="flex flex-col overflow-hidden rounded-xl border-2 border-border-default bg-surface-card text-start">

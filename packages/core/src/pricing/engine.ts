@@ -124,7 +124,13 @@ export function calculatePrice(input: QuoteInput, context: PricingContext): Pric
     // Clamped so a large fixed discount cannot produce a negative invoice.
     const applied = Math.min(amount, gross);
     gross = atLeastZero(gross - applied);
-    lines.push(line("line.discount_code", -applied, { code: context.discount.code }));
+    // The percentage rides along so the customer sees what the code is worth.
+    lines.push(
+      line("line.discount_code", -applied, {
+        code: context.discount.code,
+        ...(context.discount.kind === "percentage" ? { percent: Number(context.discount.value) } : {}),
+      }),
+    );
   }
 
   // ── VAT, worked back out of the gross, and the deposit ────────────────

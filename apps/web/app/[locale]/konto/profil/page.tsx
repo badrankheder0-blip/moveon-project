@@ -4,10 +4,9 @@ import { PASSWORD_MIN_LENGTH } from "@mon/core";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 
-import { flashOnNextPage, useAccountText, useFlash } from "@/app/components/account/AccountShell";
+import { useAccountText, useFlash } from "@/app/components/account/AccountShell";
 import { accountKeys, useProfile, type Profile } from "@/app/components/account/data";
 import { initials } from "@/app/components/account/model";
-import { AC } from "@/app/components/account/text";
 import { ApiError, useApi } from "@/lib/api";
 import { isLocale } from "@/lib/i18n/config";
 import { useI18n } from "@/lib/i18n/provider";
@@ -68,7 +67,7 @@ function formOf(profile: Profile, locale: string): PersonalForm {
     first: profile.firstName ?? "",
     last: profile.lastName ?? "",
     phone: profile.phone ?? "",
-    lang: profile.locale || locale,
+    lang: locale,
     street: address?.street ?? "",
     houseNumber: address?.houseNumber ?? "",
     zip: address?.zip ?? "",
@@ -153,18 +152,11 @@ export default function AccountProfilePage() {
         phone: phone ? phone : null,
         profileAddress: filled ? address : null,
         ...(business ? { companyName: company || null, taxNumber: taxNo || null } : {}),
-        ...(isLocale(pf.lang) ? { locale: pf.lang } : {}),
       });
       queryClient.setQueryData(accountKeys.profile(updated.id), (previous: Profile | undefined) =>
         previous ? { ...previous, ...updated, avatar: previous.avatar } : updated,
       );
       await refreshUser();
-      if (isLocale(pf.lang) && pf.lang !== locale) {
-        // The page reloads in the new language; the message waits for it.
-        flashOnNextPage(AC.pfSaved[pf.lang]);
-        setLocale(pf.lang);
-        return;
-      }
       setPf({ first, last, phone, lang: pf.lang, ...address, type: pf.type, company: business ? company : "", taxNo: business ? taxNo : "" });
       say(tx("pfSaved"));
     } catch (caught) {
@@ -303,7 +295,16 @@ export default function AccountProfilePage() {
         </label>
         <label className="ac-fl">
           {tx("pfLang")}
-          <select value={pf.lang} onChange={(event) => setPf({ ...pf, lang: event.target.value })}>
+          {/* The site's language, nothing else: saving the profile never
+              changes it. Choosing here switches the site like the flag at the
+              top does, and LocaleSync keeps the account (and its emails) in it. */}
+          <select
+            value={locale}
+            onChange={(event) => {
+              const next = event.target.value;
+              if (isLocale(next) && next !== locale) setLocale(next);
+            }}
+          >
             {LANGS.map((lang) => (
               <option key={lang.v} value={lang.v}>
                 {lang.l}

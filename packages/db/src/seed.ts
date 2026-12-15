@@ -7,6 +7,8 @@ import argon2 from "argon2";
 
 import { db, closeDatabase } from "./client.js";
 import * as schema from "./schema/index.js";
+import { CATALOG_NAMES } from "./catalog-names.js";
+import type { CatalogRoom } from "./schema/catalog.js";
 
 /**
  * Seeds reference data: the rate card, the service catalog, capacity rules,
@@ -198,9 +200,27 @@ async function main(): Promise<void> {
   console.log(`  price_settings   ${RATE_CARD.length} rates`);
 
   // ── Catalog ──
+  // The rooms the planner offers each piece in (migration 0048 adds the
+  // other standard pieces of each room on its own).
+  const everywhere: CatalogRoom[] = ["living",  "bedroom",  "kids",  "guest",  "office",  "kitchen",  "dining",  "bathroom",  "wc",  "hallway",  "dressing",  "storage",  "utility",  "cellar",  "attic",  "hobby",  "balcony",  "garden",  "garage",  "other"];
+  const SEED_ROOMS: Record<string, CatalogRoom[]> = {
+    "Sofa (2-Sitzer)": ["living"], "Sofa (3-Sitzer)": ["living"], Sessel: ["living", "bedroom"], Couchtisch: ["living"], "TV-Schrank": ["living"],
+    Bücherregal: ["living", "office", "kids"],
+    "Bett (Einzel)": ["bedroom", "kids"], "Bett (Doppel)": ["bedroom"], Matratze: ["bedroom", "kids"],
+    "Kleiderschrank (2-türig)": ["bedroom", "kids"], "Kleiderschrank (4-türig)": ["bedroom"], Kommode: ["bedroom", "kids", "hallway"],
+    "Küchenzeile (komplett)": ["kitchen"], Kühlschrank: ["kitchen"], Geschirrspüler: ["kitchen"], Waschmaschine: ["kitchen", "bathroom", "cellar"],
+    Esstisch: ["kitchen", "dining"], Stuhl: ["kitchen", "dining", "office"],
+    Schreibtisch: ["office", "kids"], Bürostuhl: ["office", "kids"], Aktenschrank: ["office"],
+    Umzugskarton: everywhere, Fahrrad: ["cellar", "garage", "balcony", "hallway"], "Waschbecken / Sanitär": ["bathroom"],
+  };
   await db
     .insert(catalogItems)
-    .values(CATALOG.map((item, index) => ({ ...item, sortOrder: index })))
+    .values(CATALOG.map((item, index) => ({
+      ...item,
+      sortOrder: index,
+      ...(item.kind === "furniture" && SEED_ROOMS[item.name] ? { rooms: SEED_ROOMS[item.name] } : {}),
+      ...(CATALOG_NAMES[item.name] ? { nameI18n: CATALOG_NAMES[item.name] } : {}),
+    })))
     // Named target, not a bare "do nothing": the uniqueness that makes this
     // idempotent is (kind, category, name), and without naming it the clause
     // matched nothing and seeded a duplicate catalogue on every run.

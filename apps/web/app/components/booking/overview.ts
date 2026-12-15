@@ -70,6 +70,8 @@ export function overview(
   formatDate: (day: string) => string,
   locale: string,
   catalog: BookingCatalog = null,
+  /** A special item's name as the office gave it, in the customer's language. */
+  specialName?: (code: string) => string | undefined,
 ): OverviewBlock[] {
   const number = (value: number) => new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(value);
   const address = (key: string) => plan.addresses[key]?.text ?? t("plan.overview.noAddress");
@@ -155,6 +157,8 @@ export function overview(
         // falls back to the code rather than printing "plan.special.billard".
         value: m.specials
           .map((special) => {
+            const named = specialName?.(special.kind);
+            if (named) return `${named} × ${special.count}`;
             const key = `plan.special.${special.kind}`;
             const name = t(key);
             return `${name === key ? special.kind : name} × ${special.count}`;

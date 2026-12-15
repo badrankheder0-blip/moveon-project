@@ -337,6 +337,27 @@
       "when": 1797230000000,
       "tag": "0047_zone_towns",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1797240000000,
+      "tag": "0048_catalog_rooms",
+      "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1797250000000,
+      "tag": "0049_german_rooms",
+      "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1797260000000,
+      "tag": "0050_catalog_names",
+      "breakpoints": true
     }
   ]
 }

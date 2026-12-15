@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 
+import { LocaleSync } from "@/app/components/LocaleSync";
 import { ApiProvider } from "@/lib/api";
 import { DEFAULT_LOCALE, LOCALES, LOCALE_META, isLocale, type Locale } from "@/lib/i18n/config";
 import { I18nProvider } from "@/lib/i18n/provider";
@@ -175,6 +176,7 @@ export default async function LocaleLayout({
         <ApiProvider>
           <QueryProvider>
             <I18nProvider locale={locale} messages={MESSAGES[locale]} fallback={MESSAGES.de}>
+              <LocaleSync />
               <SiteChrome
                 settings={{
                   logo: logoSrc(site.brand["brand.logo"]),

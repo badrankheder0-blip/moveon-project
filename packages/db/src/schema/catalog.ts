@@ -68,6 +68,10 @@ export const priceItems = pgTable(
   (table) => [index("price_items_service_idx").on(table.service)],
 );
 
+/** The planner's room types a furniture item can be typical for. */
+export const CATALOG_ROOMS = ["living",  "bedroom",  "kids",  "guest",  "office",  "kitchen",  "dining",  "bathroom",  "wc",  "hallway",  "dressing",  "storage",  "utility",  "cellar",  "attic",  "hobby",  "balcony",  "garden",  "garage",  "other"] as const;
+export type CatalogRoom = (typeof CATALOG_ROOMS)[number];
+
 /**
  * Individual items a customer can select instead of giving a total area:
  * furniture pieces for moving/disposal, room types for cleaning.
@@ -80,6 +84,12 @@ export const catalogItems = pgTable(
     kind: catalogKindEnum("kind").notNull(),
     category: text("category").notNull(),
     name: text("name").notNull(),
+    /**
+     * The name in the other languages the site speaks ({ en, ar, tr }); the
+     * German one is `name`. A missing language falls back to German. Quotes,
+     * orders and the office keep the German name.
+     */
+    nameI18n: jsonb("name_i18n").$type<Partial<Record<"en" | "ar" | "tr", string>>>().notNull().default({}),
 
     /**
      * A stable slug, for the kinds the pricing engine has to name.
@@ -101,6 +111,13 @@ export const catalogItems = pgTable(
 
     // Rough volume, used to estimate duration and van capacity.
     volumeM3: numeric("volume_m3", { precision: 6, scale: 2 }),
+
+    /**
+     * Furniture: the rooms the planner offers it in ready to pick ("a bedroom
+     * has a bed, a wardrobe, bedside tables…"). Room types as the planner
+     * names them (CATALOG_ROOMS). Empty: offered by its category only.
+     */
+    rooms: jsonb("rooms").$type<CatalogRoom[]>().notNull().default([]),
 
     isActive: boolean("is_active").notNull().default(true),
     sortOrder: integer("sort_order").notNull().default(0),

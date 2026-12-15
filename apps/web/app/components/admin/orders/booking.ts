@@ -149,6 +149,8 @@ export const BOOKING_TEXT = defineText({
   sp_heavy: { de: "Sehr schwerer Gegenstand (>100 kg)", en: "Very heavy item (>100 kg)", ar: "غرض ثقيل جداً (>100 كغ)", tr: "Çok ağır eşya (>100 kg)" },
   sp_artwork: { de: "Kunstwerk / Spiegel", en: "Artwork / mirror", ar: "عمل فني / مرآة", tr: "Sanat eseri / ayna" },
   photosChosen: { de: "{n} Fotos im Planer ausgewählt", en: "{n} photos chosen in the planner", ar: "اختيرت {n} صور في المخطِّط", tr: "Planlayıcıda {n} fotoğraf seçildi" },
+  photosUploaded: { de: "{n} Foto(s) vom Kunden", en: "{n} photo(s) from the customer", ar: "{n} صورة من الزبون", tr: "Müşteriden {n} fotoğraf" },
+  photosInFiles: { de: "Unten unter „Dateien“", en: "Below under “Files”", ar: "تحت في قسم „الملفات“", tr: "Aşağıda „Dosyalar“ altında" },
   photosAsk: { de: "Nicht hochgeladen – bitte beim Kunden anfordern", en: "Not uploaded — ask the customer to send them", ar: "لم تُرفع — اطلبها من الزبون", tr: "Yüklenmedi — müşteriden isteyin" },
   itemsWord: { de: "Gegenstände", en: "Items", ar: "الأغراض", tr: "Eşyalar" },
 });
@@ -178,6 +180,8 @@ export interface ParsedNotes {
   specials: { kind: string; count: number; notes: string }[];
   teamNotes: string | null;
   photos: number;
+  /** The photos came with the booking (under Files), not only chosen in the planner. */
+  photosUploaded: boolean;
   wish: string | null;
   pay: string | null;
   billTo: string | null;
@@ -257,6 +261,7 @@ export function parseNotes(notes: string | null): ParsedNotes {
     specials: [],
     teamNotes: null,
     photos: 0,
+    photosUploaded: false,
     wish: null,
     pay: null,
     billTo: null,
@@ -328,6 +333,9 @@ export function parseNotes(notes: string | null): ParsedNotes {
       section = null;
     } else if ((m = line.match(/^Fotos im Planer ausgewählt \(nicht hochgeladen\): (\d+)/))) {
       out.photos = Number(m[1]);
+    } else if ((m = line.match(/^Fotos vom Kunden: (\d+)/))) {
+      out.photos = Number(m[1]);
+      out.photosUploaded = true;
     } else if ((m = line.match(/^Terminwunsch: (.*)$/))) {
       out.wish = m[1] ?? null;
     } else if ((m = line.match(/^Zahlungswunsch: (.*)$/))) {
@@ -336,7 +344,8 @@ export function parseNotes(notes: string | null): ParsedNotes {
       out.billTo = m[1] ?? null;
     } else if (/^Umzugsreinigung: /.test(line)) {
       out.moveClean = true;
-    } else if ((m = line.match(/^Fenster \(separat zu bepreisen\): (.*)$/))) {
+    } else if ((m = line.match(/^(?:Fenster|Groß- und Dachfenster) \((?:separat zu bepreisen|in der Umzugsreinigung enthalten|im Preis enthalten|separat per Anfrage bepreist)\): (.*)$/))) {
+      // Every wording the planner has used: priced, included in the move clean, or quoted apart.
       for (const part of (m[1] ?? "").split(", ")) {
         const w = part.match(/^(\d+) × (.+)$/);
         const key = w ? WINDOWS_DE[w[2] ?? ""] : undefined;
@@ -670,7 +679,9 @@ function derived(id: string, o: OrderDetail, n: ParsedNotes, tx: Tx): Value {
     case "cleaning.windowsEnabled":
       return Object.keys(n.windows).length ? "yes" : n.planner ? "no" : "";
     case "photos":
-      return n.photos ? [{ label: tx("photosChosen", { n: n.photos }), sub: tx("photosAsk") }] : [];
+      return n.photos
+        ? [n.photosUploaded ? { label: tx("photosUploaded", { n: n.photos }), sub: tx("photosInFiles") } : { label: tx("photosChosen", { n: n.photos }), sub: tx("photosAsk") }]
+        : [];
     case "office.items":
       // No column or planner sentence holds an office inventory yet.
       return [];

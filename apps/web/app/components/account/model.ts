@@ -123,7 +123,7 @@ export function windowOf(start: string | null | undefined): string {
 }
 
 /** The time windows a new date can be asked for, as the prototype offers them. */
-export const TIME_WINDOWS = ["08:00 – 10:00", "10:00 – 12:00", "12:00 – 14:00", "14:00 – 16:00", "16:00 – 18:00"];
+export const TIME_WINDOWS = ["08:00 – 10:00", "10:00 – 12:00", "12:00 – 14:00", "14:00 – 16:00", "16:00 – 18:00", "18:00 – 20:00"];
 
 export function todayIso(): string {
   return new Date().toLocaleDateString("en-CA", { timeZone: "Europe/Berlin" });

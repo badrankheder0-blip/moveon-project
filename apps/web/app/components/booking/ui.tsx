@@ -566,10 +566,16 @@ export function RadioCards<T extends string>({
               className="size-4 shrink-0 accent-brand-red"
             />
             {option.icon}
-            <span className="flex min-w-0 flex-col gap-0.5">
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
               <span className="text-body-sm font-bold text-text-heading">{option.label}</span>
               {option.hint ? <span className="text-caption text-text-default">{option.hint}</span> : null}
             </span>
+            {/* A tick, so a chosen card reads as chosen, not as a mistake. */}
+            {checked ? (
+              <span className="grid size-6 shrink-0 place-items-center rounded-full bg-brand-red text-white" aria-hidden="true">
+                <Icon name="check" size={14} />
+              </span>
+            ) : null}
           </label>
         );
       })}
@@ -590,15 +596,17 @@ export function Checkbox({
   children: ReactNode;
   error?: string | undefined;
 }) {
+  // Unticked when it has to be ticked: the whole line turns red, so it is
+  // the one thing on the screen that looks wrong.
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className={`flex flex-col gap-1.5 ${error ? "rounded-md border-2 border-danger bg-danger-soft p-3" : ""}`}>
       <label htmlFor={id} className="flex cursor-pointer items-start gap-3 text-body-sm text-text-heading">
         <input
           id={id}
           type="checkbox"
           checked={checked}
           onChange={(event) => onChange(event.target.checked)}
-          className={`mt-0.5 size-4 shrink-0 accent-brand-red ${focusRing}`}
+          className={`mt-0.5 size-4 shrink-0 accent-brand-red ${error ? "outline-2 outline-offset-1 outline-danger" : ""} ${focusRing}`}
           {...describedBy(id, error)}
         />
         <span>{children}</span>

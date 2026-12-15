@@ -1,9 +1,9 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { useI18n } from "@/lib/i18n/provider";
-import { canAssemble, entryVolume, useFurnitureCatalog, useSpecialCatalog, type CatalogEntry } from "@/lib/booking/lookups";
+import { canAssemble, categoryName, entryVolume, localName, useFurnitureCatalog, useSpecialCatalog, type CatalogEntry } from "@/lib/booking/lookups";
 import {
   PREPARATION,
   ROOM_TYPES,
@@ -18,6 +18,7 @@ import {
   type Preparation,
   type Room,
   type RoomType,
+  type SpecialItem,
   type SpecialKind,
 } from "@/lib/booking/plan";
 import { usePlanner } from "../context";
@@ -59,6 +60,55 @@ export const ROOM_ICON = Object.fromEntries(ROOM_TYPES.map((room) => [room.type,
 const volumeText = (value: number, locale: string) =>
   new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(value);
 
+/**
+ * What a listed item is called in the customer's language. The plan keeps the
+ * German name (what the office and the quote read); the screen looks the
+ * catalogue item up and shows its translation. A custom item keeps its own.
+ */
+function useItemName() {
+  const { locale } = useI18n();
+  const catalog = useFurnitureCatalog();
+  return useMemo(() => {
+    const byId = new Map((catalog.data ?? []).map((entry) => [entry.id, entry]));
+    return (item: Pick<InventoryItem, "catalogId" | "name">) => {
+      const entry = item.catalogId ? byId.get(item.catalogId) : undefined;
+      return entry ? localName(entry, locale) : item.name;
+    };
+  }, [catalog.data, locale]);
+}
+
+/** − count + for a catalogue item, the same wherever items are picked. */
+function PickCounter({ name, count, onAdd, onRemove }: { name: string; count: number; onAdd: () => void; onRemove: () => void }) {
+  const { t } = useI18n();
+  return (
+    <span className="flex shrink-0 items-center gap-1" dir="ltr">
+      <button
+        type="button"
+        disabled={count === 0}
+        onClick={onRemove}
+        aria-label={t("plan.home.typicalFewer", { values: { item: name } })}
+        className={`grid size-8 place-items-center rounded-md border border-border-default text-text-heading disabled:opacity-30 hover:border-border-strong ${focusRing}`}
+      >
+        <Icon name="minus" size={14} />
+      </button>
+      <span className="min-w-6 text-center text-body-sm font-bold text-text-heading" aria-live="polite">
+        {count}
+      </span>
+      <button
+        type="button"
+        onClick={onAdd}
+        aria-label={t("plan.home.typicalMore", { values: { item: name } })}
+        className={`grid size-8 place-items-center rounded-md border border-brand-red text-brand-red hover:bg-red-50 ${focusRing}`}
+      >
+        <Icon name="plus" size={14} />
+      </button>
+    </span>
+  );
+}
+
+/** How many pieces in a room still wait for "ready / take apart / put together". */
+const missingOf = (room: Room) => room.items.filter((item) => item.prep === "unanswered").length;
+
 function newItem(entry: CatalogEntry, count = 1): InventoryItem {
   const assembles = canAssemble(entry);
   return {
@@ -95,6 +145,24 @@ function RoomBuilder() {
   const rooms = plan.moving.rooms;
   const active = rooms.find((room) => room.id === plan.moving.activeRoomId) ?? rooms[0];
   const checked = rooms.filter((room) => room.checked).length;
+  // A Continue that found items without an answer marks their rooms red.
+  const flagged = Boolean(errors.preparation);
+  const missingIn = rooms.map((room) => ({ room, count: missingOf(room) })).filter((entry) => entry.count > 0);
+
+  /** Opens a room and brings its first unanswered item into view. */
+  const goTo = (roomId: string) => {
+    dispatch({ type: "moving", patch: { activeRoomId: roomId } });
+    setTimeout(() => document.querySelector('[data-prep-missing="true"]')?.scrollIntoView({ block: "center", behavior: "smooth" }), 120);
+  };
+
+  // After a Continue with something missing: if the open room is complete,
+  // open the first room that is not, and point at what it needs.
+  useEffect(() => {
+    if (!errors.preparation) return;
+    const first = missingIn[0]?.room;
+    if (first && missingOf(active ?? first) === 0) goTo(first.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [errors]);
 
   const stats = [
     { value: String(rooms.length), label: t("plan.home.statRooms") },
@@ -138,24 +206,43 @@ function RoomBuilder() {
           <span className="text-caption text-text-default">{t("plan.home.mapHint")}</span>
         </header>
 
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
           {rooms.map((room) => {
             const selected = room.id === active?.id;
+            const missing = missingOf(room);
+            const alarm = flagged && missing > 0;
             return (
               <button
                 key={room.id}
                 type="button"
                 aria-pressed={selected}
                 onClick={() => dispatch({ type: "moving", patch: { activeRoomId: room.id } })}
-                className={`flex min-h-[132px] flex-col justify-between gap-2 rounded-md border-2 bg-surface-card p-2.5 text-start transition-colors ${focusRing} ${
-                  selected ? "border-brand-red" : "border-border-default hover:border-border-strong"
+                className={`relative flex min-h-[132px] flex-col justify-between gap-2 rounded-md border-2 p-2.5 text-start transition-colors ${focusRing} ${
+                  alarm ? "border-brand-red bg-red-50" : selected ? "border-brand-red bg-surface-card" : "border-border-default bg-surface-card hover:border-border-strong"
                 }`}
               >
-                <span className="flex items-start justify-between gap-2">
-                  <span className={`text-caption font-bold ${selected ? "text-brand-red" : "text-text-heading"}`}>
-                    {roomDisplayName(room, roomTypeName)}
+                {missing > 0 ? (
+                  <span
+                    aria-hidden="true"
+                    className={`absolute -top-2 -end-2 grid size-6 place-items-center rounded-full text-[11px] font-bold shadow-sm ${
+                      alarm ? "bg-brand-red text-white" : "bg-brand-yellow text-text-heading"
+                    }`}
+                  >
+                    {missing}
                   </span>
-                  {room.checked ? (
+                ) : null}
+                <span className="flex items-start justify-between gap-2">
+                  <span className="flex flex-col gap-0.5">
+                    <span className={`text-caption font-bold ${selected || alarm ? "text-brand-red" : "text-text-heading"}`}>
+                      {roomDisplayName(room, roomTypeName)}
+                    </span>
+                    {missing > 0 ? (
+                      <span className={`text-[11px] font-semibold ${alarm ? "text-brand-red" : "text-text-default"}`}>
+                        {t("plan.home.roomNeeds", { count: missing })}
+                      </span>
+                    ) : null}
+                  </span>
+                  {room.checked && missing === 0 ? (
                     <span className="grid size-5 place-items-center rounded-sm bg-yellow-tint text-text-heading ring-1 ring-brand-yellow">
                       <Icon name="check" size={12} />
                     </span>
@@ -191,7 +278,29 @@ function RoomBuilder() {
       {active ? <RoomPanel room={active} /> : <Note tone="warm">{t("plan.home.noRooms")}</Note>}
 
       <ErrorText>{errors.items ? t(errors.items) : undefined}</ErrorText>
-      <ErrorText>{errors.preparation ? t(errors.preparation) : undefined}</ErrorText>
+      {errors.preparation ? (
+        <div role="alert" className="flex flex-col gap-2 rounded-md border-2 border-brand-red bg-red-50 p-3">
+          <span className="flex items-center gap-1.5 text-caption font-semibold text-danger-text">
+            <Icon name="info" size={13} />
+            {t(errors.preparation)}
+          </span>
+          {missingIn.length > 0 ? (
+            <span className="flex flex-wrap items-center gap-2 text-caption text-text-heading">
+              {t("plan.home.missingIn")}
+              {missingIn.map(({ room, count }) => (
+                <button
+                  key={room.id}
+                  type="button"
+                  onClick={() => goTo(room.id)}
+                  className={`rounded-full border border-brand-red bg-surface-card px-3 py-1 font-bold text-brand-red hover:bg-red-100 ${focusRing}`}
+                >
+                  {roomDisplayName(room, roomTypeName)} ({count})
+                </button>
+              ))}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
 
       <SpecialItems />
 
@@ -231,7 +340,7 @@ function AddRoomDialog({ onAdd, onClose }: { onAdd: (type: RoomType) => void; on
 
   return (
     <Dialog title={t("plan.home.addRoomTitle")} kicker={t("plan.home.kicker")} onClose={onClose} closeLabel={t("plan.close")}>
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
         {ROOM_TYPES.map((room) => (
           <button
             key={room.type}
@@ -262,11 +371,25 @@ function RoomPanel({ room }: { room: Room }) {
   const category = ROOM_TYPES.find((entry) => entry.type === room.type)?.category;
   const entries = catalog.data ?? [];
 
+  // What a room of this kind usually holds: the items the office filed under
+  // this room, or — for an item with no rooms chosen — under its category.
+  // The room's own pieces first (its category), shared ones after, boxes last.
+  const typical = useMemo(() => {
+    const rank = (entry: CatalogEntry) => (entry.category === category || entry.rooms?.length === 1 ? 0 : entry.rooms && entry.rooms.length >= 14 ? 2 : 1);
+    return entries
+      .filter((entry) => (entry.rooms?.length ? entry.rooms.includes(room.type) : entry.category === category))
+      .map((entry, order) => ({ entry, order }))
+      .sort((a, b) => rank(a.entry) - rank(b.entry) || a.order - b.order)
+      .map(({ entry }) => entry);
+  }, [entries, room.type, category]);
+
   const matches = useMemo(() => {
     const text = query.trim().toLowerCase();
     if (text.length < 2) return [];
-    return entries.filter((entry) => entry.name.toLowerCase().includes(text)).slice(0, 8);
-  }, [entries, query]);
+    return entries
+      .filter((entry) => entry.name.toLowerCase().includes(text) || localName(entry, locale).toLowerCase().includes(text))
+      .slice(0, 8);
+  }, [entries, query, locale]);
 
   const change = (update: (room: Room) => Room) =>
     dispatch({ type: "patch", patch: (current) => updateRoom(current, room.id, update) });
@@ -281,6 +404,15 @@ function RoomPanel({ room }: { room: Room }) {
     });
     setQuery("");
   };
+
+  /** One fewer of a catalog item; the row goes when none are left. */
+  const removeOne = (entry: CatalogEntry) =>
+    change((current) => ({
+      ...current,
+      items: current.items
+        .map((item) => (item.catalogId === entry.id ? { ...item, count: item.count - 1 } : item))
+        .filter((item) => item.count > 0),
+    }));
 
   const index = plan.moving.rooms.findIndex((entry) => entry.id === room.id);
   const next = plan.moving.rooms[index + 1];
@@ -366,6 +498,16 @@ function RoomPanel({ room }: { room: Room }) {
         </div>
       </header>
 
+      {typical.length > 0 || catalog.isLoading ? (
+        <TypicalItems
+          entries={typical}
+          loading={catalog.isLoading}
+          room={room}
+          onAdd={add}
+          onRemove={removeOne}
+        />
+      ) : null}
+
       <div className="flex flex-wrap items-center justify-between gap-3">
         <span className="flex items-center gap-2 text-body-sm font-semibold text-text-heading">
           <Icon name="list" size={16} />
@@ -404,9 +546,9 @@ function RoomPanel({ room }: { room: Room }) {
                   onClick={() => add(entry)}
                   className={`flex w-full items-center justify-between gap-3 px-3 py-2 text-start text-body-sm hover:bg-surface-sunken ${focusRing}`}
                 >
-                  <span className="font-semibold text-text-heading">{entry.name}</span>
+                  <span className="font-semibold text-text-heading">{localName(entry, locale)}</span>
                   <span className="text-caption text-text-muted">
-                    {entry.category} · ~{volumeText(entryVolume(entry), locale)} m³
+                    {categoryName(entry.category, locale)} · ~{volumeText(entryVolume(entry), locale)} m³
                   </span>
                 </button>
               </li>
@@ -470,6 +612,7 @@ function RoomPanel({ room }: { room: Room }) {
           preferred={category}
           room={room}
           onAdd={add}
+          onRemove={removeOne}
           onClose={() => setBrowsing(false)}
         />
       ) : null}
@@ -499,12 +642,18 @@ function ItemRow({
   onRemove: () => void;
 }) {
   const { t, locale } = useI18n();
+  const { errors } = usePlanner();
+  const itemName = useItemName();
+  const name = itemName(item);
   const id = `prep-${item.id}`;
+  const missing = item.prep === "unanswered";
+  const alarm = missing && Boolean(errors.preparation);
 
   return (
     <li
-      className={`flex flex-wrap items-center gap-3 rounded-lg border p-3 ${
-        item.prep === "unanswered" ? "border-brand-yellow" : "border-border-default"
+      data-prep-missing={missing ? "true" : undefined}
+      className={`flex flex-wrap items-center gap-3 rounded-lg p-3 ${
+        alarm ? "border-2 border-brand-red bg-red-50" : missing ? "border border-brand-yellow" : "border border-border-default"
       }`}
     >
       <div className="flex min-w-[12rem] flex-1 items-start gap-3">
@@ -512,12 +661,13 @@ function ItemRow({
           <Icon name="box" size={18} />
         </span>
         <div className="flex min-w-0 flex-col gap-0.5">
-          <span className="truncate text-body-sm font-bold text-text-heading">{item.name}</span>
+          <span className="truncate text-body-sm font-bold text-text-heading">{name}</span>
           <span className="text-caption text-text-default">
             {item.volumeM3 > 0 ? t("plan.home.perItem", { values: { volume: volumeText(item.volumeM3, locale) } }) : t("plan.home.volumeUnknown")}
             {item.catalogId ? null : ` · ${t("plan.home.customBadge")}`}
           </span>
           {item.notes ? <span className="text-caption text-text-muted">{item.notes}</span> : null}
+          {alarm ? <span className="text-caption font-semibold text-brand-red">{t("plan.home.prepNeeded")}</span> : null}
         </div>
       </div>
 
@@ -525,9 +675,9 @@ function ItemRow({
         value={item.count}
         min={1}
         max={200}
-        label={t("plan.quantityOf", { values: { name: item.name } })}
-        decreaseLabel={t("plan.decrease", { values: { name: item.name } })}
-        increaseLabel={t("plan.increase", { values: { name: item.name } })}
+        label={t("plan.quantityOf", { values: { name } })}
+        decreaseLabel={t("plan.decrease", { values: { name } })}
+        increaseLabel={t("plan.increase", { values: { name } })}
         onChange={(count) => onChange({ count })}
       />
 
@@ -564,12 +714,68 @@ function ItemRow({
       <button
         type="button"
         onClick={onRemove}
-        aria-label={t("plan.removeItem", { values: { name: item.name } })}
+        aria-label={t("plan.removeItem", { values: { name } })}
         className={`grid size-8 place-items-center ms-auto rounded-md text-text-default hover:bg-red-50 hover:text-brand-red ${focusRing}`}
       >
         <Icon name="close" size={16} />
       </button>
     </li>
+  );
+}
+
+/**
+ * The room ready-made: the pieces a room of this kind usually holds, each with
+ * a counter. The customer counts what they have; everything else is in the
+ * search and the catalogue.
+ */
+function TypicalItems({
+  entries,
+  loading,
+  room,
+  onAdd,
+  onRemove,
+}: {
+  entries: CatalogEntry[];
+  loading: boolean;
+  room: Room;
+  onAdd: (entry: CatalogEntry) => void;
+  onRemove: (entry: CatalogEntry) => void;
+}) {
+  const { t, locale } = useI18n();
+  const { roomTypeName } = usePlanner();
+  const countOf = (entry: CatalogEntry) => room.items.find((item) => item.catalogId === entry.id)?.count ?? 0;
+  const name = roomDisplayName(room, roomTypeName);
+
+  return (
+    <div className="flex flex-col gap-3 rounded-md bg-surface-sunken p-3 md:p-4">
+      <div className="flex flex-col gap-0.5">
+        <span className="flex items-center gap-2 text-body-sm font-semibold text-text-heading">
+          <Icon name="layers" size={15} className="text-brand-red" />
+          {t("plan.home.typicalTitle", { values: { room: name } })}
+        </span>
+        <span className="text-caption text-text-default">{t("plan.home.typicalHint")}</span>
+      </div>
+      {loading ? <p className="text-caption text-text-muted">{t("common.loading")}</p> : null}
+      <ul className="grid gap-2 sm:grid-cols-2">
+        {entries.map((entry) => {
+          const count = countOf(entry);
+          return (
+            <li
+              key={entry.id}
+              className={`flex items-center justify-between gap-2 rounded-md border bg-surface-card px-3 py-2 transition-colors ${
+                count > 0 ? "border-brand-red" : "border-border-default"
+              }`}
+            >
+              <span className="flex min-w-0 flex-col">
+                <span className={`line-clamp-2 break-words text-body-sm font-semibold ${count > 0 ? "text-brand-red" : "text-text-heading"}`}>{localName(entry, locale)}</span>
+                <span className="text-caption text-text-muted" dir="ltr">~{volumeText(entryVolume(entry), locale)} m³</span>
+              </span>
+              <PickCounter name={localName(entry, locale)} count={count} onAdd={() => onAdd(entry)} onRemove={() => onRemove(entry)} />
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }
 
@@ -580,6 +786,7 @@ function CatalogDialog({
   preferred,
   room,
   onAdd,
+  onRemove,
   onClose,
 }: {
   entries: CatalogEntry[];
@@ -587,6 +794,7 @@ function CatalogDialog({
   preferred: string | undefined;
   room: Room;
   onAdd: (entry: CatalogEntry) => void;
+  onRemove: (entry: CatalogEntry) => void;
   onClose: () => void;
 }) {
   const { t, locale } = useI18n();
@@ -629,26 +837,22 @@ function CatalogDialog({
               name === category ? "border-brand-red bg-red-50 text-brand-red" : "border-border-default text-text-heading hover:border-border-strong"
             }`}
           >
-            {name}
+            {categoryName(name, locale)}
           </button>
         ))}
       </div>
 
       <ul className="grid gap-2 md:grid-cols-2">
         {shown.map((entry) => (
-          <li key={entry.id} className="flex items-center justify-between gap-3 rounded-md border border-border-default p-3">
+          <li
+            key={entry.id}
+            className={`flex items-center justify-between gap-3 rounded-md border p-3 ${countOf(entry) > 0 ? "border-brand-red" : "border-border-default"}`}
+          >
             <span className="flex min-w-0 flex-col">
-              <span className="truncate text-body-sm font-semibold text-text-heading">{entry.name}</span>
-              <span className="text-caption text-text-muted">~{volumeText(entryVolume(entry), locale)} m³</span>
+              <span className={`line-clamp-2 break-words text-body-sm font-semibold ${countOf(entry) > 0 ? "text-brand-red" : "text-text-heading"}`}>{localName(entry, locale)}</span>
+              <span className="text-caption text-text-muted" dir="ltr">~{volumeText(entryVolume(entry), locale)} m³</span>
             </span>
-            <button
-              type="button"
-              onClick={() => onAdd(entry)}
-              className={`flex shrink-0 items-center gap-1.5 rounded-md border border-brand-red px-2.5 py-1.5 text-caption font-bold text-brand-red hover:bg-red-50 ${focusRing}`}
-            >
-              <Icon name="plus" size={13} />
-              {countOf(entry) > 0 ? t("plan.home.addAnother", { values: { count: countOf(entry) } }) : t("plan.add")}
-            </button>
+            <PickCounter name={localName(entry, locale)} count={countOf(entry)} onAdd={() => onAdd(entry)} onRemove={() => onRemove(entry)} />
           </li>
         ))}
       </ul>
@@ -752,6 +956,56 @@ const SPECIAL_ICON: Record<string, string> = {
 };
 const specialIcon = (code: string) => SPECIAL_ICON[code] ?? "box";
 
+/** Whole numbers only, at most four digits: what a customer can guess. */
+const digits = (raw: string) => raw.replace(/[^0-9]/g, "").slice(0, 4);
+
+/**
+ * Weight and size of a special item, each in its own labelled field, side by
+ * side in one row and drawn like every other field of the planner, so the
+ * office reads "80 kg, 180 × 60 × 150 cm" instead of guessing at "5-3-7".
+ * All optional: a customer who does not know leaves them empty.
+ */
+function SpecialDetails({ special, onChange }: { special: SpecialItem; onChange: (patch: Partial<SpecialItem>) => void }) {
+  const { t } = useI18n();
+  const fields = [
+    { key: "weightKg", label: t("plan.home.specialWeight"), unit: "kg", max: 9999 },
+    { key: "lengthCm", label: t("plan.home.specialLength"), unit: "cm", max: 9999 },
+    { key: "widthCm", label: t("plan.home.specialWidth"), unit: "cm", max: 9999 },
+    { key: "heightCm", label: t("plan.home.specialHeight"), unit: "cm", max: 9999 },
+  ] as const;
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        {fields.map((field) => (
+          <Field key={field.key} id={`${special.id}-${field.key}`} label={field.label}>
+            <UnitInput
+              id={`${special.id}-${field.key}`}
+              value={special[field.key] ?? ""}
+              onChange={(value) => onChange({ [field.key]: digits(value) })}
+              unit={field.unit}
+              max={field.max}
+            />
+          </Field>
+        ))}
+      </div>
+      <Field id={`${special.id}-notes`} label={t("plan.home.specialNoteLabel")} optionalLabel={t("plan.optional")}>
+        <input
+          id={`${special.id}-notes`}
+          placeholder={t("plan.home.specialNotesPlaceholder")}
+          className={inputClass}
+          maxLength={200}
+          value={special.notes}
+          onChange={(event) => onChange({ notes: event.target.value })}
+        />
+      </Field>
+      <p className="flex items-center gap-1.5 text-caption text-text-default">
+        <Icon name="info" size={13} />
+        {t("plan.home.specialUnknown")}
+      </p>
+    </div>
+  );
+}
+
 /**
  * Pianos, safes and the like.
  *
@@ -760,13 +1014,16 @@ const specialIcon = (code: string) => SPECIAL_ICON[code] ?? "box";
  * handling. That is what the prototype's own help text promises too.
  */
 function SpecialItems() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const { plan, dispatch, errors, fieldRequired } = usePlanner();
   const [kind, setKind] = useState<SpecialKind | "">("");
   const specialCatalog = useSpecialCatalog();
   const offered = specialCatalog.data ?? [];
-  /** The name the office gave it; the shipped six keep their translation. */
-  const specialName = (code: string) => offered.find((entry) => entry.code === code)?.name ?? t(`plan.special.${code}`);
+  /** The name the office gave it, in the customer's language when translated. */
+  const specialName = (code: string) => {
+    const entry = offered.find((item) => item.code === code);
+    return entry ? localName(entry, locale) : t(`plan.special.${code}`);
+  };
 
   const specials = plan.moving.specials;
   const total = specials.reduce((sum, item) => sum + item.count, 0);
@@ -794,56 +1051,50 @@ function SpecialItems() {
       {specials.length > 0 ? (
         <ul className="flex flex-col gap-2.5">
           {specials.map((special) => (
-            <li key={special.id} className="flex flex-wrap items-center gap-3 rounded-lg border border-border-default p-3">
-              <div className="flex min-w-[12rem] flex-1 items-start gap-3">
-                <span className="mt-0.5 text-brand-red">
+            <li key={special.id} className="flex flex-col gap-4 rounded-lg border border-border-default p-4">
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="text-brand-red">
                   <Icon name={specialIcon(special.kind)} size={18} />
                 </span>
-                <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-                  <span className="text-body-sm font-bold text-text-heading">{specialName(special.kind)}</span>
-                  <input
-                    aria-label={t("plan.home.specialNotes", { values: { name: specialName(special.kind) } })}
-                    placeholder={t("plan.home.specialNotesPlaceholder")}
-                    className={`${inputClass} py-1.5 text-caption`}
-                    maxLength={200}
-                    value={special.notes}
-                    onChange={(event) =>
-                      dispatch({
-                        type: "moving",
-                        patch: (moving) => ({
-                          specials: moving.specials.map((entry) => (entry.id === special.id ? { ...entry, notes: event.target.value } : entry)),
-                        }),
-                      })
-                    }
-                  />
-                </div>
+                <span className="min-w-0 flex-1 text-body-sm font-bold text-text-heading">{specialName(special.kind)}</span>
+                <Counter
+                  value={special.count}
+                  min={1}
+                  max={20}
+                  label={t("plan.quantityOf", { values: { name: specialName(special.kind) } })}
+                  decreaseLabel={t("plan.decrease", { values: { name: specialName(special.kind) } })}
+                  increaseLabel={t("plan.increase", { values: { name: specialName(special.kind) } })}
+                  onChange={(count) =>
+                    dispatch({
+                      type: "moving",
+                      patch: (moving) => ({
+                        specials: moving.specials.map((entry) => (entry.id === special.id ? { ...entry, count } : entry)),
+                      }),
+                    })
+                  }
+                />
+                <button
+                  type="button"
+                  aria-label={t("plan.removeItem", { values: { name: specialName(special.kind) } })}
+                  className={`grid size-8 place-items-center rounded-md text-text-default hover:bg-red-50 hover:text-brand-red ${focusRing}`}
+                  onClick={() =>
+                    dispatch({ type: "moving", patch: (moving) => ({ specials: moving.specials.filter((entry) => entry.id !== special.id) }) })
+                  }
+                >
+                  <Icon name="close" size={16} />
+                </button>
               </div>
-              <Counter
-                value={special.count}
-                min={1}
-                max={20}
-                label={t("plan.quantityOf", { values: { name: specialName(special.kind) } })}
-                decreaseLabel={t("plan.decrease", { values: { name: specialName(special.kind) } })}
-                increaseLabel={t("plan.increase", { values: { name: specialName(special.kind) } })}
-                onChange={(count) =>
+              <SpecialDetails
+                special={special}
+                onChange={(patch) =>
                   dispatch({
                     type: "moving",
                     patch: (moving) => ({
-                      specials: moving.specials.map((entry) => (entry.id === special.id ? { ...entry, count } : entry)),
+                      specials: moving.specials.map((entry) => (entry.id === special.id ? { ...entry, ...patch } : entry)),
                     }),
                   })
                 }
               />
-              <button
-                type="button"
-                aria-label={t("plan.removeItem", { values: { name: specialName(special.kind) } })}
-                className={`grid size-8 place-items-center ms-auto rounded-md text-text-default hover:bg-red-50 hover:text-brand-red ${focusRing}`}
-                onClick={() =>
-                  dispatch({ type: "moving", patch: (moving) => ({ specials: moving.specials.filter((entry) => entry.id !== special.id) }) })
-                }
-              >
-                <Icon name="close" size={16} />
-              </button>
             </li>
           ))}
         </ul>
@@ -860,7 +1111,7 @@ function SpecialItems() {
             </option>
             {offered.map((entry) => (
               <option key={entry.code} value={entry.code}>
-                {entry.name}
+                {localName(entry, locale)}
               </option>
             ))}
           </select>
@@ -902,6 +1153,7 @@ function AreaHome() {
   const { t, locale } = useI18n();
   const { plan, dispatch, errors } = usePlanner();
   const catalog = useFurnitureCatalog();
+  const itemName = useItemName();
   const [pick, setPick] = useState("");
 
   const m = plan.moving;
@@ -938,14 +1190,14 @@ function AreaHome() {
           <div className="flex flex-col gap-3">
             {m.areaAssemblyItems.map((item) => (
               <div key={item.id} className="flex flex-wrap items-center gap-3 rounded-lg border border-border-default p-3">
-                <span className="min-w-[10rem] flex-1 text-body-sm font-bold text-text-heading">{item.name}</span>
+                <span className="min-w-[10rem] flex-1 text-body-sm font-bold text-text-heading">{itemName(item)}</span>
                 <Counter
                   value={item.count}
                   min={1}
                   max={50}
-                  label={t("plan.quantityOf", { values: { name: item.name } })}
-                  decreaseLabel={t("plan.decrease", { values: { name: item.name } })}
-                  increaseLabel={t("plan.increase", { values: { name: item.name } })}
+                  label={t("plan.quantityOf", { values: { name: itemName(item) } })}
+                  decreaseLabel={t("plan.decrease", { values: { name: itemName(item) } })}
+                  increaseLabel={t("plan.increase", { values: { name: itemName(item) } })}
                   onChange={(count) =>
                     dispatch({
                       type: "moving",
@@ -982,7 +1234,7 @@ function AreaHome() {
                 </select>
                 <button
                   type="button"
-                  aria-label={t("plan.removeItem", { values: { name: item.name } })}
+                  aria-label={t("plan.removeItem", { values: { name: itemName(item) } })}
                   className={`grid size-8 place-items-center ms-auto rounded-md text-text-default hover:bg-red-50 hover:text-brand-red ${focusRing}`}
                   onClick={() =>
                     dispatch({
@@ -1007,7 +1259,7 @@ function AreaHome() {
                   </option>
                   {assemblable.map((entry) => (
                     <option key={entry.id} value={entry.id}>
-                      {entry.name}
+                      {localName(entry, locale)}
                     </option>
                   ))}
                 </select>

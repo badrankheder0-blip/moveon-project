@@ -15,6 +15,8 @@ import { Checkbox, ErrorText, Field, Icon, Note, describedBy, focusRing, inputCl
 import { splitName } from "@/lib/name";
 import { discountErrorText, isDiscountRefusal } from "@/lib/booking/discount-errors";
 import { lineParams } from "@/lib/booking/line-params";
+import { usePlanPdf } from "@/lib/booking/plan-pdf";
+import { localName, useSpecialCatalog } from "@/lib/booking/lookups";
 
 type Quotes = ReturnType<typeof usePlanQuotes>;
 
@@ -29,9 +31,17 @@ type Quotes = ReturnType<typeof usePlanQuotes>;
 export function ReviewStep({ quotes, priced }: { quotes: Quotes; priced: PricedJob[] }) {
   const { t, locale, formatDate, formatCurrency } = useI18n();
   const { plan, go, catalog, fieldShown } = usePlanner();
-  const blocks = overview(plan, t, formatDate, locale, catalog);
+  const specials = useSpecialCatalog();
+  const specialName = (code: string) => {
+    const entry = specials.data?.find((item) => item.code === code);
+    return entry ? localName(entry, locale) : undefined;
+  };
+  const blocks = overview(plan, t, formatDate, locale, catalog, specialName);
   const pending = pendingScope(plan);
   const requestOnly = isRequestOnly(plan);
+  // The code rides on the first priced job; its line says what it took off.
+  const discount = discountOf(quotes, priced[0]?.id);
+  const firstName = blocks.find((block) => block.id === priced[0]?.id)?.title ?? "";
 
   return (
     <div className="flex flex-col gap-5">
@@ -72,15 +82,31 @@ export function ReviewStep({ quotes, priced }: { quotes: Quotes; priced: PricedJ
 
         {priced.length > 0 ? (
           <>
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border-subtle py-5">
-              <span className="text-body font-bold text-text-heading">
-                {pending.length > 0 ? t("plan.review.pricedSubtotal") : t("plan.review.total")}
-              </span>
-              <span className="font-display text-h3 font-extrabold text-text-heading tabular-nums">
-                {quotes.ready ? formatCurrency(quotes.total) : quotes.loading ? t("plan.review.pricing") : "—"}
-              </span>
+            <div className="flex flex-col gap-2 border-t border-border-subtle py-5">
+              {quotes.ready && discount ? (
+                <>
+                  <div className="flex flex-wrap items-center justify-between gap-3 text-body-sm text-text-default">
+                    <span>{t("plan.review.beforeDiscount")}</span>
+                    <span className="tabular-nums line-through">{formatCurrency(quotes.total + discount.amount)}</span>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-3 text-body-sm font-semibold text-success-text">
+                    <span>{discountLabel(discount, firstName, t)}</span>
+                    <bdi dir="ltr" className="tabular-nums">−{formatCurrency(discount.amount)}</bdi>
+                  </div>
+                </>
+              ) : null}
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <span className="text-body font-bold text-text-heading">
+                  {pending.length > 0 ? t("plan.review.pricedSubtotal") : t("plan.review.total")}
+                </span>
+                <span className="font-display text-h3 font-extrabold text-text-heading tabular-nums">
+                  {quotes.ready ? formatCurrency(quotes.total) : quotes.loading ? t("plan.review.pricing") : "—"}
+                </span>
+              </div>
             </div>
-            {fieldShown("review.discount") ? <DiscountField quotes={quotes} firstJob={priced[0]?.id} /> : null}
+            {fieldShown("review.discount") ? (
+              <DiscountField quotes={quotes} firstJob={priced[0]?.id} firstName={firstName} />
+            ) : null}
           </>
         ) : null}
 
@@ -97,12 +123,7 @@ export function ReviewStep({ quotes, priced }: { quotes: Quotes; priced: PricedJ
         <Note tone="warm">{t("plan.review.nothingPriced")}</Note>
       ) : null}
 
-      <p className="flex flex-wrap gap-3">
-        <button type="button" className={secondaryButton} onClick={() => window.print()}>
-          <Icon name="doc" size={16} />
-          {t("plan.review.print")}
-        </button>
-      </p>
+      <PlanDocument blocks={blocks} priced={priced} quotes={quotes} pending={pending} discount={discount} firstName={firstName} />
 
       <span className="sr-only" aria-live="polite">
         {quotes.loading ? t("plan.review.pricing") : ""}
@@ -179,14 +200,6 @@ function ServiceBlock({
               </button>
               <TravelSummary quote={state.quote} />
               {open ? <Breakdown quote={state.quote} /> : null}
-              {state.quote.requiresReview ? (
-                <div className="flex flex-col gap-1 rounded-md border border-warning bg-warning-soft px-3 py-2.5 text-caption text-warning-text">
-                  <p className="font-bold">{t("plan.review.estimateNote")}</p>
-                  {state.quote.reviewReasons.map((reason) => (
-                    <p key={reason}>{t(`calc.review.${reason}`)}</p>
-                  ))}
-                </div>
-              ) : null}
             </>
           ) : state?.status === "error" ? (
             <div className="flex flex-col gap-1.5">
@@ -316,11 +329,90 @@ function Breakdown({ quote }: { quote: QuoteResult }) {
 }
 
 /**
+ * The plan as a document: "Download PDF" saves the offer, "Print" prints it.
+ * Both are the server's PDF on the letterhead, never the web page itself.
+ */
+function PlanDocument({
+  blocks,
+  priced,
+  quotes,
+  pending,
+  discount,
+  firstName,
+}: {
+  blocks: OverviewBlock[];
+  priced: PricedJob[];
+  quotes: Quotes;
+  pending: ReturnType<typeof pendingScope>;
+  discount: AppliedDiscount | null;
+  firstName: string;
+}) {
+  const { t, locale } = useI18n();
+  const { plan } = usePlanner();
+  const { user } = useApi();
+  const pdf = usePlanPdf();
+
+  const request = () => {
+    const name = [plan.contact.firstName, plan.contact.lastName].join(" ").trim() || user?.fullName || "";
+    const email = plan.contact.email.trim() || user?.email || "";
+    return {
+      locale,
+      ...(name || email ? { customer: { ...(name ? { name } : {}), ...(email ? { email } : {}) } } : {}),
+      text: {
+        title: t("plan.pdf.title"),
+        intro: t("plan.pdf.intro"),
+        number: t("plan.pdf.number"),
+        date: t("plan.pdf.date"),
+        customer: t("plan.pdf.customer"),
+        price: t("plan.pdf.price"),
+        total: t("plan.pdf.total"),
+        beforeDiscount: t("plan.review.beforeDiscount"),
+        discount: discount ? discountLabel(discount, firstName, t) : "",
+        vatNote: t("plan.pdf.vatNote"),
+        pendingNote: t("plan.pdf.pendingNote"),
+        closing: t("plan.pdf.closing"),
+        servicesTitle: t("plan.pdf.servicesTitle"),
+      },
+      blocks: blocks.map((block) => {
+        const job = priced.find((entry) => entry.id === block.id);
+        const state = job ? quotes.stateOf(job.id) : undefined;
+        const pendingText = pendingFor(block, pending, t);
+        return {
+          title: block.title,
+          rows: block.rows.map((row) => [row.label, row.value] as [string, string]),
+          ...(state?.status === "ready" ? { quoteId: state.quote.id } : {}),
+          ...(pendingText.length ? { pending: pendingText } : {}),
+        };
+      }),
+    };
+  };
+  const fileName = `m.on-${t("plan.pdf.fileName")}-${new Date().toISOString().slice(0, 10)}.pdf`;
+  // A priced service is printed with its price: wait until the prices are in.
+  const waiting = priced.length > 0 && !quotes.ready;
+
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="flex flex-wrap gap-3">
+        <button type="button" className={secondaryButton} disabled={waiting || pdf.busy !== ""} onClick={() => void pdf.save(request(), fileName)}>
+          <Icon name="down" size={16} />
+          {pdf.busy === "save" ? t("plan.pdf.preparing") : t("plan.pdf.download")}
+        </button>
+        <button type="button" className={secondaryButton} disabled={waiting || pdf.busy !== ""} onClick={() => void pdf.print(request(), fileName)}>
+          <Icon name="doc" size={16} />
+          {pdf.busy === "print" ? t("plan.pdf.preparing") : t("plan.pdf.print")}
+        </button>
+      </p>
+      {pdf.failed ? <ErrorText>{t("plan.pdf.failed")}</ErrorText> : null}
+    </div>
+  );
+}
+
+/**
  * The code is applied by the server, on the first priced job: a code is
  * redeemed once per order, so spreading it across several would spend it
  * several times.
  */
-function DiscountField({ quotes, firstJob }: { quotes: Quotes; firstJob: string | undefined }) {
+function DiscountField({ quotes, firstJob, firstName }: { quotes: Quotes; firstJob: string | undefined; firstName: string }) {
   const { t, formatCurrency } = useI18n();
   const { plan, dispatch, fieldLabel } = usePlanner();
   const [draft, setDraft] = useState(plan.discountCode);
@@ -336,14 +428,17 @@ function DiscountField({ quotes, firstJob }: { quotes: Quotes; firstJob: string 
   }, [state, plan.discountCode, dispatch, t, formatCurrency]);
 
   const code = draft.trim();
-  const applied =
-    Boolean(plan.discountCode) &&
-    plan.discountCode === code &&
-    state?.status === "ready" &&
-    state.quote.breakdown.lines.some((line) => line.key === "line.discount_code");
+  const discount = discountOf(quotes, firstJob);
+  const applied = Boolean(plan.discountCode) && plan.discountCode === code && discount !== null;
   const apply = () => {
     setRefused(null);
     dispatch({ type: "patch", patch: { discountCode: code } });
+  };
+  // Taking the code off takes the discount off: the price is asked again without it.
+  const remove = () => {
+    setRefused(null);
+    setDraft("");
+    dispatch({ type: "patch", patch: { discountCode: "" } });
   };
 
   return (
@@ -360,23 +455,69 @@ function DiscountField({ quotes, firstJob }: { quotes: Quotes; firstJob: string 
             maxLength={40}
             placeholder={t("plan.review.discountPlaceholder")}
             aria-invalid={refused?.code === code || undefined}
-            aria-describedby={refused?.code === code ? "discount-refused" : undefined}
-            onChange={(event) => setDraft(event.target.value.toUpperCase())}
+            aria-describedby={refused?.code === code ? "discount-refused" : applied ? "discount-applied" : undefined}
+            onChange={(event) => {
+              const next = event.target.value.toUpperCase();
+              setDraft(next);
+              // An emptied field means no code: the price goes back at once.
+              if (!next.trim() && plan.discountCode) dispatch({ type: "patch", patch: { discountCode: "" } });
+            }}
             onKeyDown={(event) => {
-              if (event.key === "Enter") apply();
+              if (event.key === "Enter" && code && !applied) apply();
             }}
           />
-          <button type="button" className={secondaryButton} disabled={!code} onClick={apply}>
-            {applied ? t("plan.review.discountApplied") : t("plan.review.discountApply")}
-          </button>
+          {applied ? (
+            <button type="button" className={secondaryButton} onClick={remove}>
+              {t("plan.review.discountRemove")}
+            </button>
+          ) : (
+            <button type="button" className={secondaryButton} disabled={!code || (plan.discountCode === code && state?.status === "loading")} onClick={apply}>
+              {t("plan.review.discountApply")}
+            </button>
+          )}
         </div>
       </div>
+      {applied && discount ? (
+        <p id="discount-applied" role="status" className="flex items-center gap-2 rounded-md bg-success-soft px-3 py-2 text-body-sm font-semibold text-success-text">
+          <Icon name="check" size={15} />
+          <span className="flex-1">{discountLabel(discount, firstName, t)}</span>
+          <bdi dir="ltr" className="tabular-nums">−{formatCurrency(discount.amount)}</bdi>
+        </p>
+      ) : null}
       {refused && refused.code === code ? (
         <ErrorText id="discount-refused">{refused.text}</ErrorText>
       ) : null}
-      <p className="text-caption text-text-muted">{t("plan.review.discountNote")}</p>
+      <p className="text-caption text-text-muted">{t("plan.review.discountNote", { values: { service: firstName } })}</p>
     </div>
   );
+}
+
+interface AppliedDiscount {
+  code: string;
+  /** What the code took off, as a positive amount. */
+  amount: number;
+  percent: number | null;
+}
+
+/** The discount line on the job that carries the code, if the server applied one. */
+function discountOf(quotes: Quotes, jobId: string | undefined): AppliedDiscount | null {
+  const state = jobId ? quotes.stateOf(jobId) : undefined;
+  if (state?.status !== "ready") return null;
+  const line = state.quote.breakdown.lines.find((entry) => entry.key === "line.discount_code");
+  if (!line) return null;
+  const percent = Number(line.params?.percent);
+  return {
+    code: String(line.params?.code ?? ""),
+    amount: Math.abs(Number.parseFloat(line.amount)),
+    percent: Number.isFinite(percent) && percent > 0 ? percent : null,
+  };
+}
+
+/** "WILLKOMMEN10: 10 % off the move" — or without the share for a fixed amount. */
+function discountLabel(discount: AppliedDiscount, service: string, t: (key: string, options?: { values?: Record<string, string | number> }) => string) {
+  return discount.percent !== null
+    ? t("plan.review.discountPercent", { values: { code: discount.code, percent: discount.percent, service } })
+    : t("plan.review.discountFixed", { values: { code: discount.code, service } });
 }
 
 /** Who the team calls about a site-visit request. */

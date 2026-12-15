@@ -46,12 +46,17 @@ export function ScheduleStep() {
     (task.service === "cleaning" && jobsFor(plan, "cleaning").some((job) => job.id === task.id && cleaningPriceable(job.details)));
 
   const where = (task: ScheduleTask) => plan.addresses[task.addressKey]?.text ?? "—";
+  // Two cleanings or clearances (old and new home) are told apart by the home.
+  const home = (task: ScheduleTask) =>
+    (task.service === "cleaning" || task.service === "disposal") && (task.addressKey === "from" || task.addressKey === "to")
+      ? ` · ${t(task.addressKey === "from" ? "plan.cleaning.oldHome" : "plan.cleaning.newHome")}`
+      : "";
   const taskName = (task: ScheduleTask) =>
     task.service === "custom"
       ? customName(task.customKey ?? "")
       : task.service === "renovation"
         ? t("plan.schedule.renovationVisit")
-        : serviceName(task.service);
+        : `${serviceName(task.service)}${home(task)}`;
   const taskIcon = (task: ScheduleTask) => (task.service === "custom" ? customIcon(customService(task.customKey ?? "")) : SERVICE_ICON[task.service]);
 
   const set = (patch: { date?: string; window?: number | null }) =>

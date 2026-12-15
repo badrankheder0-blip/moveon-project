@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 
 import { ApiError, useApi } from "@/lib/api";
@@ -9,6 +10,7 @@ import { useMyBookingRequests, useMyOrders, type MyBookingRequest } from "@/app/
 import { Icon } from "@/app/components/account/Icon";
 import { IC, day, money, requestTab, serviceOf, statusPill, tabOf, type Tab } from "@/app/components/account/model";
 import { useI18n } from "@/lib/i18n/provider";
+import { findService, textAny, type BookingCatalog } from "@/lib/booking/catalog";
 
 const REQUEST_LABEL = {
   request: "stNew",
@@ -28,6 +30,17 @@ export default function MyBookingsPage() {
   const tx = useAccountText();
   const orders = useMyOrders();
   const requests = useMyBookingRequests();
+  const { sdk: api } = useApi();
+  // The office's own services (Möbelmontage …) are named from the catalogue.
+  const services = useQuery({
+    queryKey: ["booking", "services"],
+    queryFn: () => api.http.get<{ services: BookingCatalog }>("/api/services"),
+    staleTime: 60_000,
+  });
+  const serviceName = (key: string) =>
+    ["moving", "renovation", "cleaning", "disposal"].includes(key)
+      ? tx(serviceOf(key).name)
+      : textAny(findService(services.data?.services ?? null, key)?.name, locale);
   const [tab, setTab] = useState<Tab>("up");
 
   const all = useMemo(() => [
@@ -131,7 +144,7 @@ export default function MyBookingsPage() {
                 <span className="ac-row-t">
                   <b>
                     {tx("bookingRequest")}
-                    {request.service && ["moving", "renovation", "cleaning", "disposal"].includes(request.service) ? ` · ${tx(serviceOf(request.service).name)}` : ""}
+                    {request.service && serviceName(request.service) ? ` · ${serviceName(request.service)}` : ""}
                     {request.company ? ` · ${request.company}` : ""}
                   </b>
                   <small>

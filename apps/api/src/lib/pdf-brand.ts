@@ -28,7 +28,31 @@ export function registerPdfBrandFonts(doc: PDFKit.PDFDocument): void {
   doc.registerFont("Heading", fileURLToPath(new URL("Outfit-Bold.ttf", fontPath)));
   doc.registerFont("Arabic", fileURLToPath(new URL("IBM-Plex-Sans-Arabic-Regular.ttf", fontPath)));
   doc.registerFont("ArabicBold", fileURLToPath(new URL("IBM-Plex-Sans-Arabic-Bold.ttf", fontPath)));
+  arabicLinesRightToLeft(doc);
 }
+
+/**
+ * fontkit takes a line's script from its first letter, so an Arabic line
+ * that starts with a Latin word ("A: الطابق 2") was laid out left to right
+ * and came out backwards. Any line with Arabic in it is laid out as Arabic,
+ * right to left — what pdfVisualText prepares it for.
+ */
+function arabicLinesRightToLeft(doc: PDFKit.PDFDocument): void {
+  doc.font("Arabic");
+  const font = (doc as unknown as { _font?: { font?: object } })._font?.font;
+  const proto = font ? (Object.getPrototypeOf(font) as { layout?: (...args: unknown[]) => unknown; __arabicRtl?: boolean }) : null;
+  doc.font("R");
+  if (!proto?.layout || proto.__arabicRtl) return;
+  const layout = proto.layout;
+  proto.layout = function (this: unknown, string: unknown, features: unknown, script: unknown, ...rest: unknown[]) {
+    const arabic = script == null && typeof string === "string" && ARABIC_TEXT.test(string);
+    return layout.call(this, string, features, arabic ? "arab" : script, ...rest);
+  };
+  proto.__arabicRtl = true;
+}
+
+/** Bidi marks the fonts have no glyph for; the layout sets the direction itself. */
+export const pdfPlainText = (text: string) => text.replace(/[\u200e\u200f\u061c\u202a-\u202e\u2066-\u2069]/g, "");
 
 export const pdfTextFont = (text: string, bold = false) =>
   ARABIC_TEXT.test(text) ? (bold ? "ArabicBold" : "Arabic") : (bold ? "B" : "R");

@@ -124,6 +124,10 @@ export function AdminShell({
 
   const counts = useAdminCounts(isStaff).data;
   const drafts = useDraftSummary(isStaff).data;
+  // The publish bar belongs to the pages whose changes it publishes (website,
+  // prices, areas, services …); on an order or a quote it read as "this quote
+  // is not saved". The sidebar's site status still shows the drafts everywhere.
+  const onSettingsPage = /\/admin\/(einstellungen|rabatte|bewertungen|buchungsseite|gebiete|preise|leistungen|inhalte|kundennachrichten|faq|bilder|website)(\/|$)/.test(pathname ?? "");
   const publishing = usePublishing();
   const rtl = LOCALE_META[locale].dir === "rtl";
   const href = (path: string) => `/${locale}${path}`;
@@ -462,7 +466,7 @@ export function AdminShell({
             <main className="a-main">
               <div className={wide ? "a-main-in is-wide" : "a-main-in"}>
                 {children}
-                {drafts?.count ? (
+                {drafts?.count && onSettingsPage ? (
                   <div className="a-publish" role="region" aria-label={tx("unsaved")}>
                     <span>
                       <i />
@@ -484,7 +488,18 @@ export function AdminShell({
                         onClick={() =>
                           publishing.publish.mutate(undefined, {
                             onSuccess: () => showToast(tx("published")),
-                            onError: () => showToast(tx("publishFailed")),
+                            // Say which change blocks the rest: it may sit on another page.
+                            onError: (caught) => {
+                              const reason = caught instanceof Error ? caught.message : "";
+                              const service = reason.match(/^Service "([^"]+)" cannot be published: A service needs a name/)?.[1];
+                              showToast(
+                                service
+                                  ? tx("publishFailedService", { key: service })
+                                  : reason
+                                    ? tx("publishFailedReason", { reason })
+                                    : tx("publishFailed"),
+                              );
+                            },
                           })
                         }
                       >

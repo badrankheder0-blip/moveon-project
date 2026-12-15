@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 
 import { AdminShell, useToast } from "@/app/components/admin/AdminShell";
 import { ComboSelect } from "@/app/components/admin/ComboSelect";
@@ -9,6 +9,7 @@ import { ExportButton } from "@/app/components/admin/ExportButton";
 import { FilterBar, FilterSelect, SearchField } from "@/app/components/admin/FilterSelect";
 import { defineText, useText } from "@/lib/admin/text";
 import { ApiError, useApi } from "@/lib/api";
+import { useI18n } from "@/lib/i18n/provider";
 
 /**
  * The item catalogue: the furniture a move is measured in and the rooms a
@@ -62,6 +63,22 @@ const TEXT = defineText({
   disposal: { de: "Entsorgung €", en: "Disposal €", ar: "التخلص €", tr: "İmha €" },
   assembly: { de: "Aufbau €", en: "Assembly €", ar: "التركيب €", tr: "Kurulum €" },
   disassembly: { de: "Abbau €", en: "Dismantling €", ar: "الفك €", tr: "Söküm €" },
+  names: { de: "Übersetzungen", en: "Translations", ar: "الترجمات", tr: "Çeviriler" },
+  namesHint: {
+    de: "So heißt das Teil im Planer auf Englisch, Arabisch und Türkisch. Leer: der deutsche Name.",
+    en: "What the planner calls the item in English, Arabic and Turkish. Empty: the German name.",
+    ar: "اسم الغرض في أداة التخطيط بالإنجليزية والعربية والتركية. إذا تُرك فارغاً يظهر الاسم الألماني.",
+    tr: "Planlayıcıda parçanın İngilizce, Arapça ve Türkçe adı. Boşsa Almanca ad görünür.",
+  },
+  rooms: { de: "Räume im Planer", en: "Rooms in the planner", ar: "الغرف في أداة التخطيط", tr: "Planlayıcıdaki odalar" },
+  roomsNone: { de: "nach Kategorie", en: "by category", ar: "حسب الفئة", tr: "kategoriye göre" },
+  roomsCount: { de: "{n} Räume", en: "{n} rooms", ar: "{n} غرف", tr: "{n} oda" },
+  roomsHint: {
+    de: "In diesen Räumen bietet der Planer das Teil fertig zum Auswählen an. Ohne Auswahl erscheint es in den Räumen seiner Kategorie.",
+    en: "The planner offers the item ready to pick in these rooms. With none chosen, it appears in the rooms of its category.",
+    ar: "في هذه الغرف تعرض أداة التخطيط الغرض جاهزاً للاختيار. إذا لم تختر شيئاً يظهر في غرف فئته.",
+    tr: "Planlayıcı bu odalarda parçayı seçime hazır sunar. Seçim yoksa kategorisinin odalarında görünür.",
+  },
   volume: { de: "Volumen m³", en: "Volume m³", ar: "الحجم م³", tr: "Hacim m³" },
   active: { de: "Aktiv", en: "Active", ar: "فعّال", tr: "Etkin" },
   add: { de: "Gegenstand hinzufügen", en: "Add item", ar: "إضافة غرض", tr: "Kalem ekle" },
@@ -118,6 +135,8 @@ interface Item {
   assemblyPrice: string;
   disassemblyPrice: string;
   volumeM3: string | null;
+  rooms?: string[];
+  nameI18n?: Partial<Record<"en" | "ar" | "tr", string>>;
   code: string | null;
   isActive: boolean;
   sortOrder: number;
@@ -399,8 +418,8 @@ export default function CatalogPage() {
             <thead>
               <tr>
                 {(kind === "special"
-                  ? [tx("name"), tx("code"), tx("price"), tx("active"), ""]
-                  : [tx("name"), tx("category"), tx("price"), tx("disposal"), tx("assembly"), tx("disassembly"), ...(kind === "furniture" ? [tx("volume")] : []), tx("active"), ""]
+                  ? [tx("name"), tx("names"), tx("code"), tx("price"), tx("active"), ""]
+                  : [tx("name"), tx("names"), tx("category"), ...(kind === "furniture" ? [tx("rooms")] : []), tx("price"), tx("disposal"), tx("assembly"), tx("disassembly"), ...(kind === "furniture" ? [tx("volume")] : []), tx("active"), ""]
                 ).map(
                   (heading, index) => (
                     <th
@@ -426,7 +445,7 @@ export default function CatalogPage() {
             <tbody>
               {shown.length === 0 ? (
                 <tr>
-                  <td colSpan={9} style={{ padding: "22px 14px", color: "#737870" }}>
+                  <td colSpan={11} style={{ padding: "22px 14px", color: "#737870" }}>
                     {tx("empty")}
                   </td>
                 </tr>
@@ -435,6 +454,13 @@ export default function CatalogPage() {
                 <tr key={item.id} style={{ opacity: item.isActive ? 1 : 0.55 }}>
                   <td style={cell}>
                     <input defaultValue={item.name} maxLength={80} onBlur={(event) => edit(item, "name", event.target.value)} style={{ ...rowInput, fontWeight: 600, minWidth: 150 }} />
+                  </td>
+                  <td style={cell}>
+                    <NamesEditor
+                      value={item.nameI18n ?? {}}
+                      labels={{ title: tx("names"), hint: tx("namesHint") }}
+                      onChange={(nameI18n) => patch.mutate({ id: item.id, body: { nameI18n } })}
+                    />
                   </td>
                   {kind === "special" ? (
                     // Not editable: a quote already taken records this word, and
@@ -447,6 +473,15 @@ export default function CatalogPage() {
                       <ComboSelect compact value={item.category} options={categories} ariaLabel={tx("category")} onChange={(category) => edit(item, "category", category.slice(0, 60))} style={{ minWidth: 130 }} />
                     </td>
                   )}
+                  {kind === "furniture" ? (
+                    <td style={cell}>
+                      <RoomsPicker
+                        value={item.rooms ?? []}
+                        labels={{ title: tx("rooms"), none: tx("roomsNone"), count: (n) => tx("roomsCount", { n }), hint: tx("roomsHint") }}
+                        onChange={(rooms) => patch.mutate({ id: item.id, body: { rooms } })}
+                      />
+                    </td>
+                  ) : null}
                   {(kind === "special" ? (["price"] as const) : (["price", "disposalPrice", "assemblyPrice", "disassemblyPrice"] as const)).map((field) => (
                     <td key={field} style={{ ...cell, textAlign: "end" }}>
                       <input dir="ltr" inputMode="decimal" defaultValue={item[field]} onBlur={(event) => edit(item, field, event.target.value)} style={{ ...rowInput, width: 86, textAlign: "end" }} />
@@ -514,6 +549,151 @@ const ghost: CSSProperties = {
   fontSize: 12,
   whiteSpace: "nowrap",
 };
+
+const NAME_LANGS = [
+  { key: "en", label: "English", dir: "ltr" },
+  { key: "ar", label: "العربية", dir: "rtl" },
+  { key: "tr", label: "Türkçe", dir: "ltr" },
+] as const;
+
+/** The item's name in English, Arabic and Turkish, saved when the box closes. */
+function NamesEditor({
+  value,
+  labels,
+  onChange,
+}: {
+  value: Partial<Record<"en" | "ar" | "tr", string>>;
+  labels: { title: string; hint: string };
+  onChange: (names: Partial<Record<"en" | "ar" | "tr", string>>) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState(value);
+  const box = useRef<HTMLDivElement>(null);
+  const same = (a: typeof value, b: typeof value) => NAME_LANGS.every(({ key }) => (a[key] ?? "").trim() === (b[key] ?? "").trim());
+
+  useEffect(() => setDraft(value), [value]);
+  const close = useCallback(() => {
+    setOpen(false);
+    if (!same(draft, value)) onChange(Object.fromEntries(NAME_LANGS.map(({ key }) => [key, (draft[key] ?? "").trim()])));
+  }, [draft, value, onChange]);
+  useEffect(() => {
+    if (!open) return;
+    const outside = (event: MouseEvent) => {
+      if (box.current && !box.current.contains(event.target as Node)) close();
+    };
+    document.addEventListener("mousedown", outside);
+    return () => document.removeEventListener("mousedown", outside);
+  }, [open, close]);
+
+  const done = NAME_LANGS.filter(({ key }) => value[key]?.trim()).length;
+  return (
+    <div ref={box} style={{ position: "relative" }}>
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-label={labels.title}
+        title={NAME_LANGS.map(({ key }) => `${key.toUpperCase()}: ${value[key] ?? "—"}`).join("\n")}
+        onClick={() => (open ? close() : setOpen(true))}
+        style={{ ...rowInput, display: "flex", alignItems: "center", gap: 6, border: "1px solid #e3e5de", background: "#ffffff", cursor: "pointer", whiteSpace: "nowrap" }}
+      >
+        {NAME_LANGS.map(({ key }) => (
+          <span key={key} style={{ fontSize: 10.5, fontWeight: 700, color: value[key]?.trim() ? "#2f7a4f" : "#b9bcb4" }}>
+            {key.toUpperCase()}
+          </span>
+        ))}
+        <span aria-hidden style={{ fontSize: 10, color: "#737870" }}>{done}/3 ▾</span>
+      </button>
+      {open ? (
+        <div style={{ position: "absolute", zIndex: 30, insetInlineStart: 0, top: "calc(100% + 4px)", width: 280, background: "#ffffff", border: "1px solid #e3e5de", borderRadius: 8, boxShadow: "0 12px 32px #202a2320", padding: 12, display: "flex", flexDirection: "column", gap: 8 }}>
+          <span style={{ fontSize: 11.5, color: "#737870", lineHeight: 1.4 }}>{labels.hint}</span>
+          {NAME_LANGS.map(({ key, label: name, dir }) => (
+            <label key={key} style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: 11, color: "#737870" }}>
+              {name}
+              <input
+                dir={dir}
+                maxLength={160}
+                value={draft[key] ?? ""}
+                onChange={(event) => setDraft({ ...draft, [key]: event.target.value })}
+                onKeyDown={(event) => event.key === "Enter" && close()}
+                style={{ height: 34, padding: "0 10px", border: "1px solid #cfd3cb", borderRadius: 6, fontSize: 13, color: "#252b28" }}
+              />
+            </label>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+const ROOM_KEYS = ["living",  "bedroom",  "kids",  "guest",  "office",  "kitchen",  "dining",  "bathroom",  "wc",  "hallway",  "dressing",  "storage",  "utility",  "cellar",  "attic",  "hobby",  "balcony",  "garden",  "garage",  "other"] as const;
+
+/** Which rooms of the planner offer a piece of furniture ready to pick. */
+function RoomsPicker({
+  value,
+  labels,
+  onChange,
+}: {
+  value: string[];
+  labels: { title: string; none: string; count: (n: number) => string; hint: string };
+  onChange: (rooms: string[]) => void;
+}) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  const [chosen, setChosen] = useState<string[]>(value);
+  const box = useRef<HTMLDivElement>(null);
+
+  useEffect(() => setChosen(value), [value]);
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: MouseEvent) => {
+      if (box.current && !box.current.contains(event.target as Node)) {
+        setOpen(false);
+        if (chosen.join() !== value.join()) onChange(chosen);
+      }
+    };
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, [open, chosen, value, onChange]);
+
+  const name = (room: string) => t(`plan.room.${room}` as never);
+  const summary = value.length === 0 ? labels.none : value.length <= 2 ? value.map(name).join(", ") : labels.count(value.length);
+
+  return (
+    <div ref={box} style={{ position: "relative" }}>
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-label={labels.title}
+        title={value.map(name).join(", ") || labels.none}
+        onClick={() => {
+          if (open && chosen.join() !== value.join()) onChange(chosen);
+          setOpen(!open);
+        }}
+        style={{ ...rowInput, display: "flex", alignItems: "center", gap: 6, minWidth: 130, maxWidth: 190, border: "1px solid #e3e5de", background: "#ffffff", cursor: "pointer", color: value.length ? "#252b28" : "#92958e" }}
+      >
+        <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, textAlign: "start" }}>{summary}</span>
+        <span aria-hidden style={{ fontSize: 10, color: "#737870" }}>▾</span>
+      </button>
+      {open ? (
+        <div style={{ position: "absolute", zIndex: 30, insetInlineStart: 0, top: "calc(100% + 4px)", width: 250, background: "#ffffff", border: "1px solid #e3e5de", borderRadius: 8, boxShadow: "0 12px 32px #202a2320", padding: 10, display: "flex", flexDirection: "column", gap: 8 }}>
+          <span style={{ fontSize: 11.5, color: "#737870", lineHeight: 1.4 }}>{labels.hint}</span>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 4 }}>
+            {ROOM_KEYS.map((room) => (
+              <label key={room} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12.5, color: "#252b28", padding: "3px 2px", cursor: "pointer" }}>
+                <input
+                  type="checkbox"
+                  checked={chosen.includes(room)}
+                  onChange={(event) => setChosen(event.target.checked ? ROOM_KEYS.filter((key) => key === room || chosen.includes(key)) : chosen.filter((key) => key !== room))}
+                />
+                {name(room)}
+              </label>
+            ))}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
 
 function CategoryManager({
   kind,

@@ -105,17 +105,26 @@ export type SpecialKind = string;
  * it only loses the head start.
  */
 export const ROOM_TYPES = [
+  // The rooms of a German home, in the order one walks through them.
   { type: "living", category: "Wohnzimmer", icon: "sofa" },
   { type: "bedroom", category: "Schlafzimmer", icon: "bed" },
+  { type: "kids", category: "Kinderzimmer", icon: "child" },
+  { type: "guest", category: "Schlafzimmer", icon: "bed" },
+  { type: "office", category: "Büro", icon: "desk" },
   { type: "kitchen", category: "Küche", icon: "kitchen" },
   { type: "dining", category: "Küche", icon: "table" },
-  { type: "office", category: "Büro", icon: "desk" },
-  { type: "kids", category: "Schlafzimmer", icon: "child" },
-  { type: "bathroom", category: "Sonstiges", icon: "bath" },
-  { type: "hallway", category: "Sonstiges", icon: "stairs" },
-  { type: "balcony", category: "Sonstiges", icon: "plant" },
-  { type: "cellar", category: "Sonstiges", icon: "box" },
-  { type: "garage", category: "Sonstiges", icon: "garage" },
+  { type: "bathroom", category: "Bad", icon: "bath" },
+  { type: "wc", category: "Bad", icon: "bath" },
+  { type: "hallway", category: "Flur", icon: "stairs" },
+  { type: "dressing", category: "Schlafzimmer", icon: "layers" },
+  { type: "storage", category: "Hauswirtschaft", icon: "box" },
+  { type: "utility", category: "Hauswirtschaft", icon: "washer" },
+  { type: "cellar", category: "Keller & Garage", icon: "box" },
+  { type: "attic", category: "Keller & Garage", icon: "home" },
+  { type: "hobby", category: "Hobby & Sport", icon: "dumbbell" },
+  { type: "balcony", category: "Balkon & Garten", icon: "plant" },
+  { type: "garden", category: "Balkon & Garten", icon: "leaf" },
+  { type: "garage", category: "Keller & Garage", icon: "garage" },
   { type: "other", category: "Sonstiges", icon: "box" },
 ] as const;
 export type RoomType = (typeof ROOM_TYPES)[number]["type"];
@@ -205,6 +214,12 @@ export interface SpecialItem {
   kind: SpecialKind;
   count: number;
   notes: string;
+  /** Rough weight per piece in kg, as the customer guesses it; optional. */
+  weightKg?: string;
+  /** Size per piece in cm; optional, each on its own so nobody has to guess the order. */
+  lengthCm?: string;
+  widthCm?: string;
+  heightCm?: string;
 }
 
 export interface Slot {
@@ -515,12 +530,34 @@ function defaultLocation(plan: Plan, service: LocatedService): string {
 }
 
 /**
- * Where a located service happens: always exactly one address. A plan saved
- * when a service could span several places keeps only its first.
+ * Services that can happen at several addresses at once: a move clean is
+ * often wanted at the old home (handing it back) and the new one (before
+ * moving in). Each address is its own job, date and order.
+ */
+export const MULTI_LOCATION: readonly LocatedService[] = ["cleaning", "disposal"];
+export const multiLocation = (service: LocatedService) => MULTI_LOCATION.includes(service);
+
+/**
+ * Where a located service happens. Renovation and junk removal: exactly one
+ * address. Cleaning: every address chosen, in the order chosen.
  */
 export function locationKeys(plan: Plan, service: LocatedService): string[] {
   const chosen = plan.locations[service];
-  return chosen.length > 0 ? [chosen[0]!] : [defaultLocation(plan, service)];
+  if (chosen.length === 0) return [defaultLocation(plan, service)];
+  return multiLocation(service) ? [...new Set(chosen)] : [chosen[0]!];
+}
+
+/**
+ * Adds or removes one address of a service that can have several. The last
+ * one stays: a chosen service always has somewhere to happen.
+ */
+export function toggleServiceLocation(plan: Plan, service: LocatedService, key: string, on: boolean): Partial<Plan> {
+  const current = locationKeys(plan, service);
+  const next = on ? [...new Set([...current, key])] : current.filter((entry) => entry !== key);
+  if (next.length === 0) return {};
+  const jobs = { ...plan.jobs };
+  if (!on) delete jobs[jobId(service, key)];
+  return { locations: { ...plan.locations, [service]: next }, jobs };
 }
 
 export const jobId = (service: LocatedService, key: string) => `${service}:${key}`;

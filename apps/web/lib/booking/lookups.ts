@@ -87,7 +87,38 @@ export interface CatalogEntry {
   disassemblyPrice: string;
   disposalPrice: string;
   volumeM3: string | null;
+  /** The rooms the planner offers it in, ready to pick (room types). */
+  rooms?: string[];
+  /** The name in English, Arabic and Turkish; German is `name`. */
+  nameI18n?: Partial<Record<string, string>>;
 }
+
+/** A catalogue name in the customer's language; German when it has none. */
+export const localName = (entry: { name: string; nameI18n?: Partial<Record<string, string>> | null }, locale: string) =>
+  (locale !== "de" && entry.nameI18n?.[locale]?.trim()) || entry.name;
+
+/**
+ * The catalogue's own categories, in the customer's language. A category the
+ * office invented keeps the name it was given.
+ */
+const CATEGORY_NAMES: Record<string, Record<"en" | "ar" | "tr", string>> = {
+  Wohnzimmer: { en: "Living room", ar: "غرفة المعيشة", tr: "Oturma odası" },
+  Schlafzimmer: { en: "Bedroom", ar: "غرفة النوم", tr: "Yatak odası" },
+  Kinderzimmer: { en: "Children's room", ar: "غرفة الأطفال", tr: "Çocuk odası" },
+  Küche: { en: "Kitchen", ar: "المطبخ", tr: "Mutfak" },
+  Büro: { en: "Office", ar: "المكتب", tr: "Çalışma odası" },
+  Bad: { en: "Bathroom", ar: "الحمّام", tr: "Banyo" },
+  Flur: { en: "Hallway", ar: "الممر", tr: "Koridor" },
+  Hauswirtschaft: { en: "Household", ar: "أدوات المنزل", tr: "Ev işleri" },
+  "Keller & Garage": { en: "Cellar & garage", ar: "القبو والمرآب", tr: "Bodrum ve garaj" },
+  "Hobby & Sport": { en: "Hobby & sport", ar: "هوايات ورياضة", tr: "Hobi ve spor" },
+  "Balkon & Garten": { en: "Balcony & garden", ar: "الشرفة والحديقة", tr: "Balkon ve bahçe" },
+  Sonstiges: { en: "Other", ar: "أخرى", tr: "Diğer" },
+  "Besondere Gegenstände": { en: "Special items", ar: "أغراض خاصة", tr: "Özel eşyalar" },
+};
+
+export const categoryName = (category: string, locale: string) =>
+  locale === "de" ? category : CATEGORY_NAMES[category]?.[locale as "en" | "ar" | "tr"] ?? category;
 
 export function useFurnitureCatalog() {
   const { sdk } = useApi();
@@ -107,6 +138,7 @@ export interface SpecialEntry {
   code: string;
   name: string;
   price: string;
+  nameI18n?: Partial<Record<string, string>>;
 }
 
 /**

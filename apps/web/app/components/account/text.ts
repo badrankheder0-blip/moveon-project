@@ -73,10 +73,10 @@ export const AC = defineText({
   quoteFailed: { de: "Das hat nicht geklappt: {m}", en: "That did not work: {m}", ar: "لم تنجح العملية: {m}", tr: "Bu işlem başarısız oldu: {m}" },
   requestAccepted: { de: "Angebot angenommen", en: "Quote accepted", ar: "تم قبول العرض", tr: "Teklif kabul edildi" },
   requestDeclined: { de: "Angebot abgelehnt", en: "Quote declined", ar: "تم رفض العرض", tr: "Teklif reddedildi" },
-  requestWithdrawn: { de: "Von dir storniert", en: "Cancelled by you", ar: "ألغيته أنت", tr: "Sizin tarafınızdan iptal edildi" },
+  requestWithdrawn: { de: "Von Ihnen storniert", en: "Cancelled by you", ar: "ألغيته أنت", tr: "Sizin tarafınızdan iptal edildi" },
   requestCancel: { de: "Anfrage stornieren", en: "Cancel request", ar: "إلغاء الطلب", tr: "Talebi iptal et" },
   requestCancelAsk: {
-    de: "Möchtest du die Anfrage {r} wirklich stornieren? Wir informieren das Team, eine geplante Besichtigung entfällt.",
+    de: "Möchten Sie die Anfrage {r} wirklich stornieren? Wir informieren das Team, eine geplante Besichtigung entfällt.",
     en: "Do you really want to cancel request {r}? We will let the team know; any planned site visit is off.",
     ar: "هل تريد فعلاً إلغاء الطلب {r}؟ سنبلغ الفريق، وتُلغى أي معاينة مخطط لها.",
     tr: "{r} talebini gerçekten iptal etmek istiyor musunuz? Ekibi bilgilendiririz; planlanan keşif iptal olur.",

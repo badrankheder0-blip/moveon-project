@@ -143,7 +143,7 @@ export const NAV_TEXT = defineText({
   menu: { de: "Menü", en: "Menu", ar: "القائمة", tr: "Menü" },
   close: { de: "Schließen", en: "Close", ar: "إغلاق", tr: "Kapat" },
   language: { de: "Sprache", en: "Language", ar: "اللغة", tr: "Dil" },
-  unsaved: { de: "Sie haben unveröffentlichte Änderungen", en: "You have unpublished changes", ar: "لديك تغييرات غير منشورة", tr: "Yayınlanmamış değişiklikleriniz var" },
+  unsaved: { de: "Unveröffentlichte Änderungen an Website & Einstellungen", en: "Unpublished changes to the website & settings", ar: "تغييرات غير منشورة على الموقع والإعدادات", tr: "Web sitesi ve ayarlarda yayınlanmamış değişiklikler" },
   discard: { de: "Verwerfen", en: "Discard", ar: "تجاهل", tr: "Vazgeç" },
   publish: { de: "Speichern & veröffentlichen", en: "Save & publish", ar: "حفظ ونشر", tr: "Kaydet ve yayınla" },
   published: {
@@ -158,6 +158,18 @@ export const NAV_TEXT = defineText({
     en: "Publishing failed. Fix the values marked in red first.",
     ar: "تعذّر النشر. صحّح القيم المعلّمة بالأحمر أولاً.",
     tr: "Yayınlanamadı. Önce kırmızıyla işaretli değerleri düzeltin.",
+  },
+  publishFailedService: {
+    de: "Veröffentlichen fehlgeschlagen: Die Leistung „{key}“ hat noch keinen Namen. Geben Sie ihr unter „Leistungen“ einen Namen oder verwerfen Sie sie.",
+    en: "Publishing failed: the service “{key}” has no name yet. Name it under “Services” or discard it.",
+    ar: "تعذّر النشر: الخدمة „{key}“ ما إلها اسم. اعطيها اسم من صفحة „الخدمات“ أو احذفها.",
+    tr: "Yayınlanamadı: „{key}“ hizmetinin henüz adı yok. „Hizmetler“ altında adlandırın veya silin.",
+  },
+  publishFailedReason: {
+    de: "Veröffentlichen fehlgeschlagen: {reason}",
+    en: "Publishing failed: {reason}",
+    ar: "تعذّر النشر: {reason}",
+    tr: "Yayınlanamadı: {reason}",
   },
   lastPublished: { de: "Zuletzt veröffentlicht · {date}", en: "Last published · {date}", ar: "آخر نشر · {date}", tr: "Son yayın · {date}" },
   notPublished: { de: "Noch nicht veröffentlicht", en: "Not published yet", ar: "لم يُنشر بعد", tr: "Henüz yayınlanmadı" },

@@ -10,6 +10,7 @@ import { validate, validatedParams } from "../../middleware/validate.js";
 import { estimateDistanceKm } from "../geocoding/geocoding.service.js";
 import * as quotesService from "./quotes.service.js";
 import { createQuoteSchema } from "./quotes.schema.js";
+import { planPdfSchema, renderPlanPdf, type PlanPdfInput } from "./plan-pdf.js";
 
 export const quotesRouter: Router = Router();
 
@@ -43,6 +44,25 @@ quotesRouter.post(
     });
 
     res.status(201).json(quote);
+  }),
+);
+
+/**
+ * The planner's plan as a PDF offer, to save or print. Open to visitors like
+ * the quotes it prints; the prices come from the stored quotes, never from
+ * the request.
+ */
+quotesRouter.post(
+  "/plan-pdf",
+  optionalAuth,
+  quoteRateLimit,
+  validate({ body: planPdfSchema }),
+  asyncHandler(async (req, res) => {
+    const pdf = await renderPlanPdf(req.body as PlanPdfInput, req.user?.id);
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Disposition", 'attachment; filename="plan.pdf"');
+    res.setHeader("Cache-Control", "no-store");
+    res.send(pdf);
   }),
 );
 

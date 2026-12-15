@@ -10,7 +10,7 @@ import { hasPermission, requirePermission } from "../../middleware/require-permi
 import { validate, validatedParams, validatedQuery } from "../../middleware/validate.js";
 import { diffFields, recordAudit } from "../audit/audit.service.js";
 
-const { catalogItems } = schema;
+const { catalogItems, CATALOG_ROOMS } = schema;
 export const catalogRouter: Router = Router();
 
 const listQuery = z.object({
@@ -56,6 +56,8 @@ catalogRouter.get(
         kind: catalogItems.kind,
         category: catalogItems.category,
         name: catalogItems.name,
+        // The name in English, Arabic and Turkish; German is `name`.
+        nameI18n: catalogItems.nameI18n,
         price: catalogItems.price,
         disposalPrice: catalogItems.disposalPrice,
         assemblyPrice: catalogItems.assemblyPrice,
@@ -63,6 +65,8 @@ catalogRouter.get(
         // Not a price: the planner sums it into the cargo volume it shows and
         // the crew it suggests. The quote itself still comes from the server.
         volumeM3: catalogItems.volumeM3,
+        // The rooms the planner offers a piece of furniture in, ready to pick.
+        rooms: catalogItems.rooms,
         code: catalogItems.code,
         isActive: catalogItems.isActive,
       })
@@ -86,11 +90,19 @@ const itemBody = z.object({
   kind: z.enum(["furniture", "cleaning", "special"]),
   category: z.string().trim().min(1).max(80),
   name: z.string().trim().min(1).max(160),
+  /** The name in the other languages; an empty one falls back to German. */
+  nameI18n: z
+    .object({ en: z.string().trim().max(160), ar: z.string().trim().max(160), tr: z.string().trim().max(160) })
+    .partial()
+    .transform((names) => Object.fromEntries(Object.entries(names).filter(([, value]) => value)) as Partial<Record<"en" | "ar" | "tr", string>>)
+    .optional(),
   price: money.default("0"),
   disposalPrice: money.default("0"),
   assemblyPrice: money.default("0"),
   disassemblyPrice: money.default("0"),
   volumeM3: z.string().regex(/^\d+(\.\d{1,2})?$/).optional(),
+  /** Furniture: the rooms the planner offers it in (no duplicates). */
+  rooms: z.array(z.enum(CATALOG_ROOMS)).max(CATALOG_ROOMS.length).transform((rooms) => [...new Set(rooms)]).optional(),
   isActive: z.boolean().default(true),
   sortOrder: z.number().int().min(0).default(0),
 

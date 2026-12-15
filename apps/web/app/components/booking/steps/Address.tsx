@@ -11,6 +11,8 @@ import {
   customLocation,
   isBusiness,
   locationKeys,
+  multiLocation,
+  toggleServiceLocation,
   movingSelected,
   ownAddressServices,
   setServiceLocation,
@@ -559,11 +561,17 @@ export function ServiceLocationChoice({ service }: { service: LocatedService }) 
   const [adding, setAdding] = useState(false);
   const [picking, setPicking] = useState(false);
 
-  const [chosen] = locationKeys(plan, service);
+  const chosenKeys = locationKeys(plan, service);
+  const [chosen] = chosenKeys;
+  // Cleaning can be at several addresses (old and new home); the others at one.
+  const many = multiLocation(service);
   const options = Object.entries(plan.addresses).filter(([, address]) => validAddress(address));
   const error = errors[`locations.${service}`];
 
   const choose = (key: string) => dispatch({ type: "patch", patch: (current) => setServiceLocation(current, service, key) });
+  const toggle = (key: string, on: boolean) => dispatch({ type: "patch", patch: (current) => toggleServiceLocation(current, service, key, on) });
+  /** A new address joins the list for a service with several, replaces it otherwise. */
+  const place = (current: Plan, key: string) => (many ? toggleServiceLocation(current, service, key, true) : setServiceLocation(current, service, key));
 
   /** A new place for this service; one place is one record. */
   const addLocation = (address: PlanAddress) =>
@@ -572,7 +580,7 @@ export function ServiceLocationChoice({ service }: { service: LocatedService }) 
       patch: (current) => {
         const key = keyFor(current, address) ?? uid("loc");
         const stored = saveAddress(current, key, address);
-        return { ...stored, ...setServiceLocation({ ...current, ...stored }, service, key) };
+        return { ...stored, ...place({ ...current, ...stored }, key) };
       },
     });
 
@@ -583,15 +591,31 @@ export function ServiceLocationChoice({ service }: { service: LocatedService }) 
           <legend className="sr-only">{t("plan.address.chooseFor", { values: { service: serviceName(service) } })}</legend>
           {options.map(([key, address]) => (
             <label key={key} className="flex cursor-pointer items-center gap-2.5 rounded-md border border-border-subtle px-3 py-2 text-body-sm text-text-heading has-[:checked]:border-brand-red has-[:checked]:bg-red-50">
-              <input
-                type="radio"
-                name={`location-${service}`}
-                checked={chosen === key}
-                onChange={() => choose(key)}
-                className="size-4 accent-brand-red"
-              />
+              {many ? (
+                <input
+                  type="checkbox"
+                  checked={chosenKeys.includes(key)}
+                  // The last address cannot be unticked: the service has to happen somewhere.
+                  disabled={chosenKeys.length === 1 && chosenKeys.includes(key)}
+                  onChange={(event) => toggle(key, event.target.checked)}
+                  className="size-4 accent-brand-red"
+                />
+              ) : (
+                <input
+                  type="radio"
+                  name={`location-${service}`}
+                  checked={chosen === key}
+                  onChange={() => choose(key)}
+                  className="size-4 accent-brand-red"
+                />
+              )}
               <Icon name="pin" size={14} />
-              <span className="min-w-0 flex-1 truncate">{address.text}</span>
+              <span dir="auto" className="min-w-0 flex-1 truncate rtl:text-right">{address.text}</span>
+              {key === "from" || key === "to" ? (
+                <span className="shrink-0 rounded-full bg-surface-sunken px-2 py-0.5 text-[11px] font-semibold text-text-default">
+                  {t(key === "from" ? "plan.cleaning.oldHome" : "plan.cleaning.newHome")}
+                </span>
+              ) : null}
             </label>
           ))}
         </fieldset>
@@ -605,7 +629,7 @@ export function ServiceLocationChoice({ service }: { service: LocatedService }) 
             patch: (current) => {
               const key = keyFor(current, picked.address) ?? uid("loc");
               const stored = withAccountAddress(current, key, picked);
-              return { ...stored, ...setServiceLocation({ ...current, ...stored }, service, key) };
+              return { ...stored, ...place({ ...current, ...stored }, key) };
             },
           })
         }
@@ -656,7 +680,9 @@ export function ServiceLocationChoice({ service }: { service: LocatedService }) 
       ) : null}
 
       <ErrorText>{error ? t(error) : undefined}</ErrorText>
-      {chosen && validAddress(plan.addresses[chosen]) ? <AreaError addressKey={chosen} /> : null}
+      {chosenKeys.filter((key) => validAddress(plan.addresses[key])).map((key) => (
+        <AreaError key={key} addressKey={key} />
+      ))}
     </div>
   );
 }
@@ -731,7 +757,7 @@ export function CustomLocation({ serviceKey, own = false }: { serviceKey: string
                   className="size-4 accent-brand-red"
                 />
                 <Icon name="pin" size={14} />
-                <span className="min-w-0 flex-1 truncate">{address.text}</span>
+                <span dir="auto" className="min-w-0 flex-1 truncate rtl:text-right">{address.text}</span>
               </label>
             ))}
           </fieldset>

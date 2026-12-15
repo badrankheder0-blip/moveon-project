@@ -101,6 +101,12 @@ const TEXT = defineText({
   remove: { de: "Löschen", en: "Remove", ar: "حذف", tr: "Sil" },
   saved: { de: "Konto gespeichert.", en: "Account saved.", ar: "تم حفظ الحساب.", tr: "Hesap kaydedildi." },
   switchedOn: { de: "Konto eingeschaltet.", en: "Account switched on.", ar: "تم تفعيل الحساب.", tr: "Hesap açıldı." },
+  confirmOff: {
+    de: "Zugang von {name} wirklich sperren? Die Person kann sich danach nicht mehr anmelden.",
+    en: "Really switch off {name}'s access? They will no longer be able to sign in.",
+    ar: "متأكد بدك توقف حساب {name}؟ ما رح يقدر يسجّل دخول بعدها.",
+    tr: "{name} erişimi gerçekten kapatılsın mı? Artık giriş yapamaz.",
+  },
   switchedOff: {
     de: "Konto ausgeschaltet. Die Person kann sich nicht mehr anmelden.",
     en: "Account switched off. The person can no longer sign in.",
@@ -552,7 +558,11 @@ export default function UsersPage() {
                           aria-checked={on}
                           aria-label={tx("active")}
                           disabled={toggle.isPending}
-                          onClick={() => toggle.mutate(account)}
+                          onClick={() => {
+                            // Switching an account off locks that person out at once: ask first.
+                            if (on && !window.confirm(tx("confirmOff", { name: account.fullName || account.email }))) return;
+                            toggle.mutate(account);
+                          }}
                           style={{ display: "flex", border: 0, background: "transparent", padding: 0 }}
                         >
                           <span style={{ width: 34, height: 20, borderRadius: 10, background: on ? "#3f705a" : "#d6d9d1", display: "flex", justifyContent: on ? "flex-end" : "flex-start", padding: 2, transition: "background .2s" }}>

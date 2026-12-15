@@ -9,6 +9,7 @@ import {
   RENOVATION_WORK,
   disposalCount,
   jobsFor,
+  multiLocation,
   updateJob,
   windowCount,
   type CleaningDetails,
@@ -18,6 +19,7 @@ import {
   type RenovationDetails,
 } from "@/lib/booking/plan";
 import { usePlanner } from "../context";
+import { WindowArt } from "../WindowArt";
 import { ServiceLocationChoice } from "./Address";
 import {
   CheckCard,
@@ -40,30 +42,65 @@ import {
  */
 function JobShell<S extends LocatedService>({
   service,
+  intro,
   children,
 }: {
   service: S;
+  /** Shown above the address choice (what the service is). */
+  intro?: ReactNode;
   children: (job: JobRef<S>) => ReactNode;
 }) {
   const { t } = useI18n();
   const { plan } = usePlanner();
-  const [job] = jobsFor(plan, service);
+  const jobs = jobsFor(plan, service);
+  const many = multiLocation(service);
 
-  if (!job) return null;
+  if (jobs.length === 0) return null;
 
   return (
     <div className="flex flex-col gap-4">
+      {intro}
       <div className="flex flex-col gap-2.5 rounded-lg border-2 border-border-subtle bg-surface-card p-4">
         <span className="flex items-center gap-2 text-body-sm font-semibold text-text-heading">
           <Icon name="pin" size={15} />
-          {t("plan.jobs.location")}
+          {many ? t(`plan.${service}.whereTitle` as never) : t("plan.jobs.location")}
         </span>
-        <p className="text-caption text-text-default">{t("plan.jobs.locationHint")}</p>
+        <p className="text-caption text-text-default">{many ? t(`plan.${service}.whereHint` as never) : t("plan.jobs.locationHint")}</p>
         <ServiceLocationChoice service={service} />
       </div>
 
-      <div key={job.id}>{children(job)}</div>
+      {many
+        ? jobs.map((job) => (
+            // One block per address: its own answers (and later its own date and order).
+            <section key={job.id} className="flex flex-col gap-3">
+              <JobPlace service={service} job={job} />
+              {children(job)}
+            </section>
+          ))
+        : jobs.map((job) => <div key={job.id}>{children(job)}</div>)}
     </div>
+  );
+}
+
+/** Which address a block is about, and what the service there means. */
+function JobPlace({ service, job }: { service: LocatedService; job: JobRef }) {
+  const { t } = useI18n();
+  const role = job.addressKey === "from" ? "old" : job.addressKey === "to" ? "new" : null;
+  return (
+    <header className="mt-2 flex flex-wrap items-center gap-3 rounded-lg border-2 border-brand-red bg-red-50 px-4 py-3">
+      <span className="grid size-9 shrink-0 place-items-center rounded-full bg-surface-card text-brand-red">
+        <Icon name={role === "new" ? "home" : role === "old" ? "truck" : "pin"} size={17} />
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="flex flex-wrap items-center gap-2 text-body-sm font-bold text-text-heading">
+          {role ? t(role === "old" ? "plan.cleaning.oldHome" : "plan.cleaning.newHome") : null}
+          <span dir="auto" className="truncate font-semibold text-text-default">{job.address?.text}</span>
+        </span>
+        <span className="text-caption text-text-default">
+          {t(`plan.${service}.${role === "old" ? "oldHomeHint" : role === "new" ? "newHomeHint" : "otherHint"}` as never)}
+        </span>
+      </span>
+    </header>
   );
 }
 
@@ -133,7 +170,45 @@ function RenovationForm({ job }: { job: JobRef<"renovation"> }) {
 // ── Cleaning ────────────────────────────────────────────────────────────
 
 export function CleaningStep() {
-  return <JobShell service="cleaning">{(job) => <CleaningForm job={job} />}</JobShell>;
+  return (
+    <JobShell service="cleaning" intro={<CleaningExplained />}>
+      {(job) => <CleaningForm job={job} />}
+    </JobShell>
+  );
+}
+
+/** What a move clean is, before anything is asked. */
+function CleaningExplained() {
+  const { t } = useI18n();
+  const included = ["rooms", "kitchen", "bath", "details", "windows"] as const;
+  return (
+    <section className="flex flex-col gap-3 rounded-lg border-2 border-brand-yellow bg-yellow-tint p-4">
+      <span className="flex items-center gap-2 text-body font-bold text-text-heading">
+        <span className="text-brand-red">
+          <Icon name="clean" size={18} />
+        </span>
+        {t("plan.cleaning.explainTitle")}
+      </span>
+      <p className="text-body-sm text-text-heading">{t("plan.cleaning.explainText")}</p>
+      <ul className="grid gap-x-4 gap-y-1.5 sm:grid-cols-2">
+        {included.map((key) => (
+          <li key={key} className="flex items-start gap-2 text-caption text-text-heading">
+            <span className="mt-0.5 text-brand-red">
+              <Icon name="check" size={13} />
+            </span>
+            {t(`plan.cleaning.inc.${key}`)}
+          </li>
+        ))}
+      </ul>
+      <p className="text-caption text-text-default">{t("plan.cleaning.notIncluded")}</p>
+      <p className="flex items-start gap-1.5 border-t border-brand-yellow/60 pt-2 text-caption text-text-heading">
+        <span className="mt-0.5 text-brand-red">
+          <Icon name="info" size={13} />
+        </span>
+        {t("plan.cleaning.besenrein")}
+      </p>
+    </section>
+  );
 }
 
 function CleaningForm({ job }: { job: JobRef<"cleaning"> }) {
@@ -172,7 +247,7 @@ function CleaningForm({ job }: { job: JobRef<"cleaning"> }) {
 
       {details.moveClean ? (
         <Section title={t("plan.cleaning.spaceTitle")}>
-          <Field id={`${job.id}-area`} label={t("plan.cleaning.area")} required error={error("area")}>
+          <Field id={`${job.id}-area`} label={t("plan.cleaning.area")} required hint={t("plan.cleaning.areaHint")} error={error("area")}>
             <UnitInput id={`${job.id}-area`} value={details.areaSqm} onChange={(areaSqm) => patch({ areaSqm })} unit="m²" max={2000} error={error("area")} />
           </Field>
           <Note>{details.windows ? t("plan.cleaning.includedWithWindows") : t("plan.cleaning.included")}</Note>
@@ -185,19 +260,32 @@ function CleaningForm({ job }: { job: JobRef<"cleaning"> }) {
           sub={t("plan.cleaning.windowsSub")}
           actions={<span className="text-body-sm font-bold text-text-heading">{t("plan.cleaning.windowCount", { count: windowCount(details) })}</span>}
         >
-          {CLEAN_WINDOWS.map((kind) => (
-            <div key={kind} className="flex items-center justify-between gap-4 rounded-lg border border-border-default p-3">
-              <span className="text-body-sm font-semibold text-text-heading">{t(`plan.cleaning.window.${kind}`)}</span>
-              <Counter
-                value={details.windowCounts[kind]}
-                max={150}
-                label={t(`plan.cleaning.window.${kind}`)}
-                decreaseLabel={t("plan.decrease", { values: { name: t(`plan.cleaning.window.${kind}`) } })}
-                increaseLabel={t("plan.increase", { values: { name: t(`plan.cleaning.window.${kind}`) } })}
-                onChange={(count) => patch({ windowCounts: { ...details.windowCounts, [kind]: count } })}
-              />
-            </div>
-          ))}
+          <div className="grid gap-3 sm:grid-cols-2">
+            {CLEAN_WINDOWS.map((kind) => {
+              const count = details.windowCounts[kind];
+              const name = t(`plan.cleaning.window.${kind}`);
+              return (
+                <div
+                  key={kind}
+                  className={`flex flex-col gap-3 rounded-lg border p-3 transition-colors ${count > 0 ? "border-brand-red bg-red-50" : "border-border-default bg-surface-card"}`}
+                >
+                  <WindowArt kind={kind} className="aspect-[3/2] w-full rounded-md object-cover" />
+                  <span className="flex flex-col gap-0.5">
+                    <span className={`text-body-sm font-bold ${count > 0 ? "text-brand-red" : "text-text-heading"}`}>{name}</span>
+                    <span className="text-caption text-text-default">{t(`plan.cleaning.windowHint.${kind}`)}</span>
+                  </span>
+                  <Counter
+                    value={count}
+                    max={150}
+                    label={name}
+                    decreaseLabel={t("plan.decrease", { values: { name } })}
+                    increaseLabel={t("plan.increase", { values: { name } })}
+                    onChange={(value) => patch({ windowCounts: { ...details.windowCounts, [kind]: value } })}
+                  />
+                </div>
+              );
+            })}
+          </div>
           <ErrorText>{error("windows")}</ErrorText>
           <Note tone="warm">{t("plan.cleaning.windowsQuote")}</Note>
         </Section>
