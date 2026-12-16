@@ -6,6 +6,7 @@ import { useI18n } from "@/lib/i18n/provider";
 import {
   CLEAN_WINDOWS,
   DISPOSAL_TYPES,
+  QUOTED_WINDOWS,
   RENOVATION_WORK,
   disposalCount,
   jobsFor,
@@ -260,18 +261,35 @@ function CleaningForm({ job }: { job: JobRef<"cleaning"> }) {
           sub={t("plan.cleaning.windowsSub")}
           actions={<span className="text-body-sm font-bold text-text-heading">{t("plan.cleaning.windowCount", { count: windowCount(details) })}</span>}
         >
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {CLEAN_WINDOWS.map((kind) => {
-              const count = details.windowCounts[kind];
+              const count = details.windowCounts[kind] || 0;
               const name = t(`plan.cleaning.window.${kind}`);
+              const onRequest = QUOTED_WINDOWS.includes(kind);
               return (
                 <div
                   key={kind}
                   className={`flex flex-col gap-3 rounded-lg border p-3 transition-colors ${count > 0 ? "border-brand-red bg-red-50" : "border-border-default bg-surface-card"}`}
                 >
-                  <WindowArt kind={kind} className="aspect-[3/2] w-full rounded-md object-cover" />
-                  <span className="flex flex-col gap-0.5">
+                  <span className="relative block">
+                    <WindowArt kind={kind} className="aspect-[3/2] w-full rounded-md object-cover" />
+                    {onRequest ? (
+                      <span className="absolute start-2 top-2 rounded-full bg-surface-card/95 px-2 py-0.5 text-[11px] font-semibold text-text-heading shadow-sm">
+                        {t("plan.cleaning.windowOnRequest")}
+                      </span>
+                    ) : null}
+                  </span>
+                  <span className="flex flex-1 flex-col gap-1">
                     <span className={`text-body-sm font-bold ${count > 0 ? "text-brand-red" : "text-text-heading"}`}>{name}</span>
+                    <span className="inline-flex w-fit items-center gap-1.5 rounded-md border border-border-default bg-surface-default px-2 py-0.5 text-caption text-text-heading">
+                      <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true" className="shrink-0 text-brand-red">
+                        <path d="M1.5 5.5h13v5h-13z M4 5.5v2.2 M6.5 5.5v1.4 M9 5.5v2.2 M11.5 5.5v1.4" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
+                      </svg>
+                      <span>
+                        <span className="font-semibold">{t("plan.cleaning.windowSizeLabel")}:</span>{" "}
+                        <bdi>{t(`plan.cleaning.windowSize.${kind}`)}</bdi>
+                      </span>
+                    </span>
                     <span className="text-caption text-text-default">{t(`plan.cleaning.windowHint.${kind}`)}</span>
                   </span>
                   <Counter

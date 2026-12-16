@@ -1,4 +1,4 @@
-import { publicHolidayOn, type QuoteInput } from "@mon/core";
+import { PRICED_WINDOW_TYPES, QUOTED_WINDOW_TYPES, WINDOW_TYPES, publicHolidayOn, type QuoteInput } from "@mon/core";
 
 import {
   answerProblem,
@@ -78,8 +78,14 @@ export const windowLabel = (index: number): string => {
 export const RENOVATION_WORK = ["painting", "flooring", "repairs"] as const;
 export type RenovationWork = (typeof RENOVATION_WORK)[number];
 
-export const CLEAN_WINDOWS = ["standard", "patio", "large", "roof"] as const;
+/** Every kind of window the cleaning counts (packages/core), in the order the planner shows them. */
+export const CLEAN_WINDOWS = WINDOW_TYPES;
 export type CleanWindow = (typeof CLEAN_WINDOWS)[number];
+/** Priced per piece in the calculator. */
+export const PRICED_WINDOWS: readonly CleanWindow[] = PRICED_WINDOW_TYPES;
+/** Priced by the team after a look. */
+export const QUOTED_WINDOWS: readonly CleanWindow[] = QUOTED_WINDOW_TYPES;
+const noWindows = (): Record<CleanWindow, number> => Object.fromEntries(CLEAN_WINDOWS.map((key) => [key, 0])) as Record<CleanWindow, number>;
 
 export const DISPOSAL_TYPES = [
   "largeFurniture",
@@ -145,7 +151,13 @@ export type Preparation = (typeof PREPARATION)[number] | "unanswered";
  * nothing ever sent one; they return once one is.
  */
 /** "online" (Stripe Checkout) is offered only when the API says it is set up. */
-export const PAY_METHODS = ["bank_transfer", "cash", "online"] as const;
+/**
+ * How a customer pays from the planner: online, through Stripe (card, PayPal,
+ * Apple and Google Pay, SEPA direct debit, Klarna — whatever the Stripe account
+ * has switched on). Transfer and cash were taken off the booking page; the
+ * office can still record them on an order.
+ */
+export const PAY_METHODS = ["card", "paypal", "apple_pay", "google_pay", "sepa", "klarna"] as const;
 export type PayMethod = (typeof PAY_METHODS)[number];
 
 // ── Records ─────────────────────────────────────────────────────────────
@@ -299,8 +311,8 @@ export interface Plan {
    * office's own questions.
    */
   customServices: string[];
-  /** The address key each custom service happens at. */
-  customLocations: Record<string, string>;
+  /** The address keys each custom service happens at, in the order chosen. */
+  customLocations: Record<string, string[]>;
   customSlots: Record<string, Slot>;
 
   /** Answers to the office's questions, `extra.<step>.<question id>` → value. */
@@ -330,7 +342,7 @@ export function initialDetails<S extends LocatedService>(service: S): JobDetails
       moveClean: false,
       windows: false,
       areaSqm: "",
-      windowCounts: { standard: 0, patio: 0, large: 0, roof: 0 },
+      windowCounts: noWindows(),
     },
     disposal: {
       counts: { largeFurniture: 0, smallFurniture: 0, largeElectronics: 0, smallElectronics: 0 },
@@ -390,7 +402,7 @@ export const INITIAL_PLAN: Plan = {
   contact: { firstName: "", lastName: "", email: "", phone: "" },
   billTo: "me",
   other: { firstName: "", lastName: "", email: "", phone: "", address: "" },
-  payMethod: "bank_transfer",
+  payMethod: "card",
   terms: false,
   requestConsent: false,
 };
@@ -449,7 +461,22 @@ export function restorePlan(saved: unknown): Plan {
     other: withNameParts({ ...INITIAL_PLAN.other, ...raw.other }),
     visit: { ...INITIAL_PLAN.visit, ...raw.visit },
     customServices: Array.isArray(raw.customServices) ? raw.customServices.filter((key) => typeof key === "string") : [],
-    customLocations: { ...raw.customLocations },
+    // A draft from before several places: one key, not a list.
+    customLocations: Object.fromEntries(
+      Object.entries((raw.customLocations ?? {}) as Record<string, unknown>).map(([key, value]) => [
+        key,
+        Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === "string") : typeof value === "string" ? [value] : [],
+      ]),
+    ),
+    // A cleaning saved before the newer window kinds: those count as none.
+    jobs: Object.fromEntries(
+      Object.entries((raw.jobs ?? {}) as Record<string, Job>).map(([id, job]) => [
+        id,
+        job?.details && "windowCounts" in job.details
+          ? { ...job, details: { ...job.details, windowCounts: { ...noWindows(), ...(job.details as CleaningDetails).windowCounts } } }
+          : job,
+      ]),
+    ),
     customSlots: { ...raw.customSlots },
     answers: { ...raw.answers },
     // A draft saved while card or PayPal were still offered.
@@ -476,9 +503,37 @@ export const movingSelected = (plan: Plan) => plan.services.moving && !isBusines
 /** Anything chosen at all: a built-in service or one the office added. */
 export const anyServiceSelected = (plan: Plan) => selectedServices(plan).length > 0 || plan.customServices.length > 0;
 
-/** Where a custom service happens; a private plan's custom services each name a place. */
+/**
+ * Every place a custom service happens, in the order chosen — like every
+ * other service, it can be wanted at the old and the new home. Each place
+ * is its own request and its own date.
+ */
+export function customLocationKeys(plan: Plan, key: string): string[] {
+  const chosen = plan.customLocations[key] ?? [];
+  return chosen.length ? homesFirst([...new Set(chosen)]) : [movingSelected(plan) ? "from" : "service"];
+}
+
+/** The first place of a custom service. */
 export function customLocation(plan: Plan, key: string): string {
-  return plan.customLocations[key] ?? (movingSelected(plan) ? "from" : "service");
+  return customLocationKeys(plan, key)[0]!;
+}
+
+/** Adds or removes one place of a custom service; the last one stays. */
+export function toggleCustomLocation(plan: Plan, key: string, place: string, on: boolean): Partial<Plan> {
+  const current = customLocationKeys(plan, key);
+  const next = on ? [...new Set([...current, place])] : current.filter((entry) => entry !== place);
+  if (next.length === 0) return {};
+  const customSlots = { ...plan.customSlots };
+  if (!on) delete customSlots[customSlotKey(key, place)];
+  return { customLocations: { ...plan.customLocations, [key]: next }, customSlots };
+}
+
+/** Where a custom service's date at one place is kept. */
+export const customSlotKey = (key: string, place: string) => `${key}@${place}`;
+
+/** A custom service's date at one place (a draft from before several places kept one date per service). */
+export function customSlotOf(plan: Plan, key: string, place: string): Slot {
+  return plan.customSlots[customSlotKey(key, place)] ?? (place === customLocation(plan, key) ? plan.customSlots[key] : undefined) ?? emptySlot();
 }
 
 /**
@@ -488,6 +543,11 @@ export function customLocation(plan: Plan, key: string): string {
  */
 export function customAccessKey(plan: Plan, key: string): string {
   return isBusiness(plan) ? "service" : customLocation(plan, key);
+}
+
+/** Every address whose access a custom service's access block asks for: one per place. */
+export function customAccessKeys(plan: Plan, key: string): string[] {
+  return isBusiness(plan) ? ["service"] : customLocationKeys(plan, key);
 }
 
 /**
@@ -512,7 +572,7 @@ export function usedAddressKeys(plan: Plan): string[] {
     for (const service of LOCATED_SERVICES) {
       if (plan.services[service]) for (const key of locationKeys(plan, service)) keys.add(key);
     }
-    for (const key of plan.customServices) keys.add(customLocation(plan, key));
+    for (const key of plan.customServices) for (const place of customLocationKeys(plan, key)) keys.add(place);
   }
   return [...keys];
 }
@@ -534,17 +594,23 @@ function defaultLocation(plan: Plan, service: LocatedService): string {
  * often wanted at the old home (handing it back) and the new one (before
  * moving in). Each address is its own job, date and order.
  */
-export const MULTI_LOCATION: readonly LocatedService[] = ["cleaning", "disposal"];
+export const MULTI_LOCATION: readonly LocatedService[] = ["renovation", "cleaning", "disposal"];
 export const multiLocation = (service: LocatedService) => MULTI_LOCATION.includes(service);
 
 /**
- * Where a located service happens. Renovation and junk removal: exactly one
- * address. Cleaning: every address chosen, in the order chosen.
+ * Where a located service happens: every address chosen, in the order
+ * chosen (a service may be wanted at the old and the new home).
  */
 export function locationKeys(plan: Plan, service: LocatedService): string[] {
   const chosen = plan.locations[service];
   if (chosen.length === 0) return [defaultLocation(plan, service)];
-  return multiLocation(service) ? [...new Set(chosen)] : [chosen[0]!];
+  return multiLocation(service) ? homesFirst([...new Set(chosen)]) : [chosen[0]!];
+}
+
+/** The old home before the new one, then the other places as chosen — the order the work happens in. */
+function homesFirst(keys: string[]): string[] {
+  const rank = (key: string) => (key === "from" ? 0 : key === "to" ? 1 : 2);
+  return keys.map((key, index) => ({ key, index })).sort((a, b) => rank(a.key) - rank(b.key) || a.index - b.index).map(({ key }) => key);
 }
 
 /**
@@ -639,8 +705,8 @@ export interface ScheduleTask {
   slot: Slot;
 }
 
-/** `custom:<key>` — a custom service's schedule task. */
-export const customTaskId = (key: string) => `custom:${key}`;
+/** `custom:<key>@<place>` — a custom service's schedule task at one place. */
+export const customTaskId = (key: string, place: string) => `custom:${customSlotKey(key, place)}`;
 
 export function scheduleTasks(plan: Plan): ScheduleTask[] {
   if (isBusiness(plan)) {
@@ -660,13 +726,9 @@ export function scheduleTasks(plan: Plan): ScheduleTask[] {
   }
 
   for (const key of plan.customServices) {
-    tasks.push({
-      id: customTaskId(key),
-      service: "custom",
-      customKey: key,
-      addressKey: customLocation(plan, key),
-      slot: plan.customSlots[key] ?? emptySlot(),
-    });
+    for (const place of customLocationKeys(plan, key)) {
+      tasks.push({ id: customTaskId(key, place), service: "custom", customKey: key, addressKey: place, slot: customSlotOf(plan, key, place) });
+    }
   }
 
   return tasks;
@@ -676,8 +738,9 @@ export function setSlot(plan: Plan, taskId: string, slot: Partial<Slot>): Partia
   if (taskId === "visit") return { visit: { ...plan.visit, ...slot } };
   if (taskId === "moving") return { moving: { ...plan.moving, slot: { ...plan.moving.slot, ...slot } } };
   if (taskId.startsWith("custom:")) {
-    const key = taskId.slice("custom:".length);
-    return { customSlots: { ...plan.customSlots, [key]: { ...(plan.customSlots[key] ?? emptySlot()), ...slot } } };
+    const slotKey = taskId.slice("custom:".length);
+    const [key = "", place = ""] = slotKey.split("@");
+    return { customSlots: { ...plan.customSlots, [slotKey]: { ...customSlotOf(plan, key, place), ...slot } } };
   }
   return updateJob(plan, taskId, { slot });
 }
@@ -817,14 +880,14 @@ export const disposalPriceable = (details: DisposalDetails) => disposalCount(det
 
 export const cleaningPriceable = (details: CleaningDetails) =>
   (details.moveClean && decimal(details.areaSqm) > 0) ||
-  (details.windows && (details.windowCounts.standard || 0) + (details.windowCounts.patio || 0) > 0);
+  (details.windows && PRICED_WINDOWS.some((key) => (details.windowCounts[key] || 0) > 0));
 
 /**
  * Windows that need a person to look at them before a price: special glass.
  * Not with a moving clean, which includes every window of the home.
  */
 const specialGlass = (details: CleaningDetails) =>
-  details.windows && !(details.moveClean && decimal(details.areaSqm) > 0) && (details.windowCounts.large || 0) + (details.windowCounts.roof || 0) > 0;
+  details.windows && !(details.moveClean && decimal(details.areaSqm) > 0) && QUOTED_WINDOWS.some((key) => (details.windowCounts[key] || 0) > 0);
 
 /**
  * Whether this plan ends in a booking or in a request.
@@ -1048,7 +1111,9 @@ export function pendingScope(plan: Plan): PendingScope[] {
 
   // A service the office added is always priced by the team.
   for (const key of plan.customServices) {
-    pending.push({ id: customTaskId(key), service: "custom", addressKey: customLocation(plan, key), kind: "request" });
+    for (const place of customLocationKeys(plan, key)) {
+      pending.push({ id: customTaskId(key, place), service: "custom", addressKey: place, kind: "request" });
+    }
   }
 
   return pending;
@@ -1257,7 +1322,7 @@ export function validateStep(plan: Plan, step: StepId, context: ValidationContex
 
       if (!isBusiness(plan)) {
         for (const key of here.customServices) {
-          if (!validAddress(plan.addresses[customLocation(plan, key)])) errors[`locations.custom:${key}`] = "plan.error.customLocation";
+          if (customLocationKeys(plan, key).some((place) => !validAddress(plan.addresses[place]))) errors[`locations.custom:${key}`] = "plan.error.customLocation";
         }
       }
 
@@ -1383,15 +1448,16 @@ export function validateStep(plan: Plan, step: StepId, context: ValidationContex
       // areas — the same checks the Address step makes for the others. A
       // business names its service address there, so it has no such block.
       if (hasBlock(info.entry, "address") && !isBusiness(plan)) {
-        const key = customLocation(plan, info.key);
-        if (!validAddress(plan.addresses[key])) errors[`locations.custom:${info.key}`] = "plan.error.customLocation";
-        const problem = areaProblem(plan.addresses[key], context.onlyInsideAreas);
-        if (problem) errors[`area.${key}`] = problem;
+        for (const key of customLocationKeys(plan, info.key)) {
+          if (!validAddress(plan.addresses[key])) errors[`locations.custom:${info.key}`] = "plan.error.customLocation";
+          const problem = areaProblem(plan.addresses[key], context.onlyInsideAreas);
+          if (problem) errors[`area.${key}`] = problem;
+        }
       }
 
-      // The access block: the Property step's rules; its notes stay optional.
+      // The access block: the Property step's rules, at every place; its notes stay optional.
       if (hasBlock(info.entry, "access")) {
-        Object.assign(errors, accessErrors(plan, customAccessKey(plan, info.key), false));
+        for (const key of customAccessKeys(plan, info.key)) Object.assign(errors, accessErrors(plan, key, false));
       }
       break;
     }

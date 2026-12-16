@@ -40,6 +40,20 @@ const clean = await call("POST", "/api/quotes", {
 });
 check("A moving clean charges no windows on top", clean.status === 201 && !(clean.json?.breakdown?.lines ?? []).some((l) => l.key.startsWith("line.windows_")), JSON.stringify((clean.json?.breakdown?.lines ?? []).map((l) => l.key)));
 
+const kinds = await call("POST", "/api/quotes", {
+  body: { input: { serviceType: "cleaning", originAddress: "Königsallee 1, 40212 Düsseldorf", calculationMethod: "area", windows: { small: 2, single: 1, muntin: 1, glassDoor: 1, shop: 1, conservatory: 1 }, extras: {}, crewSize: 2, scheduledDate: day } },
+});
+const kindKeys = (kinds.json?.breakdown?.lines ?? []).map((l) => l.key);
+check(
+  "Windows alone: every kind with a rate is priced, shop window and conservatory are left for the team",
+  kinds.status === 201 && ["line.windows_small", "line.windows_single", "line.windows_muntin", "line.windows_glassDoor"].every((key) => kindKeys.includes(key)) && !kindKeys.includes("line.windows_shop") && !kindKeys.includes("line.windows_conservatory"),
+  `HTTP ${kinds.status} ${JSON.stringify(kindKeys)}`,
+);
+const unknownKind = await call("POST", "/api/quotes", {
+  body: { input: { serviceType: "cleaning", originAddress: "Königsallee 1, 40212 Düsseldorf", calculationMethod: "area", windows: { igloo: 2 }, extras: {}, crewSize: 2, scheduledDate: day } },
+});
+check("A quote with only an unknown kind of window is refused", unknownKind.status === 422 || unknownKind.status === 400, `HTTP ${unknownKind.status}`);
+
 // ── Customer photos ───────────────────────────────────────────────────────
 const email = `photos-${stamp}@test.de`;
 const token = await register(email);

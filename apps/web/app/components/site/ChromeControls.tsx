@@ -28,10 +28,14 @@ import { useI18n } from "@/lib/i18n/provider";
 export function LanguageMenu({
   variant = "header",
   placement = "below",
+  className = "",
 }: {
-  variant?: "header" | "footer";
+  /** "pill": the booking page's bar, globe first and the name hidden on phones. */
+  variant?: "header" | "footer" | "pill";
   /** The footer sits at the bottom of the page, so its menu opens upwards. */
   placement?: "below" | "above";
+  /** The button's own classes, for the "pill" variant. */
+  className?: string;
 }) {
   const { t, locale, setLocale } = useI18n();
   const [open, setOpen] = useState(false);
@@ -68,14 +72,25 @@ export function LanguageMenu({
         aria-controls={menuId}
         aria-label={`${t("nav.language")}: ${LOCALE_META[locale].label}`}
         onClick={() => setOpen((value) => !value)}
-        className={`flex items-center rounded-md whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-yellow ${
-          variant === "footer"
-            ? "min-h-11 gap-4 text-body-sm leading-[18px] text-text-strong hover:text-brand-red"
-            : "gap-1.5 text-body leading-6 text-text-faint hover:text-text-strong"
-        }`}
+        className={
+          variant === "pill"
+            ? `whitespace-nowrap ${className}`
+            : `flex items-center rounded-md whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-yellow ${
+                variant === "footer"
+                  ? "min-h-11 gap-4 text-body-sm leading-[18px] text-text-strong hover:text-brand-red"
+                  : "gap-1.5 text-body leading-6 text-text-faint hover:text-text-strong"
+              }`
+        }
       >
         {variant === "footer" ? <Globe strokeWidth={1.5} /> : null}
-        <span lang={locale}>{LOCALE_META[locale].label}</span>
+        {variant === "pill" ? (
+          <span className="text-brand-red">
+            <Globe strokeWidth={1.5} />
+          </span>
+        ) : null}
+        <span lang={locale} className={variant === "pill" ? "hidden md:inline" : undefined}>
+          {LOCALE_META[locale].label}
+        </span>
         {variant === "header" ? <Globe /> : null}
       </button>
 

@@ -12,6 +12,7 @@ import { asyncHandler } from "../../middleware/error-handler.js";
 import { requireAuth } from "../../middleware/require-auth.js";
 import { validate } from "../../middleware/validate.js";
 import { sendPaymentReceiptMail } from "../orders/order-mail.js";
+import { onlineMethodTypes } from "../orders/payment-details.js";
 import { recordPayment } from "./payments.service.js";
 
 const { orders, payments } = schema;
@@ -103,7 +104,7 @@ onlinePaymentsRouter.post(
 
     const base = env.WEB_ORIGIN.replace(/\/+$/, "");
     const back = `${base}/${locale}/konto/auftraege/${charges[0]!.row.id}`;
-    const session = await stripe().checkout.sessions.create({
+    const params: Stripe.Checkout.SessionCreateParams = {
       mode: "payment",
       customer_email: charges[0]!.row.contactEmail,
       locale: CHECKOUT_LOCALE[locale] ?? "auto",
@@ -121,7 +122,22 @@ onlinePaymentsRouter.post(
       payment_intent_data: { description: charges.map(({ row }) => row.reference).join(", ") },
       success_url: `${back}?payment=success`,
       cancel_url: `${back}?payment=cancelled`,
-    });
+    };
+    // The page opens on the method chosen in the planner (card, PayPal, SEPA,
+    // Klarna). When that method is not switched on in the Stripe account,
+    // Stripe refuses it: the page then offers whatever the account has.
+    const types = onlineMethodTypes(charges[0]!.row);
+    let session: Stripe.Checkout.Session;
+    try {
+      session = await stripe().checkout.sessions.create(
+        types ? { ...params, allowed_payment_method_types: types as Stripe.Checkout.SessionCreateParams.AllowedPaymentMethodType[] } : params,
+      );
+    } catch (error) {
+      // Only a refused parameter (the method is not switched on) is worth a second try.
+      if (!types || !(error instanceof Stripe.errors.StripeInvalidRequestError)) throw error;
+      logger.warn({ err: error, types }, "Stripe refused the chosen payment method; opening checkout with every method");
+      session = await stripe().checkout.sessions.create(params);
+    }
 
     logger.info({ session: session.id, orders: charges.map(({ row }) => row.reference) }, "Stripe checkout opened");
     res.status(201).json({ url: session.url });

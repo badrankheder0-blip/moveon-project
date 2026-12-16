@@ -17,7 +17,27 @@ export function paymentPreference(order: Pick<Order, "answers" | "notes">): stri
   if (answered) return answered;
   const wish = order.notes?.match(/^Zahlungswunsch: (.+)$/m)?.[1]?.trim();
   const fromPlanner: Record<string, string> = { Überweisung: "bank", Karte: "card", PayPal: "paypal", "bar bei Abschluss": "cash", "Online-Zahlung": "online" };
-  return wish ? fromPlanner[wish] ?? null : null;
+  if (!wish) return null;
+  // "Online-Zahlung (PayPal)" and the like: every method paid through Stripe.
+  if (wish.startsWith("Online-Zahlung")) return "online";
+  return fromPlanner[wish] ?? null;
+}
+
+/** The Stripe Checkout payment method types for the method the customer chose in the planner. */
+const STRIPE_TYPES: Record<string, string[]> = {
+  Karte: ["card"],
+  // Apple and Google Pay are offered by Stripe inside the card method, on devices that have them.
+  "Apple Pay": ["card"],
+  "Google Pay": ["card"],
+  PayPal: ["paypal"],
+  "SEPA-Lastschrift": ["sepa_debit"],
+  Klarna: ["klarna"],
+};
+
+/** The chosen online method's Stripe types, or null for "whatever the Stripe account offers". */
+export function onlineMethodTypes(order: Pick<Order, "notes">): string[] | null {
+  const method = order.notes?.match(/^Zahlungswunsch: Online-Zahlung \((.+)\)$/m)?.[1]?.trim();
+  return method ? STRIPE_TYPES[method] ?? null : null;
 }
 
 /** Bank details are sent to whoever pays by transfer, or has not said how. */

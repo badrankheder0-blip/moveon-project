@@ -4,10 +4,12 @@ import { publicHolidaysForRange, type FaqCategory } from "@mon/core";
 import { KNOWLEDGE } from "./knowledge-seed.js";
 import { CONTENT_DEFAULTS, SETTING_DEFAULTS } from "./site-defaults.js";
 import argon2 from "argon2";
+import { eq } from "drizzle-orm";
 
 import { db, closeDatabase } from "./client.js";
 import * as schema from "./schema/index.js";
 import { CATALOG_NAMES } from "./catalog-names.js";
+import { DEFAULT_CATALOG_SETS } from "./catalog-sets.js";
 import type { CatalogRoom } from "./schema/catalog.js";
 
 /**
@@ -22,7 +24,7 @@ import type { CatalogRoom } from "./schema/catalog.js";
  */
 
 const {
-  priceSettings, catalogItems, capacityConfig, blockedDays,
+  priceSettings, catalogItems, catalogSets, capacityConfig, blockedDays,
   discountCodes, faqEntries, users, knowledgeEntries,
   siteSettings, contentBlocks, teams, vehicles,
 } = schema;
@@ -47,10 +49,19 @@ const RATE_CARD = [
   ["clean_min", "Minimum cleaning order", "99.00", "EUR"],
 
   // Windows (0 = priced by the team on request)
-  ["win_standard", "Standard window", "11.00", "EUR"],
+  ["win_small", "Small window (bathroom, WC, cellar)", "8.00", "EUR"],
+  ["win_single", "Window, one casement", "10.00", "EUR"],
+  ["win_standard", "Window, two casements", "11.00", "EUR"],
+  ["win_triple", "Window, three casements / wide", "15.00", "EUR"],
+  ["win_muntin", "Window with glazing bars", "16.00", "EUR"],
+  ["win_floor", "Floor-length window / French balcony", "13.00", "EUR"],
   ["win_patio", "Balcony / patio door", "12.00", "EUR"],
-  ["win_large", "Large / floor-to-ceiling glass", "0.00", "EUR"],
+  ["win_glass_door", "Door with glass", "9.00", "EUR"],
+  ["win_large", "Glass front / lift-and-slide door", "0.00", "EUR"],
   ["win_roof", "Roof window / skylight", "0.00", "EUR"],
+  ["win_special", "Special shape (round, arched, triangular)", "0.00", "EUR"],
+  ["win_shop", "Shop window", "0.00", "EUR"],
+  ["win_conservatory", "Conservatory / glass roof", "0.00", "EUR"],
 
   // Clearance, per piece, all-inclusive (carrying, transport, disposal fees)
   ["disp_large_furniture", "Clearance: large furniture", "45.00", "EUR"],
@@ -226,6 +237,27 @@ async function main(): Promise<void> {
     // matched nothing and seeded a duplicate catalogue on every run.
     .onConflictDoNothing({ target: [catalogItems.kind, catalogItems.category, catalogItems.name] });
   console.log(`  catalog_items    ${CATALOG.length} items`);
+
+  // ── Room sets ──
+  // Migration 0051 creates them, but on a fresh database it runs before this
+  // seed, when there is no furniture yet to point at: fill in the pieces of
+  // any set still empty, and add the ones missing.
+  const furniture = await db.select({ id: catalogItems.id, name: catalogItems.name }).from(catalogItems).where(eq(catalogItems.kind, "furniture"));
+  const idOf = new Map(furniture.map((item) => [item.name, item.id]));
+  const existingSets = await db.select().from(catalogSets);
+  let filled = 0;
+  for (const [index, preset] of DEFAULT_CATALOG_SETS.entries()) {
+    const items = preset.pieces.flatMap(([name, count]) => (idOf.has(name) ? [{ catalogId: idOf.get(name)!, count }] : []));
+    const found = existingSets.find((row) => row.room === preset.room && row.name === preset.name);
+    if (!found) {
+      await db.insert(catalogSets).values({ room: preset.room as CatalogRoom, name: preset.name, nameI18n: preset.nameI18n, items, sortOrder: index });
+      filled++;
+    } else if (found.items.length === 0 && items.length) {
+      await db.update(catalogSets).set({ items, updatedAt: new Date() }).where(eq(catalogSets.id, found.id));
+      filled++;
+    }
+  }
+  console.log(`  catalog_sets     ${DEFAULT_CATALOG_SETS.length} sets (${filled} filled in)`);
 
   // ── Capacity ──
   await db

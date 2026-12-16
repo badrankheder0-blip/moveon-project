@@ -3,7 +3,19 @@
 import { useEffect, useMemo, useState } from "react";
 
 import { useI18n } from "@/lib/i18n/provider";
-import { canAssemble, categoryName, entryVolume, localName, useFurnitureCatalog, useSpecialCatalog, type CatalogEntry } from "@/lib/booking/lookups";
+import {
+  canAssemble,
+  categoryName,
+  entryVolume,
+  localName,
+  setName as roomSetName,
+  useFurnitureCatalog,
+  useRoomSets,
+  useSpecialCatalog,
+  type CatalogEntry,
+  type RoomSet,
+} from "@/lib/booking/lookups";
+import { SetArt, SetLegend, type SetArtPiece } from "../SetArt";
 import {
   PREPARATION,
   ROOM_TYPES,
@@ -405,6 +417,23 @@ function RoomPanel({ room }: { room: Room }) {
     setQuery("");
   };
 
+  /** A ready-made set: each of its pieces joins the room, counts added to what is there. */
+  const addSet = (set: RoomSet) => {
+    const byId = new Map(entries.map((entry) => [entry.id, entry]));
+    change((current) => {
+      let items = current.items;
+      for (const piece of set.items) {
+        const entry = byId.get(piece.catalogId);
+        if (!entry) continue;
+        const existing = items.find((item) => item.catalogId === entry.id);
+        items = existing
+          ? items.map((item) => (item.id === existing.id ? { ...item, count: item.count + piece.count } : item))
+          : [...items, newItem(entry, piece.count)];
+      }
+      return { ...current, items };
+    });
+  };
+
   /** One fewer of a catalog item; the row goes when none are left. */
   const removeOne = (entry: CatalogEntry) =>
     change((current) => ({
@@ -620,7 +649,13 @@ function RoomPanel({ room }: { room: Room }) {
       {custom ? (
         <CustomItemDialog
           initialName={query.trim()}
+          room={room}
+          entries={entries}
           onClose={() => setCustom(false)}
+          onAddSet={(set) => {
+            addSet(set);
+            setCustom(false);
+          }}
           onSave={(item) => {
             change((current) => ({ ...current, items: [...current.items, item] }));
             setQuery("");
@@ -860,21 +895,39 @@ function CatalogDialog({
   );
 }
 
+/**
+ * "Custom item": the room's ready-made sets first — a drawing of the room
+ * with its furniture, one click adds every piece — and below them the form
+ * for something that is in no set and no catalogue.
+ */
 function CustomItemDialog({
   initialName,
+  room,
+  entries,
+  onAddSet,
   onSave,
   onClose,
 }: {
   initialName: string;
+  room: Room;
+  entries: CatalogEntry[];
+  onAddSet: (set: RoomSet) => void;
   onSave: (item: InventoryItem) => void;
   onClose: () => void;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const { roomTypeName } = usePlanner();
+  const sets = useRoomSets();
+  const byId = useMemo(() => new Map(entries.map((entry) => [entry.id, entry])), [entries]);
+  const offered = (sets.data ?? []).filter((set) => set.room === room.type && set.items.some((piece) => byId.has(piece.catalogId)));
+  const roomName = roomDisplayName(room, roomTypeName);
   const [name, setName] = useState(initialName);
   const [count, setCount] = useState(1);
   const [volume, setVolume] = useState("");
   const [notes, setNotes] = useState("");
   const [tried, setTried] = useState(false);
+  /** The set whose plan is shown large. */
+  const [zoom, setZoom] = useState<{ title: string; room: string; pieces: SetArtPiece[] } | null>(null);
 
   const nameError = tried && name.trim().length < 2 ? t("plan.error.itemName") : undefined;
 
@@ -896,10 +949,11 @@ function CustomItemDialog({
 
   return (
     <Dialog
-      title={t("plan.home.customTitle")}
+      title={t("plan.home.customTitle", { values: { room: roomName } })}
       kicker={t("plan.home.kicker")}
       onClose={onClose}
       closeLabel={t("plan.close")}
+      wide
       footer={
         <>
           <button type="button" className={secondaryButton} onClick={onClose}>
@@ -911,6 +965,64 @@ function CustomItemDialog({
         </>
       }
     >
+      <section aria-labelledby="sets-title" className="flex flex-col gap-3">
+        <div className="flex flex-col gap-0.5">
+          <h3 id="sets-title" className="flex items-center gap-2 text-body font-bold text-text-heading">
+            <Icon name="layers" size={16} className="text-brand-red" />
+            {t("plan.home.setsTitle")}
+          </h3>
+          <p className="text-caption text-text-default">{t("plan.home.setsHint")}</p>
+          <p className="text-caption text-text-default">{t("plan.home.setLegendHint")}</p>
+        </div>
+        {sets.isLoading ? <p className="text-caption text-text-muted">{t("common.loading")}</p> : null}
+        {!sets.isLoading && offered.length === 0 ? <p className="text-body-sm text-text-default">{t("plan.home.setsNone")}</p> : null}
+        <ul className="grid gap-3 sm:grid-cols-2">
+          {offered.map((set) => {
+            const pieces = set.items.flatMap((piece) => {
+              const entry = byId.get(piece.catalogId);
+              return entry ? [{ entry, count: piece.count }] : [];
+            });
+            const total = pieces.reduce((sum, piece) => sum + piece.count, 0);
+            const drawn: SetArtPiece[] = pieces.map((piece) => ({ name: piece.entry.name, count: piece.count, label: localName(piece.entry, locale) }));
+            const title = roomSetName(set, locale);
+            return (
+              <li key={set.id} className="flex flex-col overflow-hidden rounded-lg border border-border-default bg-surface-default transition-colors hover:border-brand-red">
+                <button
+                  type="button"
+                  onClick={() => setZoom({ title, room: set.room, pieces: drawn })}
+                  aria-label={t("plan.home.setZoom", { values: { name: title } })}
+                  className={`group relative block w-full border-b border-border-subtle ${focusRing}`}
+                >
+                  <SetArt room={set.room} pieces={drawn} className="block aspect-[8/5] w-full" />
+                  <span className="absolute bottom-2 end-2 inline-flex items-center gap-1 rounded-full border border-border-default bg-surface-card/95 px-2 py-0.5 text-[11px] font-semibold text-text-heading shadow-sm group-hover:border-brand-red">
+                    <Icon name="search" size={12} />
+                    {t("plan.home.setZoomShort")}
+                  </span>
+                </button>
+                <div className="flex flex-1 flex-col gap-2 p-3">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="text-body-sm font-bold text-text-heading">{title}</span>
+                    <span className="shrink-0 text-caption text-text-muted">{t("plan.home.setPieces", { values: { n: total } })}</span>
+                  </div>
+                  <SetLegend pieces={drawn} className="flex-1 grid-cols-2 content-start" />
+                  <button type="button" className={`${secondaryButton} w-full justify-center`} onClick={() => onAddSet(set)}>
+                    <Icon name="plus" size={15} />
+                    {t("plan.home.setAdd")}
+                  </button>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+
+      {zoom ? <PlanZoom {...zoom} onClose={() => setZoom(null)} /> : null}
+
+      <div className="flex items-center gap-3 pt-2">
+        <span className="h-px flex-1 bg-border-subtle" />
+        <span className="text-body-sm font-bold text-text-heading">{t("plan.home.customOther")}</span>
+        <span className="h-px flex-1 bg-border-subtle" />
+      </div>
       <Note tone="warm">{t("plan.home.customNote")}</Note>
       <Field id="custom-name" label={t("plan.home.customName")} required error={nameError}>
         <input id="custom-name" className={inputClass} value={name} maxLength={80} onChange={(event) => setName(event.target.value)} {...describedBy("custom-name", nameError)} />
@@ -1285,6 +1397,51 @@ function AreaHome() {
       </Section>
 
       <SpecialItems />
+    </div>
+  );
+}
+
+/** A set's floor plan, large, with its numbered list beside it. */
+function PlanZoom({ title, room, pieces, onClose }: { title: string; room: string; pieces: SetArtPiece[]; onClose: () => void }) {
+  const { t } = useI18n();
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [onClose]);
+  return (
+    <div className="fixed inset-0 z-[80] grid place-items-center bg-black/55 p-3" onClick={onClose}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        onClick={(event) => event.stopPropagation()}
+        className="flex max-h-[94vh] w-full max-w-4xl flex-col gap-3 overflow-auto rounded-lg bg-surface-card p-4 shadow-xl"
+      >
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-body font-bold text-text-heading">{title}</span>
+          <button type="button" onClick={onClose} aria-label={t("plan.close")} className={`grid size-9 place-items-center rounded-full border border-border-default ${focusRing}`}>
+            <Icon name="close" size={16} />
+          </button>
+        </div>
+        <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_240px]">
+          <SetArt room={room} pieces={pieces} className="block aspect-[8/5] w-full rounded-md border border-border-subtle" />
+          <div className="flex flex-col gap-2">
+            <p className="text-caption text-text-default">{t("plan.home.setLegendHint")}</p>
+            <SetLegend pieces={pieces} className="grid-cols-1" />
+            <div className="mt-2 flex flex-col gap-1.5 border-t border-border-subtle pt-2 text-[11px] text-text-default">
+              <span className="flex items-center gap-2"><span className="h-1.5 w-6 bg-[#1f2a35]" />{t("plan.home.keyWall")}</span>
+              <span className="flex items-center gap-2"><span className="h-1.5 w-6 border-y border-[#1f2a35] bg-white" />{t("plan.home.keyWindow")}</span>
+              <span className="flex items-center gap-2"><span className="size-3 rounded-tr-full border-r border-t border-dashed border-[#1f2a35]" />{t("plan.home.keyDoor")}</span>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

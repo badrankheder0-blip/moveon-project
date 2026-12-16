@@ -1,7 +1,7 @@
 "use client";
 
 import { publicHolidayOn } from "@mon/core";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { useI18n } from "@/lib/i18n/provider";
 import { useLiveAvailability } from "@/lib/live/useLiveData";
@@ -15,6 +15,7 @@ import {
   windowLabel,
   type ScheduleTask,
 } from "@/lib/booking/plan";
+import { useJobDays } from "@/lib/booking/useJobDays";
 import { usePlanner } from "../context";
 import { SERVICE_ICON, customIcon } from "./Start";
 import { ErrorText, Field, Icon, Note, describedBy, focusRing, inputClass } from "../ui";
@@ -46,17 +47,19 @@ export function ScheduleStep() {
     (task.service === "cleaning" && jobsFor(plan, "cleaning").some((job) => job.id === task.id && cleaningPriceable(job.details)));
 
   const where = (task: ScheduleTask) => plan.addresses[task.addressKey]?.text ?? "—";
-  // Two cleanings or clearances (old and new home) are told apart by the home.
+  // The same service at the old and the new home is told apart by the home.
   const home = (task: ScheduleTask) =>
-    (task.service === "cleaning" || task.service === "disposal") && (task.addressKey === "from" || task.addressKey === "to")
+    task.service !== "moving" && task.service !== "visit" && (task.addressKey === "from" || task.addressKey === "to")
       ? ` · ${t(task.addressKey === "from" ? "plan.cleaning.oldHome" : "plan.cleaning.newHome")}`
       : "";
   const taskName = (task: ScheduleTask) =>
-    task.service === "custom"
-      ? customName(task.customKey ?? "")
-      : task.service === "renovation"
-        ? t("plan.schedule.renovationVisit")
-        : `${serviceName(task.service)}${home(task)}`;
+    `${
+      task.service === "custom"
+        ? customName(task.customKey ?? "")
+        : task.service === "renovation"
+          ? t("plan.schedule.renovationVisit")
+          : serviceName(task.service)
+    }${home(task)}`;
   const taskIcon = (task: ScheduleTask) => (task.service === "custom" ? customIcon(customService(task.customKey ?? "")) : SERVICE_ICON[task.service]);
 
   const set = (patch: { date?: string; window?: number | null }) =>
@@ -111,7 +114,7 @@ export function ScheduleStep() {
         <div className="flex flex-col gap-3">
           <h2 className="text-body font-bold text-text-heading">{t("plan.schedule.chooseDate")}</h2>
           {booked(active) ? (
-            <AvailabilityMonth value={active.slot.date} onChange={(date) => set({ date })} />
+            <BookedCalendar key={active.id} taskId={active.id} value={active.slot.date} onChange={(date) => set({ date })} />
           ) : (
             <PreferredMonth value={active.slot.date} onChange={(date) => set({ date })} />
           )}
@@ -190,11 +193,14 @@ function MonthGrid({
   onShift,
   onChange,
   busy = false,
+  second,
 }: {
   year: number;
   month: number;
   value: string;
   open: (iso: string) => boolean;
+  /** The second day a long job also takes, marked next to the chosen one. */
+  second?: string | undefined;
   onShift: (by: number) => void;
   onChange: (iso: string) => void;
   busy?: boolean;
@@ -242,6 +248,7 @@ function MonthGrid({
           const holidayLabel = holiday ? `${t("plan.schedule.publicHoliday")} (${holiday.name})` : undefined;
           const selectable = !holiday && open(iso);
           const chosen = selectable && iso === value;
+          const follows = Boolean(value) && iso === second;
 
           return (
             <button
@@ -249,8 +256,8 @@ function MonthGrid({
               type="button"
               disabled={!selectable}
               aria-pressed={chosen}
-              aria-label={holidayLabel ? `${formatDate(iso)} · ${holidayLabel}` : undefined}
-              title={holidayLabel}
+              aria-label={holidayLabel ? `${formatDate(iso)} · ${holidayLabel}` : follows ? `${formatDate(iso)} · ${t("plan.schedule.secondDay")}` : undefined}
+              title={holidayLabel ?? (follows ? t("plan.schedule.secondDay") : undefined)}
               onClick={() => onChange(iso)}
               // Two states only, and no dots: a day that can be booked looks
               // bookable, every other one (past, Sunday, holiday, full, closed)
@@ -258,7 +265,9 @@ function MonthGrid({
               className={`flex h-10 items-center justify-center rounded-md text-body-sm ${focusRing} ${
                 chosen
                   ? "bg-brand-red font-bold text-text-on-brand"
-                  : selectable
+                  : follows
+                    ? "bg-red-100 font-bold text-brand-red ring-2 ring-inset ring-brand-red/40"
+                    : selectable
                     ? "font-semibold text-text-heading hover:bg-red-50"
                     : "cursor-not-allowed text-text-faint line-through"
               }`}
@@ -282,16 +291,101 @@ function shiftCursor(current: { year: number; month: number }, by: number) {
  * time — no Sundays, no public holidays, no days the office closed. There is
  * no daily limit, so every open day is simply free.
  */
-function AvailabilityMonth({ value, onChange }: { value: string; onChange: (iso: string) => void }) {
+const nextDay = (iso: string) => {
+  const date = new Date(`${iso}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + 1);
+  return date.toISOString().slice(0, 10);
+};
+
+/** Days a booking cannot run into: closed weekday, public holiday, closed by the office. */
+const SHUT = new Set(["closed", "holiday", "blocked"]);
+
+/**
+ * The calendar of a job the planner books. A job longer than a working day
+ * also takes the following day (the server reserves it and refuses a shut
+ * one), so then only days followed by an open day are offered, the second day
+ * is marked, and a date chosen before that was known is let go with a word.
+ */
+function BookedCalendar({ taskId, value, onChange }: { taskId: string; value: string; onChange: (iso: string) => void }) {
+  const { t, formatDate } = useI18n();
+  const { plan } = usePlanner();
+  const { days, hours } = useJobDays(plan, taskId);
+  const [cleared, setCleared] = useState<string | null>(null);
+
+  return (
+    <>
+      {days === 2 ? (
+        <Note icon="calendar" tone="warm">
+          {t("plan.schedule.twoDays", { values: { hours: hours ? Math.ceil(hours) : 9 } })}
+        </Note>
+      ) : null}
+      <AvailabilityMonth
+        value={value}
+        twoDays={days === 2}
+        onChange={(iso) => {
+          setCleared(null);
+          onChange(iso);
+        }}
+        onInvalid={(iso) => {
+          setCleared(iso);
+          onChange("");
+        }}
+      />
+      {days === 2 && value ? (
+        <p className="text-caption font-semibold text-text-heading">
+          {t("plan.schedule.twoDaysChosen", { values: { first: formatDate(value), second: formatDate(nextDay(value)) } })}
+        </p>
+      ) : null}
+      {cleared ? (
+        <p role="alert" className="text-caption font-semibold text-danger-text">
+          {t("plan.schedule.dateCleared", { values: { date: formatDate(cleared), next: formatDate(nextDay(cleared)) } })}
+        </p>
+      ) : null}
+    </>
+  );
+}
+
+function AvailabilityMonth({
+  value,
+  onChange,
+  twoDays = false,
+  onInvalid,
+}: {
+  value: string;
+  onChange: (iso: string) => void;
+  /** The job also takes the following day. */
+  twoDays?: boolean;
+  /** The chosen day turned out not to work (its next day is shut). */
+  onInvalid?: (iso: string) => void;
+}) {
   const { t } = useI18n();
   const [cursor, setCursor] = useMonthCursor(value);
   const { data, isLoading, isError } = useLiveAvailability(cursor.year, cursor.month);
+  // The day after the last of the month is in the next month.
+  const following = shiftCursor(cursor, 1);
+  const { data: nextData } = useLiveAvailability(following.year, following.month);
 
   const days = useMemo(() => {
     const map = new Map<string, { status: string }>();
-    for (const day of data?.days ?? []) map.set(String(day.date), day);
+    for (const day of [...(data?.days ?? []), ...(nextData?.days ?? [])]) map.set(String(day.date), day);
     return map;
-  }, [data]);
+  }, [data, nextData]);
+
+  const nextOpen = (iso: string) => {
+    const next = nextDay(iso);
+    if (publicHolidayOn(next)) return false;
+    const status = days.get(next)?.status;
+    return !status || !SHUT.has(status);
+  };
+  const open = (iso: string) => days.get(iso)?.status === "free" && (!twoDays || nextOpen(iso));
+
+  // A day chosen before we knew the job takes two days, or in an earlier visit.
+  const known = days.has(value) && days.has(nextDay(value));
+  useEffect(() => {
+    if (twoDays && value && known && !nextOpen(value)) onInvalid?.(value);
+    // nextOpen reads `days`, which `known` already follows.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [twoDays, value, known]);
 
   return (
     <>
@@ -300,7 +394,8 @@ function AvailabilityMonth({ value, onChange }: { value: string; onChange: (iso:
         month={cursor.month}
         value={value}
         busy={isLoading}
-        open={(iso) => days.get(iso)?.status === "free"}
+        open={open}
+        second={twoDays && value ? nextDay(value) : undefined}
         onShift={(by) => setCursor((current) => shiftCursor(current, by))}
         onChange={onChange}
       />

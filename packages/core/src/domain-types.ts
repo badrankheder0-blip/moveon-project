@@ -6,9 +6,51 @@
  * boundary where the data enters the system.
  */
 
-/** Window types the cleaning rate card prices separately. */
-export const WINDOW_TYPES = ["standard", "patio", "large", "roof"] as const;
+/**
+ * The kinds of window and glass a cleaning counts, covering what German homes
+ * and shops have: from the small bathroom window to the glass front, the roof
+ * window, round and arched shapes, shop windows and conservatories.
+ * "standard" is the ordinary two-casement window (the key predates the others).
+ */
+export const WINDOW_TYPES = [
+  "small",
+  "single",
+  "standard",
+  "triple",
+  "muntin",
+  "floor",
+  "patio",
+  "glassDoor",
+  "large",
+  "roof",
+  "special",
+  "shop",
+  "conservatory",
+] as const;
 export type WindowType = (typeof WINDOW_TYPES)[number];
+
+/** Window kinds the team prices after a look (on request); the others have a price per piece. */
+export const QUOTED_WINDOW_TYPES = ["large", "roof", "special", "shop", "conservatory"] as const satisfies readonly WindowType[];
+export const PRICED_WINDOW_TYPES = WINDOW_TYPES.filter(
+  (type) => !(QUOTED_WINDOW_TYPES as readonly WindowType[]).includes(type),
+) as readonly WindowType[];
+
+/** The price_settings key of each window kind. */
+export const WINDOW_RATE_KEY = {
+  small: "win_small",
+  single: "win_single",
+  standard: "win_standard",
+  triple: "win_triple",
+  muntin: "win_muntin",
+  floor: "win_floor",
+  patio: "win_patio",
+  glassDoor: "win_glass_door",
+  large: "win_large",
+  roof: "win_roof",
+  special: "win_special",
+  shop: "win_shop",
+  conservatory: "win_conservatory",
+} as const satisfies Record<WindowType, string>;
 
 /** What a clearance takes away, as the planner asks for it. */
 export const DISPOSAL_KINDS = ["largeFurniture", "smallFurniture", "largeElectronics", "smallElectronics"] as const;

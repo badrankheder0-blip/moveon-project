@@ -48,6 +48,26 @@ quotesRouter.post(
 );
 
 /**
+ * How many working days a job takes (1 or 2), priced but not saved. The
+ * planner's calendar uses it so a long job is not offered a Saturday whose
+ * Sunday it would also need.
+ */
+quotesRouter.post(
+  "/duration",
+  optionalAuth,
+  quoteRateLimit,
+  validate({ body: createQuoteSchema }),
+  asyncHandler(async (req, res) => {
+    const { input } = req.body;
+    const distanceKm =
+      input.serviceType === "moving" && input.destinationAddress
+        ? await estimateDistanceKm(input.originAddress, input.destinationAddress)
+        : 0;
+    res.json(await quotesService.estimateJobDays(input, distanceKm));
+  }),
+);
+
+/**
  * The planner's plan as a PDF offer, to save or print. Open to visitors like
  * the quotes it prints; the prices come from the stored quotes, never from
  * the request.

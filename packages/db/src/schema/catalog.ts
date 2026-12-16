@@ -141,6 +141,37 @@ export const catalogItems = pgTable(
 );
 
 /**
+ * Ready-made sets of a room's furniture ("Schlafzimmer für 2 Personen": a
+ * double bed, two bedside tables, a wardrobe …). The planner offers a room's
+ * sets under "Custom item", so a customer fills a room in one click instead
+ * of counting every piece; the pieces then stay editable one by one. The
+ * office edits them under Dashboard → Catalogue.
+ */
+export interface CatalogSetPiece {
+  catalogId: string;
+  count: number;
+}
+
+export const catalogSets = pgTable(
+  "catalog_sets",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** The room type it is offered in (CATALOG_ROOMS). */
+    room: text("room").$type<CatalogRoom>().notNull(),
+    /** German; the other languages in `nameI18n`, falling back to German. */
+    name: text("name").notNull(),
+    nameI18n: jsonb("name_i18n").$type<Partial<Record<"en" | "ar" | "tr", string>>>().notNull().default({}),
+    /** Catalogue pieces and how many of each. */
+    items: jsonb("items").$type<CatalogSetPiece[]>().notNull().default([]),
+    isActive: boolean("is_active").notNull().default(true),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("catalog_sets_room_idx").on(table.room, table.sortOrder)],
+);
+
+/**
  * Discount codes.
  *
  * `usedCount` and `maxUses` are enforced server-side inside the quote

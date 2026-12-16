@@ -87,7 +87,7 @@ const TEXT = defineText({
   addressHint: {
     de: "Aus dem Kundenprofil. Die Adressen des Auftrags (von / nach) sind keine Rechnungsadresse.",
     en: "From the customer's profile. The order's addresses (from / to) are not a billing address.",
-    ar: "من الملف الشخصي للزبون. عناوين الطلب (من / إلى) ما بتنفع كعنوان فاتورة.",
+    ar: "من الملف الشخصي للزبون. لا تصلح عناوين الطلب (من / إلى) عنواناً للفاتورة.",
     tr: "Müşteri profilinden. Siparişin adresleri (nereden / nereye) fatura adresi değildir.",
   },
   needName: { de: "Der Name des Rechnungsempfängers fehlt.", en: "The name of the person billed is missing.", ar: "اسم صاحب الفاتورة مفقود.", tr: "Fatura alıcısının adı eksik." },

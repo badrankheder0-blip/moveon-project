@@ -1,5 +1,5 @@
 import { db, schema } from "@mon/db";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import { Router } from "express";
 import { z } from "zod";
 
@@ -10,7 +10,7 @@ import { hasPermission, requirePermission } from "../../middleware/require-permi
 import { validate, validatedParams, validatedQuery } from "../../middleware/validate.js";
 import { diffFields, recordAudit } from "../audit/audit.service.js";
 
-const { catalogItems, CATALOG_ROOMS } = schema;
+const { catalogItems, catalogSets, CATALOG_ROOMS } = schema;
 export const catalogRouter: Router = Router();
 
 const listQuery = z.object({
@@ -81,6 +81,133 @@ catalogRouter.get(
       : rows.map(({ isActive: _isActive, ...item }) => item);
 
     res.json({ items });
+  }),
+);
+
+// ── Room sets ─────────────────────────────────────────────────────────────
+// Ready-made furniture for a room ("Schlafzimmer für 2 Personen"), offered by
+// the planner under "Custom item". Public to read like the catalogue; edited
+// by whoever may edit the catalogue.
+
+const setsQuery = z.object({ includeInactive: z.coerce.boolean().default(false) });
+
+catalogRouter.get(
+  "/sets",
+  optionalAuth,
+  validate({ query: setsQuery }),
+  asyncHandler(async (req, res) => {
+    const query = validatedQuery<z.infer<typeof setsQuery>>(req);
+    const mayManage = req.user !== undefined && (await hasPermission(req.user.id, "catalog.write"));
+    const rows = await db
+      .select()
+      .from(catalogSets)
+      .where(query.includeInactive && mayManage ? undefined : eq(catalogSets.isActive, true))
+      .orderBy(asc(catalogSets.room), asc(catalogSets.sortOrder), asc(catalogSets.createdAt));
+    res.json({
+      sets: rows.map((row) => ({
+        id: row.id,
+        room: row.room,
+        name: row.name,
+        nameI18n: row.nameI18n,
+        items: row.items,
+        sortOrder: row.sortOrder,
+        ...(mayManage ? { isActive: row.isActive } : {}),
+      })),
+    });
+  }),
+);
+
+const i18nNames = z
+  .object({ en: z.string().trim().max(120), ar: z.string().trim().max(120), tr: z.string().trim().max(120) })
+  .partial()
+  .transform((names) => Object.fromEntries(Object.entries(names).filter(([, value]) => value)) as Partial<Record<"en" | "ar" | "tr", string>>);
+
+const setBody = z.object({
+  room: z.enum(CATALOG_ROOMS),
+  name: z.string().trim().min(1).max(120),
+  nameI18n: i18nNames.optional(),
+  /** The pieces; the same piece twice is counted once, with both counts added. */
+  items: z
+    .array(z.object({ catalogId: z.string().uuid(), count: z.number().int().min(1).max(99) }))
+    .min(1)
+    .max(40)
+    .transform((pieces) => {
+      const counts = new Map<string, number>();
+      for (const piece of pieces) counts.set(piece.catalogId, Math.min(99, (counts.get(piece.catalogId) ?? 0) + piece.count));
+      return [...counts].map(([catalogId, count]) => ({ catalogId, count }));
+    }),
+  isActive: z.boolean().default(true),
+  sortOrder: z.number().int().min(0).max(999).default(0),
+});
+
+/** Every piece of a set is a piece of furniture in the catalogue. */
+async function checkPieces(pieces: { catalogId: string }[] | undefined): Promise<void> {
+  if (!pieces?.length) return;
+  const ids = pieces.map((piece) => piece.catalogId);
+  const found = await db.select({ id: catalogItems.id }).from(catalogItems).where(and(inArray(catalogItems.id, ids), eq(catalogItems.kind, "furniture")));
+  if (found.length !== new Set(ids).size) throw AppError.unprocessable("A piece of this set is not furniture in the catalogue.");
+}
+
+catalogRouter.post(
+  "/sets",
+  requireAuth,
+  requirePermission("catalog.write"),
+  validate({ body: setBody }),
+  asyncHandler(async (req, res) => {
+    const body = req.body as z.infer<typeof setBody>;
+    await checkPieces(body.items);
+    const [created] = await db.insert(catalogSets).values(body).returning();
+    await recordAudit({
+      actor: { id: req.user!.id, email: req.user!.email },
+      action: "catalog.set_created",
+      entityType: "catalog_set",
+      entityId: created!.id,
+      requestId: req.requestId,
+    });
+    res.status(201).json(created);
+  }),
+);
+
+catalogRouter.patch(
+  "/sets/:id",
+  requireAuth,
+  requirePermission("catalog.write"),
+  validate({ params: z.object({ id: z.string().uuid() }), body: setBody.partial() }),
+  asyncHandler(async (req, res) => {
+    const id = validatedParams<{ id: string }>(req).id;
+    const body = req.body as Partial<z.infer<typeof setBody>>;
+    await checkPieces(body.items);
+    const [updated] = await db.update(catalogSets).set({ ...body, updatedAt: new Date() }).where(eq(catalogSets.id, id)).returning();
+    if (!updated) throw AppError.notFound("Room set");
+    await recordAudit({
+      actor: { id: req.user!.id, email: req.user!.email },
+      action: "catalog.set_updated",
+      entityType: "catalog_set",
+      entityId: id,
+      requestId: req.requestId,
+    });
+    res.json(updated);
+  }),
+);
+
+/** A set is only a shortcut — no order points at one — so it can go for good. */
+catalogRouter.delete(
+  "/sets/:id",
+  requireAuth,
+  requirePermission("catalog.write"),
+  validate({ params: z.object({ id: z.string().uuid() }) }),
+  asyncHandler(async (req, res) => {
+    const id = validatedParams<{ id: string }>(req).id;
+    const [removed] = await db.delete(catalogSets).where(eq(catalogSets.id, id)).returning({ id: catalogSets.id });
+    if (!removed) throw AppError.notFound("Room set");
+    await recordAudit({
+      actor: { id: req.user!.id, email: req.user!.email },
+      action: "catalog.set_deleted",
+      entityType: "catalog_set",
+      entityId: id,
+      requestId: req.requestId,
+    });
+    res.status(204).send();
   }),
 );
 

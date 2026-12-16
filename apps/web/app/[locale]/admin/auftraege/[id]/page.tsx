@@ -72,23 +72,23 @@ const TEXT = defineText({
   depositAsk: {
     de: "Anzahlung von {v} als erhalten verbuchen? Der Kunde bekommt eine Zahlungsbestätigung per E-Mail.",
     en: "Book the deposit of {v} as received? The customer gets a payment receipt by email.",
-    ar: "تسجيل الدفعة الأولى بقيمة {v} كمستلمة؟ بيوصل للزبون إيصال دفع بالإيميل.",
+    ar: "تسجيل الدفعة الأولى بقيمة {v} كمستلمة؟ سيصل إلى الزبون إيصال دفع بالبريد الإلكتروني.",
     tr: "{v} tutarındaki ön ödeme alındı olarak kaydedilsin mi? Müşteri e-postayla makbuz alır.",
   },
   depositAskBundle: {
     de: "Anzahlung der ganzen Buchung {r} ({v}) als erhalten verbuchen? Sie wird auf alle Leistungen verteilt, der Kunde bekommt eine Zahlungsbestätigung.",
     en: "Book the deposit of the whole booking {r} ({v}) as received? It is split across all its services; the customer gets a receipt.",
-    ar: "تسجيل الدفعة الأولى للحجز كامل {r} ({v}) كمستلمة؟ بتتوزع على كل الخدمات وبيوصل للزبون إيصال.",
+    ar: "تسجيل الدفعة الأولى للحجز كاملاً {r} ({v}) كمستلمة؟ ستُوزَّع على كل الخدمات ويصل إلى الزبون إيصال.",
     tr: "{r} rezervasyonunun tüm ön ödemesi ({v}) alındı olarak kaydedilsin mi? Tüm hizmetlere dağıtılır; müşteri makbuz alır.",
   },
   paidAsk: {
     de: "Restbetrag von {v} als erhalten verbuchen? Der Auftrag ist dann vollständig bezahlt, der Kunde bekommt eine Zahlungsbestätigung.",
     en: "Book the remaining {v} as received? The order is then paid in full; the customer gets a receipt.",
-    ar: "تسجيل المبلغ المتبقي {v} كمستلم؟ بيصير الطلب مدفوع بالكامل وبيوصل للزبون إيصال.",
+    ar: "تسجيل المبلغ المتبقي {v} كمستلم؟ يصبح الطلب مدفوعاً بالكامل ويصل إلى الزبون إيصال.",
     tr: "Kalan {v} alındı olarak kaydedilsin mi? Sipariş tamamen ödenmiş olur; müşteri makbuz alır.",
   },
   payStepFirst: { de: "Bitte zuerst bestätigen.", en: "Please confirm the order first.", ar: "أكّد الطلب أولاً.", tr: "Lütfen önce siparişi onaylayın." },
-  payBooked: { de: "Zahlung verbucht. Der Kunde bekommt eine Zahlungsbestätigung.", en: "Payment booked. The customer gets a receipt.", ar: "تم تسجيل الدفعة وبيوصل للزبون إيصال.", tr: "Ödeme kaydedildi. Müşteri makbuz alır." },
+  payBooked: { de: "Zahlung verbucht. Der Kunde bekommt eine Zahlungsbestätigung.", en: "Payment booked. The customer gets a receipt.", ar: "تم تسجيل الدفعة، وسيصل إلى الزبون إيصال.", tr: "Ödeme kaydedildi. Müşteri makbuz alır." },
   payRequested: { de: "Zur Freigabe an den Inhaber gesendet.", en: "Sent to the owner for approval.", ar: "أُرسلت إلى المالك للموافقة.", tr: "Onay için sahibine gönderildi." },
   statusToast: {
     de: "Status geändert. Der Kunde sieht ihn in seinem Konto.",

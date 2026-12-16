@@ -116,7 +116,7 @@ const TEXT = defineText({
   crewOptionsSub: {
     de: "Die Auswahl unter Mitarbeiter. Ein Eintrag, den noch jemand hat, lässt sich erst löschen, wenn die Person umgestellt ist.",
     en: "The choices on the Employees page. An option someone still has can be deleted once they are moved to another.",
-    ar: "الخيارات اللي بتطلع بصفحة الموظفين. الخيار المستعمل عند موظف ما بينحذف قبل ما تنقله لخيار تاني.",
+    ar: "الخيارات التي تظهر في صفحة الموظفين. لا يُحذف خيار يستخدمه موظف قبل نقله إلى خيار آخر.",
     tr: "Çalışanlar sayfasındaki seçenekler. Hâlâ birine atanmış bir seçenek, o kişi taşındıktan sonra silinebilir.",
   },
   rolePh: { de: "Neue Rolle", en: "New role", ar: "دور جديد", tr: "Yeni rol" },

@@ -15,10 +15,19 @@ const PROTOTYPE_RATES: Record<(typeof RATE_KEYS)[number], string> = {
   move_min: "0.00",
   clean_m2: "4.90",
   clean_min: "99.00",
+  win_small: "8.00",
+  win_single: "10.00",
   win_standard: "11.00",
+  win_triple: "15.00",
+  win_muntin: "16.00",
+  win_floor: "13.00",
   win_patio: "12.00",
+  win_glass_door: "9.00",
   win_large: "0.00",
   win_roof: "0.00",
+  win_special: "0.00",
+  win_shop: "0.00",
+  win_conservatory: "0.00",
   disp_large_furniture: "45.00",
   disp_small_furniture: "20.00",
   disp_large_electronics: "40.00",
@@ -192,6 +201,28 @@ describe("calculatePrice, version 2 (the booking prototype's model)", () => {
     );
     expect(amount(windows, "line.windows_standard")).toBe("22.00");
     expect(amount(windows, "line.windows_large")).toBeUndefined();
+  });
+
+  it("prices every kind of window with a rate; the kinds on request get no line", () => {
+    const windows = calculatePrice(
+      {
+        ...move(),
+        serviceType: "cleaning",
+        destinationAddress: undefined,
+        areaSqm: undefined,
+        windows: { small: 2, single: 1, triple: 1, muntin: 1, floor: 1, glassDoor: 2, shop: 1, special: 1, conservatory: 1 },
+      },
+      { rates, catalog, distanceKm: 0 },
+    );
+    expect(amount(windows, "line.windows_small")).toBe("16.00");
+    expect(amount(windows, "line.windows_single")).toBe("10.00");
+    expect(amount(windows, "line.windows_triple")).toBe("15.00");
+    expect(amount(windows, "line.windows_muntin")).toBe("16.00");
+    expect(amount(windows, "line.windows_floor")).toBe("13.00");
+    expect(amount(windows, "line.windows_glassDoor")).toBe("18.00");
+    expect(amount(windows, "line.windows_shop")).toBeUndefined();
+    expect(amount(windows, "line.windows_special")).toBeUndefined();
+    expect(amount(windows, "line.windows_conservatory")).toBeUndefined();
   });
 
   it("applies a discount code to the gross and never goes below zero", () => {

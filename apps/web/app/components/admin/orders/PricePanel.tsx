@@ -45,8 +45,8 @@ const CAPTIONS = new Set([
   "line.area", "line.selected_items", "line.travel", "line.travel_long_distance", "line.floor_surcharge", "line.transport_insurance",
   "line.saturday_surcharge", "line.business_discount", "line.stairs_from", "line.stairs_to", "line.volume", "line.volume_estimated",
   "line.crew", "line.dismantling", "line.reassembly", "line.assembly_both", "line.packing", "line.special", "line.special_piano", "line.special_safe",
-  "line.special_aquarium", "line.special_gym", "line.special_heavy", "line.special_artwork", "line.cleaning_area", "line.windows_standard",
-  "line.windows_patio", "line.windows_large", "line.windows_roof", "line.zone_surcharge",
+  "line.special_aquarium", "line.special_gym", "line.special_heavy", "line.special_artwork", "line.cleaning_area",
+  "line.windows_small", "line.windows_single", "line.windows_standard", "line.windows_triple", "line.windows_muntin", "line.windows_floor", "line.windows_patio", "line.windows_glassDoor", "line.windows_large", "line.windows_roof", "line.windows_special", "line.windows_shop", "line.windows_conservatory", "line.zone_surcharge",
 ]);
 
 /** Line keys the shared catalogue names. */

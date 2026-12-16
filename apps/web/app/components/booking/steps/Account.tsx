@@ -1,6 +1,5 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 
@@ -9,8 +8,9 @@ import { useProfile } from "@/app/components/account/data";
 import { ApiError, useApi } from "@/lib/api";
 import { serverErrorText } from "@/lib/booking/server-error";
 import { useI18n } from "@/lib/i18n/provider";
-import { PAY_METHODS, isBusiness, type CustomerType } from "@/lib/booking/plan";
+import { isBusiness, type CustomerType } from "@/lib/booking/plan";
 import { usePlanner } from "../context";
+import { PayMethodTabs } from "../PayMethodTabs";
 import {
   Checkbox,
   ErrorText,
@@ -346,7 +346,6 @@ export function BusinessAccountStep() {
   );
 }
 
-const PAY_ICON = { bank_transfer: "bank", card: "card", paypal: "wallet", cash: "cash", online: "card" } as const;
 
 /**
  * The last details: who books, who is billed, how they would like to pay.
@@ -360,7 +359,7 @@ const PAY_ICON = { bank_transfer: "bank", card: "card", paypal: "wallet", cash: 
 export function PaymentStep() {
   const { t, locale } = useI18n();
   const { plan, dispatch, errors, fieldShown, fieldLabel } = usePlanner();
-  const { user, sdk } = useApi();
+  const { user } = useApi();
   useProfileContact();
 
   useEffect(() => {
@@ -380,19 +379,12 @@ export function PaymentStep() {
   const error = (key: string) => (errors[key] ? t(errors[key]!) : undefined);
   const setContact = (patch: Partial<typeof plan.contact>) =>
     dispatch({ type: "patch", patch: (current) => ({ contact: { ...current.contact, ...patch } }) });
-  // Online payment is offered only once the business has set Stripe up.
-  const onlineConfig = useQuery({
-    queryKey: ["payments", "online", "config"],
-    queryFn: () => sdk.http.get<{ enabled: boolean }>("/api/payments/online/config"),
-    staleTime: 5 * 60_000,
-  });
-  const onlineEnabled = onlineConfig.data?.enabled === true;
   const setOther = (patch: Partial<typeof plan.other>) =>
     dispatch({ type: "patch", patch: (current) => ({ other: { ...current.other, ...patch } }) });
 
   return (
     <div className="flex flex-col gap-5">
-      <Note>{t(plan.payMethod === "online" && onlineEnabled ? "plan.payment.onlineNext" : "plan.payment.noCharge")}</Note>
+      <Note>{t("plan.payment.onlineNext")}</Note>
 
       <Section title={t("plan.account.title")} sub={user ? undefined : t("plan.account.sub")}>
         <AuthPanel />
@@ -449,22 +441,8 @@ export function PaymentStep() {
 
       {fieldShown("payment.method") ? (
       <Section title={fieldLabel("payment.method", t("plan.payment.methodTitle"))} sub={t("plan.payment.methodSub")}>
-        <RadioCards
-          name="pay-method"
-          legend={fieldLabel("payment.method", t("plan.payment.methodTitle"))}
-          value={plan.payMethod}
-          onChange={(payMethod) => dispatch({ type: "patch", patch: { payMethod } })}
-          options={PAY_METHODS.filter((method) => method !== "online" || onlineEnabled).map((method) => ({
-            value: method,
-            label: t(`plan.pay.${method}`),
-            hint: t(`plan.pay.${method}Hint`),
-            icon: (
-              <span className="text-brand-red">
-                <Icon name={PAY_ICON[method]} size={20} />
-              </span>
-            ),
-          }))}
-        />
+        {/* One payment method per tab, as large shops show them; paid on Stripe's page after we confirm. */}
+        <PayMethodTabs value={plan.payMethod} onChange={(payMethod) => dispatch({ type: "patch", patch: { payMethod } })} />
       </Section>
       ) : null}
 

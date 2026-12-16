@@ -4,6 +4,7 @@ import {
   SPECIAL_PREFIX,
   formatMoney,
   parseMoney,
+  requiresSecondDay,
   type CatalogItemRate,
   type DiscountRate,
   type PriceBreakdown,
@@ -246,6 +247,20 @@ export function reviewReasonsFor(input: QuoteInput, breakdown: PriceBreakdown): 
   }
 
   return reasons;
+}
+
+/**
+ * How many working days a job takes, without saving a quote: the planner asks
+ * before the customer picks a date, so a job longer than a working day is not
+ * offered a day followed by a closed one (orders.service reserves the next
+ * day too, and refuses when it is shut).
+ */
+export async function estimateJobDays(input: QuoteInput, distanceKm: number): Promise<{ estimatedHours: string; days: 1 | 2 }> {
+  const [rates, catalog, holidayDates] = await Promise.all([loadRateCard(), loadCatalog(input.serviceType), loadHolidayDates()]);
+  const { discountCode: _code, ...rest } = input;
+  const breakdown = calculatePrice(rest, { rates, catalog, distanceKm, holidayDates });
+  const hours = Number.parseFloat(breakdown.estimatedHours ?? "0") || 0;
+  return { estimatedHours: hours.toFixed(2), days: requiresSecondDay(hours) ? 2 : 1 };
 }
 
 /**

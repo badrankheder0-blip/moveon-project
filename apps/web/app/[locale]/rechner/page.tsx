@@ -62,7 +62,7 @@ export default async function PlannerPage({ params }: { params: Promise<{ locale
       <Planner
         images={sections.planner ?? {}}
         services={services}
-        footer={<Footer copy={footerCopy} locale={locale} brandName={brandName} mark={markSrc(site.brand["brand.mark"])} />}
+        footer={<Footer copy={footerCopy} locale={locale} brandName={brandName} mark={markSrc(site.brand["brand.mark"])} inBooking />}
       />
     </Suspense>
   );

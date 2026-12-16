@@ -66,9 +66,12 @@ export function Footer({
   locale,
   brandName,
   mark = DEFAULT_MARK,
+  inBooking = false,
 }: {
   copy: Copy;
   locale: Locale;
+  /** Under the planner: the customer is already booking, so no red "Book now" to pull them away. */
+  inBooking?: boolean;
   /** `brand.name` from the settings — the frame's "© 2026 m.on." */
   brandName?: string | undefined;
   /** `brand.mark` from the settings, already checked by `markSrc`. */
@@ -111,9 +114,11 @@ export function Footer({
           <div className="flex items-center gap-4">
             <LanguageMenu variant="footer" placement="above" />
 
-            <Link href={href(BOOK_PATH)} className={BOOK_NOW_CLASS}>
-              {MESSAGES["nav.bookNow"][locale]}
-            </Link>
+            {inBooking ? null : (
+              <Link href={href(BOOK_PATH)} className={BOOK_NOW_CLASS}>
+                {MESSAGES["nav.bookNow"][locale]}
+              </Link>
+            )}
           </div>
         </div>
 

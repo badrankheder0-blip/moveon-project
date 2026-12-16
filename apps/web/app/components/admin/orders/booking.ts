@@ -102,10 +102,19 @@ export const BOOKING_TEXT = defineText({
   o_windows: { de: "Nur Fenster", en: "Windows only", ar: "النوافذ فقط", tr: "Sadece pencereler" },
   f_windowsToo: { de: "Fenster ebenfalls", en: "Windows too", ar: "مع النوافذ", tr: "Pencereler de" },
   f_cleanArea: { de: "Zu reinigende Fläche", en: "Floor area to clean", ar: "المساحة المراد تنظيفها", tr: "Temizlenecek alan" },
-  w_standard: { de: "Standardfenster", en: "Standard window", ar: "نافذة عادية", tr: "Standart pencere" },
-  w_patio: { de: "Balkon- / Terrassentür", en: "Balcony / patio door", ar: "باب شرفة / تراس", tr: "Balkon / teras kapısı" },
-  w_large: { de: "Große Glasfläche", en: "Large / floor-to-ceiling glass", ar: "واجهة زجاجية كبيرة", tr: "Büyük / boydan cam" },
-  w_roof: { de: "Dachfenster", en: "Roof window / skylight", ar: "نافذة سقف", tr: "Çatı penceresi" },
+  w_small: { de: "Kleines Fenster (Bad, WC, Keller)", en: "Small window (bathroom, WC, cellar)", ar: "نافذة صغيرة (حمّام، مرحاض، قبو)", tr: "Küçük pencere (banyo, WC, bodrum)" },
+  w_single: { de: "Fenster, einflügelig", en: "Window, one casement", ar: "نافذة بجناح واحد", tr: "Tek kanatlı pencere" },
+  w_standard: { de: "Fenster, zweiflügelig", en: "Window, two casements", ar: "نافذة بجناحين", tr: "Çift kanatlı pencere" },
+  w_triple: { de: "Fenster, dreiflügelig / breit", en: "Window, three casements / wide", ar: "نافذة عريضة بثلاثة أجنحة", tr: "Üç kanatlı / geniş pencere" },
+  w_muntin: { de: "Sprossenfenster", en: "Window with glazing bars", ar: "نافذة مقسّمة بقضبان (شبكة)", tr: "Kayıtlı (çıtalı) pencere" },
+  w_floor: { de: "Bodentiefes Fenster / französischer Balkon", en: "Floor-length window / French balcony", ar: "نافذة حتى الأرض / شرفة فرنسية", tr: "Yere kadar pencere / Fransız balkonu" },
+  w_patio: { de: "Balkon- / Terrassentür", en: "Balcony / terrace door", ar: "باب شرفة / تراس", tr: "Balkon / teras kapısı" },
+  w_glassDoor: { de: "Haus- oder Zimmertür mit Glas", en: "Front or room door with glass", ar: "باب منزل أو غرفة فيه زجاج", tr: "Camlı dış veya iç kapı" },
+  w_large: { de: "Glasfront / Hebe-Schiebetür", en: "Glass front / lift-and-slide door", ar: "واجهة زجاجية / باب منزلق", tr: "Cam cephe / sürme kapı" },
+  w_roof: { de: "Dachfenster / Lichtkuppel", en: "Roof window / skylight dome", ar: "نافذة سقف / قبة إضاءة", tr: "Çatı penceresi / ışık kubbesi" },
+  w_special: { de: "Sonderform (rund, Bogen, Dreieck)", en: "Special shape (round, arched, triangular)", ar: "شكل خاص (دائري، مقوّس، مثلث)", tr: "Özel şekil (yuvarlak, kemerli, üçgen)" },
+  w_shop: { de: "Schaufenster", en: "Shop window", ar: "واجهة محل (فترينة)", tr: "Vitrin camı" },
+  w_conservatory: { de: "Wintergarten / Glasdach", en: "Conservatory / glass roof", ar: "حديقة شتوية / سقف زجاجي", tr: "Kış bahçesi / cam çatı" },
   d_largeFurniture: { de: "Große Möbel", en: "Large furniture", ar: "أثاث كبير", tr: "Büyük mobilya" },
   d_smallFurniture: { de: "Kleine Möbel", en: "Small furniture", ar: "أثاث صغير", tr: "Küçük mobilya" },
   d_largeElectronics: { de: "Großgeräte & Elektronik", en: "Large appliances & electronics", ar: "أجهزة كهربائية كبيرة", tr: "Büyük cihazlar ve elektronik" },
@@ -122,6 +131,7 @@ export const BOOKING_TEXT = defineText({
   f_pay: { de: "Zahlungsart", en: "Payment method", ar: "طريقة الدفع", tr: "Ödeme yöntemi" },
   o_card: { de: "Kreditkarte", en: "Credit card", ar: "بطاقة ائتمان", tr: "Kredi kartı" },
   o_paypal: { de: "PayPal", en: "PayPal", ar: "PayPal", tr: "PayPal" },
+  o_online: { de: "Online (Stripe)", en: "Online (Stripe)", ar: "أونلاين (Stripe)", tr: "Çevrimiçi (Stripe)" },
   o_bank: { de: "Überweisung", en: "Bank transfer", ar: "تحويل بنكي", tr: "Banka havalesi" },
   o_cash: { de: "Bar bei Abschluss", en: "Cash on completion", ar: "نقداً عند الانتهاء", tr: "İş bitiminde nakit" },
   o_invoice: { de: "Rechnung", en: "Invoice", ar: "فاتورة", tr: "Fatura" },
@@ -216,10 +226,21 @@ const SPECIAL_DE: Record<string, string> = {
   "Kunstwerk/Spiegel": "artwork",
 };
 const WINDOWS_DE: Record<string, string> = {
+  "kleines Fenster": "small",
+  "Fenster einflügelig": "single",
+  "Fenster zweiflügelig": "standard",
+  // The word for the two-casement window before there were more kinds.
   Standardfenster: "standard",
+  "Fenster dreiflügelig": "triple",
+  Sprossenfenster: "muntin",
+  "bodentiefes Fenster": "floor",
   "Balkon-/Terrassentür": "patio",
+  "Tür mit Glas": "glassDoor",
   "große Glasfläche": "large",
   Dachfenster: "roof",
+  "Sonderform-Fenster": "special",
+  Schaufenster: "shop",
+  "Wintergarten/Glasdach": "conservatory",
 };
 /** The planner's words for the clearance kinds (lib/booking/handover.ts). */
 const DISPOSAL_DE: Record<string, string> = {
@@ -339,17 +360,19 @@ export function parseNotes(notes: string | null): ParsedNotes {
     } else if ((m = line.match(/^Terminwunsch: (.*)$/))) {
       out.wish = m[1] ?? null;
     } else if ((m = line.match(/^Zahlungswunsch: (.*)$/))) {
-      out.pay = PAY_DE[m[1] ?? ""] ?? null;
+      // "Online-Zahlung (PayPal)": paid through Stripe, the method in brackets.
+      out.pay = (m[1] ?? "").startsWith("Online-Zahlung") ? "online" : PAY_DE[m[1] ?? ""] ?? null;
     } else if ((m = line.match(/^Rechnung an: (.*)$/))) {
       out.billTo = m[1] ?? null;
     } else if (/^Umzugsreinigung: /.test(line)) {
       out.moveClean = true;
-    } else if ((m = line.match(/^(?:Fenster|Groß- und Dachfenster) \((?:separat zu bepreisen|in der Umzugsreinigung enthalten|im Preis enthalten|separat per Anfrage bepreist)\): (.*)$/))) {
+    } else if ((m = line.match(/^(?:Fenster|Groß- und Dachfenster|Fenster auf Anfrage) \((?:separat zu bepreisen|in der Umzugsreinigung enthalten|im Preis enthalten|separat per Anfrage bepreist|separat bepreist)\): (.*)$/))) {
       // Every wording the planner has used: priced, included in the move clean, or quoted apart.
+      // Several kinds can share a line, so counts of the same kind add up.
       for (const part of (m[1] ?? "").split(", ")) {
         const w = part.match(/^(\d+) × (.+)$/);
         const key = w ? WINDOWS_DE[w[2] ?? ""] : undefined;
-        if (w && key) out.windows[key] = Number(w[1]);
+        if (w && key) out.windows[key] = (out.windows[key] ?? 0) + Number(w[1]);
       }
     } else if ((m = line.match(/^(.+):$/)) && out.planner) {
       // A room heading in the items list ("Living room:").
@@ -445,7 +468,7 @@ const propFields = (k: "from" | "to" | "service", group: keyof typeof BOOKING_TE
 
 const isMovingArea = (get: (id: string) => string) => (get("volume.mode") || "area") === "area";
 const WORK = ["painting", "flooring", "repairs"] as const;
-const WINDOWS = ["standard", "patio", "large", "roof"] as const;
+const WINDOWS = ["small", "single", "standard", "triple", "muntin", "floor", "patio", "glassDoor", "large", "roof", "special", "shop", "conservatory"] as const;
 const DISPOSAL = ["largeFurniture", "smallFurniture", "largeElectronics", "smallElectronics"] as const;
 
 const STEPS: StepDef[] = [
@@ -589,7 +612,7 @@ const STEPS: StepDef[] = [
         label: label("f_pay"),
         // Card and PayPal are no longer offered; an older order that chose one
         // still shows it (see below).
-        opts: (tx) => [["bank", tx("o_bank")], ["cash", tx("o_cash")], ["invoice", tx("o_invoice")]],
+        opts: (tx) => [["online", tx("o_online")], ["bank", tx("o_bank")], ["cash", tx("o_cash")], ["invoice", tx("o_invoice")]],
       },
     ],
   },

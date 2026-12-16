@@ -12,8 +12,10 @@ import {
 } from "./catalog";
 import {
   CLEAN_WINDOWS,
+  PRICED_WINDOWS,
+  QUOTED_WINDOWS,
   DISPOSAL_TYPES,
-  customLocation,
+  customLocationKeys,
   customTaskId,
   cleaningPriceable,
   disposalPriceable,
@@ -83,11 +85,21 @@ const DISPOSAL: Record<string, string> = {
   smallElectronics: "Kleinelektronik",
 };
 
-const WINDOWS: Record<string, string> = {
-  standard: "Standardfenster",
+/** The planner's words for each kind of window; the dashboard reads them back (admin/orders/booking.ts). */
+const WINDOWS: Record<CleanWindow, string> = {
+  small: "kleines Fenster",
+  single: "Fenster einflügelig",
+  standard: "Fenster zweiflügelig",
+  triple: "Fenster dreiflügelig",
+  muntin: "Sprossenfenster",
+  floor: "bodentiefes Fenster",
   patio: "Balkon-/Terrassentür",
+  glassDoor: "Tür mit Glas",
   large: "große Glasfläche",
   roof: "Dachfenster",
+  special: "Sonderform-Fenster",
+  shop: "Schaufenster",
+  conservatory: "Wintergarten/Glasdach",
 };
 
 const WORK: Record<string, string> = {
@@ -96,12 +108,14 @@ const WORK: Record<string, string> = {
   repairs: "Löcher & Wandreparaturen",
 };
 
+/** "Zahlungswunsch" in the notes: the server reads it back (payment-details.ts, payments/online.ts). */
 const PAY: Record<string, string> = {
-  bank_transfer: "Überweisung",
-  card: "Karte",
-  paypal: "PayPal",
-  cash: "bar bei Abschluss",
-  online: "Online-Zahlung",
+  card: "Online-Zahlung (Karte)",
+  paypal: "Online-Zahlung (PayPal)",
+  apple_pay: "Online-Zahlung (Apple Pay)",
+  google_pay: "Online-Zahlung (Google Pay)",
+  sepa: "Online-Zahlung (SEPA-Lastschrift)",
+  klarna: "Online-Zahlung (Klarna)",
 };
 
 function accessLine(label: string, address: string | undefined, access: Access | undefined): string {
@@ -124,6 +138,11 @@ function clip(lines: string[], max = 1990): string {
 }
 
 /** The notes on the moving order: inventory, access, specials, preferences. */
+/** Which home an address is, for a service wanted at more than one. */
+function homeRole(place: string): string {
+  return place === "from" ? "Alte Wohnung" : place === "to" ? "Neue Wohnung" : "";
+}
+
 export function movingNotes(plan: Plan, customName: (room: Plan["moving"]["rooms"][number]) => string): string {
   const m = plan.moving;
   const lines = ["Buchungsplaner — Umzug"];
@@ -179,11 +198,11 @@ export function cleaningNotes(plan: Plan, jobId: string): string {
     if (included) {
       lines.push(`Fenster (in der Umzugsreinigung enthalten): ${list(CLEAN_WINDOWS)}`);
     } else {
-      // Ordinary windows and balcony doors are in this price; large glass and roof windows are quoted apart.
-      const priced = list(["standard", "patio"]);
-      const special = list(["large", "roof"]);
+      // Windows with a price per piece are in this price; the others are quoted apart.
+      const priced = list(PRICED_WINDOWS);
+      const special = list(QUOTED_WINDOWS);
       if (priced) lines.push(`Fenster (im Preis enthalten): ${priced}`);
-      if (special) lines.push(`Groß- und Dachfenster (separat per Anfrage bepreist): ${special}`);
+      if (special) lines.push(`Fenster auf Anfrage (separat bepreist): ${special}`);
     }
   }
 
@@ -374,7 +393,17 @@ export function requestJobs(plan: Plan, catalog: BookingCatalog = null): Request
       address: job.address?.text ?? "",
       ...whereOf(plan, job.addressKey),
       ...when(job.id),
-      summary: withAnswers(job.details.work.map((work) => `${WORK[work]} ca. ${job.details.areas[work] ?? "?"} m²`).join("; "), answersOnce("renovation")),
+      // Old home: before it goes back to the landlord; new home: before moving in.
+      summary: withAnswers(
+        [
+          job.addressKey === "from" ? "Alte Wohnung — Renovierung vor der Übergabe an den Vermieter" : job.addressKey === "to" ? "Neue Wohnung — Renovierung vor dem Einzug" : "",
+          job.details.work.map((work) => `${WORK[work]} ca. ${job.details.areas[work] ?? "?"} m²`).join("; "),
+        ]
+          .filter(Boolean)
+          .join(" · "),
+        // Each address is its own quote, so each carries the answers.
+        answerLines(plan, findService(catalog, "renovation")),
+      ),
     });
   }
 
@@ -392,7 +421,7 @@ export function requestJobs(plan: Plan, catalog: BookingCatalog = null): Request
       // When the ordinary windows are booked as an order, only the special glass is left to quote.
       summary: withAnswers(
         cleaningPriceable(job.details)
-          ? `Fensterreinigung (nur Groß- und Dachfenster; die übrigen Fenster sind bereits als Auftrag gebucht): ${(["large", "roof"] as const)
+          ? `Fensterreinigung (nur Fenster auf Anfrage; die übrigen Fenster sind bereits als Auftrag gebucht): ${QUOTED_WINDOWS
               .filter((key) => job.details.windowCounts[key])
               .map((key) => `${job.details.windowCounts[key]} × ${WINDOWS[key]}`)
               .join(", ")}`
@@ -429,16 +458,23 @@ export function requestJobs(plan: Plan, catalog: BookingCatalog = null): Request
   // Services the office added: always a request, answered with its own
   // questions, and with the access at its place when it asks for that. The
   // place stays the job's address, which the server checks against the zones.
+  // Several places are several requests, each saying which home it is.
   for (const key of plan.customServices) {
-    const place = customLocation(plan, key);
-    const access = customBlockStep(catalog, key, "access") ? plan.access[place] : undefined;
-    jobs.push({
-      service: key,
-      address: plan.addresses[place]?.text ?? "",
-      ...whereOf(plan, place),
-      ...when(customTaskId(key)),
-      summary: withAnswers(access ? accessLine("Zugang", undefined, access).replace(/^Zugang: — /, "Zugang ") : "", answersOnce(key)),
-    });
+    const places = customLocationKeys(plan, key);
+    for (const place of places) {
+      const access = customBlockStep(catalog, key, "access") ? plan.access[place] : undefined;
+      const role = places.length > 1 ? homeRole(place) : "";
+      jobs.push({
+        service: key,
+        address: plan.addresses[place]?.text ?? "",
+        ...whereOf(plan, place),
+        ...when(customTaskId(key, place)),
+        summary: withAnswers(
+          [role, access ? accessLine("Zugang", undefined, access).replace(/^Zugang: — /, "Zugang ") : ""].filter(Boolean).join(" · "),
+          answerLines(plan, findService(catalog, key)),
+        ),
+      });
+    }
   }
 
   return jobs;

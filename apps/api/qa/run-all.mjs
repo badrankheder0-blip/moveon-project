@@ -62,6 +62,8 @@ const scripts = [
   "request-address.mjs",
   "documents-and-exports.mjs",
   "catalog-rooms.mjs",
+  "catalog-sets.mjs",
+  "two-day-jobs.mjs",
   "plan-pdf.mjs",
 ];
 let passed = 0;

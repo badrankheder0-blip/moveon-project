@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import { AdminShell, useToast } from "@/app/components/admin/AdminShell";
 import { ComboSelect } from "@/app/components/admin/ComboSelect";
 import { ExportButton } from "@/app/components/admin/ExportButton";
+import { RoomSets } from "@/app/components/admin/RoomSets";
 import { FilterBar, FilterSelect, SearchField } from "@/app/components/admin/FilterSelect";
 import { defineText, useText } from "@/lib/admin/text";
 import { ApiError, useApi } from "@/lib/api";
@@ -28,6 +29,8 @@ import { useI18n } from "@/lib/i18n/provider";
  */
 
 const TEXT = defineText({
+  tabItems: { de: "Gegenstände", en: "Items", ar: "الأغراض", tr: "Eşyalar" },
+  tabSets: { de: "Raum-Sets", en: "Room sets", ar: "مجموعات الغرف", tr: "Oda setleri" },
   title: { de: "Katalog", en: "Catalogue", ar: "الكتالوج", tr: "Katalog" },
   sub: {
     de: "Die Gegenstände, aus denen der Planer den Umfang und den Preis berechnet.",
@@ -152,6 +155,7 @@ export default function CatalogPage() {
   const toast = useToast();
   const queryClient = useQueryClient();
 
+  const [view, setView] = useState<"items" | "sets">("items");
   const [kind, setKind] = useState<Kind>("furniture");
   const [query, setQuery] = useState("");
   const [state, setState] = useState<"active" | "retired" | "all">("active");
@@ -291,10 +295,37 @@ export default function CatalogPage() {
         <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
           <div>
             <h1 style={{ fontSize: 30, fontWeight: 600, letterSpacing: "var(--a-ls-h1)", lineHeight: 1.2 }}>{tx("title")}</h1>
-            <p style={{ color: "#737870", fontSize: 13, marginTop: 6 }}>{kind === "special" ? tx("specialSub") : tx("sub")}</p>
+            {view === "items" ? <p style={{ color: "#737870", fontSize: 13, marginTop: 6 }}>{kind === "special" ? tx("specialSub") : tx("sub")}</p> : null}
           </div>
-          <ExportButton dataset="catalog" filters={{ kind }} title={tx("title")} fileName={`catalogue-${kind}`} />
+          {view === "items" ? <ExportButton dataset="catalog" filters={{ kind }} title={tx("title")} fileName={`catalogue-${kind}`} /> : null}
         </div>
+
+        <div role="tablist" aria-label={tx("title")} style={{ display: "flex", gap: 4, borderBottom: "1px solid #e3e5de" }}>
+          {(["items", "sets"] as const).map((entry) => (
+            <button
+              key={entry}
+              type="button"
+              role="tab"
+              aria-selected={view === entry}
+              onClick={() => setView(entry)}
+              style={{
+                padding: "10px 14px",
+                border: 0,
+                borderBottom: view === entry ? "2px solid #d71635" : "2px solid transparent",
+                marginBottom: -1,
+                background: "transparent",
+                color: view === entry ? "#252b28" : "#737870",
+                fontSize: 13.5,
+                fontWeight: view === entry ? 650 : 500,
+              }}
+            >
+              {entry === "items" ? tx("tabItems") : tx("tabSets")}
+            </button>
+          ))}
+        </div>
+
+        {view === "sets" ? <RoomSets furniture={items.filter((item) => item.kind === "furniture")} /> : (
+        <>
 
         <FilterBar>
           <FilterSelect
@@ -518,6 +549,8 @@ export default function CatalogPage() {
             </tbody>
           </table>
         </div>
+        </>
+        )}
       </section>
     </AdminShell>
   );

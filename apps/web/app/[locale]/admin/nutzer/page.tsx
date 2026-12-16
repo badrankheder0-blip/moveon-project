@@ -104,7 +104,7 @@ const TEXT = defineText({
   confirmOff: {
     de: "Zugang von {name} wirklich sperren? Die Person kann sich danach nicht mehr anmelden.",
     en: "Really switch off {name}'s access? They will no longer be able to sign in.",
-    ar: "متأكد بدك توقف حساب {name}؟ ما رح يقدر يسجّل دخول بعدها.",
+    ar: "هل تريد فعلاً إيقاف حساب {name}؟ لن يتمكن من تسجيل الدخول بعد ذلك.",
     tr: "{name} erişimi gerçekten kapatılsın mı? Artık giriş yapamaz.",
   },
   switchedOff: {

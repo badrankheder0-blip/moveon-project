@@ -1,5 +1,5 @@
 export type * from "./domain-types.js";
-export { DISPOSAL_KINDS, WINDOW_TYPES } from "./domain-types.js";
+export { DISPOSAL_KINDS, PRICED_WINDOW_TYPES, QUOTED_WINDOW_TYPES, WINDOW_RATE_KEY, WINDOW_TYPES } from "./domain-types.js";
 export * from "./calendar-date.js";
 export * from "./booking-cancellation.js";
 export * from "./holidays.js";

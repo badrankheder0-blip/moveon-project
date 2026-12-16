@@ -21,6 +21,16 @@ describe("order status emails", () => {
     }
   });
 
+  it("asks a customer who pays online to pay in their account, with the button to do it", () => {
+    const de = renderTemplate("order-status", { ...order, stage: "confirmed", payment: "online" }, "de");
+    expect(de.text).toContain("online in Ihrem Kundenkonto");
+    expect(de.html).toContain("Jetzt online bezahlen");
+    expect(de.text).not.toContain("überweisen");
+    // Not before the office has confirmed it.
+    const submitted = renderTemplate("order-status", { ...order, stage: "submitted", payment: "online" }, "de");
+    expect(submitted.text).not.toContain("online in Ihrem Kundenkonto");
+  });
+
   it("answers a date change: the new date when approved, the kept date when declined", () => {
     const moved = renderTemplate("order-status", { ...order, stage: "rescheduled" }, "de");
     expect(moved.subject).toContain("Neuer Termin");

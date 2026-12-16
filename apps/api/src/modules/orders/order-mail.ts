@@ -6,7 +6,7 @@ import { logger } from "../../lib/logger.js";
 import { mailer } from "../../lib/mailer.js";
 import { sendForTrigger } from "../messages/messages.service.js";
 import { greetingName } from "../../lib/names.js";
-import { bankDetailsFor } from "./payment-details.js";
+import { bankDetailsFor, paymentPreference } from "./payment-details.js";
 import { getBundle } from "./order-bundles.js";
 
 /**
@@ -164,6 +164,7 @@ export async function sendQuoteMail(
       ...(order.scheduledTime ? { scheduledTime: order.scheduledTime } : {}),
       ...(bank ? { bank } : {}),
       ...(bundle ? { bundle: { reference: bundle.reference } } : {}),
+      ...(paymentPreference({ answers: order.answers ?? null, notes: order.notes ?? null }) === "online" ? { payment: "online" as const } : {}),
     },
   });
 

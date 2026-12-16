@@ -42,7 +42,16 @@ export interface OrderStatusPayload {
    * instead of asking for its own transfer.
    */
   bundle?: { reference: string } | undefined;
+  /** The customer pays online (Stripe): the confirmation points to paying in their account. */
+  payment?: "online" | undefined;
 }
+
+const PAY_ONLINE: Record<Locale, { text: string; button: string }> = {
+  de: { text: "Bezahlen Sie die Anzahlung jetzt sicher online in Ihrem Kundenkonto – per Karte, PayPal, Apple Pay, Google Pay, Lastschrift oder Klarna.", button: "Jetzt online bezahlen" },
+  en: { text: "Pay the deposit securely online in your account now – by card, PayPal, Apple Pay, Google Pay, direct debit or Klarna.", button: "Pay online now" },
+  ar: { text: "ادفع العربون الآن بأمان أونلاين من حسابك: بالبطاقة أو PayPal أو Apple Pay أو Google Pay أو الخصم المباشر أو Klarna.", button: "ادفع أونلاين الآن" },
+  tr: { text: "Kaporayı şimdi hesabınızdan güvenle çevrimiçi ödeyin – kart, PayPal, Apple Pay, Google Pay, otomatik ödeme veya Klarna ile.", button: "Şimdi çevrimiçi öde" },
+};
 
 const BUNDLE_NOTE: Record<Locale, (reference: string) => string> = {
   de: (r) => `Diese Leistung ist Teil Ihrer Buchung ${r}. Die Anzahlung zahlen Sie nur einmal für alle Leistungen zusammen. Die Gesamtübersicht mit den Zahlungsdaten erhalten Sie in einer separaten E-Mail.`,
@@ -339,6 +348,13 @@ export function orderStatusTemplate(
   blocks.push({ paragraph: copy.intro });
 
   // The facts the customer will want to check against: reference, date, price.
+  // A deposit still to pay online, on a confirmation of its own (not part of a combined booking).
+  const payOnline =
+    payload.payment === "online" &&
+    !payload.bundle &&
+    (payload.stage === "confirmed" || payload.stage === "booked") &&
+    Boolean(payload.depositAmount && Number.parseFloat(payload.depositAmount) > 0);
+
   const facts = [`${copy.labels.reference}: ${payload.reference}`];
 
   if (payload.scheduledDate) {
@@ -365,6 +381,8 @@ export function orderStatusTemplate(
 
   if (payload.bundle) {
     blocks.push({ paragraph: BUNDLE_NOTE[locale](payload.bundle.reference) });
+  } else if (payOnline) {
+    blocks.push({ paragraph: PAY_ONLINE[locale].text });
   } else if (payload.bank && payload.bank.lines.length > 0) {
     blocks.push({ paragraph: payload.bank.intro });
     blocks.push({ lines: payload.bank.lines });
@@ -372,8 +390,8 @@ export function orderStatusTemplate(
 
   if (copy.next) blocks.push({ paragraph: copy.next });
 
-  if (payload.url && copy.button) {
-    blocks.push({ button: { label: copy.button, url: payload.url } });
+  if (payload.url && (payOnline || copy.button)) {
+    blocks.push({ button: { label: payOnline ? PAY_ONLINE[locale].button : copy.button!, url: payload.url } });
   }
 
   const layout: LayoutInput = {

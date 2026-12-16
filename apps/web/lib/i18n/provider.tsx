@@ -64,7 +64,10 @@ export function I18nProvider({
       setLocale: (next) => {
         // A real navigation, so the URL reflects the language and the page can
         // be shared, bookmarked and indexed in it.
-        router.push(localizePath(pathname, next));
+        // The query and hash stay: the booking planner keeps its step there
+        // (?step=…), and a filter or tab should not reset either.
+        const rest = typeof window === "undefined" ? "" : `${window.location.search}${window.location.hash}`;
+        router.push(`${localizePath(pathname, next)}${rest}`);
       },
     };
   }, [locale, messages, fallback, router, pathname]);

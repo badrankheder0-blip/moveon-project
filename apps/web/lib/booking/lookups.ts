@@ -131,6 +131,30 @@ export function useFurnitureCatalog() {
   });
 }
 
+/** A ready-made set of a room's furniture (Dashboard → Catalogue → Room sets). */
+export interface RoomSet {
+  id: string;
+  room: string;
+  name: string;
+  nameI18n?: Partial<Record<string, string>>;
+  items: { catalogId: string; count: number }[];
+  sortOrder: number;
+  isActive?: boolean;
+}
+
+export function useRoomSets() {
+  const { sdk } = useApi();
+  return useQuery({
+    queryKey: ["catalog", "sets", "planner"],
+    queryFn: async () => (await sdk.http.get<{ sets: RoomSet[] }>("/api/catalog/sets")).sets,
+    staleTime: REFERENCE_POLL_MS,
+  });
+}
+
+/** A set's name in the customer's language, German when the office gave none. */
+export const setName = (set: Pick<RoomSet, "name" | "nameI18n">, locale: string) =>
+  locale === "de" ? set.name : set.nameI18n?.[locale]?.trim() || set.name;
+
 /** An item that needs extra handling on a move — a piano, a safe, a new one. */
 export interface SpecialEntry {
   id: string;

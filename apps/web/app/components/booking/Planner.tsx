@@ -1,5 +1,6 @@
 "use client";
 
+import { publicHolidayOn } from "@mon/core";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -10,6 +11,7 @@ import { PLAN_STEP_KEY, PLAN_STORAGE_KEY } from "@/lib/booking/draft";
 import { serverErrorText } from "@/lib/booking/server-error";
 import { useI18n } from "@/lib/i18n/provider";
 import { useSiteSettings } from "@/lib/site/useSiteSettings";
+import { LanguageMenu } from "@/app/components/site/ChromeControls";
 import {
   answerProblem,
   commonHidden,
@@ -49,6 +51,7 @@ import {
   pricedJobs,
   restorePlan,
   roomDisplayName,
+  setSlot,
   validateStep,
   type CustomerType,
   type Plan,
@@ -92,6 +95,13 @@ import { joinName, splitName } from "@/lib/name";
  */
 
 const STORAGE_KEY = PLAN_STORAGE_KEY;
+/** Orders of an unfinished booking, kept until the booking is done. */
+const PLACED_KEY = "mon.planner.placed";
+interface SavedPlaced {
+  placed: [string, string][];
+  ids: [string, string][];
+  bundle: string | null;
+}
 
 interface Booked {
   orders: Array<{ service: ReturnType<typeof pricedJobs>[number]["service"]; reference: string; date: string }>;
@@ -152,7 +162,7 @@ export function Planner({
   services: BookingConfig | null;
   footer: ReactNode;
 }) {
-  const { t, locale, formatCurrency } = useI18n();
+  const { t, locale, formatCurrency, formatDate } = useI18n();
   const { sdk, user, loading: sessionLoading } = useApi();
   const accountType = user?.role === "customer" ? user.customerType : undefined;
   const { onlyInsideAreas } = useSiteSettings();
@@ -171,6 +181,8 @@ export function Planner({
   const [planOpen, setPlanOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
+  /** The booking whose day was refused at the end, so the customer can go straight to its date. */
+  const [slotFix, setSlotFix] = useState<{ id: string; name: string } | null>(null);
   const [booked, setBooked] = useState<Booked | null>(null);
   // Online payment opens once the office has confirmed: the account offers it then.
   const [onlinePay, setOnlinePay] = useState<"idle" | "later">("idle");
@@ -181,6 +193,28 @@ export function Planner({
   /** The bundle the services of this booking share, once opened. */
   const bundleId = useRef<string | null>(null);
   const photoFiles = useRef(new Map<string, File>());
+
+  // What is already booked survives a reload of the page, so trying again
+  // after an error never books the same job twice.
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(PLACED_KEY) ?? "null") as SavedPlaced | null;
+      if (!saved) return;
+      placed.current = new Map(saved.placed);
+      placedIds.current = new Map(saved.ids);
+      bundleId.current = saved.bundle;
+    } catch {
+      // No storage: the memory of this page is all there is.
+    }
+  }, []);
+  const rememberPlaced = () => {
+    try {
+      const saved: SavedPlaced = { placed: [...placed.current], ids: [...placedIds.current], bundle: bundleId.current };
+      sessionStorage.setItem(PLACED_KEY, JSON.stringify(saved));
+    } catch {
+      // As above.
+    }
+  };
 
   useEffect(() => {
     try {
@@ -428,6 +462,29 @@ export function Planner({
     if (following) go(following);
   }
 
+  /** A booked job as the customer knows it: the service, and which home for the same service at two. */
+  function jobName(job: { id: string; service: (typeof priced)[number]["service"] }): string {
+    const key = job.id.split(":")[1];
+    const home = key === "from" ? ` · ${t("plan.cleaning.oldHome")}` : key === "to" ? ` · ${t("plan.cleaning.newHome")}` : "";
+    const name = textIn(findService(catalog, job.service)?.name, locale) || t(`plan.service.${job.service}`);
+    return `${name}${job.service === "moving" ? "" : home}`;
+  }
+
+  /** "„Umzug“ am Sa., 19.12.: the job takes two days and Sunday is closed …" */
+  function slotTakenText(job: { id: string; service: (typeof priced)[number]["service"]; date: string }, details: unknown): string {
+    const info = (details ?? {}) as { day?: string; reason?: string };
+    const day = typeof info.day === "string" ? info.day : job.date;
+    const reason =
+      day !== job.date
+        ? t("plan.submit.reason.secondDay", { values: { next: formatDate(day) } })
+        : info.reason === "closed"
+          ? t("plan.submit.reason.closed")
+          : publicHolidayOn(day)
+            ? t("plan.submit.reason.holiday")
+            : t("plan.submit.reason.blocked");
+    return t("plan.submit.slotTakenJob", { values: { name: jobName(job), date: formatDate(job.date), reason } });
+  }
+
   /** Maps the failures booking can provoke onto something the customer can act on. */
   function describe(caught: unknown): string {
     if (!(caught instanceof ApiError)) return t("error.generic");
@@ -531,13 +588,19 @@ export function Planner({
 
     setSubmitting(true);
     setSubmitError("");
+    setSlotFix(null);
 
     const orders: Booked["orders"] = [];
+    // The job being booked when something fails, to say which one.
+    let current: { id: string; service: (typeof priced)[number]["service"]; date: string } | null = null;
 
     try {
       // Several services booked at once share one overview email and one
       // deposit. Opened once; a retry after a partial failure keeps it.
-      if (priced.length > 1 && !bundleId.current) bundleId.current = (await sdk.orders.bundles.create()).id;
+      if (priced.length > 1 && !bundleId.current) {
+        bundleId.current = (await sdk.orders.bundles.create()).id;
+        rememberPlaced();
+      }
 
       for (const job of priced) {
         const state = quotes.stateOf(job.id);
@@ -545,6 +608,7 @@ export function Planner({
 
         const slot = job.service === "moving" ? plan.moving.slot : jobsFor(plan, job.service).find((entry) => entry.id === job.id)?.slot;
         if (!slot?.date || slot.window === null) throw new Error("unscheduled");
+        current = { id: job.id, service: job.service, date: slot.date };
 
         // The office's own questions — this service's and everyone's — land in `orders.answers`.
         const answers = orderAnswers(plan, catalog, job.service, common);
@@ -574,6 +638,7 @@ export function Planner({
         if (created) placedIds.current.set(job.id, created.id);
 
         placed.current.set(job.id, reference);
+        rememberPlaced();
         orders.push({ service: job.service, reference, date: slot.date });
       }
 
@@ -590,10 +655,16 @@ export function Planner({
       if (caught instanceof ApiError && (caught.code === "QUOTE_EXPIRED" || caught.code === "QUOTE_ALREADY_USED")) {
         for (const job of priced) if (!placed.current.has(job.id)) quotes.invalidate(job.id);
       }
+      // A refused day names the booking, the day and why, with a way to change it.
+      const failed = current as { id: string; service: (typeof priced)[number]["service"]; date: string } | null;
+      const slotText =
+        caught instanceof ApiError && caught.code === "SLOT_TAKEN" && failed ? slotTakenText(failed, caught.details) : null;
+      if (slotText && failed) setSlotFix({ id: failed.id, name: jobName(failed) });
+      const reason = slotText ?? describe(caught);
       setSubmitError(
         orders.length > 0 || placed.current.size > 0
-          ? `${t("plan.submit.partly", { values: { references: [...placed.current.values()].join(", ") } })} ${describe(caught)}`
-          : describe(caught),
+          ? `${t("plan.submit.partly", { values: { references: [...placed.current.values()].join(", ") } })} ${reason}`
+          : reason,
       );
     } finally {
       setSubmitting(false);
@@ -601,12 +672,14 @@ export function Planner({
   }
 
   function finish(result: Booked) {
-    const payOnline = plan.payMethod === "online" ? [...placedIds.current.values()] : [];
+    // Every booking from the planner is paid online, after the office confirms.
+    const payOnline = [...placedIds.current.values()];
     placed.current.clear();
     placedIds.current.clear();
     bundleId.current = null;
     photoFiles.current.clear();
     try {
+      sessionStorage.removeItem(PLACED_KEY);
       sessionStorage.removeItem(STORAGE_KEY);
       sessionStorage.removeItem(PLAN_STEP_KEY);
     } catch {
@@ -838,9 +911,26 @@ export function Planner({
                   </div>
 
                   {submitError ? (
-                    <p role="alert" className="rounded-md border border-danger bg-danger-soft px-3 py-2.5 text-body-sm text-danger-text">
-                      {submitError}
-                    </p>
+                    <div role="alert" className="flex flex-col items-start gap-2.5 rounded-md border border-danger bg-danger-soft px-3 py-2.5 text-body-sm text-danger-text">
+                      <p>{submitError}</p>
+                      {slotFix ? (
+                        <button
+                          type="button"
+                          className={secondaryButton}
+                          onClick={() => {
+                            const fix = slotFix;
+                            // The refused day is let go, so the schedule opens on this booking.
+                            dispatch({ type: "patch", patch: (current) => setSlot(current, fix.id, { date: "" }) });
+                            setSlotFix(null);
+                            setSubmitError("");
+                            go("schedule");
+                          }}
+                        >
+                          <Icon name="calendar" size={15} />
+                          {t("plan.submit.changeDate", { values: { name: slotFix.name } })}
+                        </button>
+                      ) : null}
+                    </div>
                   ) : null}
 
                   <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border-subtle pt-5">
@@ -1150,6 +1240,8 @@ function Shell({
             <span className="hidden md:inline">{t("plan.header.home")}</span>
           </Link>
           <span aria-hidden="true" className="hidden h-5 w-px bg-border-default md:block" />
+          {/* The language, in the bar: switching keeps the step and everything filled in. */}
+          <LanguageMenu variant="pill" className={pill} />
           <button type="button" onClick={onHelp} className={pill}>
             <Icon name="headphones" size={17} />
             <span className="hidden md:inline">{welcome ? t("plan.header.guide") : t("plan.header.help")}</span>

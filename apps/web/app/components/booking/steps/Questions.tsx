@@ -12,7 +12,7 @@ import {
   textAny,
   type AskedQuestion,
 } from "@/lib/booking/catalog";
-import { customAccessKey, customPosition, isBusiness, type Errors, type StepId } from "@/lib/booking/plan";
+import { customAccessKeys, customPosition, isBusiness, type Errors, type StepId } from "@/lib/booking/plan";
 import { usePlanner } from "../context";
 import { AddressInput, CustomLocation } from "./Address";
 import { AccessCard } from "./Property";
@@ -100,15 +100,19 @@ export function CustomServiceStep({ step }: { step: StepId }) {
         sub={textAny(service?.tagline, locale) || undefined}
       >
         {address ? <CustomLocation serviceKey={serviceKey} own /> : null}
-        {access ? (
-          <AccessCard
-            addressKey={customAccessKey(plan, serviceKey)}
-            title={t("plan.custom.access.title")}
-            sub={t("plan.custom.access.sub")}
-            notesRequired={false}
-            showAddress={!address}
-          />
-        ) : null}
+        {/* The access at every place the service happens. */}
+        {access
+          ? customAccessKeys(plan, serviceKey).map((key, index, keys) => (
+              <AccessCard
+                key={key}
+                addressKey={key}
+                title={t("plan.custom.access.title")}
+                sub={t("plan.custom.access.sub")}
+                notesRequired={false}
+                showAddress={!address || keys.length > 1 || index > 0}
+              />
+            ))
+          : null}
         {asked.map((question) => (
           <QuestionField key={question.key} asked={question} />
         ))}

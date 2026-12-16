@@ -1,4 +1,4 @@
-import type { DisposalKind, WindowType } from "../domain-types.js";
+import { WINDOW_RATE_KEY, WINDOW_TYPES, type DisposalKind, type WindowType } from "../domain-types.js";
 import { parseMoney, type Cents } from "../money.js";
 
 /**
@@ -30,10 +30,19 @@ export const RATE_KEYS = [
   "clean_m2",
   "clean_min",
   // Windows (0 = the team prices it on request)
+  "win_small",
+  "win_single",
   "win_standard",
+  "win_triple",
+  "win_muntin",
+  "win_floor",
   "win_patio",
+  "win_glass_door",
   "win_large",
   "win_roof",
+  "win_special",
+  "win_shop",
+  "win_conservatory",
   // Clearance, per piece, all-inclusive (carrying, transport, disposal fees)
   "disp_large_furniture",
   "disp_small_furniture",
@@ -140,12 +149,7 @@ export function buildRateCard(rows: readonly { key: string; value: string; label
     movingMinimum: money("move_min"),
     cleaningPerSqm: money("clean_m2"),
     cleaningMinimum: money("clean_min"),
-    windows: {
-      standard: money("win_standard"),
-      patio: money("win_patio"),
-      large: money("win_large"),
-      roof: money("win_roof"),
-    },
+    windows: Object.fromEntries(WINDOW_TYPES.map((type) => [type, money(WINDOW_RATE_KEY[type])])) as Record<WindowType, Cents>,
     disposal: {
       largeFurniture: money("disp_large_furniture"),
       smallFurniture: money("disp_small_furniture"),

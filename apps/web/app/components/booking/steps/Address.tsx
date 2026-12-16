@@ -8,10 +8,11 @@ import { googleMapsEnabled } from "@/lib/booking/googleMaps";
 import { useAddressLookup, useServiceAreaLabel, type AddressCandidate } from "@/lib/booking/lookups";
 import {
   LOCATED_SERVICES,
-  customLocation,
+  customLocationKeys,
   isBusiness,
   locationKeys,
   multiLocation,
+  toggleCustomLocation,
   toggleServiceLocation,
   movingSelected,
   ownAddressServices,
@@ -409,7 +410,7 @@ export function AddressStep() {
       if (showPrimary && primary.includes(key)) return true;
       return (
         located.some((service) => locationKeys(plan, service).includes(key)) ||
-        custom.some((service) => customLocation(plan, service) === key)
+        custom.some((service) => customLocationKeys(plan, service).includes(key))
       );
     })
     .map(([key, address]) => ({
@@ -703,19 +704,26 @@ export function CustomLocation({ serviceKey, own = false }: { serviceKey: string
   const [picking, setPicking] = useState(false);
 
   const name = customName(serviceKey);
-  const chosen = customLocation(plan, serviceKey);
+  // Like the other services: one place or several (old and new home).
+  const chosenKeys = customLocationKeys(plan, serviceKey);
   const options = Object.entries(plan.addresses).filter(([, address]) => validAddress(address));
   const error = errors[`locations.custom:${serviceKey}`];
 
-  const choose = (key: string) =>
-    dispatch({ type: "patch", patch: (current) => ({ customLocations: { ...current.customLocations, [serviceKey]: key } }) });
+  const toggle = (key: string, on: boolean) =>
+    dispatch({ type: "patch", patch: (current) => toggleCustomLocation(current, serviceKey, key, on) });
 
+  /** A new place joins the service's places. */
   const addLocation = (address: PlanAddress) =>
     dispatch({
       type: "patch",
       patch: (current) => {
         const key = keyFor(current, address) ?? uid("loc");
-        return { ...saveAddress(current, key, address), customLocations: { ...current.customLocations, [serviceKey]: key } };
+        const stored = saveAddress(current, key, address);
+        // A service without a chosen place yet starts from this one, not beside the default.
+        const fresh = !(current.customLocations[serviceKey]?.length);
+        return fresh
+          ? { ...stored, customLocations: { ...current.customLocations, [serviceKey]: [key] } }
+          : { ...stored, ...toggleCustomLocation({ ...current, ...stored }, serviceKey, key, true) };
       },
     });
 
@@ -750,14 +758,20 @@ export function CustomLocation({ serviceKey, own = false }: { serviceKey: string
             {options.map(([key, address]) => (
               <label key={key} className="flex cursor-pointer items-center gap-2.5 rounded-md border border-border-subtle px-3 py-2 text-body-sm text-text-heading has-[:checked]:border-brand-red has-[:checked]:bg-red-50">
                 <input
-                  type="radio"
-                  name={`custom-location-${serviceKey}`}
-                  checked={chosen === key}
-                  onChange={() => choose(key)}
+                  type="checkbox"
+                  checked={chosenKeys.includes(key)}
+                  // The last place cannot be unticked: the service has to happen somewhere.
+                  disabled={chosenKeys.length === 1 && chosenKeys.includes(key)}
+                  onChange={(event) => toggle(key, event.target.checked)}
                   className="size-4 accent-brand-red"
                 />
                 <Icon name="pin" size={14} />
                 <span dir="auto" className="min-w-0 flex-1 truncate rtl:text-right">{address.text}</span>
+                {key === "from" || key === "to" ? (
+                  <span className="shrink-0 rounded-full bg-surface-sunken px-2 py-0.5 text-[11px] font-semibold text-text-default">
+                    {t(key === "from" ? "plan.cleaning.oldHome" : "plan.cleaning.newHome")}
+                  </span>
+                ) : null}
               </label>
             ))}
           </fieldset>
@@ -808,7 +822,7 @@ export function CustomLocation({ serviceKey, own = false }: { serviceKey: string
         ) : null}
 
         <ErrorText>{error ? t(error) : undefined}</ErrorText>
-        {validAddress(plan.addresses[chosen]) ? <AreaError addressKey={chosen} /> : null}
+        {chosenKeys.map((key) => (validAddress(plan.addresses[key]) ? <AreaError key={key} addressKey={key} /> : null))}
       </div>
     </div>
   );

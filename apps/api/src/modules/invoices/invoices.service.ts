@@ -167,10 +167,19 @@ const LINE_DE: Record<string, [label: string, detail?: string]> = {
   "line.saturday": ["Samstagszuschlag", "pauschal"],
   "line.holiday_surcharge": ["Feiertagszuschlag", "pauschal"],
   "line.cleaning_area": ["Umzugsreinigung", "{sqm} m² × {rate} €"],
-  "line.windows_standard": ["Fensterreinigung, Standardfenster", "{count} × {rate} €"],
+  "line.windows_small": ["Fensterreinigung, kleine Fenster", "{count} × {rate} €"],
+  "line.windows_single": ["Fensterreinigung, Fenster einflügelig", "{count} × {rate} €"],
+  "line.windows_standard": ["Fensterreinigung, Fenster zweiflügelig", "{count} × {rate} €"],
+  "line.windows_triple": ["Fensterreinigung, Fenster dreiflügelig", "{count} × {rate} €"],
+  "line.windows_muntin": ["Fensterreinigung, Sprossenfenster", "{count} × {rate} €"],
+  "line.windows_floor": ["Fensterreinigung, bodentiefe Fenster", "{count} × {rate} €"],
   "line.windows_patio": ["Fensterreinigung, Balkon- und Terrassentüren", "{count} × {rate} €"],
-  "line.windows_large": ["Fensterreinigung, große Verglasung", "{count} × {rate} €"],
+  "line.windows_glassDoor": ["Fensterreinigung, Türen mit Glas", "{count} × {rate} €"],
+  "line.windows_large": ["Fensterreinigung, Glasfronten", "{count} × {rate} €"],
   "line.windows_roof": ["Fensterreinigung, Dachfenster", "{count} × {rate} €"],
+  "line.windows_special": ["Fensterreinigung, Sonderformen", "{count} × {rate} €"],
+  "line.windows_shop": ["Fensterreinigung, Schaufenster", "{count} × {rate} €"],
+  "line.windows_conservatory": ["Fensterreinigung, Wintergarten und Glasdach", "{count} × {rate} €"],
 };
 
 /** "1.20" → "1,20", "42.4" → "42,4": German decimals inside a line's wording. */
