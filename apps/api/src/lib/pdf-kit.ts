@@ -69,7 +69,7 @@ export interface KitDocument {
   /** Starts a new page when less than `space` points remain above the footer. */
   ensure(space: number): void;
   letterhead(): void;
-  addressBlock(input: { recipient: string[]; meta: [string, string][] }): void;
+  addressBlock(input: { recipient: string[]; meta: [string, string][]; wrapMetaValues?: boolean }): void;
   title(text: string, badge?: string): void;
   paragraph(text: string, options?: { muted?: boolean; size?: number; gap?: number }): void;
   /** Labelled facts in columns; `weights` sets their relative widths. */
@@ -215,7 +215,7 @@ export async function createKitDocument(input: {
       doc.y = Math.max(doc.y, y + 50) + 6;
     },
 
-    addressBlock({ recipient, meta }) {
+    addressBlock({ recipient, meta, wrapMetaValues = false }) {
       const top = Math.max(doc.y + 8, 112);
       const leftWidth = 250;
       // The sender's return line, small and underlined above the recipient.
@@ -231,13 +231,22 @@ export async function createKitDocument(input: {
       // The document's facts, right column, in a soft panel.
       const metaX = left + 292;
       const metaWidth = right - metaX;
-      const rowHeight = 17;
-      const panelHeight = meta.length * rowHeight + 16;
+      const valueWidth = metaWidth - 116;
+      // A service period can span two lines. Measure with the same face and
+      // width used below, so the following reference stays clear of it.
+      const rowHeights = meta.map(([, value], index) => {
+        if (!wrapMetaValues) return 17;
+        doc.font(pdfTextFont(value, index === 0)).fontSize(9);
+        const height = doc.heightOfString(pdfVisualText(value), { width: valueWidth, ...pdfTextFeatures(value) });
+        return Math.max(17, Math.ceil(height) + 5);
+      });
+      const panelHeight = rowHeights.reduce((total, height) => total + height, 16);
       doc.roundedRect(metaX, top - 4, metaWidth, panelHeight, 5).fill(panel);
+      let rowY = top + 6;
       meta.forEach(([label, value], index) => {
-        const rowY = top + 6 + index * rowHeight;
         text(label, metaX + 12, rowY, { width: 92, size: 8, color: muted, lineBreak: false });
-        text(value, metaX + 104, rowY - 0.5, { width: metaWidth - 116, size: 9, color: ink, bold: index === 0, align: "right", lineBreak: false, ellipsis: true });
+        text(value, metaX + 104, rowY - 0.5, { width: valueWidth, size: 9, color: ink, bold: index === 0, align: "right", lineBreak: wrapMetaValues, ellipsis: !wrapMetaValues });
+        rowY += rowHeights[index] ?? 17;
       });
       doc.y = Math.max(leftEnd, top - 4 + panelHeight) + 24;
     },
