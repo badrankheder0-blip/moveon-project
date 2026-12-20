@@ -1,7 +1,7 @@
 import { env } from "@mon/config";
 import { formatMoney, parseMoney } from "@mon/core";
 import { db, schema } from "@mon/db";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { Router, type Request, type Response } from "express";
 import Stripe from "stripe";
 import { z } from "zod";
@@ -52,8 +52,8 @@ interface Charge {
 const KIND_LABEL: Record<string, Record<Kind, string>> = {
   de: { deposit: "Anzahlung", balance: "Zahlung" },
   en: { deposit: "Deposit", balance: "Payment" },
-  ar: { deposit: "عربون", balance: "دفعة" },
-  tr: { deposit: "Kapora", balance: "Ödeme" },
+  ar: { deposit: "دفعة أولى", balance: "دفعة" },
+  tr: { deposit: "Ön ödeme", balance: "Ödeme" },
 };
 
 /** Stripe Checkout speaks de, en and tr; Arabic visitors get the browser's language. */
@@ -129,14 +129,24 @@ onlinePaymentsRouter.post(
     const types = onlineMethodTypes(charges[0]!.row);
     let session: Stripe.Checkout.Session;
     try {
-      session = await stripe().checkout.sessions.create(
-        types ? { ...params, allowed_payment_method_types: types as Stripe.Checkout.SessionCreateParams.AllowedPaymentMethodType[] } : params,
-      );
+      try {
+        session = await stripe().checkout.sessions.create(
+          types ? { ...params, allowed_payment_method_types: types as Stripe.Checkout.SessionCreateParams.AllowedPaymentMethodType[] } : params,
+        );
+      } catch (error) {
+        // Only a refused parameter (the method is not switched on) is worth a second try.
+        if (!types || !(error instanceof Stripe.errors.StripeInvalidRequestError)) throw error;
+        logger.warn({ err: error, types }, "Stripe refused the chosen payment method; opening checkout with every method");
+        session = await stripe().checkout.sessions.create(params);
+      }
     } catch (error) {
-      // Only a refused parameter (the method is not switched on) is worth a second try.
-      if (!types || !(error instanceof Stripe.errors.StripeInvalidRequestError)) throw error;
-      logger.warn({ err: error, types }, "Stripe refused the chosen payment method; opening checkout with every method");
-      session = await stripe().checkout.sessions.create(params);
+      // Stripe down or slow: nothing was charged and the customer can try again
+      // (the page says so). A 503, not an unexpected 500.
+      if (error instanceof Stripe.errors.StripeConnectionError || error instanceof Stripe.errors.StripeAPIError || error instanceof Stripe.errors.StripeRateLimitError) {
+        logger.warn({ err: error }, "Stripe unreachable; checkout not opened");
+        throw new AppError("SERVICE_UNAVAILABLE", 503, "Online payment is unavailable right now. Nothing was charged; try again in a moment.");
+      }
+      throw error;
     }
 
     logger.info({ session: session.id, orders: charges.map(({ row }) => row.reference) }, "Stripe checkout opened");
@@ -163,6 +173,10 @@ export async function bookPaidSession(session: Pick<Stripe.Checkout.Session, "id
     const reference = `stripe:${session.id}:${charge.id.slice(0, 8)}`;
     try {
       const result = await db.transaction(async (tx) => {
+        // Stripe can deliver the same event twice at the same moment. The
+        // lock makes the second delivery wait and then find the first's row,
+        // instead of both seeing none and booking the money twice.
+        await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${reference}))`);
         const [already] = await tx.select({ id: payments.id }).from(payments).where(eq(payments.reference, reference)).limit(1);
         if (already) return null;
         return recordPayment(tx, charge.id, { amount: charge.amount, kind: charge.kind, method: "online", reference, note: "Stripe" }, null, {

@@ -1,6 +1,6 @@
 // GDPR from the dashboard: the owner downloads everything held about a
 // customer, and erases it — while invoices stay as the law requires.
-import { API, book, call, check, login, register, results } from "./lib.mjs";
+import { API, book, call, check, login, register, results, complete, invoiceFor } from "./lib.mjs";
 
 const owner = await login(process.env.OWNER_EMAIL ?? "owner@moveongo.test", process.env.OWNER_PASSWORD ?? "OwnerPass123!");
 const admin = await login("admin@moveongo.de", "ChangeMe123!");
@@ -22,8 +22,8 @@ check("Nobody but the owner can", byAdmin.status === 403, `HTTP ${byAdmin.status
 const blocked = await call("POST", "/api/admin/customers/privacy/erase", { token: owner, body: { email, confirm: email } });
 check("Erasure waits while a booking is open", blocked.status === 409 && /UP-/.test(blocked.json?.error?.message ?? ""), blocked.json?.error?.message);
 
-await call("PATCH", `/api/orders/${order.json.id}/status`, { token: owner, body: { status: "completed" } });
-const invoice = (await call("POST", "/api/invoices", { token: owner, body: { orderId: order.json.id } })).json?.invoice;
+await complete(order.json.id, owner);
+const invoice = (await invoiceFor(order.json.id, owner));
 await call("PATCH", `/api/invoices/${invoice.id}`, { token: owner, body: { paid: true } });
 
 const mistyped = await call("POST", "/api/admin/customers/privacy/erase", { token: owner, body: { email, confirm: "someone@else.de" } });

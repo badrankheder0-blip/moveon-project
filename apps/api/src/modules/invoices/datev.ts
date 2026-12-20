@@ -98,8 +98,53 @@ const col = (name: string) => {
   return index;
 };
 
-/** A text field: quoted, quotes doubled, DATEV's own length limit applied. */
-const text = (value: string | undefined | null, max: number) => `"${String(value ?? "").replace(/"/g, '""').slice(0, max)}"`;
+/**
+ * A text field: written in letters Windows-1252 has (see `datevLetters`),
+ * quoted, quotes doubled, DATEV's own length limit applied.
+ *
+ * A value starting with = + - @ (a customer named "=HYPERLINK(…)") gets a
+ * leading apostrophe: accountants open these files in Excel too, which would
+ * otherwise run it as a formula.
+ */
+const text = (value: string | undefined | null, max: number) => {
+  const letters = datevLetters(String(value ?? ""));
+  const safe = /^[=+\-@\t\r]/.test(letters) ? `'${letters}` : letters;
+  return `"${safe.replace(/"/g, '""').slice(0, max)}"`;
+};
+
+/** Arabic letters as Latin, so a name stays readable in a Windows-1252 file. */
+const ARABIC_LATIN: Record<string, string> = {
+  "ا": "a", "أ": "a", "إ": "i", "آ": "a", "ٱ": "a", "ب": "b", "ت": "t", "ث": "th", "ج": "j", "ح": "h",
+  "خ": "kh", "د": "d", "ذ": "dh", "ر": "r", "ز": "z", "س": "s", "ش": "sh", "ص": "s", "ض": "d", "ط": "t",
+  "ظ": "z", "ع": "a", "غ": "gh", "ف": "f", "ق": "q", "ك": "k", "ل": "l", "م": "m", "ن": "n", "ه": "h",
+  "ة": "a", "و": "w", "ؤ": "u", "ي": "y", "ى": "a", "ئ": "e", "ء": "", "پ": "p", "چ": "ch", "ژ": "zh",
+  "گ": "g", "ک": "k", "ی": "y", "،": ",", "؛": ";", "؟": "?",
+};
+/** Latin letters 1252 lacks, by hand where taking the accent off is not enough. */
+const LATIN_PLAIN: Record<string, string> = { "ı": "i", "İ": "I", "ł": "l", "Ł": "L", "đ": "d", "Đ": "D", "ß": "ß" };
+
+/**
+ * A value in letters Windows-1252 can hold. The file has to be 1252 (DATEV
+ * reads nothing else), and before this a Turkish or Arabic customer name
+ * arrived as "?????". Now: letters 1252 has stay as they are (ä, é, €), other
+ * Latin letters lose their accent (ş → s, ğ → g), Arabic is transliterated
+ * (محمد → mhmd), and short vowel marks are dropped.
+ */
+export function datevLetters(value: string): string {
+  let out = "";
+  for (const char of value.normalize("NFC")) {
+    const code = char.codePointAt(0)!;
+    if (code < 0x80 || (code >= 0xa0 && code <= 0xff) || CP1252[code] !== undefined) out += char;
+    else if (ARABIC_LATIN[char] !== undefined) out += ARABIC_LATIN[char];
+    else if (code >= 0x064b && code <= 0x065f) continue; // Arabic vowel marks
+    else if (LATIN_PLAIN[char] !== undefined) out += LATIN_PLAIN[char];
+    else {
+      const plain = char.normalize("NFKD").replace(/\p{M}/gu, "");
+      out += plain && [...plain].every((c) => c.codePointAt(0)! < 0x100) ? plain : "?";
+    }
+  }
+  return out;
+}
 
 /** "1916,88" — DATEV amounts: decimal comma, no grouping, no sign. */
 const amount = (value: string | number) => Math.abs(Number(value) || 0).toFixed(2).replace(".", ",");

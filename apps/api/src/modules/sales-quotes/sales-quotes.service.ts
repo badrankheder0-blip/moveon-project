@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 
 import { hashPassword } from "@mon/auth";
 import { env } from "@mon/config";
-import type { PriceBreakdown } from "@mon/core";
+import { formatMoney, parseMoney, percentOf, type PriceBreakdown } from "@mon/core";
 import { db, schema } from "@mon/db";
 import type { QuoteLine } from "@mon/db/schema";
 import { and, eq, like, or, sql } from "drizzle-orm";
@@ -10,14 +10,16 @@ import { and, eq, like, or, sql } from "drizzle-orm";
 import { assertBookingAccountType } from "../../lib/booking-account.js";
 import { AppError } from "../../lib/errors.js";
 import { setTeamOffer } from "../crew/team-offers.js";
+import { loadRateCard } from "../quotes/quotes.service.js";
 import type { ZoneRow } from "../zones/zones.service.js";
+import { lockOrderNumbering } from "../orders/orders.service.js";
 
-const { documentCounters, orders, priceSettings, salesQuotes, siteSettings, users } = schema;
+const { documentCounters, orders, priceSettings, siteSettings, users } = schema;
 
 /** Any Drizzle executor inside a transaction. */
 export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
-export type SalesQuoteRow = typeof salesQuotes.$inferSelect;
+export type SalesQuoteRow = typeof schema.salesQuotes.$inferSelect;
 
 export const QUOTE_STATUSES = ["request", "visit", "sent", "accepted", "declined"] as const;
 export const QUOTE_SOURCES = ["website", "phone", "team"] as const;
@@ -166,6 +168,7 @@ async function customerFor(tx: Tx, quote: SalesQuoteRow, email: string, locale: 
 async function nextOrderReference(tx: Tx): Promise<string> {
   const year = new Date().getUTCFullYear();
   const prefix = `UP-${year}-`;
+  await lockOrderNumbering(tx);
 
   // The booking path counts the year's orders; the highest number in use is
   // taken too, so a gap left by a deleted order can never hand out a duplicate.
@@ -184,8 +187,9 @@ async function nextOrderReference(tx: Tx): Promise<string> {
 /**
  * Books an accepted quote as a confirmed order: the quote's lines become the
  * order's price lines, gross (net plus the quote's VAT), and the customer's
- * contact details and address are copied over. No date yet — the office
- * agrees it with the customer and sets it on the order.
+ * contact details and address are copied over. The deposit follows the same
+ * share as a booking from the planner. The date is the caller's: the day the
+ * customer chose when accepting, or none for the office to set.
  */
 export async function createOrderFromQuote(tx: Tx, quote: SalesQuoteRow, locale: string, zone: ZoneRow) {
   const email = quote.customerEmail!.trim().toLowerCase();
@@ -199,13 +203,14 @@ export async function createOrderFromQuote(tx: Tx, quote: SalesQuoteRow, locale:
     params: {
       label: line.description || "—",
       qty: line.qty,
+      // Each surface writes "9 × 312,00 € netto" from these, in its own language.
       unitNet: line.unitNet,
-      // As the prototype writes it under each line: "9 × €312,00 netto".
-      rate: `${line.qty === 1 ? "" : `${line.qty} × `}€${line.unitNet.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} netto`,
     },
   }));
   const total = round2(lines.reduce((sum, line) => sum + Number.parseFloat(line.amount), 0));
   const net = round2(quote.lines.reduce((sum, line) => sum + line.qty * line.unitNet, 0));
+  const depositPercent = (await loadRateCard(tx).catch(() => null))?.depositPercent ?? 0;
+  const deposit = formatMoney(percentOf(parseMoney(total.toFixed(2)), depositPercent));
 
   const breakdown: PriceBreakdown = {
     lines,
@@ -213,7 +218,7 @@ export async function createOrderFromQuote(tx: Tx, quote: SalesQuoteRow, locale:
     vatRate: quote.vatRate,
     vatAmount: round2(total - net).toFixed(2),
     totalGross: total.toFixed(2),
-    depositAmount: "0.00",
+    depositAmount: deposit,
     pricingVersion: 0,
     computedAt: now.toISOString(),
   };
@@ -251,9 +256,11 @@ export async function createOrderFromQuote(tx: Tx, quote: SalesQuoteRow, locale:
       vatRate: quote.vatRate,
       vatAmount: breakdown.vatAmount,
       totalGross: breakdown.totalGross,
-      depositAmount: "0.00",
+      depositAmount: deposit,
       priceBreakdown: breakdown,
       notes: quote.needs?.trim() || null,
+      // The company the documents and the dashboard name, as for a booking from the planner.
+      ...(quote.company?.trim() ? { answers: { company: { value: quote.company.trim() } } } : {}),
       internalNotes: `Angebot ${quote.number}${quote.service && service !== quote.service ? ` · ${quote.service}` : ""}`,
       locale,
       confirmedAt: now,

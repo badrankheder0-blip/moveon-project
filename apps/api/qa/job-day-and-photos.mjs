@@ -10,7 +10,7 @@
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 
-import { API, call, login, register, book, check, workingDay } from "./lib.mjs";
+import { API, call, login, register, book, check, workingDay, complete, invoiceFor } from "./lib.mjs";
 
 const owner = await login(process.env.OWNER_EMAIL ?? "owner@moveongo.test", process.env.OWNER_PASSWORD ?? "OwnerPass123!");
 const stamp = Date.now();
@@ -112,10 +112,9 @@ const otherCrew = await call("POST", "/api/crew/login", { body: { pin: "000000" 
 check("A wrong PIN does not get in", otherCrew.status === 401 || otherCrew.status === 400, `HTTP ${otherCrew.status}`);
 
 // ── The receipt when an invoice is marked paid ────────────────────────────
-await call("PATCH", `/api/orders/${orderId}/status`, { token: owner, body: { status: "completed" } });
-const draft = (await call("GET", `/api/invoices/prefill?orderId=${orderId}`, { token: owner })).json?.draft;
-const issued = await call("POST", "/api/invoices", { token: owner, body: { orderId, draft } });
-const invoiceId = issued.json?.invoice?.id;
+await complete(orderId, owner);
+// Completing drafted the invoice already.
+const invoiceId = (await invoiceFor(orderId, owner))?.id;
 const before = Date.now();
 await call("PATCH", `/api/invoices/${invoiceId}`, { token: owner, body: { paid: true } });
 await new Promise((resolve) => setTimeout(resolve, 1500));
@@ -124,7 +123,7 @@ const receipts = readdirSync(outbox)
   .filter((name) => statSync(outbox + name).mtimeMs >= before - 500)
   .map((name) => readFileSync(outbox + name, "utf8"))
   .filter((mail) => mail.includes(email) && /Zahlung|Quittung|receipt/i.test(mail.split("\n").find((line) => line.startsWith("Subject:")) ?? ""));
-check("Marking the invoice paid sends the receipt for the rest", issued.status === 201 && receipts.length === 1, `invoice HTTP ${issued.status}, receipts ${receipts.length}`);
+check("Marking the invoice paid sends the receipt for the rest", Boolean(invoiceId) && receipts.length === 1, `invoice ${invoiceId ?? "missing"}, receipts ${receipts.length}`);
 
 // The test's team member goes again.
 if (hired.json?.employee?.id) await call("DELETE", `/api/crew/employees/${hired.json.employee.id}`, { token: owner });

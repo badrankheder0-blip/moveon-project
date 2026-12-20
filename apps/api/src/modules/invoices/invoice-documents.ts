@@ -182,8 +182,8 @@ export async function renderInvoiceXlsx(input: InvoiceDocumentInput): Promise<Bu
     { key: "pos", label: "Pos.", type: "number", width: 7 },
     { key: "label", label: "Leistung", width: 38 },
     { key: "detail", label: "Details", width: 30 },
-    { key: "qty", label: "Menge", type: "number", width: 10 },
-    { key: "unit", label: "Einheit", width: 10 },
+    { key: "qty", label: "Menge", type: "number", width: 12 },
+    { key: "unit", label: "Einheit", width: 12 },
     { key: "unitNet", label: "Einzelpreis netto", type: "money", width: 18 },
     { key: "amount", label: "Betrag brutto", type: "money", width: 18 },
   ];

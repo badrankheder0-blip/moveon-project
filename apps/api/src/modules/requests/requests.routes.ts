@@ -1,4 +1,6 @@
+import { confirmDeadline, formatCalendarDate, type Locale, SERVICE_LABELS } from "@mon/core";
 import { randomInt } from "node:crypto";
+import { salesQuotePdfById } from "../sales-quotes/sales-quotes.routes.js";
 
 import { env } from "@mon/config";
 import { db, schema } from "@mon/db";
@@ -7,6 +9,7 @@ import { Router } from "express";
 import { z } from "zod";
 
 import { AppError } from "../../lib/errors.js";
+import { confirmWithinHours } from "../orders/orders.service.js";
 import { assertBookingAccountType } from "../../lib/booking-account.js";
 import { fillProfileFromBooking } from "../../lib/profile-from-booking.js";
 import { logger } from "../../lib/logger.js";
@@ -22,6 +25,7 @@ import { acceptQuote } from "../sales-quotes/sales-quotes.routes.js";
 import { businessDay, defaultVatRate, guessService, nextQuoteNumber, quoteTotals } from "../sales-quotes/sales-quotes.service.js";
 import { assertServedAddresses } from "../zones/zones.service.js";
 import { nameParts } from "../../lib/names.js";
+import { calendarDay } from "../../lib/schemas.js";
 
 /**
  * Requests the team prices by hand.
@@ -40,7 +44,7 @@ import { nameParts } from "../../lib/names.js";
  */
 export const requestsRouter: Router = Router();
 
-const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Expected YYYY-MM-DD.");
+const day = calendarDay;
 
 const BUILTIN_JOBS = ["moving", "renovation", "cleaning", "disposal", "visit"] as const;
 type BuiltinJob = (typeof BUILTIN_JOBS)[number];
@@ -67,6 +71,8 @@ const requestBody = z.object({
         window: z.string().trim().max(20).optional(),
         /** What the customer asked for, already summarised by the planner (answers included). */
         summary: z.string().trim().max(3000).default(""),
+        /** A business visit: the services it covers, as keys. */
+        services: z.array(z.string().regex(/^[a-z0-9][a-z0-9-]{1,39}$/)).max(12).optional(),
         /** The address in its parts, as the planner's lookup found it. */
         place: z
           .object({
@@ -104,12 +110,21 @@ type RequestBody = z.infer<typeof requestBody>;
 
 /** German, for the office. The customer's copy uses the same lines. */
 const SERVICE_NAME: Record<BuiltinJob, string> = {
-  moving: "Umzug",
-  renovation: "Renovierung (Besichtigung)",
-  cleaning: "Reinigung",
-  disposal: "Entrümpelung",
+  moving: SERVICE_LABELS.moving.de,
+  renovation: `${SERVICE_LABELS.renovation.de} (Besichtigung)`,
+  cleaning: SERVICE_LABELS.cleaning.de,
+  disposal: SERVICE_LABELS.disposal.de,
   visit: "Besichtigung (Geschäftskunde)",
 };
+
+function servicesOfBooking(booking: unknown, fallback: string | null): string[] {
+  const stored = (booking ?? {}) as { services?: Record<string, boolean>; customServices?: string[] };
+  const keys = [
+    ...Object.entries(stored.services ?? {}).filter(([, on]) => on).map(([key]) => key),
+    ...(Array.isArray(stored.customServices) ? stored.customServices : []),
+  ];
+  return keys.length ? keys : fallback ? [fallback] : [];
+}
 
 /** Website requests belong to the signed-in account, regardless of the contact email. */
 requestsRouter.get(
@@ -124,6 +139,7 @@ requestsRouter.get(
       number: salesQuotes.number,
       status: salesQuotes.status,
       service: salesQuotes.service,
+      booking: salesQuotes.booking,
       validUntil: salesQuotes.validUntil,
       company: salesQuotes.company,
       visitDate: salesQuotes.visitDate,
@@ -140,8 +156,10 @@ requestsRouter.get(
       .limit(100);
 
     res.json({
-      items: rows.map(({ requestReference, lines, vatRate, ...quote }) => ({
+      items: rows.map(({ requestReference, lines, vatRate, booking, ...quote }) => ({
         ...quote,
+        // Every service the request covers; a business visit can name several.
+        services: servicesOfBooking(booking, quote.service),
         reference: requestReference ?? quote.number,
         totalGross: ["sent", "accepted"].includes(quote.status) && lines.length > 0
           ? quoteTotals(lines, vatRate).gross.toFixed(2)
@@ -159,11 +177,34 @@ requestsRouter.get(
  */
 const quoteParam = z.object({ id: z.string().uuid() });
 
+/**
+ * The offer as a PDF, for the customer it was sent to: the same document the
+ * email carried, so the positions can be read in the account before accepting.
+ */
+requestsRouter.get(
+  "/mine/:id/offer.pdf",
+  requireAuth,
+  validate({ params: quoteParam }),
+  asyncHandler(async (req, res) => {
+    const { id } = validatedParams<{ id: string }>(req);
+    const [quote] = await db
+      .select({ owner: schema.salesQuotes.customerUserId, status: schema.salesQuotes.status })
+      .from(schema.salesQuotes)
+      .where(eq(schema.salesQuotes.id, id))
+      .limit(1);
+    if (!quote || quote.owner !== req.user!.id || !["sent", "accepted", "declined"].includes(quote.status)) {
+      throw AppError.notFound("Offer");
+    }
+    const pdf = await salesQuotePdfById(id);
+    res.set("Cache-Control", "private, no-store").attachment(pdf.filename).send(pdf.data);
+  }),
+);
+
 function ownSentQuote(userId: string) {
   return (quote: typeof schema.salesQuotes.$inferSelect) => {
     if (quote.customerUserId !== userId) throw AppError.notFound("Quote");
     if (quote.status !== "sent") throw AppError.conflict("INVALID_STATE_TRANSITION", "This offer can no longer be answered.");
-    const today = new Date().toISOString().slice(0, 10);
+    const today = businessDay();
     if (quote.validUntil && quote.validUntil < today) throw AppError.unprocessable("This offer has expired. Please ask us for a new one.");
   };
 }
@@ -171,10 +212,14 @@ function ownSentQuote(userId: string) {
 requestsRouter.post(
   "/mine/:id/accept",
   requireAuth,
-  validate({ params: quoteParam }),
+  // The customer picks the day the work is done as they accept: the booking is
+  // then complete, as one from the planner is, instead of waiting for a date.
+  validate({ params: quoteParam, body: z.object({ date: day, time: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/).optional() }) }),
   asyncHandler(async (req, res) => {
     const { id } = validatedParams<{ id: string }>(req);
-    const order = await acceptQuote(id, {}, { actor: { id: req.user!.id, email: req.user!.email }, ipAddress: req.ip, requestId: req.requestId }, ownSentQuote(req.user!.id));
+    const { date, time } = req.body as { date: string; time?: string };
+    assertNotPublicHoliday(date);
+    const order = await acceptQuote(id, { scheduledDate: date, scheduledTime: time }, { actor: { id: req.user!.id, email: req.user!.email }, ipAddress: req.ip, requestId: req.requestId }, ownSentQuote(req.user!.id));
     res.json({ order });
   }),
 );
@@ -196,6 +241,8 @@ requestsRouter.post(
     if (quote.status === "declined") throw AppError.conflict("INVALID_STATE_TRANSITION", "This request is closed.");
     const photo = customerPhoto(req.file);
     await db.transaction(async (tx) => {
+      // One upload at a time per request, so photos sent together keep to the limit.
+      await tx.select({ id: salesQuotes.id }).from(salesQuotes).where(eq(salesQuotes.id, id)).for("update");
       const [{ value: existing } = { value: 0 }] = await tx
         .select({ value: count() })
         .from(salesQuoteFiles)
@@ -397,21 +444,28 @@ requestsRouter.post(
     const custom = await customServiceNames([...new Set(body.jobs.map((job) => job.service).filter((service) => !isBuiltinJob(service)))]);
     const serviceName = (service: string) => (isBuiltinJob(service) ? SERVICE_NAME[service] : `${custom.get(service) ?? service} (Anfrage)`);
 
-    const jobs = body.jobs.map((job) =>
-      [
-        serviceName(job.service),
-        job.address,
-        [job.date, job.window].filter(Boolean).join(" "),
-        job.summary,
-      ]
-        .filter(Boolean)
-        .join(" — "),
-    );
+    // The day as the reader writes it ("22.12.2026"), not the ISO form the planner sends.
+    const dayFor = (date: string | undefined, lang: string) =>
+      date && /^\d{4}-\d{2}-\d{2}$/.test(date)
+        ? formatCalendarDate(date, (["de", "en", "ar", "tr"].includes(lang) ? lang : "de") as Locale, { day: "2-digit", month: "2-digit", year: "numeric" })
+        : date ?? "";
+    const jobsFor = (lang: string) =>
+      body.jobs.map((job) =>
+        [
+          serviceName(job.service),
+          job.address,
+          [dayFor(job.date ?? undefined, lang), job.window].filter(Boolean).join(" "),
+          job.summary,
+        ]
+          .filter(Boolean)
+          .join(" — "),
+      );
+    const jobs = jobsFor("de");
 
     // For the dashboard: one job per block, each answer on its own line.
     const jobBlocks = body.jobs.map((job) =>
       [
-        [serviceName(job.service), job.address, [job.date, job.window].filter(Boolean).join(" ")].filter(Boolean).join(" — "),
+        [serviceName(job.service), job.address, [dayFor(job.date ?? undefined, "de"), job.window].filter(Boolean).join(" ")].filter(Boolean).join(" — "),
         ...job.summary
           .split(" · ")
           .map((part) => part.trim())
@@ -434,8 +488,11 @@ requestsRouter.post(
       company: body.company || undefined,
       customerType: body.customerType,
       jobs,
-      notes: body.notes || undefined,
+      // The note once: a planner note already inside a job's summary is not repeated.
+      notes: body.notes && !jobs.some((line) => line.includes(body.notes!.trim())) ? body.notes : undefined,
       customerLocale: body.locale,
+      // By when the office answers (Settings → Company); in both emails.
+      confirmBy: confirmDeadline(new Date(), await confirmWithinHours()).toISOString(),
     };
 
     // The request is already kept in Quotes & visits, so a failed office copy
@@ -452,7 +509,7 @@ requestsRouter.post(
     await mailer.trySend({
       template: "service-request",
       to: body.contactEmail,
-      payload: { ...payload, audience: "customer" },
+      payload: { ...payload, jobs: jobsFor(body.locale), audience: "customer" },
       locale: body.locale,
     });
 
@@ -493,19 +550,24 @@ async function storeAsQuoteRequests(
     const rows: { id: string; number: string }[] = [];
     for (const [index, job] of body.jobs.entries()) {
       // A business visit names its services in the summary ("Leistungen: Umzug, …").
-      const service = job.service === "visit" ? visitService(job.summary) : job.service;
+      // The planner lists a visit's services in the order chosen; the first is the main one.
+      const service = job.service === "visit" ? (job.services?.[0] ?? visitService(job.summary)) : job.service;
+      // Every service a business visit covers, not only the first: the office prices them all.
+      // A visit covers what the planner listed; an older planner only wrote it into the summary.
+      const covered = job.service === "visit" ? (job.services?.length ? [...new Set(job.services)] : visitServices(job.summary)) : [service];
       const visitTime = job.window?.match(/^(\d{2}:\d{2})/)?.[1] ?? null;
       const needs = [
         `Buchungsplaner · Anfrage ${reference}${count > 1 ? ` (Leistung ${index + 1} von ${count})` : ""}${body.customerType === "business" ? " · Geschäftskunde" : ""}`,
         `• ${jobLines[index] ?? ""}`,
         // The other jobs of the same request, so the office sees the whole picture.
         ...(count > 1 ? ["", "Weitere Leistungen dieser Anfrage:", ...jobLines.filter((_, other) => other !== index).map((line) => `• ${line.split("\n")[0]}`)] : []),
-        body.notes ? `\n${body.notes}` : "",
+        // The customer's note, unless the job lines above already carry it.
+        body.notes && !jobLines.some((line) => line.includes(body.notes!.trim())) ? `\n${body.notes}` : "",
       ]
         .filter((line, at) => line !== "" || at > 1)
         .join("\n")
         .slice(0, 8000);
-      rows.push(await storeOne(tx, { body, reference, actor, service, needs, address: job.address, visitDate: job.date ?? null, visitTime, vatRate, booking: bookingOf(job, service) }));
+      rows.push(await storeOne(tx, { body, reference, actor, service, needs, address: job.address, visitDate: job.date ?? null, visitTime, vatRate, booking: bookingOf(job, service, covered) }));
     }
     return rows;
   });
@@ -521,6 +583,14 @@ function visitService(summary: string): string {
   const first = listed.split(",")[0]?.trim().toLowerCase() ?? "";
   const known: Record<string, string> = { umzug: "moving", renovierung: "renovation", reinigung: "cleaning", "entrümpelung": "disposal" };
   return known[first] ?? guessService(first || summary);
+}
+
+/** All services a business visit lists ("Leistungen: Umzug, Reinigung" → moving, cleaning). */
+function visitServices(summary: string): string[] {
+  const listed = summary.match(/Leistungen:\s*([^·\n]+)/)?.[1] ?? "";
+  const known: Record<string, string> = { umzug: "moving", renovierung: "renovation", reinigung: "cleaning", "entrümpelung": "disposal" };
+  const keys = listed.split(",").map((name) => known[name.trim().toLowerCase()]).filter((key): key is string => Boolean(key));
+  return keys.length ? [...new Set(keys)] : [visitService(summary)];
 }
 
 const BUILTIN_SERVICES = ["moving", "renovation", "cleaning", "disposal"];
@@ -542,14 +612,14 @@ export function addressParts(text: string): { streetName: string; houseNumber: s
  * planner's own shape, so the office sees what the customer entered instead
  * of one line typed by hand.
  */
-function bookingOf(job: RequestBody["jobs"][number], service: string): Record<string, unknown> {
+function bookingOf(job: RequestBody["jobs"][number], service: string, covered: string[] = [service]): Record<string, unknown> {
   const key = service === "moving" ? "from" : "service";
   const parts = job.place?.streetName || job.place?.postcode ? job.place : addressParts(job.address);
   const line1 = [parts?.streetName, parts?.houseNumber].filter(Boolean).join(" ");
   const line2 = [parts?.postcode, parts?.city].filter(Boolean).join(" ");
   return {
-    services: BUILTIN_SERVICES.includes(service) ? { [service]: true } : {},
-    customServices: BUILTIN_SERVICES.includes(service) ? [] : [service],
+    services: Object.fromEntries(covered.filter((key) => BUILTIN_SERVICES.includes(key)).map((key) => [key, true])),
+    customServices: covered.filter((key) => !BUILTIN_SERVICES.includes(key)),
     addresses: {
       [key]: {
         text: job.address,
@@ -605,6 +675,8 @@ async function storeOne(
         needs,
         visitDate: input.visitDate,
         visitTime: input.visitTime,
+        // The customer's wish for the visit ("please call first"), where the visit is planned.
+        ...(input.visitDate && input.body.notes?.trim() ? { visitNote: input.body.notes.trim().slice(0, 500) } : {}),
         vatRate,
         validUntil: businessDay(30),
       })
@@ -616,6 +688,7 @@ async function storeOne(
         action: "sales_quote.created",
         entityType: "sales_quote",
         entityId: row!.id,
+        entityLabel: row!.number,
         changes: { number: row!.number, source: "website", request: reference, service },
       },
       tx,

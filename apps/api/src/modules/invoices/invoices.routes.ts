@@ -5,6 +5,7 @@ import multer from "multer";
 import { z } from "zod";
 
 import { AppError } from "../../lib/errors.js";
+import { singleFlight } from "../../lib/single-flight.js";
 import { brandedWorkbook } from "../../lib/excel-kit.js";
 import { PDF_AND_EXCEL, detectOfficeFile, officeFileName } from "../../lib/office-files.js";
 import { uploadRateLimit } from "../../middleware/rate-limit.js";
@@ -36,7 +37,8 @@ import { INVOICE_SETTING_KEYS, loadCompany } from "./invoice-company.js";
 import { sendInvoiceMail } from "./invoice-mail.js";
 import type { MailAttachment } from "@mon/mailer";
 import { sendForTrigger } from "../messages/messages.service.js";
-import { assertInvoiceable, billedAmount, businessToday, cancellationAsInvoice, changeInvoiceStatus, sendInvoicePaidReceipt, draftTotals, invoiceableOrder, issueInvoice, prefillInvoice, present, quoteOfOrder, stateOf, type InvoiceDraft, type InvoiceRow } from "./invoices.service.js";
+import { assertInvoiceable, billedAmount, businessToday, cancellationAsInvoice, changeInvoiceStatus, sendInvoicePaidReceipt, draftTotals, prepareFirstIssue, invoiceableOrder, issueInvoice, prefillInvoice, present, quoteOfOrder, stateOf, type InvoiceDraft, type InvoiceRow } from "./invoices.service.js";
+import { calendarDay } from "../../lib/schemas.js";
 
 const { invoiceFiles, invoices, orders, salesQuoteFiles } = schema;
 
@@ -77,7 +79,7 @@ invoicesRouter.get(
       .from(invoices)
       .innerJoin(orders, eq(orders.id, invoices.orderId))
       .where(and(eq(orders.userId, req.user!.id), inArray(invoices.status, ["sent", "paid"])))
-      .orderBy(desc(invoices.createdAt));
+      .orderBy(desc(invoices.createdAt), desc(invoices.number));
 
     const today = businessToday();
     res.json({
@@ -187,6 +189,34 @@ invoicesRouter.get(
   }),
 );
 
+/**
+ * Orders holding more money than they bill, newest first: after a
+ * cancellation, a reduced price or a payment booked twice. Each is money the
+ * customer is owed back; the list keeps it from being forgotten.
+ */
+invoicesRouter.get(
+  "/refunds-due",
+  requirePermission("payments.read"),
+  asyncHandler(async (_req, res) => {
+    const due = sql<string>`coalesce(${orders.paidAmount}, 0) - ${billedAmount}`;
+    const rows = await db
+      .select({
+        id: orders.id,
+        reference: orders.reference,
+        status: orders.status,
+        contactName: orders.contactName,
+        answers: orders.answers,
+        paidAmount: orders.paidAmount,
+        refundDue: sql<string>`(${due})::numeric(12,2)::text`,
+      })
+      .from(orders)
+      .where(sql`${due} > 0`)
+      .orderBy(desc(orders.updatedAt))
+      .limit(200);
+    res.json({ orders: rows.map(({ answers, ...row }) => ({ ...row, company: answers?.company?.value?.trim() || null })) });
+  }),
+);
+
 invoicesRouter.get(
   "/prefill",
   requirePermission("payments.write"),
@@ -197,7 +227,7 @@ invoicesRouter.get(
   }),
 );
 
-const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Expected YYYY-MM-DD.");
+const isoDay = calendarDay;
 const optText = (max: number) => z.string().trim().max(max).optional();
 const optDay = z.union([z.literal(""), isoDay]).optional();
 
@@ -262,7 +292,8 @@ invoicesRouter.get(
     kit.table(
       sheet,
       6,
-      [{ key: "order", label: words.order, width: 26 }, { key: "paid", label: words.paid, type: "date", width: 18 }],
+      // Wide enough for the hint line above the table to stay readable.
+      [{ key: "order", label: words.order, width: 34 }, { key: "paid", label: words.paid, type: "date", width: 44 }],
       [{ order: "UP-2026-000001", paid: null }, { order: "UP-2026-000002", paid: "2026-11-22" }],
       { name: "Import" },
     );
@@ -400,7 +431,7 @@ invoicesRouter.get(
       .from(invoices)
       .innerJoin(orders, eq(orders.id, invoices.orderId))
       .where(conditions.length ? and(...conditions) : undefined)
-      .orderBy(desc(invoices.createdAt))
+      .orderBy(desc(invoices.createdAt), desc(invoices.number))
       .limit(2000);
 
     const files = await filesOf(rows.map((row) => row.invoice.id));
@@ -489,6 +520,39 @@ invoicesRouter.get(
   }),
 );
 
+/**
+ * The recipient's address on a draft that was never sent: older bookings
+ * gave none, and the office adds it before sending (see /:id/send). A sent
+ * invoice is corrected by cancelling it, as before.
+ */
+invoicesRouter.patch(
+  "/:id/address",
+  requirePermission("payments.write"),
+  validate({ params: idParam, body: z.object({ address: z.string().trim().min(8).max(300) }) }),
+  asyncHandler(async (req, res) => {
+    const { id } = validatedParams<{ id: string }>(req);
+    const { address } = req.body as { address: string };
+    const [found] = await db
+      .select({ invoice: invoices, reference: orders.reference, orderStatus: orders.status })
+      .from(invoices)
+      .innerJoin(orders, eq(orders.id, invoices.orderId))
+      .where(eq(invoices.id, id))
+      .limit(1);
+    if (!found) throw AppError.notFound("Invoice");
+    if (found.invoice.status !== "draft" || found.invoice.sentAt) {
+      throw AppError.unprocessable("Only a draft that was never sent can get a new address. Cancel a sent invoice and issue a new one.");
+    }
+    const before = found.invoice.customer.address ?? "";
+    const [row] = await db
+      .update(invoices)
+      .set({ customer: { ...found.invoice.customer, address }, updatedAt: new Date() })
+      .where(eq(invoices.id, id))
+      .returning();
+    await recordAudit({ ...actorOf(req), action: "invoice.address_set", entityType: "invoice", entityId: id, entityLabel: found.invoice.number, changes: { address: { from: before, to: address } } });
+    res.json({ invoice: present(row!, { orderReference: found.reference, orderStatus: found.orderStatus }) });
+  }),
+);
+
 const patchBody = z
   .object({
     /** Mark as paid, or undo the payment. */
@@ -512,6 +576,13 @@ invoicesRouter.patch(
   asyncHandler(async (req, res) => {
     const { id } = validatedParams<{ id: string }>(req);
     const body = req.body as z.infer<typeof patchBody>;
+    if (body.status === "sent") {
+      // Handed over by hand counts as sent: the same rule as emailing it.
+      const [target] = await db.select({ customer: invoices.customer }).from(invoices).where(eq(invoices.id, id)).limit(1);
+      if (target && !target.customer.address?.trim()) {
+        throw AppError.unprocessable("The invoice has no billing address. Add the customer's address first, then send it.", { reason: "INVOICE_ADDRESS_MISSING" });
+      }
+    }
 
     if (await ownerApprovalRequired(req.user!.id)) {
       const [found] = await db
@@ -833,7 +904,7 @@ const sendBody = z
     attachPdf: z.boolean().default(true),
     files: z.array(z.object({ source: z.enum(["invoice", "quote"]), id: z.string().uuid() })).max(50).optional(),
   })
-  .default({});
+  .prefault({});
 
 async function attachmentsFor(invoice: InvoiceRow, reference: string | null, choice: z.infer<typeof sendBody>): Promise<MailAttachment[]> {
   const attachments: MailAttachment[] = [];
@@ -881,51 +952,66 @@ invoicesRouter.post(
   asyncHandler(async (req, res) => {
     const { id } = validatedParams<{ id: string }>(req);
     const choice = req.body as z.infer<typeof sendBody>;
-    const { invoice, reference } = await invoiceWithReference(id);
-    if (invoice.status === "cancelled") throw AppError.unprocessable("A cancelled invoice cannot be sent.");
-    if (!invoice.customer.email) throw AppError.unprocessable("The customer has no email address.");
-    const attachments = await attachmentsFor(invoice, reference, choice);
+    // One send at a time per invoice: a double click mails it once.
+    await singleFlight(`invoice-send:${id}`, async () => {
+      const found = await invoiceWithReference(id);
+      const { reference } = found;
+      let invoice = found.invoice;
+      if (invoice.status === "cancelled") throw AppError.unprocessable("A cancelled invoice cannot be sent.");
+      if (!invoice.customer.email) throw AppError.unprocessable("The customer has no email address.");
+      // An invoice names its recipient's full address (§ 14 UStG): none goes out without one.
+      if (!invoice.customer.address?.trim()) {
+        throw AppError.unprocessable("The invoice has no billing address. Add the customer's address first, then send it.", { reason: "INVOICE_ADDRESS_MISSING" });
+      }
+      // On its first sending a draft takes the seller as Settings has it now
+      // and a due date that has not already passed (see prepareFirstIssue).
+      const issue = await prepareFirstIssue(db, invoice);
+      if (issue) invoice = { ...invoice, ...issue };
+      const attachments = await attachmentsFor(invoice, reference, choice);
 
-    // Sent before the row changes: an invoice must not read "sent" when the
-    // email never left.
-    const mail = await sendInvoiceMail("invoice", invoice, await orderLocale(invoice.orderId), attachments).catch(() => {
-      throw mailFailed();
+      // Sent before the row changes: an invoice must not read "sent" when the
+      // email never left.
+      const mail = await sendInvoiceMail("invoice", invoice, await orderLocale(invoice.orderId), attachments).catch(() => {
+        throw mailFailed();
+      });
+
+      const now = new Date();
+      const row = await db.transaction(async (tx) => {
+        await tx
+          .update(invoices)
+          .set({
+            sentAt: sql`coalesce(${invoices.sentAt}, ${now.toISOString()}::timestamptz)`,
+            status: sql`case when ${invoices.status} = 'draft' then 'sent' else ${invoices.status} end`,
+            dueDate: invoice.dueDate,
+            seller: invoice.seller,
+            updatedAt: now,
+          })
+          .where(eq(invoices.id, id));
+        // An order already paid in full (cash on the day) is not sent as owing.
+        await settleInvoice(tx, invoice.orderId, actorOf(req));
+        const [updated] = await tx.select().from(invoices).where(eq(invoices.id, id)).limit(1);
+        return updated;
+      });
+
+      await recordAudit({
+        ...actorOf(req),
+        action: "invoice.sent",
+        entityType: "invoice",
+        entityId: id,
+        changes: { number: invoice.number, to: mail.to, delivered: mail.sent.delivered, attachments: attachments.map((file) => file.filename) },
+      });
+
+      // The office's own messages on "invoice sent" (Customer messages). The
+      // built-in one is the invoice email above, so it is left out here. Never
+      // fails the request: the invoice has gone out either way.
+      try {
+        await sendForTrigger("invoice_sent", invoice.orderId, { invoiceId: invoice.id, skipKeys: ["invoice_sent"] });
+      } catch (error) {
+        logger.error({ err: error, invoiceId: invoice.id }, "Customer messages on invoice sent failed");
+      }
+
+      res.json({ invoice: present(row!), mail: { to: mail.to, delivered: mail.sent.delivered, driver: mail.sent.via } });
     });
-
-    const now = new Date();
-    const row = await db.transaction(async (tx) => {
-      await tx
-        .update(invoices)
-        .set({
-          sentAt: sql`coalesce(${invoices.sentAt}, ${now.toISOString()}::timestamptz)`,
-          status: sql`case when ${invoices.status} = 'draft' then 'sent' else ${invoices.status} end`,
-          updatedAt: now,
-        })
-        .where(eq(invoices.id, id));
-      // An order already paid in full (cash on the day) is not sent as owing.
-      await settleInvoice(tx, invoice.orderId, actorOf(req));
-      const [updated] = await tx.select().from(invoices).where(eq(invoices.id, id)).limit(1);
-      return updated;
-    });
-
-    await recordAudit({
-      ...actorOf(req),
-      action: "invoice.sent",
-      entityType: "invoice",
-      entityId: id,
-      changes: { number: invoice.number, to: mail.to, delivered: mail.sent.delivered, attachments: attachments.map((file) => file.filename) },
-    });
-
-    // The office's own messages on "invoice sent" (Customer messages). The
-    // built-in one is the invoice email above, so it is left out here. Never
-    // fails the request: the invoice has gone out either way.
-    try {
-      await sendForTrigger("invoice_sent", invoice.orderId, { invoiceId: invoice.id, skipKeys: ["invoice_sent"] });
-    } catch (error) {
-      logger.error({ err: error, invoiceId: invoice.id }, "Customer messages on invoice sent failed");
-    }
-
-    res.json({ invoice: present(row!), mail: { to: mail.to, delivered: mail.sent.delivered, driver: mail.sent.via } });
   }),
 );
 
@@ -936,17 +1022,20 @@ invoicesRouter.post(
   validate({ params: idParam }),
   asyncHandler(async (req, res) => {
     const { id } = validatedParams<{ id: string }>(req);
-    const { invoice, reference } = await invoiceWithReference(id);
-    if (invoice.status !== "sent") throw AppError.unprocessable("Only a sent, unpaid invoice can be reminded.");
-    if (!invoice.customer.email) throw AppError.unprocessable("The customer has no email address.");
-    // The next letter in line: the reminder, then the first, then the final Mahnung.
-    const stage = invoice.remindersSent + 1;
-    if (stage > 3) throw AppError.unprocessable("The final dunning notice has already been sent.");
+    // Shares the send lock: two clicks must not post two dunning stages at once.
+    await singleFlight(`invoice-send:${id}`, async () => {
+      const { invoice, reference } = await invoiceWithReference(id);
+      if (invoice.status !== "sent") throw AppError.unprocessable("Only a sent, unpaid invoice can be reminded.");
+      if (!invoice.customer.email) throw AppError.unprocessable("The customer has no email address.");
+      // The next letter in line: the reminder, then the first, then the final Mahnung.
+      const stage = invoice.remindersSent + 1;
+      if (stage > 3) throw AppError.unprocessable("The final dunning notice has already been sent.");
 
-    const { invoice: row, mail } = await sendDunningLetter(invoice, reference, stage as 1 | 2 | 3, { ...actorOf(req), manual: true }).catch(() => {
-      throw mailFailed();
+      const { invoice: row, mail } = await sendDunningLetter(invoice, reference, stage as 1 | 2 | 3, { ...actorOf(req), manual: true }).catch(() => {
+        throw mailFailed();
+      });
+
+      res.json({ invoice: present(row), stage, mail: { to: mail.to, delivered: mail.sent.delivered, driver: mail.sent.via } });
     });
-
-    res.json({ invoice: present(row), stage, mail: { to: mail.to, delivered: mail.sent.delivered, driver: mail.sent.via } });
   }),
 );

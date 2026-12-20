@@ -1,5 +1,6 @@
 import { DAMAGE_DOCUMENT_KEYS, IMAGE_UPLOAD_MAX_BYTES, assessDamageCase, can, checkMediaUpload } from "@mon/core";
 import { db, schema } from "@mon/db";
+import { orderCompany } from "../orders/company.js";
 import type { DamageCaseFile } from "@mon/db/schema";
 import { and, asc, desc, eq, ilike, inArray, ne, or, sql, type SQL } from "drizzle-orm";
 import { Router, type RequestHandler } from "express";
@@ -717,7 +718,7 @@ claimsRouter.get(
           contactName: orders.contactName,
           contactEmail: orders.contactEmail,
           contactPhone: orders.contactPhone,
-          company: sql<string | null>`${orders.answers}->'company'->>'value'`,
+          company: orderCompany,
           originAddress: orders.originAddress,
           destinationAddress: orders.destinationAddress,
           scheduledDate: orders.scheduledDate,

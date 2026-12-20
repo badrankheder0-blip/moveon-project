@@ -4,7 +4,7 @@
  * cent below it, where 19 % cannot reach the total exactly), never more.
  * Before, each line was rounded on its own and invoices missed by cents.
  */
-import { call, login, register, book, check, FROM, TO } from "./lib.mjs";
+import { call, login, register, book, check, FROM, TO, complete } from "./lib.mjs";
 
 const owner = await login(process.env.OWNER_EMAIL ?? "owner@moveongo.test", process.env.OWNER_PASSWORD ?? "OwnerPass123!");
 const stamp = Date.now();
@@ -18,7 +18,7 @@ for (const area of [37, 58, 81, 104]) {
     check(`Booking of ${area} m² for the prefill`, false, `HTTP ${order?.status}`);
     continue;
   }
-  await call("PATCH", `/api/orders/${id}/status`, { token: owner, body: { status: "completed" } });
+  await complete(id, owner);
   const draft = (await call("GET", `/api/invoices/prefill?orderId=${id}`, { token: owner })).json?.draft;
   const netC = (draft?.lines ?? []).reduce((sum, line) => sum + Math.round(line.qty * line.unitNet * 100), 0);
   const grossC = netC + Math.round((netC * draft.vatRate) / 100);
@@ -28,13 +28,14 @@ for (const area of [37, 58, 81, 104]) {
 }
 check("No invoice asks more than its order", totals.every((d) => d >= 0), totals.join(", "));
 
-// The billing address is the customer's own (profile) address, never an address of the job.
+// A booking from an older client (no billing address given): the invoice falls back to the
+// customer's own profile address, never an address of the job.
 {
   const email = `billing-${stamp}@test.de`;
   const token = await register(email);
-  const { order } = await book(token, email, { ahead: 52 });
+  const { order } = await book(token, email, { ahead: 52, extra: { billing: null } });
   const id = order?.json?.id;
-  await call("PATCH", `/api/orders/${id}/status`, { token: owner, body: { status: "completed" } });
+  await complete(id, owner);
   const me = (await call("GET", "/api/users/me", { token })).json;
   const profile = me?.user?.profileAddress ?? me?.profileAddress ?? null;
   check("Booking does not write the move's address into the profile", !profile, JSON.stringify(profile));

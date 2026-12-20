@@ -41,7 +41,7 @@ export const BUILTIN_DEFAULTS: Record<BuiltinService, BuiltinDefaults> = {
   moving: {
     name: { de: "Umzug", en: "Moving", tr: "Taşınma", ar: "نقل الأثاث" },
     description: {
-      de: "Verpacken, Transport und Aufbau deiner Sachen – von Tür zu Tür.",
+      de: "Verpacken, Transport und Aufbau Ihrer Sachen – von Tür zu Tür.",
       en: "Packing, transport and setup of your belongings, door to door.",
       tr: "Eşyalarınızın paketlenmesi, taşınması ve kurulumu – kapıdan kapıya.",
       ar: "تغليف ونقل وترتيب أغراضك من الباب إلى الباب.",

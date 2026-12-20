@@ -5,6 +5,7 @@ import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { AppError } from "../../lib/errors.js";
 import { redis } from "../../lib/redis.js";
 import { feedRoom, publishToMany } from "../../realtime/gateway.js";
+import { fillAnswerFacts } from "./answer-facts.js";
 
 const { chatThreads, chatMessages, knowledgeEntries, knowledgeGaps, users } = schema;
 
@@ -168,6 +169,9 @@ export async function sendMessage(
 
   const knowledge = await loadKnowledge();
   const reply = answer(text, knowledge, thread.locale);
+  // The office's current terms, never numbers frozen into the answer text.
+  // (The "talk to a person" reply names the office's email the same way.)
+  reply.text = await fillAnswerFacts(reply.text, thread.locale);
 
   // Record what could not be answered. This list is how the knowledge base
   // improves; the previous design discarded the information entirely.
@@ -217,15 +221,16 @@ export async function answerIntent(
   if (!entry) {
     throw AppError.notFound("Answer");
   }
+  const text = await fillAnswerFacts(entry.answer, thread.locale);
 
   await db.insert(chatMessages).values([
     { threadId: thread.id, role: "user", content: entry.question },
-    { threadId: thread.id, role: "assistant", content: entry.answer },
+    { threadId: thread.id, role: "assistant", content: text },
   ]);
 
   return {
     threadId: thread.id,
-    reply: { kind: "answer", text: entry.answer, intent: entry.intent },
+    reply: { kind: "answer", text, intent: entry.intent },
     isHumanHandled: thread.isHumanHandled,
   };
 }

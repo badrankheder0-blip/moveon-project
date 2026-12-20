@@ -6,6 +6,7 @@ import { AppError } from "../../lib/errors.js";
 import { recordAudit } from "../audit/audit.service.js";
 import { registerPublisher } from "../config/publish-registry.js";
 import { HOLIDAY_DATES_KEY, invalidateRateCardCache, parseHolidayDates } from "../quotes/quotes.service.js";
+import { calendarDay } from "../../lib/schemas.js";
 
 const { priceSettings, siteSettings } = schema;
 
@@ -22,7 +23,7 @@ registerPublisher("pricing", {
   permission: "pricing.write",
   schema: z.union([
     z.string().regex(/^\d+(\.\d{1,2})?$/, "Expected a decimal amount."),
-    z.array(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)).max(200),
+    z.array(calendarDay).max(200),
   ]),
   apply: async (tx, rows, actor) => {
     for (const row of rows) {

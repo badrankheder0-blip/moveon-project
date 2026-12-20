@@ -3,7 +3,7 @@
 // be run through the official rules (see the commit that added this).
 import { writeFileSync } from "node:fs";
 
-import { API, book, call, check, login, register, results } from "./lib.mjs";
+import { API, book, call, check, login, register, results, complete, invoiceFor } from "./lib.mjs";
 
 const owner = await login(process.env.OWNER_EMAIL ?? "owner@moveongo.test", process.env.OWNER_PASSWORD ?? "OwnerPass123!");
 const out = process.env.E_INVOICE_OUT;
@@ -15,8 +15,8 @@ const token = await register(email);
 // The invoice is addressed to the customer's profile address (never to the job's addresses).
 await call("PATCH", "/api/users/me", { token, body: { profileAddress: { street: "Königsallee", houseNumber: "1", zip: "40212", city: "Düsseldorf" } } });
 const { order } = await book(token, email, { ahead: 61 });
-await call("PATCH", `/api/orders/${order.json.id}/status`, { token: owner, body: { status: "completed" } });
-const invoice = (await call("POST", "/api/invoices", { token: owner, body: { orderId: order.json.id } })).json?.invoice;
+await complete(order.json.id, owner);
+const invoice = (await invoiceFor(order.json.id, owner));
 check("An issued invoice", Boolean(invoice?.number));
 
 const xmlOf = async (path) => {

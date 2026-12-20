@@ -66,7 +66,7 @@ function invoiceTransport(): MailTransport {
 
 type Copy = { subject: string; body: string };
 
-const DEFAULTS: Record<InvoiceMailKind, Record<Locale, Copy>> = {
+const DEFAULTS: Record<InvoiceMailKind | "invoicePaid", Record<Locale, Copy>> = {
   dunning: {
     de: {
       subject: "{stageName} – Rechnung {invoice}",
@@ -119,6 +119,25 @@ const DEFAULTS: Record<InvoiceMailKind, Record<Locale, Copy>> = {
     tr: {
       subject: "{company} faturanız {invoice}",
       body: "Merhaba {name},\n\n{ref} numaralı siparişiniz için teşekkür ederiz.\n{total} tutarındaki {invoice} numaralı faturanız ektedir, son ödeme tarihi {due}.\n\nSaygılarımızla\n{company}",
+    },
+  },
+  // The invoice of a job the customer has already paid in full: nothing to transfer.
+  invoicePaid: {
+    de: {
+      subject: "Ihre Rechnung {invoice} von {company}",
+      body: "Hallo {name},\n\nvielen Dank für Ihren Auftrag {ref}.\nAnbei erhalten Sie Ihre Rechnung {invoice} über {total}. Der Betrag ist bereits vollständig bezahlt – Sie müssen nichts mehr überweisen.\n\nViele Grüße\n{company}",
+    },
+    en: {
+      subject: "Your invoice {invoice} from {company}",
+      body: "Hello {name},\n\nthank you for your order {ref}.\nHere is your invoice {invoice} for {total}. It has already been paid in full – there is nothing left to pay.\n\nKind regards\n{company}",
+    },
+    ar: {
+      subject: "فاتورتك {invoice} من {company}",
+      body: "مرحباً {name}،\n\nشكراً لطلبك {ref}.\nإليك فاتورتك {invoice} بقيمة {total}. المبلغ مدفوع بالكامل، ولا يتوجب عليك تحويل أي شيء.\n\nمع التحية\n{company}",
+    },
+    tr: {
+      subject: "{company} faturanız {invoice}",
+      body: "Merhaba {name},\n\n{ref} numaralı siparişiniz için teşekkür ederiz.\n{total} tutarındaki {invoice} numaralı faturanız ektedir. Tutar tamamen ödenmiştir – başka bir ödeme yapmanız gerekmez.\n\nSaygılarımızla\n{company}",
     },
   },
   reminder: {
@@ -248,8 +267,10 @@ export async function sendInvoiceMail(kind: InvoiceMailKind, invoice: InvoiceRow
     totalDue: euro(((totalC - paidC) / 100 + Number(dunning?.fees ?? 0)).toFixed(2)),
   };
 
-  const own = await officeWording(kind);
-  const fallback = DEFAULTS[kind][locale];
+  const settled = kind === "invoice" && totalC > 0 && paidC >= totalC;
+  // A paid invoice uses its own words; the office's own invoice text asks for payment.
+  const own = settled ? null : await officeWording(kind);
+  const fallback = DEFAULTS[settled ? "invoicePaid" : kind][locale];
   const subject = fill(own?.subject[locale] || own?.subject.de || fallback.subject, values);
   const body = fill(own?.body[locale] || own?.body.de || fallback.body, values);
 
@@ -261,20 +282,21 @@ export async function sendInvoiceMail(kind: InvoiceMailKind, invoice: InvoiceRow
   ] : [
     [facts.number, invoice.number],
     [facts.date, dayDe(invoice.issueDate)],
-    [facts.due, dayDe(invoice.dueDate)],
+    ...(settled ? [] : ([[facts.due, dayDe(invoice.dueDate)]] as [string, string][])),
     [facts.amount, `${euro(invoice.totalGross)} (${fill(facts.vat, { rate: String(Number(invoice.vatRate)) })})`],
     ...(partly ? ([[facts.paidSoFar, euro(paidC / 100)], [facts.open, euro(openAmount)]] as [string, string][]) : []),
+    ...(settled ? ([[facts.paidSoFar, euro(paidC / 100)]] as [string, string][]) : []),
     ...(dunning && Number(dunning.fees) > 0
       ? ([[DUNNING_FACTS[locale].fee, euro(dunning.fees)], [DUNNING_FACTS[locale].totalDue, values.totalDue!]] as [string, string][])
       : []),
-    ...(seller.iban ? ([[facts.iban, seller.iban], [facts.purpose, invoice.number]] as [string, string][]) : []),
+    ...(seller.iban && !settled ? ([[facts.iban, seller.iban], [facts.purpose, invoice.number]] as [string, string][]) : []),
   ];
 
   const dir = locale === "ar" ? "rtl" : "ltr";
   const align = dir === "rtl" ? "right" : "left";
   const paragraphs = body
     .split(/\n{2,}/)
-    .map((p) => `<p style="margin:0 0 14px;font-size:15px;line-height:23px;color:#252b28;text-align:${align};">${escapeHtml(p).replace(/\n/g, "<br>")}</p>`)
+    .map((p) => `<p style="margin:0 0 14px;font-size:15px;line-height:23px;color:#252b28;text-align:${align};overflow-wrap:anywhere;word-break:break-word;">${escapeHtml(p).replace(/\n/g, "<br>").replace(/https?:\/\/[^\s<]*[^\s<.,;:!?)]/g, (url) => `<a href="${url}" style="color:#d71635;text-decoration:underline">${url}</a>`)}</p>`)
     .join("");
   const lineRows = invoice.lines
     .map((line) => `<tr><td style="padding:6px 0;border-bottom:1px solid #eef0ea;font-size:13px;color:#4a514d;">${escapeHtml(line.label)}</td><td dir="ltr" style="padding:6px 0;border-bottom:1px solid #eef0ea;font-size:13px;text-align:right;white-space:nowrap;">${escapeHtml(euro(line.amount))}</td></tr>`)

@@ -87,7 +87,7 @@ function dayOf(value: string): string | null {
 
 /** Reads the file into rows, or says which lines are wrong. */
 export function parseInvoiceCsv(text: string): { rows: ImportRow[]; problems: ImportProblem[] } {
-  const lines = text.replace(/^﻿/, "").split(/\r?\n/);
+  const lines = text.replace(/^\uFEFF/, "").split(/\r?\n/);
   const headerIndex = lines.findIndex((line) => line.trim() !== "" && !/^sep=[;,\t]$/i.test(line.trim()));
   if (headerIndex < 0) return { rows: [], problems: [{ line: 1, message: "The file is empty." }] };
 

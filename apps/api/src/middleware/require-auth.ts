@@ -8,6 +8,7 @@ import type { AdminPage, Permission } from "@mon/core";
 import type { NextFunction, Request, Response } from "express";
 
 import { effectiveAccess } from "../lib/account-state.js";
+import { isSessionEnded } from "../lib/ended-sessions.js";
 import { AppError } from "../lib/errors.js";
 
 /**
@@ -105,7 +106,13 @@ export async function requireAuth(
   // Kept out of the block above so a database failure is reported as itself
   // rather than as an invalid token.
   try {
-    const access = await effectiveAccess(claims.sub);
+    const [access, ended] = await Promise.all([effectiveAccess(claims.sub), isSessionEnded(claims.sid)]);
+
+    if (ended) {
+      // Signed out on purpose. Not TOKEN_EXPIRED: refreshing must not be tried.
+      next(AppError.unauthenticated("This session has ended. Please sign in again."));
+      return;
+    }
 
     if (!access) {
       // Blocked or deleted since the token was minted. Not TOKEN_EXPIRED: the
@@ -156,9 +163,9 @@ export async function optionalAuth(
 
   try {
     const claims = await verifyAccessToken(token);
-    const access = await effectiveAccess(claims.sub);
+    const [access, ended] = await Promise.all([effectiveAccess(claims.sub), isSessionEnded(claims.sid)]);
 
-    if (access) {
+    if (access && !ended) {
       req.user = {
         id: claims.sub,
         role: access.role,

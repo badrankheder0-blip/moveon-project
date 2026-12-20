@@ -1,4 +1,5 @@
 import { db, schema } from "@mon/db";
+import { orderCompany } from "../orders/company.js";
 import { and, asc, desc, eq, gte, lte, or } from "drizzle-orm";
 import { Router } from "express";
 import { z } from "zod";
@@ -8,6 +9,7 @@ import { requireAuth } from "../../middleware/require-auth.js";
 import { requirePermission } from "../../middleware/require-permission.js";
 import { validate, validatedQuery } from "../../middleware/validate.js";
 import { STATS_ORDER_LIMIT } from "../admin/stats-limit.js";
+import { calendarDay } from "../../lib/schemas.js";
 
 const { orders, teams, vehicles } = schema;
 
@@ -26,7 +28,7 @@ reportsRouter.use(requireAuth);
 
 const reportQuery = z.object({
   days: z.coerce.number().int().min(7).max(400).default(90),
-  from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  from: calendarDay.optional(),
 });
 
 /** "2026-10-25" for a Date, in UTC, the way `date` columns compare. */
@@ -70,7 +72,7 @@ async function reportData(days: number, since: Date | null) {
           customerType: orders.customerType,
           totalGross: orders.totalGross,
           contactName: orders.contactName,
-          answers: orders.answers,
+          company: orderCompany,
           originAddress: orders.originAddress,
           destinationAddress: orders.destinationAddress,
           scheduledDate: orders.scheduledDate,
@@ -105,7 +107,7 @@ async function reportData(days: number, since: Date | null) {
     const truncated = rows.length > STATS_ORDER_LIMIT;
     if (truncated) rows.length = STATS_ORDER_LIMIT;
     return {
-      orders: rows.map(({ answers, ...row }) => ({ ...row, company: answers?.company?.value?.trim() || null })),
+      orders: rows.map((row) => ({ ...row, company: row.company?.trim() || null })),
       truncated,
       teams: teamRows,
       vehicles: vehicleRows,

@@ -13,7 +13,7 @@ import {
   LANGUAGE_LEVELS,
   SALARY_UNITS,
 } from "@mon/core";
-import { db, schema } from "@mon/db";
+import { db, schema, type Executor } from "@mon/db";
 import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, lte, max, ne, or, sql } from "drizzle-orm";
 import { Router, type RequestHandler } from "express";
 import multer from "multer";
@@ -39,6 +39,7 @@ import {
   storeJobFile,
 } from "./job-files.js";
 import { cleanRichText } from "./rich-text.js";
+import { calendarDay } from "../../lib/schemas.js";
 
 /**
  * Job postings and applications.
@@ -86,11 +87,11 @@ function slugify(title: string): string {
 }
 
 /** A slug no other posting uses: the title's, then -2, -3… */
-async function freeSlug(title: string, exceptId?: string): Promise<string> {
+async function freeSlug(title: string, exceptId?: string, executor: Executor = db): Promise<string> {
   const base = slugify(title);
   for (let n = 1; n < 100; n += 1) {
     const candidate = n === 1 ? base : `${base}-${n}`;
-    const [taken] = await db
+    const [taken] = await executor
       .select({ id: jobs.id })
       .from(jobs)
       .where(exceptId ? and(eq(jobs.slug, candidate), ne(jobs.id, exceptId)) : eq(jobs.slug, candidate))
@@ -362,7 +363,7 @@ admin.get(
   }),
 );
 
-const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const day = calendarDay;
 const amount = z.number().min(0).max(1_000_000);
 
 const jobBody = z.object({
@@ -506,7 +507,7 @@ admin.patch(
       const [current] = await tx.select().from(jobs).where(and(eq(jobs.id, id), isNull(jobs.deletedAt))).for("update");
       if (!current) throw AppError.notFound("Job");
 
-      const slug = body.title && body.title !== current.title ? await freeSlug(body.title, id) : current.slug;
+      const slug = body.title && body.title !== current.title ? await freeSlug(body.title, id, tx) : current.slug;
       const values = { ...jobValues(body, current), slug };
       const [saved] = await tx.update(jobs).set({ ...values, updatedAt: new Date() }).where(eq(jobs.id, id)).returning();
       await recordAudit({

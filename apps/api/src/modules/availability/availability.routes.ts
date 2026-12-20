@@ -11,6 +11,7 @@ import { requireAuth } from "../../middleware/require-auth.js";
 import { requirePermission } from "../../middleware/require-permission.js";
 import { validate, validatedParams, validatedQuery } from "../../middleware/validate.js";
 import * as availabilityService from "./availability.service.js";
+import { calendarDay } from "../../lib/schemas.js";
 
 export const availabilityRouter: Router = Router();
 
@@ -41,7 +42,7 @@ availabilityRouter.get(
 );
 
 const dayBody = z.object({
-  day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  day: calendarDay,
   reason: z.string().trim().min(1).max(200),
 });
 
@@ -75,7 +76,7 @@ availabilityRouter.post(
   }),
 );
 
-const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const isoDay = calendarDay;
 const rangeQuery = z.object({ from: isoDay, to: isoDay });
 
 /**
@@ -161,7 +162,7 @@ availabilityRouter.delete(
   "/blocked/:day",
   requireAuth,
   requirePermission("availability.write"),
-  validate({ params: z.object({ day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }) }),
+  validate({ params: z.object({ day: calendarDay }) }),
   asyncHandler(async (req, res) => {
     const day = toCalendarDate(validatedParams<{ day: string }>(req).day);
     const [before] = (await availabilityService.getAdminRange(day, day)).days;

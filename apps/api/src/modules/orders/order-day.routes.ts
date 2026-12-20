@@ -1,4 +1,5 @@
 import { db, schema } from "@mon/db";
+import { orderCompany } from "./company.js";
 import { and, asc, desc, eq, gte, inArray, lte, ne, or, sql } from "drizzle-orm";
 import { Router, type Request, type RequestHandler } from "express";
 import multer from "multer";
@@ -13,13 +14,14 @@ import { requireAuth } from "../../middleware/require-auth.js";
 import { hasPermission, requirePermission } from "../../middleware/require-permission.js";
 import { validate, validatedParams, validatedQuery } from "../../middleware/validate.js";
 import { recordAudit } from "../audit/audit.service.js";
+import { calendarDay } from "../../lib/schemas.js";
 
 const { orderFiles, orderJobReports, orderNotes, orders, salesQuotes, teams, users } = schema;
 
 export const orderDayRouter: Router = Router();
 orderDayRouter.use(requireAuth);
 
-const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Expected YYYY-MM-DD.");
+const isoDay = calendarDay;
 const idParam = z.object({ id: z.string().uuid() });
 const noteParams = z.object({ id: z.string().uuid(), noteId: z.string().uuid() });
 const fileParams = z.object({ id: z.string().uuid(), fileId: z.string().uuid() });
@@ -116,7 +118,7 @@ orderDayRouter.get(
         contactName: orders.contactName,
         contactEmail: orders.contactEmail,
         contactPhone: orders.contactPhone,
-        company: sql<string | null>`${orders.answers}->'company'->>'value'`,
+        company: orderCompany,
         originAddress: orders.originAddress,
         destinationAddress: orders.destinationAddress,
         scheduledDate: orders.scheduledDate,

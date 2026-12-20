@@ -184,10 +184,11 @@ function receivedLabel(at: Date, locale: string): string {
   const text = new Intl.DateTimeFormat(tag, {
     timeZone: env.BUSINESS_TIMEZONE,
     dateStyle: "long",
-    timeStyle: "medium",
+    // "long" names the zone the way people read it (MEZ / MESZ); the exact second stays: it is a receipt.
+    timeStyle: "long",
     numberingSystem: "latn",
   }).format(at);
-  return `${text} (${env.BUSINESS_TIMEZONE})`;
+  return text;
 }
 
 /**

@@ -7,6 +7,7 @@ import type { VerificationPurpose } from "@mon/db/schema";
 import { and, eq, gt, isNull, lt, sql } from "drizzle-orm";
 
 import { AppError } from "../../lib/errors.js";
+import { endSessions } from "../../lib/ended-sessions.js";
 import { logger } from "../../lib/logger.js";
 import { mailer } from "../../lib/mailer.js";
 import { greetingName } from "../../lib/names.js";
@@ -171,38 +172,40 @@ export async function verifyLoginOtp(emailInput: string, code: string): Promise<
 
   if (!row) throw invalidCode();
 
-  if (row.attempts >= OTP_MAX_ATTEMPTS) {
-    // Burn the row rather than leaving it to expire: a code that has been
-    // guessed at five times should not stay alive for the rest of its window.
+  // Each guess first takes one of the code's attempts, in a single statement:
+  // guesses sent at the same moment cannot all read "4 so far" and all be
+  // checked. With none left the code is burnt rather than left to expire.
+  const [slot] = await db
+    .update(verificationTokens)
+    .set({ attempts: sql`${verificationTokens.attempts} + 1` })
+    .where(and(eq(verificationTokens.id, row.id), isNull(verificationTokens.consumedAt), lt(verificationTokens.attempts, OTP_MAX_ATTEMPTS)))
+    .returning({ id: verificationTokens.id });
+
+  if (!slot) {
     await db
       .update(verificationTokens)
       .set({ consumedAt: new Date() })
-      .where(eq(verificationTokens.id, row.id));
+      .where(and(eq(verificationTokens.id, row.id), isNull(verificationTokens.consumedAt)));
 
     logger.warn({ userId: user.id }, "OTP exhausted its attempt budget");
     throw invalidCode();
   }
 
-  if (row.tokenHash !== hashToken(code)) {
-    // `sql` increment rather than read-modify-write: two concurrent guesses
-    // would each read the same count and write the same value, so the budget
-    // would only ever record one of them.
-    await db
-      .update(verificationTokens)
-      .set({ attempts: sql`${verificationTokens.attempts} + 1` })
-      .where(eq(verificationTokens.id, row.id));
+  if (row.tokenHash !== hashToken(code)) throw invalidCode();
 
-    throw invalidCode();
-  }
-
-  await db.transaction(async (tx) => {
-    await tx
+  // Used once: of two requests with the right code at the same moment, one wins.
+  const used = await db.transaction(async (tx) => {
+    const [claimed] = await tx
       .update(verificationTokens)
       .set({ consumedAt: new Date() })
-      .where(eq(verificationTokens.id, row.id));
+      .where(and(eq(verificationTokens.id, row.id), isNull(verificationTokens.consumedAt)))
+      .returning({ id: verificationTokens.id });
+    if (!claimed) return false;
     // The code arrived in the mailbox, so the address is proven.
     await markMailboxProven(tx, user.id);
+    return true;
   });
+  if (!used) throw invalidCode();
 
   return user.id;
 }
@@ -250,24 +253,29 @@ export async function requestPasswordReset(emailInput: string): Promise<void> {
 export async function confirmPasswordReset(token: string, passwordHash: string): Promise<void> {
   const row = await consumeToken(token, "password_reset");
 
-  await db.transaction(async (tx) => {
+  const ended = await db.transaction(async (tx) => {
+    // The link is used once: of two requests with it at the same moment, one
+    // claims it and the other changes nothing.
+    const [claimed] = await tx
+      .update(verificationTokens)
+      .set({ consumedAt: new Date() })
+      .where(and(eq(verificationTokens.id, row.id), isNull(verificationTokens.consumedAt)))
+      .returning({ id: verificationTokens.id });
+    if (!claimed) throw linkUsed();
     await tx.update(users).set({ passwordHash }).where(eq(users.id, row.userId));
     // The link arrived in the mailbox, so the address is proven.
     await markMailboxProven(tx, row.userId);
 
-    await tx
-      .update(verificationTokens)
-      .set({ consumedAt: new Date() })
-      .where(eq(verificationTokens.id, row.id));
-
     // Whoever asked for this either forgot the password or lost control of the
     // account. Both readings end the same way: existing sessions must not
     // survive a reset, or a thief holding one keeps their access.
-    await tx
+    return tx
       .update(refreshTokens)
       .set({ revokedAt: new Date() })
-      .where(and(eq(refreshTokens.userId, row.userId), isNull(refreshTokens.revokedAt)));
+      .where(and(eq(refreshTokens.userId, row.userId), isNull(refreshTokens.revokedAt)))
+      .returning({ id: refreshTokens.id });
   });
+  await endSessions(ended.map((session) => session.id));
 
   logger.info({ userId: row.userId }, "Password reset completed");
 }
@@ -304,12 +312,13 @@ export async function confirmEmail(token: string): Promise<void> {
   const row = await consumeToken(token, "email_verification");
 
   await db.transaction(async (tx) => {
-    await markMailboxProven(tx, row.userId);
-
-    await tx
+    const [claimed] = await tx
       .update(verificationTokens)
       .set({ consumedAt: new Date() })
-      .where(eq(verificationTokens.id, row.id));
+      .where(and(eq(verificationTokens.id, row.id), isNull(verificationTokens.consumedAt)))
+      .returning({ id: verificationTokens.id });
+    if (!claimed) throw linkUsed();
+    await markMailboxProven(tx, row.userId);
   });
 
   logger.info({ userId: row.userId }, "Email address confirmed");
@@ -388,16 +397,12 @@ async function consumeToken(
     )
     .limit(1);
 
-  if (!row) {
-    throw new AppError(
-      "INVALID_INPUT",
-      400,
-      "This link is no longer valid. Request a new one.",
-    );
-  }
+  if (!row) throw linkUsed();
 
   return row;
 }
+
+const linkUsed = () => new AppError("INVALID_INPUT", 400, "This link is no longer valid. Request a new one.");
 
 /**
  * Finds a user who is allowed to receive one of these emails.

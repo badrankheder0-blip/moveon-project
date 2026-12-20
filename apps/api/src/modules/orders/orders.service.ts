@@ -3,13 +3,14 @@ import {
   addDays,
   bookingCancellationTerms,
   DEFAULT_CANCELLATION_POLICY,
+  DEFAULT_CONFIRM_WITHIN_HOURS,
   type CancellationPolicy,
   requiresSecondDay,
   toCalendarDate,
   toInstant,
   type CalendarDate,
 } from "@mon/core";
-import { db, schema } from "@mon/db";
+import { db, schema, type Tx } from "@mon/db";
 import { and, asc, desc, eq, gte, ilike, inArray, lte, or, sql, type SQL } from "drizzle-orm";
 
 import { AppError } from "../../lib/errors.js";
@@ -17,6 +18,7 @@ import { assertBookingAccountType } from "../../lib/booking-account.js";
 import { setTeamOffer } from "../crew/team-offers.js";
 import { recordAudit, type AuditActor } from "../audit/audit.service.js";
 import { assertDaysOpen } from "../availability/availability.service.js";
+import { businessToday } from "../invoices/invoices.service.js";
 import { claimDiscountUse } from "../discounts/discounts.service.js";
 import {
   consumeQuote,
@@ -24,6 +26,7 @@ import {
 } from "../quotes/quotes.service.js";
 import { assertServedAddresses } from "../zones/zones.service.js";
 import { bundleForOrder } from "./order-bundles.js";
+import { orderCompany } from "./company.js";
 import { assertTransition, type OrderStatus } from "./orders.state-machine.js";
 
 const { orders, quotes, teams } = schema;
@@ -71,6 +74,8 @@ export interface CreateOrderInput {
   answers?: Record<string, string> | undefined;
   /** Booked together with other services (see order-bundles.ts). */
   bundleId?: string | undefined;
+  /** Who the invoice goes to (see createOrderSchema). */
+  billing?: { payer: "self" | "other"; name: string; email?: string | undefined; phone?: string | undefined; address: string } | undefined;
 }
 
 /** The booking's custom answers in the column's shape, or null when there are none. */
@@ -135,7 +140,7 @@ export async function createOrder(
     // There is no daily limit; this only refuses a day that is shut (Sunday,
     // a public holiday, or closed by the office after the customer opened the
     // calendar), as 409 SLOT_TAKEN with the reason.
-    await assertDaysOpen(tx, daysToReserve);
+    await assertDaysOpen(tx, daysToReserve, { forCustomer: true });
 
     // The area's team, if it has one and it is still active.
     const [team] = pickupZone?.teamId
@@ -211,6 +216,9 @@ export async function createOrder(
         // Empty answers carry nothing; the order page lists the question as unanswered.
         answers: answersOf(input.answers),
         bundleId,
+        billing: input.billing
+          ? { payer: input.billing.payer, name: input.billing.name, address: input.billing.address, ...(input.billing.email ? { email: input.billing.email } : {}), ...(input.billing.phone ? { phone: input.billing.phone } : {}) }
+          : null,
       })
       .returning();
 
@@ -233,9 +241,10 @@ export async function createOrder(
           reference: created.reference,
           totalGross: created.totalGross,
           scheduledDate,
-          // Where it was routed, and why: the area of each address and the
-          // team the pickup's area handed it to.
-          zones: zones.map((zone) => zone.name),
+          // Where it was routed, and why: the areas of the addresses (once
+          // each: a move within one area names it once) and the team the
+          // pickup's area handed it to.
+          zones: [...new Set(zones.map((zone) => zone.name))],
           team: team?.name ?? null,
           teamId: team?.id ?? null,
         },
@@ -264,6 +273,8 @@ export async function changeStatus(
     customerCancellation?: { acceptedFee?: string | undefined };
     /** Staff cancelling for the customer: the fee to charge, or "policy" for the terms. */
     staffFee?: string | undefined;
+    /** Completing: the day the work was actually done, when not on its booked day. */
+    completedOn?: string | undefined;
   },
 ) {
   return db.transaction(async (tx) => {
@@ -287,7 +298,38 @@ export async function changeStatus(
     };
 
     if (nextStatus === "confirmed") patch.confirmedAt = now;
-    if (nextStatus === "completed") patch.completedAt = now;
+    if (nextStatus === "completed") {
+      patch.completedAt = now;
+      // The service date becomes the invoice's Leistungsdatum, so it must be a
+      // day the work really happened: never in the future. Finishing before
+      // the booked day asks for the real day, which then becomes the order's date.
+      const today = businessToday();
+      const doneOn = context.completedOn;
+      const first = order.scheduledDate;
+      const second = order.scheduledSecondDate && first && order.scheduledSecondDate > first ? order.scheduledSecondDate : null;
+      const lastDay = second ?? first;
+      if (doneOn && doneOn > today) {
+        throw AppError.unprocessable("The day the work was done cannot be in the future.", { field: "completedOn" });
+      }
+      if (!doneOn && lastDay && lastDay > today) {
+        throw AppError.conflict("COMPLETED_BEFORE_SERVICE_DAY", "The booked day is still ahead: give the day the work was actually done.", {
+          scheduledDate: lastDay,
+          today,
+        });
+      }
+      if (doneOn && doneOn !== lastDay) {
+        if (!first || doneOn <= first) {
+          // Done on (or before) the first booked day: one day, that day.
+          patch.scheduledDate = doneOn;
+          if (order.scheduledSecondDate) patch.scheduledSecondDate = null;
+        } else if (second) {
+          // A two-day job that ended on another day than booked.
+          patch.scheduledSecondDate = doneOn;
+        } else {
+          patch.scheduledDate = doneOn;
+        }
+      }
+    }
 
     if (nextStatus === "cancelled") {
       const policy = await cancellationPolicy(tx);
@@ -318,6 +360,8 @@ export async function changeStatus(
         changes: {
           status: { from: order.status, to: nextStatus },
           ...(nextStatus === "cancelled" ? { cancellationFee: { from: order.cancellationFee, to: updated!.cancellationFee } } : {}),
+          ...(patch.scheduledDate ? { scheduledDate: { from: order.scheduledDate, to: patch.scheduledDate } } : {}),
+          ...(patch.scheduledSecondDate !== undefined ? { scheduledSecondDate: { from: order.scheduledSecondDate, to: patch.scheduledSecondDate } } : {}),
         },
         ipAddress: context.ipAddress,
         requestId: context.requestId,
@@ -360,6 +404,10 @@ function likeTerm(search: string): string {
   return `%${search.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;
 }
 
+/** Letters folded to their plain form for name search (same length on both sides, as translate() needs). */
+const FOLD_FROM = "äöüáàâãéèêëíìîïóòôõúùûçğışñłśźżćńøå";
+const FOLD_TO = "aouaaaaeeeeiiiioooouuucgisnlszzcnoa";
+
 /**
  * Paginated order list.
  *
@@ -396,10 +444,12 @@ export async function listOrders(options: ListOrdersOptions) {
       or(
         ilike(orders.reference, term),
         ilike(orders.contactName, term),
+        // "celik" finds Çelik and "muller" Müller: staff type names without the accents.
+        sql`translate(lower(${orders.contactName}), ${FOLD_FROM}, ${FOLD_TO}) like translate(lower(${term}), ${FOLD_FROM}, ${FOLD_TO})`,
         ilike(orders.contactEmail, term),
         // Staff search the way the prototype does: phone and company too.
         ...(options.staff
-          ? [ilike(orders.contactPhone, term), sql`${orders.answers}->'company'->>'value' ilike ${term}`]
+          ? [ilike(orders.contactPhone, term), sql`${orderCompany} ilike ${term}`]
           : []),
       )!,
     );
@@ -437,6 +487,9 @@ export async function listOrders(options: ListOrdersOptions) {
       scheduledDate: orders.scheduledDate,
       totalGross: orders.totalGross,
       paidAmount: orders.paidAmount,
+      depositAmount: orders.depositAmount,
+      originAddress: orders.originAddress,
+      destinationAddress: orders.destinationAddress,
       cancellationFee: orders.cancellationFee,
       createdAt: orders.createdAt,
     })
@@ -526,7 +579,7 @@ async function staffColumns(ids: string[]) {
         teamName: teams.name,
         teamArea: teams.area,
         vehicleName: vehicles.name,
-        company: sql<string | null>`${orders.answers}->'company'->>'value'`,
+        company: orderCompany,
         discountCode: orders.discountCode,
         vatRate: orders.vatRate,
         // The discount line is stored net and negative; the table shows it
@@ -579,23 +632,35 @@ export async function getOrderById(orderId: string) {
 // ── internals ───────────────────────────────────────────────────────────
 
 /**
- * Human-facing reference, e.g. "UP-2026-000142".
- *
- * Derived from a per-year count inside the booking transaction, so two
- * concurrent bookings cannot produce the same reference — the unique index on
- * `reference` is the final backstop.
+ * Serialises order numbering until the transaction ends. Two bookings for
+ * different days took no common lock, read the same highest number and the
+ * second failed on the unique index (409). Every path that numbers an order
+ * (website booking, office offer) takes this lock first.
  */
-async function nextReference(
-  tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
-): Promise<string> {
+export async function lockOrderNumbering(tx: Tx): Promise<void> {
+  await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('orders_reference'))`);
+}
+
+/**
+ * Human-facing reference, e.g. "UP-2026-000142": the next number after the
+ * highest one in use this year (also counting the year's rows, as before, so
+ * no number goes backwards). A count alone repeats a number still in use once
+ * any order has been deleted; the unique index on `reference` is the final
+ * backstop.
+ */
+async function nextReference(tx: Tx): Promise<string> {
   const year = new Date().getUTCFullYear();
+  await lockOrderNumbering(tx);
 
   const [row] = await tx
-    .select({ count: sql<number>`count(*)::int` })
+    .select({
+      count: sql<number>`count(*)::int`,
+      top: sql<number>`coalesce(max(nullif(regexp_replace(${orders.reference}, '^.*-', ''), '')::int), 0)`,
+    })
     .from(orders)
-    .where(sql`extract(year from ${orders.createdAt}) = ${year}`);
+    .where(sql`${orders.reference} like ${`UP-${year}-%`}`);
 
-  const sequence = Number(row?.count ?? 0) + 1;
+  const sequence = Math.max(Number(row?.count ?? 0), Number(row?.top ?? 0)) + 1;
 
   return `UP-${year}-${sequence.toString().padStart(6, "0")}`;
 }
@@ -613,6 +678,22 @@ export async function previewCustomerCancellation(order: typeof orders.$inferSel
   assertTransition(order.status, "cancelled");
   const policy = await cancellationPolicy();
   return { fee: customerCancellationFee(order, new Date(), policy), freeHours: policy.freeHours, policyFee: policy.fee };
+}
+
+/**
+ * Hours the office promises to confirm a booking or request in (Settings →
+ * Company, company.confirmWithinHours), else 48. Customers are given the
+ * resulting deadline on the done screen, in the email and in their account;
+ * the orders list marks bookings still waiting after it.
+ */
+export async function confirmWithinHours(reader: Pick<typeof db, "select"> = db): Promise<number> {
+  const [row] = await reader
+    .select({ value: schema.siteSettings.value })
+    .from(schema.siteSettings)
+    .where(eq(schema.siteSettings.key, "company.confirmWithinHours"))
+    .limit(1);
+  const hours = Number.parseInt(row?.value.trim() ?? "", 10);
+  return Number.isFinite(hours) && hours >= 1 && hours <= 720 ? hours : DEFAULT_CONFIRM_WITHIN_HOURS;
 }
 
 /**

@@ -5,7 +5,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { createRequire } from "node:module";
 
-import { book, call, check, login, register, results } from "./lib.mjs";
+import { book, call, check, login, register, results, complete, invoiceFor } from "./lib.mjs";
 
 const OUTBOX = new URL("../.mail-outbox/", import.meta.url).pathname;
 const owner = await login(process.env.OWNER_EMAIL ?? "owner@moveongo.test", process.env.OWNER_PASSWORD ?? "OwnerPass123!");
@@ -37,8 +37,8 @@ await sql`insert into site_settings (key, value, "group", label) values ('compan
 const email = `dun-${Date.now()}@test.de`;
 const token = await register(email);
 const { order } = await book(token, email, { ahead: 57 });
-await call("PATCH", `/api/orders/${order.json.id}/status`, { token: owner, body: { status: "completed" } });
-const invoice = (await call("POST", "/api/invoices", { token: owner, body: { orderId: order.json.id } })).json?.invoice;
+await complete(order.json.id, owner);
+const invoice = (await invoiceFor(order.json.id, owner));
 await call("POST", `/api/invoices/${invoice.id}/send`, { token: owner, body: {} });
 
 const first = await call("POST", `/api/invoices/${invoice.id}/remind`, { token: owner });

@@ -1,4 +1,4 @@
-import { call, login, register, book, check, workingDay, results } from "./lib.mjs";
+import { call, login, register, book, check, workingDay, results, complete } from "./lib.mjs";
 const stamp = Date.now();
 const owner = await login(process.env.OWNER_EMAIL ?? "owner@moveongo.test", process.env.OWNER_PASSWORD ?? "OwnerPass123!");
 
@@ -84,10 +84,11 @@ const past = await call("POST", "/api/orders", { token: customer, body: { quoteI
 check("A date in the past is refused", past.status >= 400, `HTTP ${past.status}`);
 
 console.log("\n── The owner says no");
-await call("PATCH", `/api/orders/${orderId}/status`, { token: owner, body: { status: "completed" } });
-const req = await call("POST", "/api/invoices", { token: ad, body: { orderId } });
-const approvalId = req.json?.approval?.id;
-check("An admin's invoice waits for the owner", req.status === 202, `HTTP ${req.status} ${req.json?.error?.message ?? ""}`);
+// An admin completes the job: the invoice drafted on completion waits for the owner.
+const done = await complete(orderId, ad);
+const mine = (await call("GET", "/api/approvals?status=pending", { token: ad })).json?.items ?? [];
+const approvalId = mine.find((item) => item.kind === "invoice.create" && item.payload?.orderId === orderId)?.id;
+check("An admin's invoice waits for the owner", done.status === 200 && Boolean(approvalId), `HTTP ${done.status} ${done.json?.error?.message ?? ""}`);
 if (approvalId) {
   const no = await call("POST", `/api/approvals/${approvalId}/reject`, { token: owner, body: { note: "Noch nicht fertig" } });
   check("Owner rejects it", no.status === 200, `HTTP ${no.status}`);

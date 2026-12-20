@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { calendarDay } from "../../lib/schemas.js";
 
 export const createOrderSchema = z.object({
   quoteId: z.string().uuid(),
@@ -8,7 +9,7 @@ export const createOrderSchema = z.object({
   contactLastName: z.string().trim().min(1).max(60).optional(),
   contactEmail: z.string().trim().toLowerCase().email(),
   contactPhone: z.string().trim().min(5).max(40),
-  scheduledDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Expected YYYY-MM-DD."),
+  scheduledDate: calendarDay,
   scheduledTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Expected HH:MM."),
   notes: z.string().trim().max(2000).optional(),
   locale: z.enum(["de", "en", "ar", "tr"]).optional(),
@@ -23,11 +24,27 @@ export const createOrderSchema = z.object({
     .optional(),
   /** Booked together with other services (POST /api/orders/bundles). */
   bundleId: z.string().uuid().optional(),
+  /**
+   * Who the invoice goes to: the customer at their billing address
+   * ("self"), or another person who pays ("other"). The planner always sends
+   * it; older clients may not, and their invoices fall back to the profile.
+   */
+  billing: z
+    .object({
+      payer: z.enum(["self", "other"]).default("self"),
+      name: z.string().trim().min(2).max(160),
+      email: z.string().trim().toLowerCase().email().max(254).optional(),
+      phone: z.string().trim().max(40).optional(),
+      address: z.string().trim().min(8).max(300),
+    })
+    .optional(),
 });
 
 export const changeStatusSchema = z.object({
   status: z.enum(["quoted", "confirmed", "cancelled", "completed"]),
   reason: z.string().trim().max(500).optional(),
+  /** Completing before the booked day: the day the work was actually done. */
+  completedOn: calendarDay.optional(),
 });
 
 export const cancelOrderSchema = z.object({
@@ -41,7 +58,7 @@ export const cancelOrderSchema = z.object({
   fee: z.union([z.literal("policy"), z.string().regex(/^\d{1,10}(\.\d{1,2})?$/)]).optional(),
 });
 
-const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Expected YYYY-MM-DD.");
+const isoDay = calendarDay;
 
 /** The dashboard's filters, shared by the list and its export. */
 const orderFilters = {
@@ -78,7 +95,7 @@ const priceLineSchema = z.object({
     .max(60)
     .optional(),
   label: z.string().trim().max(160).optional(),
-  params: z.record(z.union([z.string().max(200), z.number()])).optional(),
+  params: z.record(z.string(), z.union([z.string().max(200), z.number()])).optional(),
   gross: z.number().min(-1_000_000).max(1_000_000),
 });
 

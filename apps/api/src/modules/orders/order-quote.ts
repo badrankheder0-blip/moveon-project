@@ -1,28 +1,33 @@
+import { SERVICE_LABELS, confirmDeadline, formatDeadline } from "@mon/core";
 import { db, schema } from "@mon/db";
-import { and, desc, eq, isNotNull, isNull, lte, sql } from "drizzle-orm";
+import { companyForOrder } from "./company.js";
+import { and, eq, isNotNull, isNull, lte } from "drizzle-orm";
 
 import { dayDe, euroDe } from "../../lib/pdf.js";
 import { createKitDocument } from "../../lib/pdf-kit.js";
 import { greetingName } from "../../lib/names.js";
 import { logger } from "../../lib/logger.js";
 import { feedRoom, publishToMany } from "../../realtime/gateway.js";
-import { lineLabel } from "../invoices/invoices.service.js";
+import { lineParts } from "../invoices/invoices.service.js";
 import { companyDetails } from "../sales-quotes/sales-quotes.service.js";
+import { bundleOrders, bundleSums } from "./order-bundles.js";
 import { sendQuoteMail } from "./order-mail.js";
 import { paymentPreference } from "./payment-details.js";
 import { markQuoteSent, priceView } from "./orders.admin.js";
-import type { RequestContext } from "./orders.service.js";
+import { confirmWithinHours, type RequestContext } from "./orders.service.js";
+import { arrivalWindowDe } from "../../lib/arrival-window.js";
 
 const { orderBundles, orderQuoteDocuments, orders } = schema;
 type Order = typeof orders.$inferSelect;
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type QuoteDocument = typeof orderQuoteDocuments.$inferSelect;
 
+/** The documents are German: the service's German name. */
 const SERVICES: Record<Order["serviceType"], string> = {
-  moving: "Umzug",
-  cleaning: "Reinigung",
-  disposal: "Entrümpelung",
-  renovation: "Renovierung",
+  moving: SERVICE_LABELS.moving.de,
+  cleaning: SERVICE_LABELS.cleaning.de,
+  disposal: SERVICE_LABELS.disposal.de,
+  renovation: SERVICE_LABELS.renovation.de,
 };
 
 export function hasPricedOrderQuote(order: Order): boolean {
@@ -32,8 +37,8 @@ export function hasPricedOrderQuote(order: Order): boolean {
 /**
  * The PDF a booking gets: an order confirmation once the booking stands, an
  * offer while the office still checks it. Same letterhead as every other
- * document (lib/pdf-kit.ts). The positions are listed without single prices:
- * the customer books the job at its total, as the planner showed it.
+ * document (lib/pdf-kit.ts). Every position is listed with its amount, the
+ * same lines the customer's account and the dashboard show.
  */
 export async function renderQuote(order: Order, issuedAt: Date, tx?: Tx) {
   const [company, bundle] = await Promise.all([
@@ -42,28 +47,34 @@ export async function renderQuote(order: Order, issuedAt: Date, tx?: Tx) {
   ]);
   const price = priceView(order);
   const confirmed = order.status === "confirmed" || order.status === "completed";
+  const done = order.status === "completed";
+  // A cancelled booking is printed as what it is now: a cancellation with the fee
+  // and what was paid, never as an offer or a confirmation.
+  const cancelled = order.status === "cancelled";
   const service = SERVICES[order.serviceType];
-  const title = confirmed ? "Auftragsbestätigung" : "Angebot";
+  const title = cancelled ? "Stornobestätigung" : confirmed ? "Auftragsbestätigung" : "Angebot";
   const kit = await createKitDocument({ title, number: order.reference, company, issuedAt });
   const issued = new Intl.DateTimeFormat("de-DE", { dateStyle: "medium", timeZone: "Europe/Berlin" }).format(issuedAt);
-  const time = [dayDe(order.scheduledDate), order.scheduledTime ? `${order.scheduledTime.slice(0, 5)} Uhr` : ""].filter(Boolean).join(", ");
-  const customerCompany = order.answers?.company?.value?.trim();
+  const time = [dayDe(order.scheduledDate), arrivalWindowDe(order.scheduledTime)].filter(Boolean).join(", ");
+  const customerCompany = await companyForOrder(order);
 
   kit.letterhead();
   kit.addressBlock({
     recipient: [customerCompany ?? "", order.contactName, ...order.originAddress.split(/,\s*/)].filter(Boolean),
     meta: [
-      [confirmed ? "Auftragsnr." : "Angebotsnr.", order.reference],
+      [confirmed || cancelled ? "Auftragsnr." : "Angebotsnr.", order.reference],
       ["Datum", issued],
       ...(bundle ? ([["Buchung", bundle.reference]] as [string, string][]) : []),
     ],
   });
-  kit.title(`${title} · ${service}`, confirmed ? "BESTÄTIGT" : undefined);
+  kit.title(`${title} · ${service}`, cancelled ? "STORNIERT" : done ? "AUSGEFÜHRT" : confirmed ? "BESTÄTIGT" : undefined);
 
   const name = greetingName(order.contactFirstName, order.contactName);
   kit.paragraph(`Guten Tag ${name || order.contactName},`, { gap: 4 });
   kit.paragraph(
-    confirmed
+    cancelled
+      ? "hiermit bestätigen wir die Stornierung Ihres Auftrags. Der Termin ist wieder freigegeben. Die gebuchten Leistungen finden Sie unten zur Übersicht."
+      : confirmed
       ? "vielen Dank für Ihren Auftrag. Hiermit bestätigen wir Termin und Leistungen verbindlich."
       : "vielen Dank für Ihre Anfrage. Gerne bieten wir Ihnen die nachfolgenden Leistungen an. Der Termin wird mit unserer Bestätigung verbindlich.",
     { gap: 14 },
@@ -78,36 +89,73 @@ export async function renderQuote(order: Order, issuedAt: Date, tx?: Tx) {
     ...(order.destinationAddress ? ([["Zieladresse", lines(order.destinationAddress)]] as [string, string][]) : [["Telefon", order.contactPhone] as [string, string]]),
   ], 3, [0.9, 1, 1]);
 
+  // Every position with what it costs, as the customer's account and the
+  // dashboard show it: the same lines, the same amounts.
   kit.table(
-    [{ title: "Leistungsumfang", width: 0 }],
     [
-      ...price.lines.map((line) => ({ cells: [lineLabel({ key: line.key, params: line.params, amount: line.gross }, { showUnitRate: false })] })),
-      ...(price.discount ? [{ cells: [`Rabattcode ${price.discount.code} berücksichtigt`] }] : []),
+      { title: "Leistung", width: 0 },
+      { title: "Menge", width: 130, align: "right" },
+      { title: "Betrag", width: 78, align: "right" },
+    ],
+    [
+      ...price.lines.map((line) => {
+        const part = lineParts({ key: line.key, params: line.params, amount: line.gross });
+        return { cells: [part.label, part.detail ?? "", euroDe(line.gross)] };
+      }),
+      ...(price.discount ? [{ cells: [`Rabattcode ${price.discount.code}`, "", `− ${euroDe(price.discount.gross)}`] }] : []),
     ],
   );
 
   const rate = Number(price.vatRate).toLocaleString("de-DE");
   const deposit = Number(order.depositAmount) || 0;
+  if (cancelled) {
+    const fee = Number(order.cancellationFee) || 0;
+    const paid = Number(order.paidAmount) || 0;
+    const back = Math.round((paid - fee) * 100) / 100;
+    kit.totals([
+      { label: "Gesamtpreis (storniert)", value: euroDe(price.totalGross) },
+      { label: "Stornogebühr", value: euroDe(fee), strong: true },
+      ...(paid > 0 ? [{ label: "Bereits bezahlt", value: euroDe(paid) }] : []),
+      ...(back > 0 ? [{ label: "Wird erstattet", value: euroDe(back), strong: true, accent: true }] : []),
+      ...(back < 0 ? [{ label: "Noch offen", value: euroDe(-back), strong: true, accent: true }] : []),
+    ]);
+    const contact = [company.phone ? `telefonisch unter ${company.phone}` : "", company.email ? `per E-Mail an ${company.email}` : ""].filter(Boolean).join(" oder ");
+    kit.closing(`Bei Fragen erreichen Sie uns ${contact || "jederzeit über Ihr Kundenkonto"}.`, `Ihr Team von ${company.name}`);
+    return { filename: `Stornobestaetigung-${order.reference}.pdf`, data: await kit.end() };
+  }
   kit.totals([
     { label: "Nettobetrag", value: euroDe(Number(price.totalGross) - Number(price.vatAmount)) },
     { label: `Umsatzsteuer ${rate} %`, value: euroDe(price.vatAmount) },
     { label: "Gesamtpreis", value: euroDe(price.totalGross), strong: true },
     ...(deposit > 0 && !bundle ? [{ label: "Anzahlung", value: euroDe(deposit), strong: true, accent: true, hint: "im Gesamtpreis enthalten" }] : []),
     ...(deposit > 0 && bundle ? [{ label: "Anteil an der Anzahlung", value: euroDe(deposit) }] : []),
+    ...((Number(order.paidAmount) || 0) > 0
+      ? [
+          { label: "Bereits bezahlt", value: euroDe(Number(order.paidAmount)) },
+          { label: "Noch offen", value: euroDe(Math.max(Number(price.totalGross) - Number(order.paidAmount), 0)) },
+        ]
+      : []),
   ]);
 
   const due = Math.max(deposit - (Number(order.paidAmount) || 0), 0);
   const preference = paymentPreference(order);
-  if (bundle) {
+  // The bundle's one deposit matters while it is still to be paid; on a done,
+  // cancelled or paid-up order the note would only send the customer looking.
+  const bundleDepositOpen = bundle && !done && !cancelled && bundleSums(await bundleOrders(bundle.id)).depositDue > 0;
+  const paidUp = (Number(order.paidAmount) || 0) > 0 && Math.round((Number(order.paidAmount) || 0) * 100) >= Math.round(Number(price.totalGross) * 100);
+  if (paidUp) {
+    // Same word as the account and the dashboard pill: nothing is left to pay.
+    kit.callout("Vollständig bezahlt", `Der Gesamtbetrag von ${euroDe(price.totalGross)} ist bei uns eingegangen. Vielen Dank!`);
+  } else if (bundleDepositOpen) {
     kit.callout(
       `Teil Ihrer Buchung ${bundle.reference}`,
       "Diese Leistung haben Sie zusammen mit weiteren Leistungen gebucht. Die Anzahlung zahlen Sie nur einmal für alle Leistungen gemeinsam – Betrag und Zahlungsdaten finden Sie in der Buchungsübersicht, die Sie per E-Mail erhalten.",
     );
-  } else if (confirmed && deposit > 0 && due <= 0) {
+  } else if (!bundle && confirmed && !done && deposit > 0 && due <= 0) {
     kit.callout("Anzahlung erhalten", `Die Anzahlung von ${euroDe(deposit)} ist bei uns eingegangen. Vielen Dank! Den Restbetrag stellen wir nach der Ausführung in Rechnung.`);
-  } else if (confirmed && due > 0 && preference === "online") {
+  } else if (!bundle && confirmed && due > 0 && preference === "online") {
     kit.callout("Online-Zahlung", `Sie haben die Online-Zahlung gewählt. Die Anzahlung von ${euroDe(due)} können Sie jederzeit in Ihrem Kundenkonto bezahlen.`);
-  } else if (confirmed && due > 0 && preference === "cash") {
+  } else if (!bundle && confirmed && due > 0 && preference === "cash") {
     kit.callout("Barzahlung", `Sie haben Barzahlung gewählt. Die Anzahlung von ${euroDe(due)} begleichen Sie am Termin.`);
   } else if (confirmed && due > 0) {
     await kit.payment({
@@ -118,7 +166,10 @@ export async function renderQuote(order: Order, issuedAt: Date, tx?: Tx) {
       fallback: "Die Bankverbindung teilen wir Ihnen gesondert mit.",
     });
   } else if (!confirmed) {
-    kit.paragraph("Wir prüfen Ihre Angaben und melden uns in der Regel innerhalb eines Werktags mit der Bestätigung. Erst danach ist eine Anzahlung fällig.", { muted: true });
+    // Same promise as the booking page and the "received" email: the admin's
+    // confirmation time counted from when the booking came in.
+    const by = formatDeadline(confirmDeadline(order.createdAt, await confirmWithinHours(tx ?? db)), "de");
+    kit.paragraph(`Wir prüfen Ihre Angaben und melden uns spätestens bis ${by} mit der Bestätigung. Erst danach ist eine Anzahlung fällig.`, { muted: true });
   }
 
   const contact = [company.phone ? `telefonisch unter ${company.phone}` : "", company.email ? `per E-Mail an ${company.email}` : ""].filter(Boolean).join(" oder ");
@@ -139,14 +190,13 @@ export async function queueOrderQuote(tx: Tx, order: Order): Promise<void> {
   await tx.insert(orderQuoteDocuments).values({ orderId: order.id, ...file, mail: mailSnapshot(order), sendAfter: now });
 }
 
+/**
+ * The booking's PDF as it stands now: the same prices, status and payments the
+ * customer's account and the dashboard show. (A copy of each document sent by
+ * email stays in order_quote_documents.)
+ */
 export async function orderQuoteFile(order: Order): Promise<{ filename: string; data: Buffer }> {
-  const [saved] = await db
-    .select({ filename: orderQuoteDocuments.filename, data: orderQuoteDocuments.data })
-    .from(orderQuoteDocuments)
-    .where(eq(orderQuoteDocuments.orderId, order.id))
-    .orderBy(sql`${orderQuoteDocuments.sentAt} desc nulls last`, desc(orderQuoteDocuments.createdAt))
-    .limit(1);
-  return saved ?? renderQuote(order, order.createdAt);
+  return renderQuote(order, new Date());
 }
 
 export async function sendOrderQuoteAgain(order: Order, context: RequestContext): Promise<boolean> {

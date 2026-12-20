@@ -31,7 +31,7 @@ paymentsRouter.get(
     const orderId = validatedParams<{ orderId: string }>(req).orderId;
 
     const [order] = await db
-      .select({ id: orders.id, userId: orders.userId, totalGross: orders.totalGross, paidAmount: orders.paidAmount })
+      .select({ id: orders.id, userId: orders.userId, status: orders.status, totalGross: orders.totalGross, paidAmount: orders.paidAmount, cancellationFee: orders.cancellationFee })
       .from(orders)
       .where(eq(orders.id, orderId))
       .limit(1);
@@ -51,20 +51,28 @@ paymentsRouter.get(
       .where(eq(payments.orderId, orderId))
       .orderBy(asc(payments.recordedAt));
 
-    const outstanding = parseMoney(order.totalGross) - parseMoney(order.paidAmount);
+    // A cancelled order owes its fee only; a negative amount is money to refund.
+    const owed = order.status === "cancelled" ? parseMoney(order.cancellationFee ?? "0") : parseMoney(order.totalGross);
+    const outstanding = owed - parseMoney(order.paidAmount);
 
     res.json({
       orderId,
       totalGross: order.totalGross,
       paidAmount: order.paidAmount,
-      outstanding: formatMoney(outstanding),
+      outstanding: formatMoney(Math.max(outstanding, 0)),
+      refundDue: formatMoney(Math.max(-outstanding, 0)),
+      cancelled: order.status === "cancelled",
       ledger,
     });
   }),
 );
 
 const recordBody = z.object({
-  amount: z.string().regex(/^\d+(\.\d{1,2})?$/, "Expected a decimal amount."),
+  amount: z
+    .string()
+    .regex(/^\d+(\.\d{1,2})?$/, "Expected a decimal amount.")
+    // A payment of nothing is no payment: it would only mail a receipt for 0,00 €.
+    .refine((value) => Number.parseFloat(value) > 0, "The amount must be above 0."),
   kind: z.enum(["deposit", "balance", "refund"]),
   method: z.enum(["bank_transfer", "cash", "card"]).optional(),
   reference: z.string().trim().max(120).optional(),

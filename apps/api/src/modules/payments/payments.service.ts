@@ -26,7 +26,7 @@ export interface PaymentInput {
  * bookInvoicePayment); this is the other direction. Without it, money recorded
  * on the order left its invoice "sent": the customer's account showed it
  * unpaid and the overdue reminder could go to someone who had paid. Paid in
- * full marks the invoice paid; a refund that leaves it short opens it again.
+ * full marks a sent invoice paid; a refund that leaves it short opens it again.
  * Also run when an invoice is sent, for an order paid before it was issued
  * (cash on the day, then the invoice), so it does not go out as owing.
  */
@@ -54,7 +54,9 @@ export async function settleInvoice(tx: Tx, orderId: string, context: ActorConte
 
   let patch: Partial<typeof invoices.$inferInsert> | null = null;
   let action = "";
-  if (settled && invoice.status !== "paid") {
+  // A draft stays a draft until the office sends it (sending settles it then):
+  // otherwise a pre-paid job's invoice turned "paid" and never went out.
+  if (settled && invoice.status === "sent") {
     patch = { status: "paid", paidAt: now };
     action = "invoice.paid";
   } else if (!settled && invoice.status === "paid") {
@@ -111,6 +113,8 @@ export async function recordPayment(tx: Tx, orderId: string, body: PaymentInput,
     throw AppError.unprocessable("A refund cannot exceed the amount already paid.");
   }
 
+  // A cancelled order still takes money that really arrived (a transfer or a card
+  // payment landing after the cancellation): what is above the fee then shows as a refund due.
   if (nextPaid > parseMoney(order.totalGross)) {
     throw AppError.unprocessable("Payments would exceed the order total.");
   }

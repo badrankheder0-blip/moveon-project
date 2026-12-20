@@ -46,14 +46,14 @@ export const loginSchema = z.object({
  * to read; requiring the field would break the cookie path, and dropping it
  * would break the native one.
  *
- * `.default({})` covers a POST sent with no body at all, which is the normal
+ * `.prefault({})` covers a POST sent with no body at all, which is the normal
  * shape of a cookie-only refresh.
  */
 export const refreshSchema = z
   .object({
     refreshToken: z.string().min(1, "A refresh token cannot be empty.").optional(),
   })
-  .default({});
+  .prefault({});
 
 export const changePasswordSchema = z
   .object({

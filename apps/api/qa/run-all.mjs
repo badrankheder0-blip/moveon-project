@@ -48,6 +48,7 @@ const scripts = [
   "undated-orders.mjs",
   "outstanding.mjs",
   "invoice-prefill.mjs",
+  "invoice-address.mjs",
   "quote-online.mjs",
   "job-day-and-photos.mjs",
   "guest-to-account.mjs",
@@ -65,6 +66,8 @@ const scripts = [
   "catalog-sets.mjs",
   "two-day-jobs.mjs",
   "plan-pdf.mjs",
+  "sync-terms.mjs",
+  "flow-office.mjs",
 ];
 let passed = 0;
 let total = 0;

@@ -1,12 +1,13 @@
 import { env } from "@mon/config";
 import { toCalendarDate, toLocale } from "@mon/core";
 import { db, schema } from "@mon/db";
-import { and, asc, desc, eq, ilike, inArray, or, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, inArray, isNotNull, or, sql, type SQL } from "drizzle-orm";
 import { Router, type Request, type RequestHandler } from "express";
 import multer from "multer";
 import { z } from "zod";
 
 import { AppError } from "../../lib/errors.js";
+import { singleFlight } from "../../lib/single-flight.js";
 import { PDF_AND_EXCEL, detectOfficeFile, officeFileName } from "../../lib/office-files.js";
 import { mailer } from "../../lib/mailer.js";
 import { asyncHandler } from "../../middleware/error-handler.js";
@@ -33,6 +34,7 @@ import {
 } from "./sales-quotes.service.js";
 import { renderSalesQuotePdf } from "./sales-quote-pdf.js";
 import { greetingName, joinName, nameParts } from "../../lib/names.js";
+import { calendarDay } from "../../lib/schemas.js";
 
 const { leads, orders, salesQuoteFiles, salesQuotes, services, users } = schema;
 
@@ -143,7 +145,7 @@ export async function salesQuotePdf(quote: SalesQuoteRow, locale: Awaited<Return
     number: quote.number,
     issuedAt,
     validUntil: quote.validUntil ?? null,
-    customer: { name: quote.customerName, company: quote.company ?? null, address: quote.address ?? null },
+    customer: { name: quote.customerName, firstName: quote.customerFirstName, company: quote.company ?? null, address: quote.address ?? null },
     lines: quote.lines.map((line) => ({ description: line.description, qty: Number(line.qty) || 0, unitNet: Number(line.unitNet) || 0, group: groupOf(line.service) })),
     vatRate: Number(quote.vatRate) || 0,
     totals,
@@ -215,7 +217,7 @@ salesQuotesRouter.get(
 
 const blankToNull = (value: unknown) => (typeof value === "string" && value.trim() === "" ? null : value);
 const text = (max: number) => z.preprocess(blankToNull, z.string().trim().max(max).nullable().optional());
-const day = z.preprocess(blankToNull, z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Expected YYYY-MM-DD.").nullable().optional());
+const day = z.preprocess(blankToNull, calendarDay.nullable().optional());
 const clock = z.preprocess(blankToNull, z.string().regex(/^\d{2}:\d{2}$/, "Expected HH:MM.").nullable().optional());
 const BOOKING_MAX_CHARS = 256_000;
 const booking = z
@@ -335,6 +337,7 @@ salesQuotesRouter.post(
           action: "sales_quote.created",
           entityType: "sales_quote",
           entityId: row!.id,
+          entityLabel: row!.number,
           changes: { number: row!.number, source: row!.source, leadId: row!.leadId },
           ipAddress: req.ip,
           requestId: req.requestId,
@@ -437,6 +440,7 @@ async function transition(
     action: `sales_quote.${to}`,
     entityType: "sales_quote",
     entityId: id,
+    entityLabel: before.number,
     changes: { status: { from: before.status, to } },
     ipAddress: req.ip,
     requestId: req.requestId,
@@ -480,47 +484,76 @@ salesQuotesRouter.post(
   validate({ params: idParams }),
   asyncHandler(async (req, res) => {
     const { id } = validatedParams<IdParams>(req);
-    const quote = await rowFor(id);
+    // One send at a time per offer: a double click mails it once.
+    await singleFlight(`offer-send:${id}`, async () => {
+      const loaded = await rowFor(id);
 
-    if (!["request", "visit", "sent"].includes(quote.status)) {
-      throw AppError.conflict("INVALID_STATE_TRANSITION", `A quote in "${quote.status}" cannot be sent.`);
-    }
-    if (quote.lines.length === 0) {
-      throw AppError.unprocessable("Add at least one line before sending.", { field: "lines" });
-    }
-    const email = quote.customerEmail?.trim() ?? "";
-    if (!z.string().email().safeParse(email).success) {
-      throw AppError.unprocessable("Add the customer's email first.", { field: "customerEmail" });
-    }
+      if (!["request", "visit", "sent"].includes(loaded.status)) {
+        throw AppError.conflict("INVALID_STATE_TRANSITION", `A quote in "${loaded.status}" cannot be sent.`);
+      }
+      // A line added and never filled in (no text, no price) is not part of the offer:
+      // it would reach the customer as "—: 0,00 €". A price without a text is a mistake.
+      const blank = (line: (typeof loaded.lines)[number]) => !line.description.trim() && Number(line.unitNet) === 0;
+      if (loaded.lines.some((line) => !line.description.trim() && Number(line.unitNet) !== 0)) {
+        throw AppError.unprocessable("Every priced line needs a description.", { field: "lines" });
+      }
+      const quote = loaded.lines.some(blank) ? { ...loaded, lines: loaded.lines.filter((line) => !blank(line)) } : loaded;
+      if (quote.lines.length !== loaded.lines.length) {
+        await db.update(salesQuotes).set({ lines: quote.lines, updatedAt: new Date() }).where(eq(salesQuotes.id, id));
+      }
+      if (quote.lines.length === 0) {
+        throw AppError.unprocessable("Add at least one line before sending.", { field: "lines" });
+      }
+      const email = quote.customerEmail?.trim() ?? "";
+      if (!z.string().email().safeParse(email).success) {
+        throw AppError.unprocessable("Add the customer's email first.", { field: "customerEmail" });
+      }
 
-    const totals = quoteTotals(quote.lines, quote.vatRate);
-    if (totals.gross < 0) throw AppError.unprocessable("The quote total cannot be negative.", { field: "lines" });
+      const totals = quoteTotals(quote.lines, quote.vatRate);
+      if (totals.gross < 0) throw AppError.unprocessable("The quote total cannot be negative.", { field: "lines" });
 
-    const locale = await quoteLocale(db, quote);
-    const { pdf, company, groupOf } = await salesQuotePdf(quote, locale, new Date());
+      // An offer typed in by the office for someone who already has an account
+      // belongs in that account (Meine Buchungen), where it can be accepted, not
+      // only in the email. The mail goes to the same address either way. Only an
+      // account that proved the address: anyone can register with someone else's.
+      if (!quote.customerUserId) {
+        const [account] = await db
+          .select({ id: users.id })
+          .from(users)
+          .where(and(sql`lower(${users.email}) = ${email.toLowerCase()}`, eq(users.role, "customer"), isNotNull(users.emailVerifiedAt)))
+          .limit(1);
+        if (account) {
+          await db.update(salesQuotes).set({ customerUserId: account.id }).where(eq(salesQuotes.id, id));
+          quote.customerUserId = account.id;
+        }
+      }
 
-    await mailer.send({
-      template: "sales-quote",
-      to: email,
-      locale,
-      attachments: [{ filename: pdf.filename, content: pdf.data, contentType: "application/pdf" }],
-      payload: {
-        number: quote.number,
-        name: greetingName(quote.customerFirstName, quote.customerName) || undefined,
-        sender: company.name,
-        lines: quote.lines.map((line) => ({ description: line.description, qty: line.qty, unitNet: line.unitNet, group: groupOf(line.service) })),
-        netAmount: totals.net.toFixed(2),
-        vatRate: quote.vatRate,
-        vatAmount: totals.vatAmount.toFixed(2),
-        totalGross: totals.gross.toFixed(2),
-        validUntil: quote.validUntil ?? undefined,
-        url: `${env.WEB_ORIGIN}/${locale}/kontakt`,
-        // A customer with an account accepts there (Meine Buchungen).
-        ...(quote.customerUserId ? { accountUrl: `${env.WEB_ORIGIN}/${locale}/konto/auftraege` } : {}),
-      },
+      const locale = await quoteLocale(db, quote);
+      const { pdf, company, groupOf } = await salesQuotePdf(quote, locale, new Date());
+
+      await mailer.send({
+        template: "sales-quote",
+        to: email,
+        locale,
+        attachments: [{ filename: pdf.filename, content: pdf.data, contentType: "application/pdf" }],
+        payload: {
+          number: quote.number,
+          name: greetingName(quote.customerFirstName, quote.customerName) || undefined,
+          sender: company.name,
+          lines: quote.lines.map((line) => ({ description: line.description, qty: line.qty, unitNet: line.unitNet, group: groupOf(line.service) })),
+          netAmount: totals.net.toFixed(2),
+          vatRate: quote.vatRate,
+          vatAmount: totals.vatAmount.toFixed(2),
+          totalGross: totals.gross.toFixed(2),
+          validUntil: quote.validUntil ?? undefined,
+          url: `${env.WEB_ORIGIN}/${locale}/kontakt`,
+          // A customer with an account accepts there (Meine Buchungen).
+          ...(quote.customerUserId ? { accountUrl: `${env.WEB_ORIGIN}/${locale}/konto/auftraege` } : {}),
+        },
+      });
+
+      res.json({ quote: await transition(req, id, ["request", "visit", "sent"], "sent", { sentAt: new Date() }) });
     });
-
-    res.json({ quote: await transition(req, id, ["request", "visit", "sent"], "sent", { sentAt: new Date() }) });
   }),
 );
 
@@ -537,11 +570,11 @@ salesQuotesRouter.post(
  */
 const acceptBody = z
   .object({
-    scheduledDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    scheduledDate: calendarDay.optional(),
     scheduledTime: z.string().regex(/^\d{2}:\d{2}$/).optional(),
   })
   .strict()
-  .default({});
+  .prefault({});
 
 salesQuotesRouter.post(
   "/:id/accept",
@@ -573,7 +606,8 @@ export async function acceptQuote(
     if (when.scheduledTime && !when.scheduledDate) {
       throw AppError.unprocessable("Choose the day as well as the time.", { field: "scheduledDate" });
     }
-    if (when.scheduledDate && when.scheduledDate <= new Date().toISOString().slice(0, 10)) {
+    // Calendar days in the business time zone: just after midnight in Berlin, UTC is still on yesterday.
+    if (when.scheduledDate && when.scheduledDate <= businessDay()) {
       throw AppError.unprocessable("The job date must be in the future.", { field: "scheduledDate" });
     }
 
@@ -595,9 +629,11 @@ export async function acceptQuote(
         ? (await tx.select({ id: orders.id, reference: orders.reference }).from(orders).where(eq(orders.id, quote.orderId)).limit(1))[0]
         : undefined;
 
-      // The customer's own day for a job on a set day, when none was given.
-      const today = new Date().toISOString().slice(0, 10);
-      const asked = !when.scheduledDate && quote.service !== "renovation" && quote.visitDate && quote.visitDate > today ? quote.visitDate : null;
+      // The customer's own day for a job on a set day, when none was given. A
+      // business request's date is the site visit, not the job: that day stays
+      // for the office to agree, so the order is not booked onto the visit.
+      const today = businessDay();
+      const asked = !when.scheduledDate && quote.service !== "renovation" && quote.customerType !== "business" && quote.visitDate && quote.visitDate > today ? quote.visitDate : null;
       let date = when.scheduledDate ?? null;
       let time = when.scheduledTime ?? null;
       if (asked) {
@@ -619,7 +655,8 @@ export async function acceptQuote(
         if (!zone || quote.address !== initial?.address) {
           throw AppError.conflict("CONFLICT", "The quote address changed. Review it and retry.");
         }
-        if (when.scheduledDate) await assertDaysOpen(tx, [toCalendarDate(when.scheduledDate)]);
+        // The customer accepting picks a day as the calendar allows; the office may set any open day.
+        if (when.scheduledDate) await assertDaysOpen(tx, [toCalendarDate(when.scheduledDate)], { forCustomer: Boolean(guard) });
         const created = await createOrderFromQuote(tx, quote, await quoteLocale(tx, quote), zone);
         if (date) {
           await tx
@@ -859,6 +896,7 @@ salesQuotesRouter.delete(
       action: "sales_quote.deleted",
       entityType: "sales_quote",
       entityId: id,
+      entityLabel: before.number,
       changes: { number: before.number, status: before.status },
       ipAddress: req.ip,
       requestId: req.requestId,

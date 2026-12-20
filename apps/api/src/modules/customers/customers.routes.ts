@@ -6,6 +6,7 @@ import { Router } from "express";
 import { z } from "zod";
 
 import { AppError } from "../../lib/errors.js";
+import { sqlState } from "../../lib/postgres-error.js";
 import { asyncHandler } from "../../middleware/error-handler.js";
 import { requireAuth } from "../../middleware/require-auth.js";
 import { requirePermission } from "../../middleware/require-permission.js";
@@ -166,9 +167,11 @@ export async function listCustomers(q?: string | undefined): Promise<{ customers
       });
     }
 
-    const term = q?.toLowerCase();
+    // "celik" finds Çelik and "muller" Müller: accents and umlauts are folded on both sides.
+    const fold = (text: string) => text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ı/g, "i").replace(/ł/g, "l").replace(/ø/g, "o").replace(/ß/g, "ss");
+    const term = q ? fold(q) : "";
     const customers = term
-      ? rows.filter((row) => [row.name, row.email, row.phone, row.company].join(" ").toLowerCase().includes(term))
+      ? rows.filter((row) => fold([row.name, row.email, row.phone, row.company].join(" ")).includes(term))
       : rows;
 
     return { customers, total: rows.length };
@@ -264,7 +267,7 @@ function accountValues(body: AccountBody) {
 
 /** The unique index on the address, as the office reads it. */
 function emailTaken(error: unknown): boolean {
-  return (error as { code?: string }).code === "23505";
+  return sqlState(error) === "23505";
 }
 
 customersRouter.get(

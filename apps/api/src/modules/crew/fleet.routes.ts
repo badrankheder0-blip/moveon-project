@@ -13,6 +13,19 @@ import { diffFields, recordAudit } from "../audit/audit.service.js";
 const { teams, vehicles, orders, auditLogs } = schema;
 
 /**
+ * Open jobs (in review or confirmed) still planned with this team or vehicle.
+ * Deleting it would leave them unassigned without anyone noticing, so the
+ * office reassigns them first, or switches the team or vehicle off instead.
+ */
+async function openJobsWith(column: typeof orders.teamId | typeof orders.vehicleId, id: string): Promise<number> {
+  const [row] = await db
+    .select({ value: count() })
+    .from(orders)
+    .where(and(eq(column, id), inArray(orders.status, ["quoted", "confirmed"])));
+  return Number(row?.value ?? 0);
+}
+
+/**
  * Teams and vehicles: the choices an order is assigned to (Settings > Teams, Vehicles).
  *
  * Reading them is for anyone who works with orders — the order detail, the
@@ -161,6 +174,11 @@ fleetRouter.delete(
   asyncHandler(async (req, res) => {
     const { id } = validatedParams<{ id: string }>(req);
 
+    const open = await openJobsWith(orders.teamId, id);
+    if (open > 0) {
+      throw AppError.conflict("CONFLICT", "This team still has open jobs. Assign them to another team first, or switch the team off instead.", { openJobs: open });
+    }
+
     const [deleted] = await db.delete(teams).where(eq(teams.id, id)).returning();
     if (!deleted) throw AppError.notFound("Team");
 
@@ -281,6 +299,11 @@ fleetRouter.delete(
   validate({ params: idParams }),
   asyncHandler(async (req, res) => {
     const { id } = validatedParams<{ id: string }>(req);
+
+    const open = await openJobsWith(orders.vehicleId, id);
+    if (open > 0) {
+      throw AppError.conflict("CONFLICT", "This vehicle is still planned for open jobs. Assign them to another vehicle first, or switch it off instead.", { openJobs: open });
+    }
 
     const [deleted] = await db.delete(vehicles).where(eq(vehicles.id, id)).returning();
     if (!deleted) throw AppError.notFound("Vehicle");

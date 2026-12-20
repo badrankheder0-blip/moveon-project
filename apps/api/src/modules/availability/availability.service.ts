@@ -3,18 +3,20 @@ import {
   addDays,
   classifyRange,
   compare,
+  differenceInDays,
   firstDayOfMonth,
   lastDayOfMonth,
   publicHolidayOn,
   publicHolidaysBetween,
   toCalendarDate,
+  today,
   weekday,
   type AvailabilityRules,
   type AvailabilitySnapshot,
   type CalendarDate,
   type DayAvailability,
 } from "@mon/core";
-import { db, schema } from "@mon/db";
+import { db, schema, type Executor, type Tx } from "@mon/db";
 import { and, between, eq, sql } from "drizzle-orm";
 
 import { AppError } from "../../lib/errors.js";
@@ -47,8 +49,9 @@ const { blockedDays, capacityConfig } = schema;
  * than dropped, so nothing is lost should the business ever want a limit back.
  */
 
-export async function getRules(): Promise<AvailabilityRules> {
-  const [config] = await db
+/** Pass the transaction when calling from inside one (see `Executor`). */
+export async function getRules(executor: Executor = db): Promise<AvailabilityRules> {
+  const [config] = await executor
     .select()
     .from(capacityConfig)
     .where(eq(capacityConfig.id, "default"))
@@ -107,11 +110,8 @@ export function assertNotPublicHoliday(day: string): void {
  * same day at that moment, without locking the orders table: the lock is
  * keyed on the date and released when the transaction ends.
  */
-export async function assertDaysOpen(
-  tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
-  days: readonly CalendarDate[],
-): Promise<void> {
-  const rules = await getRules();
+export async function assertDaysOpen(tx: Tx, days: readonly CalendarDate[], options: { forCustomer?: boolean } = {}): Promise<void> {
+  const rules = await getRules(tx);
 
   // Lock in a stable order so two concurrent bookings for overlapping days
   // cannot deadlock by taking the same locks in opposite order.
@@ -119,6 +119,19 @@ export async function assertDaysOpen(
 
   for (const day of ordered) {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${day}))`);
+  }
+
+  // A customer books as the calendar shows: not inside the notice the crews
+  // need, and not further ahead than the office takes bookings. The office
+  // itself may set any open day.
+  if (options.forCustomer) {
+    const currentDay = today(rules.timeZone);
+    const leadDays = Math.ceil(rules.minLeadTimeHours / 24);
+    for (const day of ordered) {
+      const ahead = differenceInDays(currentDay, day);
+      if (ahead < leadDays) throw AppError.conflict("SLOT_TAKEN", "That date is too soon. Please choose a later day.", { day, reason: "too_soon" });
+      if (ahead > rules.bookingHorizonDays) throw AppError.conflict("SLOT_TAKEN", "That date is too far ahead. Please choose an earlier day.", { day, reason: "beyond_horizon" });
+    }
   }
 
   for (const day of ordered) {

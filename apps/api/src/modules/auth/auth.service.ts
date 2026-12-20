@@ -10,9 +10,10 @@ import {
 } from "@mon/auth";
 import { effectivePermissions, type AdminPage, type Permission } from "@mon/core";
 import { db, schema } from "@mon/db";
-import { and, eq, gt, isNull, lt, or } from "drizzle-orm";
+import { and, eq, gt, isNull, lt, or, sql } from "drizzle-orm";
 
 import { pagesFor } from "../../lib/account-state.js";
+import { endSessions } from "../../lib/ended-sessions.js";
 import { AppError } from "../../lib/errors.js";
 import { logger } from "../../lib/logger.js";
 import { disconnectUserSockets } from "../../realtime/gateway.js";
@@ -231,11 +232,25 @@ async function isRotationOverlap(
 }
 
 /** Signs out a single device by revoking the presented refresh token. */
-export async function logout(token: string): Promise<void> {
-  await db
+/**
+ * Signs one session out. Either handle names it: the refresh token, or the
+ * session id carried by the caller's access token.
+ */
+export async function logout(token: string | null | undefined, sessionId?: string): Promise<void> {
+  const handles = [
+    ...(token ? [eq(refreshTokens.tokenHash, hashToken(token))] : []),
+    ...(sessionId ? [eq(refreshTokens.id, sessionId)] : []),
+  ];
+  if (handles.length === 0) return;
+
+  const ended = await db
     .update(refreshTokens)
     .set({ revokedAt: new Date() })
-    .where(and(eq(refreshTokens.tokenHash, hashToken(token)), isNull(refreshTokens.revokedAt)));
+    .where(and(or(...handles), isNull(refreshTokens.revokedAt)))
+    .returning({ id: refreshTokens.id });
+  // The access token minted with this session stops working now, not when it
+  // expires. Its id is noted even when the row was already revoked (rotated).
+  await endSessions([...new Set([...ended.map((row) => row.id), ...(sessionId ? [sessionId] : [])])]);
 }
 
 /**
@@ -249,10 +264,12 @@ export async function logout(token: string): Promise<void> {
  * a client that is still entitled to one reconnects and is re-authorised.
  */
 export async function revokeAllSessions(userId: string): Promise<void> {
-  await db
+  const ended = await db
     .update(refreshTokens)
     .set({ revokedAt: new Date() })
-    .where(and(eq(refreshTokens.userId, userId), isNull(refreshTokens.revokedAt)));
+    .where(and(eq(refreshTokens.userId, userId), isNull(refreshTokens.revokedAt)))
+    .returning({ id: refreshTokens.id });
+  await endSessions(ended.map((row) => row.id));
 
   disconnectUserSockets(userId);
 }
@@ -261,6 +278,11 @@ export async function changePassword(
   userId: string,
   currentPassword: string,
   newPassword: string,
+  /**
+   * The session making the change. It stays signed in; every other session
+   * (other devices, other browsers) ends at once.
+   */
+  currentSessionId?: string,
 ): Promise<void> {
   const [user] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
 
@@ -270,16 +292,33 @@ export async function changePassword(
 
   const passwordHash = await hashPassword(newPassword);
 
-  await db.transaction(async (tx) => {
+  const ended = await db.transaction(async (tx) => {
     await tx.update(users).set({ passwordHash }).where(eq(users.id, userId));
+
+    // The current session is kept: its row and whatever it was rotated into
+    // since this access token was minted (another tab may have refreshed).
+    // Ending it too signed the person out a quarter of an hour later, when
+    // the page next refreshed, with no word as to why.
+    const kept = currentSessionId
+      ? sql`${refreshTokens.id} not in (
+          with recursive chain(id) as (
+            select ${currentSessionId}::uuid
+            union all
+            select r.id from refresh_tokens r join chain c on r.rotated_from_id = c.id
+          )
+          select id from chain
+        )`
+      : sql`true`;
 
     // Changing a password must end every other session, or a thief who
     // already has one keeps their access.
-    await tx
+    return tx
       .update(refreshTokens)
       .set({ revokedAt: new Date() })
-      .where(and(eq(refreshTokens.userId, userId), isNull(refreshTokens.revokedAt)));
+      .where(and(eq(refreshTokens.userId, userId), isNull(refreshTokens.revokedAt), kept))
+      .returning({ id: refreshTokens.id });
   });
+  await endSessions(ended.map((row) => row.id));
 }
 
 /** Housekeeping: drop rows that are expired or long revoked. */

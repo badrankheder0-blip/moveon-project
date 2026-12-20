@@ -11,7 +11,7 @@ import { validate, validatedParams } from "../../middleware/validate.js";
 import { recordAudit } from "../audit/audit.service.js";
 import { formatMoney } from "@mon/core";
 
-import { invalidateRateCardCache, loadHolidayDates, loadRateCard } from "../quotes/quotes.service.js";
+import { invalidateRateCardCache, loadHolidayDates, loadRateCard, priceExample } from "../quotes/quotes.service.js";
 
 const { priceItems, priceSettings } = schema;
 
@@ -33,6 +33,18 @@ pricingRouter.get(
       parkingZone: formatMoney(rates.parkingZone),
       packingPerM3: formatMoney(rates.packingPerM3),
     });
+  }),
+);
+
+/**
+ * Public: the pricing page's worked example, priced live (see `priceExample`).
+ * Only the resulting lines leave the server, as on any quote.
+ */
+pricingRouter.get(
+  "/example",
+  asyncHandler(async (_req, res) => {
+    res.set("Cache-Control", "public, max-age=300");
+    res.json(await priceExample());
   }),
 );
 

@@ -5,9 +5,10 @@ import { z } from "zod";
 import { dayDe, euroDe, fontFiles } from "../../lib/pdf.js";
 import { createKitDocument, kitColors } from "../../lib/pdf-kit.js";
 import type { CompanyData } from "../invoices/invoice-company.js";
+import { calendarDay } from "../../lib/schemas.js";
 
 const text = (max: number) => z.string().trim().max(max).optional();
-const day = z.union([z.literal(""), z.string().regex(/^\d{4}-\d{2}-\d{2}$/)]).optional();
+const day = z.union([z.literal(""), calendarDay]).optional();
 const amount = z.number().min(0).max(10_000_000).nullable().optional();
 const flag = z.boolean().nullable().optional();
 
@@ -84,7 +85,7 @@ export const caseFileSchema = z.object({
     )
     .max(100)
     .optional(),
-  documents: z.record(z.enum(DAMAGE_DOCUMENT_KEYS), z.boolean()).optional(),
+  documents: z.partialRecord(z.enum(DAMAGE_DOCUMENT_KEYS), z.boolean()).optional(),
   payout: z
     .object({
       deductible: amount,

@@ -1,6 +1,7 @@
-import { toLocale } from "@mon/core";
+import { SERVICE_LABELS, toLocale } from "@mon/core";
 import { env } from "@mon/config";
 import { db, schema } from "@mon/db";
+import { companyForOrder } from "./company.js";
 import { and, asc, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
 
 import { AppError } from "../../lib/errors.js";
@@ -11,6 +12,7 @@ import { dayDe, euroDe } from "../../lib/pdf.js";
 import { createKitDocument } from "../../lib/pdf-kit.js";
 import { companyDetails } from "../sales-quotes/sales-quotes.service.js";
 import { bankDetailsFor, paymentPreference } from "./payment-details.js";
+import { arrivalWindowDe } from "../../lib/arrival-window.js";
 
 /**
  * Several services booked in one go.
@@ -35,24 +37,52 @@ const ABANDONED_AFTER = 5 * 60_000;
 const RETRY_DELAY = 15 * 60_000;
 
 const SERVICE_DE: Record<Order["serviceType"], string> = {
-  moving: "Umzug",
-  cleaning: "Reinigung",
-  disposal: "Entrümpelung",
-  renovation: "Renovierung",
+  moving: SERVICE_LABELS.moving.de,
+  cleaning: SERVICE_LABELS.cleaning.de,
+  disposal: SERVICE_LABELS.disposal.de,
+  renovation: SERVICE_LABELS.renovation.de,
 };
 
 const round = (value: number) => Math.round(value * 100) / 100;
 
+/**
+ * A new group for a multi-service booking, or the customer's unused one.
+ *
+ * The planner opens a group before it books the services into it. A booking
+ * that then failed, or a page left halfway, left an empty group behind, and
+ * every retry opened another — each one using up a reference number
+ * (12 of 60 groups were empty in testing). A customer's group that has no
+ * order and was never sent is handed back instead, so there is at most one
+ * empty group per customer. Groups are never deleted: references are
+ * numbered by count, and a gap would hand out a number twice.
+ */
 export async function createBundle(userId: string): Promise<{ id: string; reference: string }> {
   return db.transaction(async (tx) => {
     // Serialises numbering, as order references are.
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('order_bundles_reference'))`);
     const year = new Date().getUTCFullYear();
-    const [row] = await tx
-      .select({ count: sql<number>`count(*)::int` })
+    const [unused] = await tx
+      .select({ id: orderBundles.id, reference: orderBundles.reference })
       .from(orderBundles)
-      .where(sql`extract(year from ${orderBundles.createdAt}) = ${year}`);
-    const reference = `SB-${year}-${String(Number(row?.count ?? 0) + 1).padStart(6, "0")}`;
+      .where(
+        and(
+          eq(orderBundles.userId, userId),
+          isNull(orderBundles.sentAt),
+          sql`extract(year from ${orderBundles.createdAt}) = ${year}`,
+          sql`not exists (select 1 from ${orders} where ${orders.bundleId} = ${orderBundles.id})`,
+        ),
+      )
+      .limit(1);
+    if (unused) return unused;
+
+    // The next number after the highest in use this year. Counting the rows
+    // instead handed out a number that still existed once any group had been
+    // deleted, and the booking failed with 409 (found in QA, 17.12.2026).
+    const [row] = await tx
+      .select({ top: sql<number>`coalesce(max(nullif(regexp_replace(${orderBundles.reference}, '^.*-', ''), '')::int), 0)` })
+      .from(orderBundles)
+      .where(sql`${orderBundles.reference} like ${`SB-${year}-%`}`);
+    const reference = `SB-${year}-${String(Number(row?.top ?? 0) + 1).padStart(6, "0")}`;
     const [created] = await tx.insert(orderBundles).values({ reference, userId }).returning({ id: orderBundles.id, reference: orderBundles.reference });
     if (!created) throw AppError.internal("Booking could not be grouped.");
     return created;
@@ -121,7 +151,8 @@ export async function renderBundleOverview(bundle: Bundle, list: Order[], issued
   const first = sums.active[0] ?? list[0];
   const kit = await createKitDocument({ title: "Buchungsübersicht", number: bundle.reference, company, issuedAt });
   const issued = new Intl.DateTimeFormat("de-DE", { dateStyle: "medium", timeZone: "Europe/Berlin" }).format(issuedAt);
-  const customerCompany = first?.answers?.company?.value?.trim();
+  const customerCompany = first ? await companyForOrder(first) : null;
+  const cancelled = list.filter((order) => order.status === "cancelled");
 
   kit.letterhead();
   kit.addressBlock({
@@ -129,10 +160,11 @@ export async function renderBundleOverview(bundle: Bundle, list: Order[], issued
     meta: [
       ["Buchungsnr.", bundle.reference],
       ["Datum", issued],
-      ["Leistungen", String(sums.active.length)],
+      ["Leistungen", cancelled.length ? `${sums.active.length} (+${cancelled.length} storniert)` : String(sums.active.length)],
     ],
   });
-  kit.title("Buchungsübersicht", sums.counted.length === sums.active.length ? "BESTÄTIGT" : undefined);
+  const allDone = sums.active.length > 0 && sums.active.every((order) => order.status === "completed");
+  kit.title("Buchungsübersicht", allDone ? "AUSGEFÜHRT" : sums.counted.length === sums.active.length && sums.active.length > 0 ? "BESTÄTIGT" : undefined);
 
   const greeting = first ? `Guten Tag ${greetingName(first.contactFirstName, first.contactName) ?? first.contactName},` : "Guten Tag,";
   kit.paragraph(greeting, { gap: 4 });
@@ -148,14 +180,24 @@ export async function renderBundleOverview(bundle: Bundle, list: Order[], issued
       { title: "Termin", width: 108 },
       { title: "Betrag brutto", width: 78, align: "right" },
     ],
-    sums.active.map((order) => {
-      const place = route(order.originAddress, order.destinationAddress);
-      const when = [dayDe(order.scheduledDate), order.scheduledTime ? `${order.scheduledTime.slice(0, 5)} Uhr` : ""].filter(Boolean).join(", ");
-      return {
-        cells: [SERVICE_DE[order.serviceType], order.reference, when || "nach Absprache", euroDe(order.totalGross)],
-        detail: [place, order.status === "quoted" ? "Wird noch geprüft – nicht in der Anzahlung enthalten" : ""].filter(Boolean).join("\n"),
-      };
-    }),
+    [
+      ...sums.active.map((order) => {
+        const place = route(order.originAddress, order.destinationAddress);
+        const when = [dayDe(order.scheduledDate), arrivalWindowDe(order.scheduledTime)].filter(Boolean).join(", ");
+        return {
+          cells: [SERVICE_DE[order.serviceType], order.reference, when || "nach Absprache", euroDe(order.totalGross)],
+          detail: [place, order.status === "quoted" ? "Wird noch geprüft – nicht in der Anzahlung enthalten" : ""].filter(Boolean).join("\n"),
+        };
+      }),
+      // A cancelled service stays visible, outside the sums, with its fee.
+      ...cancelled.map((order) => {
+        const fee = Number(order.cancellationFee) || 0;
+        return {
+          cells: [SERVICE_DE[order.serviceType], order.reference, "storniert", "—"],
+          detail: [route(order.originAddress, order.destinationAddress), fee > 0 ? `Stornogebühr ${euroDe(fee)}, gesondert abgerechnet` : "kostenfrei storniert"].join("\n"),
+        };
+      }),
+    ],
   );
 
   const rate = rateText(sums.active);
@@ -163,13 +205,19 @@ export async function renderBundleOverview(bundle: Bundle, list: Order[], issued
     { label: "Summe netto", value: euroDe(sums.net) },
     { label: `Umsatzsteuer${rate ? ` ${rate}` : ""}`, value: euroDe(sums.vat) },
     { label: "Gesamtpreis", value: euroDe(sums.gross), strong: true },
-    ...(sums.deposit > 0
+    // Red only while the deposit is still to pay; once in, it is a plain line.
+    ...(sums.deposit > 0 && sums.depositDue > 0
       ? [{ label: "Anzahlung gesamt", value: euroDe(sums.deposit), strong: true, accent: true, hint: "einmalig für alle Leistungen" }]
-      : []),
+      : sums.deposit > 0
+        ? [{ label: "Anzahlung (bezahlt)", value: euroDe(sums.deposit) }]
+        : []),
   ]);
 
   const preference = first ? paymentPreference(first) : null;
-  if (sums.deposit > 0 && sums.depositDue <= 0) {
+  const settled = allDone && sums.active.every((order) => (Number(order.paidAmount) || 0) >= (Number(order.totalGross) || 0));
+  if (settled) {
+    kit.callout("Vollständig bezahlt", "Alle Leistungen sind ausgeführt und vollständig bezahlt. Vielen Dank für Ihr Vertrauen!");
+  } else if (sums.deposit > 0 && sums.depositDue <= 0) {
     kit.callout("Anzahlung erhalten", `Die Anzahlung von ${euroDe(sums.deposit)} ist vollständig bei uns eingegangen. Vielen Dank! Die Restbeträge stellen wir je Leistung nach der Ausführung in Rechnung.`);
   } else if (sums.depositDue > 0 && preference === "online") {
     kit.callout("Online-Zahlung", `Sie haben die Online-Zahlung gewählt. Die Anzahlung von ${euroDe(sums.depositDue)} können Sie jederzeit in Ihrem Kundenkonto bezahlen. Die Restbeträge stellen wir je Leistung nach der Ausführung in Rechnung.`);
@@ -276,9 +324,12 @@ export async function retryBundles(now: Date): Promise<void> {
   for (const { id } of due) await deliverBundle(id);
 }
 
-/** The overview PDF: the one emailed, or a fresh one if it was never sent. */
+/**
+ * The overview PDF as things stand now, like every order PDF: a service
+ * cancelled since, a changed price or a paid deposit shows as it is on the
+ * order pages. (The copy as first emailed stays in that email.)
+ */
 export async function bundleOverviewFile(bundle: Bundle): Promise<{ filename: string; data: Buffer }> {
-  if (bundle.filename && bundle.data) return { filename: bundle.filename, data: bundle.data };
   return renderBundleOverview(bundle, await bundleOrders(bundle.id));
 }
 

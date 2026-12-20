@@ -5,6 +5,7 @@ import { z } from "zod";
 import { AppError } from "../../lib/errors.js";
 import { createKitDocument, kitColors } from "../../lib/pdf-kit.js";
 import { pdfPlainText, pdfTextFeatures, pdfTextFont, pdfVisualText } from "../../lib/pdf-brand.js";
+import { lineParts } from "../invoices/invoices.service.js";
 import { companyDetails } from "../sales-quotes/sales-quotes.service.js";
 
 const { quotes } = schema;
@@ -132,6 +133,36 @@ export async function renderPlanPdf(input: PlanPdfInput, userId: string | undefi
     }
   };
 
+  // The same cost lines as the planner's review: what each amount is for,
+  // how it adds up, then net, VAT, total and the deposit due on booking.
+  const costs = (quote: (typeof rows)[number]) => {
+    const amountWidth = 90;
+    const detailWidth = 170;
+    const labelWidth = width - amountWidth - detailWidth - 16;
+    const row = (label: string, detail: string, value: string, opts: { bold?: boolean; color?: string } = {}) => {
+      const height = Math.max(heightOf(label, labelWidth, 8.5), heightOf(detail, detailWidth, 8), 11);
+      kit.ensure(height + 6);
+      const y = doc.y;
+      write(label, rtl ? right - labelWidth : left + 11, y, { width: labelWidth, size: 8.5, color: opts.color ?? body, bold: opts.bold === true });
+      if (detail) write(detail, rtl ? left + amountWidth + 8 : left + 11 + labelWidth + 8, y + 0.5, { width: detailWidth, size: 8, color: muted });
+      write(value, rtl ? left : right - amountWidth, y, { width: amountWidth, size: 8.5, color: opts.color ?? ink, bold: opts.bold === true, align: rtl ? "left" : "right" });
+      doc.y = y + height + 3;
+    };
+    doc.y += 2;
+    for (const line of quote.breakdown.lines) {
+      const part = lineParts({ key: line.key, params: line.params ?? {}, amount: line.amount });
+      const value = Number.parseFloat(line.amount);
+      row(part.label, part.detail ?? "", value < 0 ? `−${money(Math.abs(value))}` : money(value));
+    }
+    doc.moveTo(left + 11, doc.y + 1).lineTo(right, doc.y + 1).lineWidth(0.4).strokeColor(rule).stroke();
+    doc.y += 5;
+    row("Nettopreis", "", money(Number.parseFloat(quote.netAmount)));
+    row(`${Number.parseFloat(quote.vatRate ?? "19").toLocaleString("de-DE")} % MwSt.`, "", money(Number.parseFloat(quote.vatAmount)));
+    row("Gesamt", "", money(Number.parseFloat(quote.totalGross)), { bold: true });
+    if (Number.parseFloat(quote.depositAmount) > 0) row("Anzahlung bei Buchung", "", money(Number.parseFloat(quote.depositAmount)), { color: muted });
+    doc.y += 6;
+  };
+
   const note = (lines: string[]) => {
     const value = lines.join("\n");
     const height = heightOf(value, width - 28, 9) + 18;
@@ -171,6 +202,7 @@ export async function renderPlanPdf(input: PlanPdfInput, userId: string | undefi
     const amount = quote ? Number.parseFloat(quote.totalGross) : null;
     section(block.title, amount !== null ? money(amount) : undefined);
     facts(block.rows);
+    if (quote && amount !== null) costs(quote);
     if (quote && amount !== null) {
       const line = quote.breakdown.lines.find((entry) => entry.key === "line.discount_code");
       const off = line ? Math.abs(Number.parseFloat(line.amount)) : 0;

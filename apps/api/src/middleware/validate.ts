@@ -17,7 +17,7 @@ export function validate(schemas: ValidationSchemas) {
   return (req: Request, _res: Response, next: NextFunction): void => {
     try {
       if (schemas.body) req.body = schemas.body.parse(req.body);
-      if (schemas.params) req.params = schemas.params.parse(req.params);
+      if (schemas.params) req.params = schemas.params.parse(req.params) as Request["params"];
       if (schemas.query) {
         // `req.query` has only a getter in Express 5, so assign the parsed
         // result onto a separate property rather than overwriting it.

@@ -1,6 +1,8 @@
+import { formatCurrency, SERVICE_LABELS } from "@mon/core";
 import { env } from "@mon/config";
 import { db, schema } from "@mon/db";
-import type { InvoiceDetails, InvoiceLine, InvoiceParty } from "@mon/db/schema";
+import { companyForOrder } from "../orders/company.js";
+import type { InvoiceDetails, InvoiceLine, InvoiceParty, OrderBilling } from "@mon/db/schema";
 import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
 
 import { AppError } from "../../lib/errors.js";
@@ -83,6 +85,8 @@ export function present(
     orderReference: extra.orderReference ?? (row.customer as CustomerSnapshot).reference ?? null,
     orderStatus: extra.orderStatus ?? null,
     status: stateOf(row, today),
+    // Drafted by the system on completion (not by a person): such a draft follows price changes.
+    automatic: row.createdBy === null,
     issueDate: row.issueDate,
     dueDate: row.dueDate,
     lines: row.lines,
@@ -109,12 +113,7 @@ export type PresentedInvoice = ReturnType<typeof present>;
 
 const cents = (value: string | number | null | undefined) => Math.round((Number(value) || 0) * 100);
 
-const SERVICE_DE: Record<string, string> = {
-  moving: "Umzug",
-  cleaning: "Reinigung",
-  disposal: "Entrümpelung",
-  renovation: "Renovierung",
-};
+const SERVICE_DE: Record<string, string> = Object.fromEntries(Object.entries(SERVICE_LABELS).map(([key, words]) => [key, words.de]));
 
 /**
  * German wording for the price lines, keyed as the pricing engine keys them
@@ -123,6 +122,8 @@ const SERVICE_DE: Record<string, string> = {
  * service. The API cannot read the web app's catalogue, so the words live here.
  */
 const LINE_DE: Record<string, [label: string, detail?: string]> = {
+  // A line the office adds by hand without naming it.
+  "line.custom": ["Zusatzleistung"],
   "line.base_rate": ["Grundpreis {service}"],
   "line.area": ["Fläche", "{sqm} m²"],
   "line.selected_items": ["Möbel und Gegenstände", "{count} Positionen"],
@@ -134,7 +135,7 @@ const LINE_DE: Record<string, [label: string, detail?: string]> = {
   "line.zone_surcharge": ["Anfahrtszuschlag {zone}"],
   "line.travel": ["Fahrstrecke", "{km} km"],
   "line.travel_long_distance": ["Zuschlag Fernumzug", "{km} km"],
-  "line.floor_surcharge": ["Etagenzuschlag", "{floors} Etagen ohne Aufzug"],
+  "line.floor_surcharge": ["Etagenzuschlag", "{floors} {floorWord} ohne Aufzug"],
   "line.packing_service": ["Verpackungsservice"],
   "line.parking_zone": ["Halteverbotszone"],
   "line.transport_insurance": ["Transportversicherung", "{percent} % des Leistungswerts"],
@@ -146,8 +147,8 @@ const LINE_DE: Record<string, [label: string, detail?: string]> = {
   "line.minimum_order_value": ["Aufschlag auf den Mindestauftragswert"],
   "line.assembly": ["Möbelmontage"],
   "line.disassembly": ["Möbeldemontage"],
-  "line.stairs_from": ["Treppen, alte Wohnung (ohne Aufzug)", "{floors} Etagen × {rate} €"],
-  "line.stairs_to": ["Treppen, neue Wohnung (ohne Aufzug)", "{floors} Etagen × {rate} €"],
+  "line.stairs_from": ["Treppen, alte Wohnung (ohne Aufzug)", "{floors} {floorWord} × {rate} €"],
+  "line.stairs_to": ["Treppen, neue Wohnung (ohne Aufzug)", "{floors} {floorWord} × {rate} €"],
   "line.volume": ["Transport des Inventars", "{m3} m³ × {rate} €"],
   "line.volume_estimated": ["Transport (nach Fläche geschätzt)", "{m3} m³ × {rate} €"],
   "line.crew": ["Umzugsteam", "{movers} Träger × {hours} Std. × {rate} €"],
@@ -191,7 +192,9 @@ function germanNumber(value: string | number, money: boolean): string {
     : n.toLocaleString("de-DE", { maximumFractionDigits: 2 });
 }
 
-function fillGerman(template: string, params: Record<string, string | number>): string | null {
+function fillGerman(template: string, raw: Record<string, string | number>): string | null {
+  // "1 Etage", "2 Etagen".
+  const params = "floors" in raw ? { ...raw, floorWord: Number(raw.floors) === 1 ? "Etage" : "Etagen" } : raw;
   let missing = false;
   const text = template.replace(/\{(\w+)\}/g, (_match, name: string) => {
     const value = params[name];
@@ -200,6 +203,7 @@ function fillGerman(template: string, params: Record<string, string | number>): 
       return "";
     }
     if (name === "service") return SERVICE_DE[String(value)] ?? String(value);
+    if (name === "floorWord") return String(value);
     if (name === "code" || name === "name") return String(value);
     return germanNumber(value, name === "rate");
   });
@@ -212,6 +216,28 @@ interface LooseLine {
   params?: Record<string, string | number>;
   /** A line the office typed in by hand carries its own wording. */
   label?: string;
+}
+
+/** A line as a document's table shows it: what it is, and how it adds up ("2 × 10,00 €"). */
+/** "2 × 12,00 € netto" / "12,00 € netto" for a line carrying qty and unitNet; else null. */
+function offerRate(params: Record<string, unknown>): string | null {
+  const qty = Number(params.qty);
+  const unitNet = Number(params.unitNet);
+  if (params.qty === undefined || params.unitNet === undefined || !Number.isFinite(qty) || !Number.isFinite(unitNet)) return null;
+  return `${qty === 1 ? "" : `${qty.toLocaleString("de-DE")} × `}${formatCurrency(unitNet, "de")} netto`;
+}
+
+export function lineParts(line: LooseLine): { label: string; detail: string | null } {
+  const params = line.params ?? {};
+  const own = line.label ?? (typeof params.label === "string" ? params.label : undefined);
+  // A line from an accepted offer says how it adds up ("2 × 12,00 € netto"),
+  // from its quantity and net unit price, as the customer page and the dashboard do.
+  if (own) return { label: own, detail: offerRate(params) };
+  const words = LINE_DE[line.key];
+  if (!words) return { label: line.key.replace(/^line\./, "").replace(/_/g, " "), detail: null };
+  const label = fillGerman(words[0], params) ?? words[0].replace(/\s*\{\w+\}/g, "");
+  const detail = words[1] ? fillGerman(words[1], params) : null;
+  return { label, detail };
 }
 
 export function lineLabel(line: LooseLine, { showUnitRate = true } = {}): string {
@@ -437,15 +463,23 @@ function profileAddressLine(address: { street?: string; houseNumber?: string; zi
 }
 
 /**
- * Where the invoice is addressed: the address in the customer's profile, and
- * nothing else. The addresses of the job (from, to, place of work) are never
- * the billing address: a move's destination is not where the customer lives
- * yet. With no profile address it stays empty, and the invoice form asks the
- * office for it.
+ * Where the invoice is addressed: the billing address the customer gave when
+ * booking (theirs, or the person who pays), else the address in their
+ * profile. The addresses of the job (from, to, place of work) are never the
+ * billing address: a move's destination is not where the customer lives yet.
+ * With neither it stays empty: the invoice form asks the office for it, and
+ * the invoice cannot be sent without it.
  */
-async function billingAddressOf(runner: Pick<Tx, "select">, order: { userId: string }): Promise<string> {
+async function billingAddressOf(runner: Pick<Tx, "select">, order: { userId: string; billing?: OrderBilling | null }): Promise<string> {
+  const given = order.billing?.address?.trim();
+  if (given) return given;
   const [customer] = await runner.select({ profileAddress: users.profileAddress }).from(users).where(eq(users.id, order.userId)).limit(1);
   return profileAddressLine(customer?.profileAddress) ?? "";
+}
+
+/** The invoice's recipient name: the person who pays when it is someone else, else the customer. */
+function billingNameOf(order: { contactName: string; billing?: OrderBilling | null }): string {
+  return order.billing?.payer === "other" && order.billing.name.trim() ? order.billing.name.trim() : order.contactName;
 }
 
 /**
@@ -497,6 +531,36 @@ export function netLinesMatching(lines: InvoiceDraftLine[], targetGrossC: number
   if (wanted === undefined) return lines;
   const largest = lines.reduce((best, line, index) => (Math.abs(line.unitNet) > Math.abs(lines[best]!.unitNet) ? index : best), 0);
   return lines.map((line, index) => (index === largest ? { ...line, unitNet: (Math.round(line.unitNet * 100) + wanted - netC) / 100 } : line));
+}
+
+/**
+ * A draft taken over from the order unchanged is the order: each line keeps
+ * the gross amount the customer saw on the order (15,00 €, not the 15,01 €
+ * that net-to-gross rounding of 12,61 € gives), and the totals are the
+ * order's. Any line the office edited makes it a draft of its own.
+ */
+export function keepOrderAmounts(
+  totals: ReturnType<typeof draftTotals>,
+  order: Pick<OrderRow, "priceBreakdown" | "totalGross" | "netAmount" | "vatRate" | "serviceType" | "reference">,
+): ReturnType<typeof draftTotals> {
+  const ordered = snapshotLines(order);
+  if (ordered.length !== totals.lines.length) return totals;
+  const same = ordered.every((line, index) => {
+    const mine = totals.lines[index]!;
+    // Net-to-gross rounding moves a line by a cent or two; the line that took the
+    // whole difference (netLinesMatching) by a few more. An edited price moves more.
+    return mine.label === line.label && (mine.qty ?? 1) === 1 && Math.abs(Math.round(mine.amount * 100) - Math.round(line.amount * 100)) <= 5;
+  });
+  if (!same) return totals;
+  const grossC = cents(order.totalGross);
+  if (Math.abs(grossC - totals.grossC) > 2) return totals;
+  const netC = cents(order.netAmount);
+  return {
+    lines: totals.lines.map((line, index) => ({ ...line, amount: ordered[index]!.amount })),
+    netC,
+    vatC: grossC - netC,
+    grossC,
+  };
 }
 
 export function draftTotals(draft: Pick<InvoiceDraft, "lines" | "vatRate">) {
@@ -601,8 +665,8 @@ export async function prefillInvoice(orderId: string) {
   for (const line of quote?.lines ?? []) if (line.service) serviceKeys.add(line.service);
   if (quote?.service) serviceKeys.add(quote.service);
 
-  const answers = order.answers ?? {};
-  const companyName = answers.company?.value?.trim() || quote?.company?.trim() || "";
+  // Someone else pays: the invoice is theirs alone, without the booker's company.
+  const companyName = order.billing?.payer === "other" ? "" : (await companyForOrder(order)) || quote?.company?.trim() || "";
   const issueDate = businessToday();
 
   return {
@@ -611,7 +675,7 @@ export async function prefillInvoice(orderId: string) {
     orderTotal: order.totalGross,
     quote: quote ? { id: quote.id, number: quote.number, files } : null,
     customer: {
-      name: order.contactName,
+      name: billingNameOf(order),
       company: companyName,
       email: order.contactEmail ?? "",
       phone: order.contactPhone ?? "",
@@ -636,12 +700,13 @@ export async function prefillInvoice(orderId: string) {
   };
 }
 
-export async function issueInvoice(orderId: string, userId: string, context: ActorContext, inTx?: Tx, draft?: InvoiceDraft): Promise<InvoiceRow> {
+/** `userId` is who issued it; null when the system drafted it on its own (an order completed or cancelled with a fee). */
+export async function issueInvoice(orderId: string, userId: string | null, context: ActorContext, inTx?: Tx, draft?: InvoiceDraft): Promise<InvoiceRow> {
   if (inTx) return issueInvoiceIn(inTx, orderId, userId, context, draft);
   return db.transaction((tx) => issueInvoiceIn(tx, orderId, userId, context, draft));
 }
 
-async function issueInvoiceIn(tx: Tx, orderId: string, userId: string, context: ActorContext, draft?: InvoiceDraft): Promise<InvoiceRow> {
+async function issueInvoiceIn(tx: Tx, orderId: string, userId: string | null, context: ActorContext, draft?: InvoiceDraft): Promise<InvoiceRow> {
   {
     // Locked so a second "Create" for the same order waits here and then sees
     // the first invoice, rather than both passing the check below.
@@ -669,14 +734,14 @@ async function issueInvoiceIn(tx: Tx, orderId: string, userId: string, context: 
     const issueDate = businessToday();
     const number = await nextNumber(tx, Number(issueDate.slice(0, 4)));
 
-    const custom = draft ? draftTotals(draft) : null;
+    const custom = draft ? keepOrderAmounts(draftTotals(draft), order) : null;
     if (custom && !(custom.grossC > 0)) throw AppError.unprocessable("The invoice total must be above zero.");
     const grossC = custom ? custom.grossC : cents(order.totalGross);
     const vatRate = draft ? draft.vatRate : Number(order.vatRate) || 0;
     // VAT is contained in the gross, so the net is worked back out of it.
     const netC = custom ? custom.netC : Math.round(grossC / (1 + vatRate / 100));
-    const answers = order.answers ?? {};
-    const company_ = answers.company?.value?.trim();
+    // Someone else pays: the invoice is theirs alone, without the booker's company.
+    const company_ = order.billing?.payer === "other" ? undefined : ((await companyForOrder(order)) ?? undefined);
 
     let quoteId: string | null = null;
     if (draft?.quoteId) {
@@ -688,11 +753,11 @@ async function issueInvoiceIn(tx: Tx, orderId: string, userId: string, context: 
     }
 
     const base: CustomerSnapshot = {
-      name: order.contactName,
+      name: billingNameOf(order),
       email: order.contactEmail,
       phone: order.contactPhone,
-      // Billed to the customer's own profile address, not to an address of
-      // the job: the destination of a move is not where the customer lives yet.
+      // Billed to the billing address given when booking, else the profile
+      // address; never an address of the job (see billingAddressOf).
       address: await billingAddressOf(tx, order),
       ...(company_ ? { company: company_ } : {}),
       reference: order.reference,
@@ -759,6 +824,33 @@ async function issueInvoiceIn(tx: Tx, orderId: string, userId: string, context: 
 
     return created!;
   }
+}
+
+/**
+ * An invoice the system drafted on its own follows the order's price until it
+ * is sent: extra hours added after the job land on it. Its number and dates
+ * stay. A draft someone wrote by hand, or one already sent, is left alone.
+ * Returns false when the order's live invoice is not such a draft.
+ */
+export async function followOrderPrice(tx: Tx, invoiceId: string, order: OrderRow): Promise<boolean> {
+  const [invoice] = await tx.select().from(invoices).where(eq(invoices.id, invoiceId)).for("update").limit(1);
+  if (!invoice || invoice.status !== "draft" || invoice.createdBy !== null || invoice.sentAt) return false;
+  const billed = billedOrder(order);
+  const grossC = cents(billed.totalGross);
+  const vatRate = Number(billed.vatRate) || 0;
+  const netC = Math.round(grossC / (1 + vatRate / 100));
+  await tx
+    .update(invoices)
+    .set({
+      lines: snapshotLines(billed),
+      netAmount: (netC / 100).toFixed(2),
+      vatRate: vatRate.toFixed(2),
+      vatAmount: ((grossC - netC) / 100).toFixed(2),
+      totalGross: (grossC / 100).toFixed(2),
+      updatedAt: new Date(),
+    })
+    .where(eq(invoices.id, invoiceId));
+  return true;
 }
 
 // ── Status changes and payment ────────────────────────────────────────────
@@ -845,6 +937,34 @@ export interface InvoiceStatusChange {
  * Applies a hand-made status change inside the caller's transaction, and
  * returns the invoice as it now is (unchanged when there was nothing to do).
  */
+/**
+ * What changes when an invoice first leaves the office (emailed, handed over,
+ * or paid on the spot): until then it was a draft, and a draft can wait. It is
+ * issued with the seller as Settings has it now (a draft made before the
+ * company data was filled in would otherwise go out without it), with a due
+ * date that has not already passed, and only with what § 14 UStG requires of
+ * the seller: an address and a VAT ID or tax number.
+ */
+export async function prepareFirstIssue(
+  runner: Pick<Tx, "select">,
+  invoice: Pick<InvoiceRow, "sentAt" | "dueDate">,
+  /** false when money already arrived (a payment booked or imported): that is never refused, the data is only brought up to date. */
+  strict = true,
+): Promise<Pick<InvoiceRow, "seller" | "dueDate"> | null> {
+  if (invoice.sentAt) return null;
+  const company = await loadCompany(runner as Tx);
+  const seller = company.seller;
+  if (!strict) return { seller, dueDate: invoice.dueDate };
+  if (!seller.vatId?.trim() && !seller.taxNumber?.trim()) {
+    throw AppError.unprocessable("The company's VAT ID or tax number is missing. Add it under Settings → Company details, then send the invoice.", { reason: "COMPANY_TAX_ID_MISSING" });
+  }
+  if (!seller.address?.trim()) {
+    throw AppError.unprocessable("The company address is missing. Add it under Settings → Company details, then send the invoice.", { reason: "COMPANY_ADDRESS_MISSING" });
+  }
+  const due = addDays(businessToday(), company.paymentTermDays);
+  return { seller, dueDate: invoice.dueDate < due ? due : invoice.dueDate };
+}
+
 export async function changeInvoiceStatus(
   tx: Tx,
   id: string,
@@ -866,7 +986,8 @@ export async function changeInvoiceStatus(
   if (wantsPaid) {
     if (invoice.status === "cancelled") throw AppError.unprocessable("A cancelled invoice cannot be paid.");
     if (invoice.status !== "paid") {
-      patch = { status: "paid", paidAt: paidAt ?? now };
+      // Paid straight from the draft (cash on the day): it is issued now.
+      patch = { status: "paid", paidAt: paidAt ?? now, ...(invoice.status === "draft" ? await prepareFirstIssue(tx, invoice, false) : {}) };
       action = "invoice.paid";
     }
   } else if (body.paid === false) {
@@ -877,7 +998,7 @@ export async function changeInvoiceStatus(
   } else if (body.status === "sent") {
     if (invoice.status === "cancelled") throw AppError.unprocessable("A cancelled invoice cannot be sent.");
     if (invoice.status === "draft") {
-      patch = { status: "sent", sentAt: now };
+      patch = { status: "sent", sentAt: now, ...(await prepareFirstIssue(tx, invoice)) };
       action = "invoice.marked_sent";
     }
   } else if (body.status === "cancelled") {

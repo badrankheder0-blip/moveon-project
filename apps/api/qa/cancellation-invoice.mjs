@@ -3,7 +3,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
-import { API, book, call, check, login, register, results } from "./lib.mjs";
+import { API, book, call, check, login, register, results, complete, invoiceFor } from "./lib.mjs";
 
 const OUTBOX = new URL("../.mail-outbox/", import.meta.url).pathname;
 const owner = await login(process.env.OWNER_EMAIL ?? "owner@moveongo.test", process.env.OWNER_PASSWORD ?? "OwnerPass123!");
@@ -26,9 +26,8 @@ async function invoicedOrder(ahead) {
   const token = await register(email);
   const { order } = await book(token, email, { ahead });
   const id = order?.json?.id;
-  await call("PATCH", `/api/orders/${id}/status`, { token: owner, body: { status: "completed" } });
-  const created = await call("POST", "/api/invoices", { token: owner, body: { orderId: id } });
-  return { email, orderId: id, invoice: created.json?.invoice };
+  await complete(id, owner);
+  return { email, orderId: id, invoice: await invoiceFor(id, owner) };
 }
 
 console.log("Cancellation invoices");

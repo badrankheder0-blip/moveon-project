@@ -1,5 +1,6 @@
 import { DISPOSAL_KINDS, WINDOW_TYPES } from "@mon/core";
 import { z } from "zod";
+import { calendarDay } from "../../lib/schemas.js";
 
 /** A whole number of windows or items. */
 const count = z.number().int().min(0).max(150);
@@ -28,7 +29,7 @@ export const quoteInputSchema = z.object({
       assemblyItems: z.record(z.string().uuid(), z.number().int().min(0).max(999)).optional(),
       disassemblyItems: z.record(z.string().uuid(), z.number().int().min(0).max(999)).optional(),
     })
-    .default({}),
+    .prefault({}),
 
   crewSize: z.union([z.literal(2), z.literal(3)]).default(2),
   secondVan: z.boolean().default(false),
@@ -44,7 +45,7 @@ export const quoteInputSchema = z.object({
    */
   specialItems: z.record(z.string().regex(/^[a-z0-9][a-z0-9-]{0,39}$/), count).optional(),
 
-  scheduledDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Expected YYYY-MM-DD.").optional(),
+  scheduledDate: calendarDay.optional(),
   discountCode: z.string().trim().max(40).optional(),
 })
   // A price cannot be produced without a scope, and the two methods need

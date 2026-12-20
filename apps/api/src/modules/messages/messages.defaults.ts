@@ -114,7 +114,7 @@ export const TEMPLATE_DEFAULTS: Record<TemplateKey, TemplateDefault> = {
       de: "Hallo {name}, morgen kommen wir zu Ihnen: {service}, {time}. Bitte halten Sie den Eingang frei. Fragen? Antworten Sie einfach auf diese Nachricht.",
       en: "Hello {name}, we'll see you tomorrow: {service}, {time}. Please keep the entrance clear. Questions? Just reply to this message.",
       tr: "Merhaba {name}, yarın yanınızdayız: {service}, {time}. Lütfen girişi boş tutun. Sorunuz mu var? Bu mesajı yanıtlamanız yeterli.",
-      ar: "مرحباً {name}، نأتيك غداً: {service}، {time}. يرجى إبقاء المدخل فارغاً. عندك سؤال؟ رد على هذه الرسالة مباشرة.",
+      ar: "مرحباً {name}، نأتيك غداً: {service}، {time}. يرجى إبقاء المدخل فارغاً. لديك سؤال؟ ردّ على هذه الرسالة مباشرة.",
     },
   },
   crew_on_way: {

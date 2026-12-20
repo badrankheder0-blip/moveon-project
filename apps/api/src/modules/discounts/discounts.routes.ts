@@ -61,7 +61,7 @@ const codeBody = z
       .max(40)
       .regex(/^[A-Z0-9_-]+$/, "Use letters, digits, hyphen or underscore only."),
     kind: z.enum(["percentage", "fixed"]),
-    value: z.string().regex(/^\d+(\.\d{1,2})?$/),
+    value: z.string().regex(/^\d+(\.\d{1,2})?$/).refine((value) => Number.parseFloat(value) > 0, "The discount must be above 0."),
     maxUses: z.number().int().positive().nullable().default(null),
     minOrderValue: z.string().regex(/^\d+(\.\d{1,2})?$/).nullable().default(null),
     validFrom: z.string().datetime().nullable().default(null),

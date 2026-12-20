@@ -20,7 +20,7 @@ import { listZones, pickZone, postcodeIn, serviceCountryCodes } from "../zones/z
  * to lower its own price.
  */
 
-const NOMINATIM_URL = "https://nominatim.openstreetmap.org/search";
+const NOMINATIM_URL = env.NOMINATIM_URL;
 const CACHE_TTL_SECONDS = 60 * 60 * 24 * 30; // addresses do not move
 const REQUEST_TIMEOUT_MS = 5000;
 
@@ -283,7 +283,7 @@ export async function reverseAddress(lat: number, lng: number): Promise<AddressC
   const cached = await redis.get(cacheKey).catch(() => null);
   if (cached) return served(JSON.parse(cached) as AddressCandidate);
 
-  const url = new URL("https://nominatim.openstreetmap.org/reverse");
+  const url = new URL(NOMINATIM_URL.replace(/\/search$/, "/reverse"));
   url.searchParams.set("format", "jsonv2");
   url.searchParams.set("addressdetails", "1");
   url.searchParams.set("zoom", "18");

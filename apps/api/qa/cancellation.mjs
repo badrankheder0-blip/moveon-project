@@ -3,7 +3,7 @@
  * sees and pays them, staff may set a fee within the total, and a cancelled
  * order with a fee can be invoiced. Restores 48 h / €50 at the end.
  */
-import { call, login, register, book, check, workingDay } from "./lib.mjs";
+import { call, login, register, book, check, workingDay, invoiceFor } from "./lib.mjs";
 const stamp = Date.now();
 const owner = await login(process.env.OWNER_EMAIL ?? "owner@moveongo.test", process.env.OWNER_PASSWORD ?? "OwnerPass123!");
 await call("GET", "/api/site/settings", { token: owner });
@@ -32,12 +32,13 @@ const freePreview = (await call("GET", `/api/orders/${later.order?.json?.id}/can
 check("Far enough ahead it is free", freePreview?.fee === "0.00", JSON.stringify(freePreview));
 
 console.log("\n── The fee is invoiced");
+// Cancelling with a fee drafts its invoice at once: nothing is left on the to-invoice list.
 const ready = await call("GET", "/api/invoices/ready", { token: owner });
-const row = ready.json?.orders?.find((o) => o.id === id);
-check("The cancelled order is ready to invoice, for €80", row && Number(row.totalGross) === 80, JSON.stringify(row ?? null).slice(0, 120));
+const drafted = ((await call("GET", `/api/invoices?orderId=${id}`, { token: owner })).json?.invoices ?? []).find((one) => one.status === "draft");
+check("The fee's invoice is drafted on cancelling, for €80", drafted && Number(drafted.totalGross) === 80 && !ready.json?.orders?.some((o) => o.id === id), `${drafted?.number} ${drafted?.totalGross}`);
 const prefill = (await call("GET", `/api/invoices/prefill?orderId=${id}`, { token: owner })).json?.draft;
 check("The draft holds one line: the cancellation fee", prefill?.lines?.length === 1 && /Storno/.test(prefill.lines[0].label), JSON.stringify(prefill?.lines));
-await call("POST", "/api/invoices", { token: owner, body: { orderId: id } });
+await invoiceFor(id, owner);
 const inv = ((await call("GET", `/api/invoices?orderId=${id}`, { token: owner })).json?.invoices ?? [])[0];
 check("Invoice issued for €80, not the move", inv && Number(inv.totalGross) === 80, `${inv?.number} ${inv?.totalGross}`);
 const vatOk = inv && Math.abs(Number(inv.netAmount) + Number(inv.vatAmount) - 80) < 0.005;

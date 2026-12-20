@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { call, login, register, book, check, workingDay, results } from "./lib.mjs";
+import { call, login, register, book, check, workingDay, results, complete, invoiceFor } from "./lib.mjs";
 const stamp = Date.now();
 const owner = await login(process.env.OWNER_EMAIL ?? "owner@moveongo.test", process.env.OWNER_PASSWORD ?? "OwnerPass123!");
 const OUT = process.env.MAIL_OUTBOX_DIR ?? new URL("../.mail-outbox", import.meta.url).pathname;
@@ -13,7 +13,7 @@ const big = await book(customer, cust, { ahead: 58, area: 260, confirm: false })
 const o = big.order?.json;
 check("Booked, but waiting for the office", o?.status === "quoted", `status ${o?.status}`);
 await wait(1500);
-check("Customer is told the request arrived (not confirmed)", mailsTo(cust, since).some((s) => /erhalten/i.test(s)), JSON.stringify(mailsTo(cust, since)));
+check("Customer is told the request arrived (not confirmed)", mailsTo(cust, since).some((s) => /eingegangen|erhalten/i.test(s) && !/bestätigt/i.test(s)), JSON.stringify(mailsTo(cust, since)));
 
 console.log("\n── The office reprices it");
 const detail = (await call("GET", `/api/orders/${o?.id}`, { token: owner })).json;
@@ -44,12 +44,14 @@ const dep = await call("POST", `/api/payments/${o?.id}`, { token: owner, body: {
 check("Deposit of €419 recorded", dep.status === 201 || dep.status === 200, `HTTP ${dep.status}`);
 const below = await call("PATCH", `/api/orders/${o?.id}`, { token: owner, body: { lines: [{ label: "Zu billig", gross: 100 }] } });
 check("A new price below what was already paid is refused", below.status === 422, `HTTP ${below.status} ${below.json?.error?.message ?? ""}`);
-await call("PATCH", `/api/orders/${o?.id}/status`, { token: owner, body: { status: "completed" } });
+await complete(o?.id, owner);
 const extra = await call("PATCH", `/api/orders/${o?.id}`, { token: owner, body: { lines: [{ label: "Umzug pauschal", gross: 1999.99 }, { label: "Halteverbotszone", gross: 95 }, { label: "2 Stunden extra", gross: 76 }] } });
 check("Completed, not yet invoiced: extra hours can still be added", extra.status === 200 && Number(extra.json?.totalGross) === 2170.99, `HTTP ${extra.status} total ${extra.json?.totalGross}`);
-await call("POST", "/api/invoices", { token: owner, body: { orderId: o?.id } });
+const draft = await invoiceFor(o?.id, owner);
+check("The draft drafted on completion carries the extra hours", draft?.status === "draft" && Number(draft?.totalGross) === 2170.99, `${draft?.number} ${draft?.status} ${draft?.totalGross}`);
+await call("POST", `/api/invoices/${draft?.id}/send`, { token: owner, body: {} });
 const afterInvoice = await call("PATCH", `/api/orders/${o?.id}`, { token: owner, body: { lines: [{ label: "Nachträglich", gross: 5000 }] } });
-check("Once invoiced, the price is locked", afterInvoice.status === 409, `HTTP ${afterInvoice.status} ${afterInvoice.json?.error?.message ?? ""}`);
+check("Once the invoice is sent, the price is locked", afterInvoice.status === 409, `HTTP ${afterInvoice.status} ${afterInvoice.json?.error?.message ?? ""}`);
 
 console.log("\n── Website contact form → inbox");
 const lead = await call("POST", "/api/leads", { body: { kind: "contact", firstName: "Mona", lastName: "Test", email: `mona-${stamp}@test.de`, phone: "+49 176 5550000", message: `QA Nachricht ${stamp}`, locale: "ar" } });

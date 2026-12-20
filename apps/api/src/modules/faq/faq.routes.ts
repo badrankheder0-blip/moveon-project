@@ -9,6 +9,7 @@ import { asyncHandler } from "../../middleware/error-handler.js";
 import { requireAuth } from "../../middleware/require-auth.js";
 import { requirePermission } from "../../middleware/require-permission.js";
 import { validate, validatedParams, validatedQuery } from "../../middleware/validate.js";
+import { fillAnswerFacts } from "../chat/answer-facts.js";
 import { diffFields, recordAudit } from "../audit/audit.service.js";
 
 const { faqEntries } = schema;
@@ -61,10 +62,12 @@ faqRouter.get(
 
     res.json({
       locale,
-      entries: entries.map((entry) => ({
+      // The office's current terms ({{cancel.fee}} and the like), as the chat answers them.
+      entries: await Promise.all(entries.map(async (entry) => ({
         ...entry,
+        answer: await fillAnswerFacts(entry.answer, locale),
         category: entry.category ?? DEFAULT_FAQ_CATEGORY,
-      })),
+      }))),
     });
   }),
 );

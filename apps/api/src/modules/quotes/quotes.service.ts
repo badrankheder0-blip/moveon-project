@@ -12,7 +12,7 @@ import {
   type QuoteInput,
   type RateCard,
 } from "@mon/core";
-import { db, schema } from "@mon/db";
+import { db, schema, type Executor } from "@mon/db";
 import { and, eq, gt, isNull, lte } from "drizzle-orm";
 
 import { AppError } from "../../lib/errors.js";
@@ -48,12 +48,13 @@ const RATE_CARD_CACHE_TTL_SECONDS = 300;
  * admin edits a price, so a change takes effect immediately rather than after
  * the TTL.
  */
-export async function loadRateCard(): Promise<RateCard> {
+/** Pass the transaction when calling from inside one (see `Executor`). */
+export async function loadRateCard(executor: Executor = db): Promise<RateCard> {
   // Special items are catalogue rows, and the rest of the catalogue is read
   // fresh for every quote — so these are too. Caching them here would be the
   // one place where changing a catalogue row did not take effect until a TTL
   // expired, and the dashboard would report a saved price the engine ignored.
-  const specials = db
+  const specials = executor
     .select({ code: catalogItems.code, price: catalogItems.price, name: catalogItems.name })
     .from(catalogItems)
     .where(and(eq(catalogItems.kind, "special"), eq(catalogItems.isActive, true)));
@@ -77,7 +78,7 @@ export async function loadRateCard(): Promise<RateCard> {
   }
 
   const rates = (
-    await db.select({ key: priceSettings.key, value: priceSettings.value, label: priceSettings.label }).from(priceSettings)
+    await executor.select({ key: priceSettings.key, value: priceSettings.value, label: priceSettings.label }).from(priceSettings)
   ).filter((row) => !row.key.startsWith(SPECIAL_PREFIX));
 
   if (rates.length === 0) {
@@ -261,6 +262,37 @@ export async function estimateJobDays(input: QuoteInput, distanceKm: number): Pr
   const breakdown = calculatePrice(rest, { rates, catalog, distanceKm, holidayDates });
   const hours = Number.parseFloat(breakdown.estimatedHours ?? "0") || 0;
   return { estimatedHours: hours.toFixed(2), days: requiresSecondDay(hours) ? 2 : 1 };
+}
+
+/**
+ * The worked example on the pricing page: a two-room flat (60 m²), 15 km,
+ * a lift on both sides, the standard two-person crew. Priced by the same
+ * engine and rate card as a real booking and not saved, so the page can
+ * never promise a figure the booking planner does not charge.
+ */
+export const PRICE_EXAMPLE = { areaSqm: 60, distanceKm: 15, crewSize: 2 } as const;
+
+export async function priceExample(): Promise<
+  typeof PRICE_EXAMPLE & { lines: PriceBreakdown["lines"]; totalGross: string }
+> {
+  const [rates, catalog, holidayDates] = await Promise.all([loadRateCard(), loadCatalog("moving"), loadHolidayDates()]);
+  const input: QuoteInput = {
+    serviceType: "moving",
+    customerType: "private",
+    originAddress: "Beispiel",
+    destinationAddress: "Beispiel",
+    originFloor: 0,
+    destinationFloor: 0,
+    originHasElevator: true,
+    destinationHasElevator: true,
+    calculationMethod: "area",
+    areaSqm: PRICE_EXAMPLE.areaSqm,
+    extras: { packingService: false, parkingZone: false, transportInsurance: false },
+    crewSize: PRICE_EXAMPLE.crewSize,
+    secondVan: false,
+  };
+  const breakdown = calculatePrice(input, { rates, catalog, distanceKm: PRICE_EXAMPLE.distanceKm, holidayDates });
+  return { ...PRICE_EXAMPLE, lines: breakdown.lines, totalGross: breakdown.totalGross };
 }
 
 /**

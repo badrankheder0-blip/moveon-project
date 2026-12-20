@@ -69,18 +69,18 @@ function headline(id: string, name: string, title: Words, lead: Words): PlannerS
 export const PLANNER_CONTENT: PlannerSeed[] = [
   // ── Start step: who is booking? ─────────────────────────────────────
   { slot: "welcome.private.image", kind: "image", label: "Start — private customer card: picture", values: same("/images/planner/private.webp") },
-  { slot: "welcome.private.tag", kind: "text", label: "Start — private customer card: small heading", values: { de: "Für dich & dein Zuhause", en: "For you & your home", ar: "لك ولمنزلك", tr: "Sizin ve eviniz için" } },
+  { slot: "welcome.private.tag", kind: "text", label: "Start — private customer card: small heading", values: { de: "Für Sie & Ihr Zuhause", en: "For you & your home", ar: "لك ولمنزلك", tr: "Sizin ve eviniz için" } },
   { slot: "welcome.private.title", kind: "text", label: "Start — private customer card: title", values: { de: "Privatkunde", en: "Private customer", ar: "عميل خاص", tr: "Bireysel müşteri" } },
   { slot: "welcome.private.desc", kind: "textarea", label: "Start — private customer card: description", values: { de: "Umziehen, auffrischen oder ausmisten. Wir kümmern uns um die Details.", en: "Moving home, freshening up or clearing out. Let’s take care of the details.", ar: "انتقال أو تجديد أو تفريغ. دعنا نهتم بالتفاصيل.", tr: "Taşınma, yenileme veya boşaltma. Ayrıntıları biz halledelim." } },
-  { slot: "welcome.private.point1", kind: "text", label: "Start — private customer card: point 1", values: { de: "Ein visuelles Inventar deines Zuhauses", en: "A visual inventory of your home", ar: "جرد مرئي لمنزلك", tr: "Evinizin görsel envanteri" } },
-  { slot: "welcome.private.point2", kind: "text", label: "Start — private customer card: point 2", values: { de: "Genau die Hilfe, die du brauchst", en: "Choose exactly the help you need", ar: "اختر المساعدة التي تحتاجها بالضبط", tr: "Tam ihtiyacınız olan yardımı seçin" } },
+  { slot: "welcome.private.point1", kind: "text", label: "Start — private customer card: point 1", values: { de: "Ein visuelles Inventar Ihres Zuhauses", en: "A visual inventory of your home", ar: "جرد مرئي لمنزلك", tr: "Evinizin görsel envanteri" } },
+  { slot: "welcome.private.point2", kind: "text", label: "Start — private customer card: point 2", values: { de: "Genau die Hilfe, die Sie brauchen", en: "Choose exactly the help you need", ar: "اختر المساعدة التي تحتاجها بالضبط", tr: "Tam ihtiyacınız olan yardımı seçin" } },
   { slot: "welcome.private.point3", kind: "text", label: "Start — private customer card: point 3", values: { de: "Ein klarer, aufgeschlüsselter Plan", en: "One clear, itemised plan", ar: "خطة واضحة ومفصّلة", tr: "Tek, net ve ayrıntılı bir plan" } },
   { slot: "welcome.private.cta", kind: "text", label: "Start — private customer card: button", values: { de: "Meine Leistungen planen", en: "Plan my home services", ar: "خطّط لخدمات منزلي", tr: "Ev hizmetlerimi planla" } },
   { slot: "welcome.business.image", kind: "image", label: "Start — business customer card: picture", values: same("/images/planner/business.webp") },
-  { slot: "welcome.business.tag", kind: "text", label: "Start — business customer card: small heading", values: { de: "Für dein Unternehmen", en: "For your organisation", ar: "لمؤسستك", tr: "Kuruluşunuz için" } },
+  { slot: "welcome.business.tag", kind: "text", label: "Start — business customer card: small heading", values: { de: "Für Ihr Unternehmen", en: "For your organisation", ar: "لمؤسستك", tr: "Kuruluşunuz için" } },
   { slot: "welcome.business.title", kind: "text", label: "Start — business customer card: title", values: { de: "Geschäftskunde", en: "Business customer", ar: "عميل تجاري", tr: "Kurumsal müşteri" } },
-  { slot: "welcome.business.desc", kind: "textarea", label: "Start — business customer card: description", values: { de: "Büros, Läden und Gewerbeflächen. Wähle deine Leistungen und vereinbare eine Besichtigung.", en: "Offices, shops and commercial spaces. Choose your services and arrange a site visit.", ar: "مكاتب ومتاجر ومساحات تجارية. اختر خدماتك ورتّب زيارة ميدانية.", tr: "Ofisler, mağazalar ve ticari alanlar. Hizmetlerinizi seçin ve yerinde inceleme ayarlayın." } },
-  { slot: "welcome.business.point1", kind: "text", label: "Start — business customer card: point 1", values: { de: "Deine Kontodaten, wiederverwendet", en: "Your account details, reused", ar: "بيانات حسابك، تُستخدم من جديد", tr: "Hesap bilgileriniz, yeniden kullanılır" } },
+  { slot: "welcome.business.desc", kind: "textarea", label: "Start — business customer card: description", values: { de: "Büros, Läden und Gewerbeflächen. Wählen Sie Ihre Leistungen und vereinbaren Sie eine Besichtigung.", en: "Offices, shops and commercial spaces. Choose your services and arrange a site visit.", ar: "مكاتب ومتاجر ومساحات تجارية. اختر خدماتك ورتّب زيارة ميدانية.", tr: "Ofisler, mağazalar ve ticari alanlar. Hizmetlerinizi seçin ve yerinde inceleme ayarlayın." } },
+  { slot: "welcome.business.point1", kind: "text", label: "Start — business customer card: point 1", values: { de: "Ihre Kontodaten, wiederverwendet", en: "Your account details, reused", ar: "بيانات حسابك، تُستخدم من جديد", tr: "Hesap bilgileriniz, yeniden kullanılır" } },
   { slot: "welcome.business.point2", kind: "text", label: "Start — business customer card: point 2", values: { de: "Eine Adresse und eine Besichtigung", en: "One address and a site visit", ar: "عنوان واحد وزيارة ميدانية", tr: "Tek adres ve bir yerinde inceleme" } },
   { slot: "welcome.business.point3", kind: "text", label: "Start — business customer card: point 3", values: { de: "Ein maßgeschneidertes Angebot nach Prüfung", en: "A tailored quote after assessment", ar: "عرض سعر مخصص بعد المعاينة", tr: "İncelemeden sonra size özel teklif" } },
   { slot: "welcome.business.cta", kind: "text", label: "Start — business customer card: button", values: { de: "Geschäftsbesichtigung vereinbaren", en: "Arrange a business visit", ar: "رتّب زيارة للشركة", tr: "Kurumsal inceleme ayarla" } },
@@ -97,7 +97,7 @@ export const PLANNER_CONTENT: PlannerSeed[] = [
     "Customer type",
     { de: "Ein Neuanfang. Ganz einfach.", en: "A fresh start. Made simple.", ar: "بداية جديدة. بكل بساطة.", tr: "Yeni bir başlangıç. Basitçe." },
     {
-      de: "Sag uns, für wen du buchst. Wir bauen den passenden Plan gemeinsam – Schritt für Schritt.",
+      de: "Sagen Sie uns, für wen Sie buchen. Wir bauen den passenden Plan gemeinsam – Schritt für Schritt.",
       en: "Tell us who you’re booking for. We’ll build the right plan together, one small detail at a time.",
       ar: "أخبرنا لمن تحجز. سنبني الخطة المناسبة معاً، خطوة بخطوة.",
       tr: "Kimin için rezervasyon yaptığınızı söyleyin. Doğru planı birlikte, adım adım oluşturalım.",
@@ -108,7 +108,7 @@ export const PLANNER_CONTENT: PlannerSeed[] = [
     "Services",
     { de: "Wobei dürfen wir helfen?", en: "What can we take care of?", ar: "بماذا يمكننا أن نساعدك؟", tr: "Neyle ilgilenebiliriz?" },
     {
-      de: "Wähle die Leistungen, die du brauchst. Wir bringen sie in einem Plan zusammen.",
+      de: "Wählen Sie die Leistungen, die Sie brauchen. Wir bringen sie in einem Plan zusammen.",
       en: "Choose the services you need. We’ll bring them together in one plan.",
       ar: "اختر الخدمات التي تحتاجها. سنجمعها في خطة واحدة.",
       tr: "İhtiyacınız olan hizmetleri seçin. Hepsini tek bir planda birleştirelim.",
@@ -117,9 +117,9 @@ export const PLANNER_CONTENT: PlannerSeed[] = [
   ...headline(
     "account",
     "Business account",
-    { de: "Dein Geschäftskonto.", en: "Your business account.", ar: "حسابك التجاري.", tr: "Kurumsal hesabınız." },
+    { de: "Ihr Geschäftskonto.", en: "Your business account.", ar: "حسابك التجاري.", tr: "Kurumsal hesabınız." },
     {
-      de: "Einmal anmelden. Deine Angaben nutzen wir für die Besichtigung.",
+      de: "Einmal anmelden. Ihre Angaben nutzen wir für die Besichtigung.",
       en: "Sign in once. Your details are reused for the visit.",
       ar: "سجّل الدخول مرة واحدة. سنستخدم بياناتك للزيارة.",
       tr: "Bir kez giriş yapın. Bilgileriniz inceleme için kullanılır.",
@@ -130,7 +130,7 @@ export const PLANNER_CONTENT: PlannerSeed[] = [
     "Address",
     { de: "Wohin soll es gehen?", en: "Where are we taking you?", ar: "إلى أين ننقلك؟", tr: "Sizi nereye taşıyoruz?" },
     {
-      de: "Wähle deine Adressen. Wir zeigen sie auf der Karte; die Fahrstrecke berechnen wir mit dem Preis.",
+      de: "Wählen Sie Ihre Adressen. Wir zeigen sie auf der Karte; die Fahrstrecke berechnen wir mit dem Preis.",
       en: "Choose your locations. We map them and work out the driving distance with your price.",
       ar: "اختر عناوينك. سنعرضها على الخريطة ونحسب مسافة القيادة مع السعر.",
       tr: "Adreslerinizi seçin. Haritada gösteriyor, sürüş mesafesini fiyatla birlikte hesaplıyoruz.",
@@ -139,9 +139,9 @@ export const PLANNER_CONTENT: PlannerSeed[] = [
   ...headline(
     "schedule",
     "Schedule",
-    { de: "Lass uns einen Termin finden.", en: "Let’s make a date of it.", ar: "لنحدّد موعداً.", tr: "Bir tarih belirleyelim." },
+    { de: "Finden wir einen Termin.", en: "Let’s make a date of it.", ar: "لنحدّد موعداً.", tr: "Bir tarih belirleyelim." },
     {
-      de: "Wähle Tag und Ankunftsfenster, die für dich passen.",
+      de: "Wählen Sie Tag und Ankunftsfenster, die für Sie passen.",
       en: "Choose the day and arrival window that work for you.",
       ar: "اختر اليوم ونافذة الوصول المناسبين لك.",
       tr: "Size uygun günü ve varış aralığını seçin.",
@@ -150,7 +150,7 @@ export const PLANNER_CONTENT: PlannerSeed[] = [
   ...headline(
     "photos",
     "Photos",
-    { de: "Zeig uns die kleinen Details.", en: "Show us the little details.", ar: "أرنا التفاصيل الصغيرة.", tr: "Bize küçük ayrıntıları gösterin." },
+    { de: "Zeigen Sie uns die kleinen Details.", en: "Show us the little details.", ar: "أرنا التفاصيل الصغيرة.", tr: "Bize küçük ayrıntıları gösterin." },
     {
       de: "Optional — Fotos von Räumen, Treppen und engen Stellen helfen uns beim Planen.",
       en: "Optional — photos of rooms, stairs and tight spots help us plan.",
@@ -161,9 +161,9 @@ export const PLANNER_CONTENT: PlannerSeed[] = [
   ...headline(
     "review",
     "Review & price",
-    { de: "Dein Plan. Bereit zur Prüfung.", en: "Your plan. Ready to review.", ar: "خطتك. جاهزة للمراجعة.", tr: "Planınız. Gözden geçirmeye hazır." },
+    { de: "Ihr Plan. Bereit zur Prüfung.", en: "Your plan. Ready to review.", ar: "خطتك. جاهزة للمراجعة.", tr: "Planınız. Gözden geçirmeye hazır." },
     {
-      de: "Nimm dir einen Moment und prüfe alles, bevor du weitermachst.",
+      de: "Nehmen Sie sich einen Moment und prüfen Sie alles, bevor Sie weitermachen.",
       en: "Take a moment to check everything before continuing.",
       ar: "خذ لحظة لمراجعة كل شيء قبل المتابعة.",
       tr: "Devam etmeden önce her şeyi kontrol etmek için bir dakikanızı ayırın.",
@@ -174,7 +174,7 @@ export const PLANNER_CONTENT: PlannerSeed[] = [
     "Contact & payment",
     { de: "Die letzten Angaben.", en: "The last details.", ar: "التفاصيل الأخيرة.", tr: "Son ayrıntılar." },
     {
-      de: "Prüfe deine Rechnungsdaten und wähle, wie du bezahlen möchtest.",
+      de: "Prüfen Sie Ihre Rechnungsdaten und wählen Sie, wie Sie bezahlen möchten.",
       en: "Check your billing details and choose how you’d like to pay.",
       ar: "تحقق من بيانات الفوترة واختر طريقة الدفع.",
       tr: "Fatura bilgilerinizi kontrol edin ve nasıl ödemek istediğinizi seçin.",
@@ -183,10 +183,10 @@ export const PLANNER_CONTENT: PlannerSeed[] = [
 
   // ── Crew & extras: the add-ons ──────────────────────────────────────
   { slot: "extras.insurance.name", kind: "text", label: "Extras — transport insurance: name", values: { de: "Transportversicherung", en: "Transport insurance", ar: "تأمين النقل", tr: "Taşıma sigortası" } },
-  { slot: "extras.insurance.desc", kind: "text", label: "Extras — transport insurance: description", values: { de: "Zusätzlicher Schutz für deine Sachen während des Umzugs.", en: "Extra cover for your belongings during the move.", ar: "حماية إضافية لأغراضك أثناء النقل.", tr: "Taşınma sırasında eşyalarınız için ek güvence." } },
+  { slot: "extras.insurance.desc", kind: "text", label: "Extras — transport insurance: description", values: { de: "Zusätzlicher Schutz für Ihre Sachen während des Umzugs.", en: "Extra cover for your belongings during the move.", ar: "حماية إضافية لأغراضك أثناء النقل.", tr: "Taşınma sırasında eşyalarınız için ek güvence." } },
   { slot: "extras.insurance.shown", kind: "text", label: "Extras — transport insurance: shown (1) or hidden (0)", values: same("1") },
   { slot: "extras.packing.name", kind: "text", label: "Extras — packing service: name", values: { de: "Packservice", en: "Packing service", ar: "خدمة التغليف", tr: "Paketleme hizmeti" } },
-  { slot: "extras.packing.desc", kind: "text", label: "Extras — packing service: description", values: { de: "Wir packen und schützen deine Sachen fachgerecht.", en: "We pack and protect your belongings professionally.", ar: "نغلّف أغراضك ونحميها باحترافية.", tr: "Eşyalarınızı profesyonelce paketleyip koruruz." } },
+  { slot: "extras.packing.desc", kind: "text", label: "Extras — packing service: description", values: { de: "Wir packen und schützen Ihre Sachen fachgerecht.", en: "We pack and protect your belongings professionally.", ar: "نغلّف أغراضك ونحميها باحترافية.", tr: "Eşyalarınızı profesyonelce paketleyip koruruz." } },
   { slot: "extras.packing.shown", kind: "text", label: "Extras — packing service: shown (1) or hidden (0)", values: same("1") },
   { slot: "extras.parkingZone.name", kind: "text", label: "Extras — no-parking zone: name", values: { de: "Halteverbotszone", en: "No-parking zone", ar: "منطقة منع الوقوف", tr: "Park yasağı alanı" } },
   { slot: "extras.parkingZone.desc", kind: "text", label: "Extras — no-parking zone: description", values: { de: "Wir beantragen und stellen die Halteverbotsschilder für den LKW.", en: "We apply for and set up the no-parking signs for the truck.", ar: "نتقدم بطلب ونضع لافتات منع الوقوف للشاحنة.", tr: "Kamyon için park yasağı tabelalarını başvurup kurarız." } },

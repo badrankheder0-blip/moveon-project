@@ -1,5 +1,6 @@
 import { dayDe, euroDe } from "../../lib/pdf.js";
 import { createKitDocument, type KitCompany, type TableRow } from "../../lib/pdf-kit.js";
+import { greetingName } from "../../lib/names.js";
 
 /**
  * The PDF of a quote the office writes by hand (Quotes & visits), attached to
@@ -11,7 +12,7 @@ export interface SalesQuotePdfInput {
   number: string;
   issuedAt: Date;
   validUntil: string | null;
-  customer: { name: string; company: string | null; address: string | null };
+  customer: { name: string; firstName?: string | null; company: string | null; address: string | null };
   lines: { description: string; qty: number; unitNet: number; group: string | null }[];
   vatRate: number;
   totals: { net: number; vatAmount: number; gross: number };
@@ -32,7 +33,9 @@ export async function renderSalesQuotePdf(input: SalesQuotePdfInput): Promise<{ 
     ],
   });
   kit.title("Angebot");
-  kit.paragraph("Guten Tag,", { gap: 4 });
+  // Greeted by name, as the order documents do.
+  const name = greetingName(input.customer.firstName, input.customer.name);
+  kit.paragraph(name ? `Guten Tag ${name},` : "Guten Tag,", { gap: 4 });
   kit.paragraph(
     `vielen Dank für Ihr Interesse. Gerne bieten wir Ihnen die folgenden Leistungen an${input.validUntil ? ` – dieses Angebot gilt bis zum ${dayDe(input.validUntil)}` : ""}.`,
     { gap: 14 },

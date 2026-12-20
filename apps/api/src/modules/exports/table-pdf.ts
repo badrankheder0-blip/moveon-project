@@ -1,3 +1,5 @@
+import { formatCurrency } from "@mon/core";
+
 import { createKitDocument, type GridColumn } from "../../lib/pdf-kit.js";
 import { companyDetails } from "../sales-quotes/sales-quotes.service.js";
 import type { ColumnType, Lang, Row } from "./datasets.js";
@@ -12,11 +14,11 @@ import type { ColumnType, Lang, Row } from "./datasets.js";
 // Arabic lists keep Western digits and day.month.year: the figures stay comparable with the Excel file.
 const LOCALES: Record<Lang, string> = { de: "de-DE", en: "en-GB", ar: "de-DE", tr: "tr-TR" };
 
-const WORDS: Record<Lang, { rows: (n: number) => string; created: string; total: string }> = {
-  de: { rows: (n) => `${n} ${n === 1 ? "Eintrag" : "Einträge"}`, created: "Erstellt am", total: "Summe" },
-  en: { rows: (n) => `${n} ${n === 1 ? "entry" : "entries"}`, created: "Created on", total: "Total" },
-  ar: { rows: (n) => `${n} سجل`, created: "أُنشئ في", total: "المجموع" },
-  tr: { rows: (n) => `${n} kayıt`, created: "Oluşturulma", total: "Toplam" },
+const WORDS: Record<Lang, { rows: (n: number) => string; created: string; total: string; page: (page: number, of: number) => string }> = {
+  de: { rows: (n) => `${n} ${n === 1 ? "Eintrag" : "Einträge"}`, created: "Erstellt am", total: "Summe", page: (p, n) => `Seite ${p} von ${n}` },
+  en: { rows: (n) => `${n} ${n === 1 ? "entry" : "entries"}`, created: "Created on", total: "Total", page: (p, n) => `Page ${p} of ${n}` },
+  ar: { rows: (n) => `${n} سجل`, created: "أُنشئ في", total: "المجموع", page: (p, n) => `صفحة ${p} من ${n}` },
+  tr: { rows: (n) => `${n} kayıt`, created: "Oluşturulma", total: "Toplam", page: (p, n) => `Sayfa ${p} / ${n}` },
 };
 
 export interface TablePdfInput {
@@ -32,7 +34,8 @@ export function formatCell(value: Row[string], type: ColumnType | undefined, lan
   const locale = LOCALES[lang];
   switch (type) {
     case "money":
-      return new Intl.NumberFormat(locale, { style: "currency", currency: "EUR" }).format(Number(value));
+      // Written as the dashboard and the website write it in that language.
+      return formatCurrency(Number(value), lang);
     case "number":
       return new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(Number(value));
     case "date": {
@@ -53,7 +56,7 @@ export async function renderTablePdf(input: TablePdfInput): Promise<Buffer> {
   const words = WORDS[lang];
   const company = await companyDetails();
   const now = new Date();
-  const kit = await createKitDocument({ title: input.title, number: "", company, issuedAt: now, landscape: true });
+  const kit = await createKitDocument({ title: input.title, number: "", company, issuedAt: now, landscape: true, pageLabel: words.page });
   kit.letterhead();
   kit.doc.y += 6;
   kit.title(input.title, words.rows(input.rows.length).toUpperCase());

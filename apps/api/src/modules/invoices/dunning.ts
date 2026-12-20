@@ -66,7 +66,7 @@ export async function sendDunningLetter(
   invoice: InvoiceRow,
   orderReference: string | null,
   stage: 1 | 2 | 3,
-  context: { actor: AuditActor; ipAddress?: string | undefined; requestId?: string | undefined; manual: boolean },
+  context: { actor: AuditActor; ipAddress?: string | undefined; requestId?: string | undefined; manual: boolean; at?: Date },
   settings?: DunningSettings,
 ): Promise<{ invoice: InvoiceRow; mail: InvoiceMailResult }> {
   const [order] = await db.select({ locale: orders.locale }).from(orders).where(eq(orders.id, invoice.orderId)).limit(1);
@@ -82,7 +82,8 @@ export async function sendDunningLetter(
       ? await sendInvoiceMail("reminder", invoice, locale, attachments)
       : await sendInvoiceMail("dunning", invoice, locale, attachments, { stage, fee, fees });
 
-  const now = new Date();
+  // The run's own moment (runDunning's `now`), so the gap to the next stage counts from it.
+  const now = context.at ?? new Date();
   const entry = { stage, at: now.toISOString(), fee, ...(context.manual ? { manual: true } : {}) };
   const [row] = await db
     .update(invoices)
@@ -131,7 +132,7 @@ export async function runDunning(now: Date = new Date()): Promise<number> {
     for (const { invoice, reference } of due) {
       if (!invoice.customer.email) continue;
       try {
-        await sendDunningLetter(invoice, reference, stage, { actor: { name: "Mahnwesen", isSystem: true }, manual: false }, settings);
+        await sendDunningLetter(invoice, reference, stage, { actor: { name: "Mahnwesen", isSystem: true }, manual: false, at: now }, settings);
         sent += 1;
       } catch (error) {
         logger.error({ err: error, invoice: invoice.number, stage }, "Dunning letter failed");

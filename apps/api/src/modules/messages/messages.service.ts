@@ -1,5 +1,5 @@
 import { env } from "@mon/config";
-import { toLocale, type Locale } from "@mon/core";
+import { formatArrivalWindow, type Locale, SERVICE_LABELS, toLocale } from "@mon/core";
 import { db, schema } from "@mon/db";
 import type { Localized } from "@mon/db/schema";
 import { and, asc, desc, eq, gte, inArray, isNull, lte, sql } from "drizzle-orm";
@@ -112,12 +112,7 @@ export async function getCategories(): Promise<Category[]> {
 
 // ── Rendering ────────────────────────────────────────────────────────────
 
-const SERVICE_NAMES: Record<string, Record<Locale, string>> = {
-  moving: { de: "Umzug", en: "Moving", tr: "Taşınma", ar: "نقل الأثاث" },
-  cleaning: { de: "Reinigung", en: "Cleaning", tr: "Temizlik", ar: "التنظيف" },
-  renovation: { de: "Renovierung", en: "Renovation", tr: "Tadilat", ar: "الترميم" },
-  disposal: { de: "Entrümpelung", en: "Junk removal", tr: "Eşya tasfiyesi", ar: "إزالة الأغراض القديمة" },
-};
+const SERVICE_NAMES: Record<string, Record<Locale, string>> = SERVICE_LABELS;
 
 const INTL: Record<Locale, string> = { de: "de-DE", en: "en-GB", tr: "tr-TR", ar: "ar-u-nu-latn" };
 
@@ -127,8 +122,25 @@ export function pick(text: Localized | null | undefined, locale: Locale): string
   return (text[locale] || text.de || text.en || Object.values(text).find((v) => v?.trim()) || "").trim();
 }
 
+/** "To be agreed", for a day not set yet. */
+const DATE_LATER: Record<Locale, string> = { de: "nach Absprache", en: "to be agreed", ar: "يُحدَّد لاحقاً", tr: "daha sonra belirlenecek" };
+
 export function fillVariables(text: string, vars: Record<string, string>): string {
-  return text.replace(/\{(\w+)\}/g, (match, name: string) => (name in vars ? vars[name]! : match));
+  // A booking whose day is still to be agreed: a short line that only names
+  // the day ("Termin: {date}, {time}") is left out rather than sent as
+  // "Termin: , ." — the customer is told the day when the office sets it. A
+  // longer line (a whole paragraph, a subject) keeps its text and says the day
+  // is still to be agreed.
+  const undated = "date" in vars && vars.date === "";
+  const dateOnly = (line: string) => line.replace(/\{\w+\}/g, "").replace(/[\s.,:;–-]/g, "").length <= 40;
+  const source = undated
+    ? text
+        .split("\n")
+        .filter((line) => !/\{(date|time)\}/.test(line) || (text.includes("\n") && !dateOnly(line)) || !text.includes("\n"))
+        .map((line) => line.replace(/\s*\{time\}/g, "").replace(/\{date\}/g, vars.dateLater ?? ""))
+        .join("\n")
+    : text;
+  return source.replace(/\{(\w+)\}/g, (match, name: string) => (name in vars ? vars[name]! : match));
 }
 
 function formatMoney(value: string | number, locale: Locale): string {
@@ -140,7 +152,9 @@ function formatDay(day: string | null | undefined, locale: Locale, long: boolean
   if (!day) return "";
   const date = new Date(`${day}T12:00:00Z`);
   if (Number.isNaN(date.getTime())) return day;
-  return date.toLocaleDateString(INTL[locale], long ? { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" } : { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "UTC" });
+  // The long form names the year when it is not this year ("Donnerstag, 7. Januar 2027").
+  const otherYear = date.getUTCFullYear() !== new Date().getUTCFullYear();
+  return date.toLocaleDateString(INTL[locale], long ? { weekday: "long", day: "numeric", month: "long", ...(otherYear ? { year: "numeric" } : {}), timeZone: "UTC" } : { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "UTC" });
 }
 
 const web = (path: string) => `${env.WEB_ORIGIN.replace(/\/+$/, "")}${path}`;
@@ -172,7 +186,9 @@ async function variablesFor(trigger: Trigger, orderId: string, locale: Locale, i
     ref: order.reference,
     service: SERVICE_NAMES[order.serviceType]?.[locale] ?? order.serviceType,
     date: formatDay(order.scheduledDate, locale, true),
-    time: order.scheduledTime ? order.scheduledTime.slice(0, 5) : "",
+    dateLater: DATE_LATER[locale],
+    // The two-hour arrival window the customer booked ("08:00–10:00"), as every other email writes it.
+    time: order.scheduledDate && order.scheduledTime ? formatArrivalWindow(order.scheduledTime) : "",
     total: formatMoney(usesInvoice && invoice ? invoice.totalGross : order.totalGross, locale),
     invoice: invoice?.number ?? "",
     due: formatDay(invoice?.dueDate, locale, false),
@@ -199,7 +215,7 @@ export function sampleVariables(locale: Locale): Record<string, string> {
     ref: "MON-2026-48213",
     service: SERVICE_NAMES.moving![locale],
     date: formatDay(day, locale, true),
-    time: "09:00",
+    time: "09:00–11:00",
     total: formatMoney(1240, locale),
     invoice: "RE-2026-0042",
     due: formatDay(due, locale, false),

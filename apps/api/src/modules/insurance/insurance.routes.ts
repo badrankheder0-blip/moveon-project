@@ -43,7 +43,7 @@ const rowSchema = z.object({ id: z.string().uuid(), data: answersSchema });
 const listsSchema = z.object(
   Object.fromEntries(insurance.INSURANCE_LISTS.map((key) => [key, z.array(rowSchema).max(insurance.INSURANCE_LIST_DEFS[key].max).default([])])) as Record<ListKey, z.ZodDefault<z.ZodArray<typeof rowSchema>>>,
 );
-const saveBody = z.object({ answers: answersSchema.default({}), lists: listsSchema.default({}) });
+const saveBody = z.object({ answers: answersSchema.default({}), lists: listsSchema.prefault({}) });
 const idParam = z.object({ id: z.string().uuid() });
 const fileParams = z.object({ id: z.string().uuid(), fileId: z.string().uuid() });
 

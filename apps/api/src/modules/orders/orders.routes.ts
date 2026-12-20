@@ -5,9 +5,12 @@ import { db, schema } from "@mon/db";
 import { and, count, eq } from "drizzle-orm";
 
 import { AppError } from "../../lib/errors.js";
+import { singleFlight } from "../../lib/single-flight.js";
 import { assertPhotoRoom, customerPhoto, receiveCustomerPhoto } from "../../lib/customer-photos.js";
 import { uploadRateLimit } from "../../middleware/rate-limit.js";
+import { requesterOf } from "../approvals/approvals.routes.js";
 import { recordAudit } from "../audit/audit.service.js";
+import { draftInvoiceAfter } from "../invoices/auto-draft.js";
 import { asyncHandler } from "../../middleware/error-handler.js";
 import { requireAuth } from "../../middleware/require-auth.js";
 import { hasPermission, requirePermission } from "../../middleware/require-permission.js";
@@ -121,19 +124,23 @@ ordersRouter.post(
       await sendOrderStageMail(order, "submitted");
     }
     if (order.teamId) void notifyTeamOffer(order.id);
-    await fillProfileFromBooking(order.userId, { address: order.originAddress, phone: order.contactPhone, company: order.answers?.company?.value });
+    await fillProfileFromBooking(order.userId, {
+      phone: order.contactPhone,
+      company: order.answers?.company?.value,
+      // The customer's own billing address becomes their profile address when it has none.
+      billingAddress: order.billing?.payer === "self" ? order.billing.address : null,
+    });
     res.status(201).json(order);
   }),
 );
 
-/** The booking owner's own offer, using the exact PDF attached to the email. */
+/** The booking owner's own PDF: the same document the dashboard prints, as the order stands now. */
 ordersRouter.get(
   "/:id/quote.pdf",
   validate({ params: idParam }),
   asyncHandler(async (req, res) => {
     const order = await ordersService.getOrderById(validatedParams<{ id: string }>(req).id);
     if (order.userId !== req.user!.id || !hasPricedOrderQuote(order)) throw AppError.notFound("Quote");
-    if (order.status === "quoted" && !(await ordersAdmin.quoteSentAt(order.id))) throw AppError.notFound("Quote");
 
     const file = await orderQuoteFile(order);
     res.set("Cache-Control", "private, no-store").attachment(file.filename).send(file.data);
@@ -255,6 +262,10 @@ ordersRouter.patch(
     if (result.teamChanged && result.order.teamId) void notifyTeamOffer(result.order.id);
 
     // A moved date frees one day and fills another.
+    // The customer holds a confirmation with the old date: tell them the new one.
+    if ((result.dateMoved || result.timeMoved) && result.order.status === "confirmed") {
+      await sendOrderStageMail(result.order, "date_moved");
+    }
     if (result.dateMoved) {
       await publishToMany([feedRoom("orders.read"), `order:${result.order.id}`], "availability.changed", {
         id: result.order.id,
@@ -276,21 +287,24 @@ ordersRouter.post(
   requirePermission("orders.write"),
   validate({ params: idParam }),
   asyncHandler(async (req, res) => {
-    const order = await ordersService.getOrderById(validatedParams<{ id: string }>(req).id);
+    // One send at a time per order: a double click mails the offer once.
+    await singleFlight(`order-quote-send:${validatedParams<{ id: string }>(req).id}`, async () => {
+      const order = await ordersService.getOrderById(validatedParams<{ id: string }>(req).id);
 
-    if (order.status === "cancelled" || order.status === "completed") {
-      throw AppError.conflict("INVALID_STATE_TRANSITION", `An order that is ${order.status} cannot be quoted again.`);
-    }
-    if (!hasPricedOrderQuote(order)) {
-      throw AppError.unprocessable("Add at least one price line before sending the quote.");
-    }
+      if (order.status === "cancelled" || order.status === "completed") {
+        throw AppError.conflict("INVALID_STATE_TRANSITION", `An order that is ${order.status} cannot be quoted again.`);
+      }
+      if (!hasPricedOrderQuote(order)) {
+        throw AppError.unprocessable("Add at least one price line before sending the quote.");
+      }
 
-    const sent = await sendOrderQuoteAgain(order, contextOf(req));
-    if (!sent) {
-      throw new AppError("SERVICE_UNAVAILABLE", 503, "The quote email could not be sent. Try again in a moment.");
-    }
+      const sent = await sendOrderQuoteAgain(order, contextOf(req));
+      if (!sent) {
+        throw new AppError("SERVICE_UNAVAILABLE", 503, "The quote email could not be sent. Try again in a moment.");
+      }
 
-    res.json(await ordersAdmin.orderDetail(order, true));
+      res.json(await ordersAdmin.orderDetail(order, true));
+    });
   }),
 );
 
@@ -308,7 +322,7 @@ ordersRouter.post(
       throw AppError.notFound("Order");
     }
 
-    const request = await ordersAdmin.requestDateChange(order, req.body, contextOf(req));
+    const request = await ordersAdmin.requestDateChange(order, req.body, contextOf(req), { forCustomer: order.userId === req.user!.id });
     res.status(201).json(request);
   }),
 );
@@ -360,9 +374,11 @@ ordersRouter.patch(
     const order = await ordersService.changeStatus(validatedParams<{ id: string }>(req).id, req.body.status, {
       actor: { id: req.user!.id, email: req.user!.email },
       reason: req.body.reason,
+      completedOn: req.body.completedOn,
       ipAddress: req.ip,
       requestId: req.requestId,
     });
+    await draftInvoiceAfter(order, requesterOf(req));
 
     for (const event of eventsFor(order.status)) {
       await publishToMany(
@@ -409,6 +425,9 @@ ordersRouter.post(
     const photo = customerPhoto(req.file);
     const { orderFiles } = schema;
     await db.transaction(async (tx) => {
+      // One upload at a time per booking: photos sent together must not all
+      // count the same "9 so far" and pass the limit together.
+      await tx.select({ id: schema.orders.id }).from(schema.orders).where(eq(schema.orders.id, order.id)).for("update");
       const [{ value: existing } = { value: 0 }] = await tx
         .select({ value: count() })
         .from(orderFiles)
@@ -454,6 +473,8 @@ ordersRouter.post(
       ipAddress: req.ip,
       requestId: req.requestId,
     });
+    // A fee is invoiced at once (as a draft for the office to send).
+    await draftInvoiceAfter(order, isOwner ? null : requesterOf(req));
 
     for (const event of eventsFor(order.status)) {
       await publishToMany(

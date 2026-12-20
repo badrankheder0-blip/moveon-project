@@ -1,13 +1,17 @@
-import type { PriceBreakdown, PriceLine } from "@mon/core";
-import { db, schema } from "@mon/db";
+import { env } from "@mon/config";
+import { isCalendarDate, toCalendarDate, today as calendarToday, type PriceBreakdown, type PriceLine } from "@mon/core";
+import { db, schema, type Tx } from "@mon/db";
+import { orderCompany } from "./company.js";
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lte, ne, notInArray, or, sql } from "drizzle-orm";
 
 import { AppError } from "../../lib/errors.js";
 import { recordAudit } from "../audit/audit.service.js";
-import { assertNotPublicHoliday } from "../availability/availability.service.js";
+import { assertDaysOpen, assertNotPublicHoliday } from "../availability/availability.service.js";
 import { setTeamOffer, teamOfferHistory } from "../crew/team-offers.js";
 import { listZones, pickZone, postcodeIn, type ZoneRow } from "../zones/zones.service.js";
 import type { RequestContext } from "./orders.service.js";
+import { followOrderPrice } from "../invoices/invoices.service.js";
+import { bankAccountFor } from "./payment-details.js";
 import { joinName, splitName } from "../../lib/names.js";
 
 const { orders, teams, vehicles, dateChangeRequests, catalogItems, discountCodes, auditLogs, users, orderTeamOffers, invoices } = schema;
@@ -190,7 +194,7 @@ export interface LineInput {
  * net and VAT are split from it. Lines are stored gross, as the pricing
  * engine stores them.
  */
-async function reprice(order: Order, input: LineInput[]) {
+async function reprice(tx: Tx, order: Order, input: LineInput[]) {
   const rate = Number.parseFloat(order.vatRate) || 0;
   const factor = 1 + rate / 100;
   const gross = input.map((line) => Math.round(line.gross * 100));
@@ -203,7 +207,7 @@ async function reprice(order: Order, input: LineInput[]) {
   if (before.discount) {
     code = before.discount.code;
     const [rule] = code
-      ? await db.select().from(discountCodes).where(eq(discountCodes.code, code.toUpperCase())).limit(1)
+      ? await tx.select().from(discountCodes).where(eq(discountCodes.code, code.toUpperCase())).limit(1)
       : [];
 
     if (rule) {
@@ -236,9 +240,12 @@ async function reprice(order: Order, input: LineInput[]) {
 
   if (discount > 0) lines.push({ key: "line.discount_code", amount: euros(-discount), params: { code } });
 
-  // The deposit keeps its share of the total.
+  // The deposit keeps its share of the total — until money has come in: a
+  // deposit the customer has paid stays the deposit that was agreed (a later
+  // extra line is settled with the rest, it does not reopen the deposit).
   const oldTotal = cents(order.totalGross);
-  const deposit = oldTotal > 0 ? Math.round((total * cents(order.depositAmount)) / oldTotal) : 0;
+  const scaled = oldTotal > 0 ? Math.round((total * cents(order.depositAmount)) / oldTotal) : 0;
+  const deposit = cents(order.paidAmount) > 0 ? Math.min(cents(order.depositAmount), total) : scaled;
 
   const breakdown: PriceBreakdown = {
     ...order.priceBreakdown,
@@ -264,7 +271,6 @@ async function reprice(order: Order, input: LineInput[]) {
 // ── Booking answers ───────────────────────────────────────────────────────
 
 const FLOOR_RE = /^-?\d{1,2}$/;
-const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** "08:00 – 10:00", "08:00" or "8:00" → "08:00". */
 function startOf(window: string): string | null {
@@ -382,7 +388,7 @@ function columnsFor(order: Order, answers: Record<string, string | null>): Parti
         }
         break;
       case "dates.date":
-        if (DAY_RE.test(value)) {
+        if (isCalendarDate(value)) {
           patch.scheduledDate = value;
           // A two-day job keeps its second day right after the first.
           if (order.scheduledSecondDate && order.scheduledDate) {
@@ -392,7 +398,7 @@ function columnsFor(order: Order, answers: Record<string, string | null>): Parti
         break;
       case "dates.second":
         if (value === "") patch.scheduledSecondDate = null;
-        else if (DAY_RE.test(value)) patch.scheduledSecondDate = value;
+        else if (isCalendarDate(value)) patch.scheduledSecondDate = value;
         break;
       case "dates.win": {
         const start = startOf(value);
@@ -448,7 +454,7 @@ async function resolveItems(selected: Record<string, number> | null) {
  */
 export async function orderDetail(order: Order, staff: boolean) {
   const { orderQuoteDocuments } = schema;
-  const [team, vehicle, requests, sentAt, items, routing, pendingQuote] = await Promise.all([
+  const [team, vehicle, requests, sentAt, items, routing, pendingQuote, refunded] = await Promise.all([
     order.teamId
       ? db.select({ id: teams.id, name: teams.name, area: teams.area, colour: teams.colour }).from(teams).where(eq(teams.id, order.teamId)).limit(1)
       : Promise.resolve([]),
@@ -480,18 +486,37 @@ export async function orderDetail(order: Order, staff: boolean) {
     db.select({ id: orderQuoteDocuments.id }).from(orderQuoteDocuments)
       .where(and(eq(orderQuoteDocuments.orderId, order.id), isNull(orderQuoteDocuments.sentAt), isNotNull(orderQuoteDocuments.sendAfter)))
       .limit(1),
+    // Money paid back; paidAmount is already net of it. The account shows both after a cancellation.
+    db.select({ sum: sql<string>`coalesce(sum(-${schema.payments.amount}), 0)` }).from(schema.payments)
+      .where(and(eq(schema.payments.orderId, order.id), eq(schema.payments.kind, "refund"))),
   ]);
 
   const { internalNotes, ...rest } = order;
 
+  // The company: from an older booking form's answers, else the business account that booked.
+  const answeredCompany = (order.answers as { company?: { value?: string } } | null)?.company?.value?.trim();
+  const company =
+    answeredCompany ||
+    (order.userId ? (await db.select({ name: schema.users.companyName }).from(schema.users).where(eq(schema.users.id, order.userId)).limit(1))[0]?.name : null) ||
+    null;
+
+  // Money still to pay (the price, or after a cancellation the fee): the
+  // account shows where to transfer it, with the booking number to quote.
+  const owedC = Math.round((Number(order.status === "cancelled" ? order.cancellationFee : order.totalGross) || 0) * 100);
+  const openC = owedC - Math.round((Number(order.paidAmount) || 0) * 100);
+  const payByTransfer = !staff && openC > 0 && order.status !== "quoted" ? await bankAccountFor(order) : null;
+
   return {
     ...rest,
     ...(staff ? { internalNotes, routing } : {}),
+    company,
     team: team[0] ?? null,
     vehicle: vehicle[0] ?? null,
     dateRequests: requests,
     quoteSentAt: sentAt,
     quoteDeliveryPending: pendingQuote.length > 0,
+    refundedAmount: Number(refunded[0]?.sum ?? 0).toFixed(2),
+    ...(staff ? {} : { payByTransfer }),
     items,
     price: priceView(order),
   };
@@ -576,7 +601,7 @@ export async function dispatchBoard() {
       customerType: orders.customerType,
       contactName: orders.contactName,
       contactPhone: orders.contactPhone,
-      company: sql<string | null>`${orders.answers}->'company'->>'value'`,
+      company: orderCompany,
       originAddress: orders.originAddress,
       destinationAddress: orders.destinationAddress,
       scheduledDate: orders.scheduledDate,
@@ -702,18 +727,20 @@ export async function updateOrder(orderId: string, input: OrderUpdate, context: 
         throw AppError.conflict("INVALID_STATE_TRANSITION", "A cancelled order cannot be repriced.");
       }
       const [invoice] = await tx
-        .select({ number: invoices.number })
+        .select({ id: invoices.id, number: invoices.number, status: invoices.status, createdBy: invoices.createdBy })
         .from(invoices)
         .where(and(eq(invoices.orderId, orderId), ne(invoices.status, "cancelled")))
         .limit(1);
-      if (invoice) {
+      // The draft drafted on completion moves with the price (below); any other invoice fixes it.
+      const followsPrice = invoice?.status === "draft" && invoice.createdBy === null;
+      if (invoice && !followsPrice) {
         throw AppError.conflict(
           "CONFLICT",
           `This order has invoice ${invoice.number}. Cancel the invoice before changing the price.`,
           { invoice: invoice.number },
         );
       }
-      const money = await reprice(order, input.lines);
+      const money = await reprice(tx, order, input.lines);
       if (Number.parseFloat(money.totalGross) < Number.parseFloat(order.paidAmount)) {
         throw AppError.unprocessable(
           `The new total is below what has already been paid (${order.paidAmount}). Record a refund first.`,
@@ -733,6 +760,15 @@ export async function updateOrder(orderId: string, input: OrderUpdate, context: 
       .where(eq(orders.id, orderId))
       .returning();
 
+    if (input.lines) {
+      const [draft] = await tx
+        .select({ id: invoices.id })
+        .from(invoices)
+        .where(and(eq(invoices.orderId, orderId), eq(invoices.status, "draft")))
+        .limit(1);
+      if (draft) await followOrderPrice(tx, draft.id, updated!);
+    }
+
     await recordAudit(
       {
         actor: context.actor,
@@ -751,7 +787,15 @@ export async function updateOrder(orderId: string, input: OrderUpdate, context: 
       const next = changes.team as { to: string | null };
       await setTeamOffer(tx, orderId, patch.teamId && next.to ? { id: patch.teamId, name: next.to } : null, null);
     }
-    return { order: updated!, changed: true, teamChanged: "teamId" in patch, dateMoved: "scheduledDate" in patch || "scheduledSecondDate" in patch };
+    // Moved only when the stored value really changes ("08:00" is the same as "08:00:00").
+    const hhmm = (time: string | null | undefined) => (time ?? "").slice(0, 5);
+    return {
+      order: updated!,
+      changed: true,
+      teamChanged: "teamId" in patch,
+      dateMoved: ("scheduledDate" in patch && patch.scheduledDate !== order.scheduledDate) || ("scheduledSecondDate" in patch && patch.scheduledSecondDate !== order.scheduledSecondDate),
+      timeMoved: "scheduledTime" in patch && hhmm(patch.scheduledTime) !== hhmm(order.scheduledTime),
+    };
   });
 }
 
@@ -778,16 +822,20 @@ export async function requestDateChange(
   order: Order,
   input: { date: string; time?: string | undefined; reason?: string | undefined },
   context: RequestContext,
+  /** The customer asking: the day must be one the calendar offers them (see assertDaysOpen). */
+  options: { forCustomer?: boolean } = {},
 ) {
   if (order.status === "cancelled" || order.status === "completed") {
     throw AppError.conflict("INVALID_STATE_TRANSITION", `An order that is ${order.status} cannot be moved.`);
   }
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = calendarToday(env.BUSINESS_TIMEZONE);
   if (input.date <= today) throw AppError.unprocessable("The new date must be in the future.");
-  checkRescheduledDays(order, input.date);
+  const secondDate = checkRescheduledDays(order, input.date);
 
   return db.transaction(async (tx) => {
+    // Not on a Sunday, a day the office closed, inside the notice or beyond the horizon.
+    await assertDaysOpen(tx, [input.date, ...(secondDate ? [secondDate] : [])].map(toCalendarDate), { forCustomer: options.forCustomer ?? false });
     const [open] = await tx
       .select()
       .from(dateChangeRequests)

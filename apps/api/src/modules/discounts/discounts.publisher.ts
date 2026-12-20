@@ -5,6 +5,7 @@ import { z } from "zod";
 import { diffFields, recordAudit } from "../audit/audit.service.js";
 import { registerPublisher } from "../config/publish-registry.js";
 import { codeWasUsed, endOfDay, normaliseAudience } from "./discounts.service.js";
+import { calendarDay } from "../../lib/schemas.js";
 
 const { discountCodes } = schema;
 
@@ -22,7 +23,7 @@ export const discountValue = z
   .object({
     kind: z.enum(["percentage", "fixed"]),
     value: z.string().regex(/^\d{1,6}(\.\d{1,2})?$/, "Expected a decimal amount."),
-    validUntil: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
+    validUntil: calendarDay.nullable(),
     isActive: z.boolean(),
     audience: z.array(z.string().trim().toLowerCase().email().max(254)).max(200),
   })

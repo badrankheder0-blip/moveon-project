@@ -1,11 +1,11 @@
-import { Router, type Response } from "express";
+import { Router, type Request, type Response } from "express";
 
 import { hashPassword } from "@mon/auth";
 
 import { AppError } from "../../lib/errors.js";
 import { logger } from "../../lib/logger.js";
 import { asyncHandler } from "../../middleware/error-handler.js";
-import { requireAuth } from "../../middleware/require-auth.js";
+import { optionalAuth, requireAuth } from "../../middleware/require-auth.js";
 import { validate } from "../../middleware/validate.js";
 import { authRateLimit } from "../../middleware/rate-limit.js";
 import * as authService from "./auth.service.js";
@@ -45,7 +45,7 @@ authRouter.post(
   asyncHandler(async (req, res) => {
     const result = await authService.register(req.body, sessionContext(req));
     await issueSessionCookies(res, result);
-    res.status(201).json(result);
+    res.status(201).json(sessionBody(req, result));
 
     // The confirmation link. Sent after answering: a slow mail server must not
     // hold up the sign-up, and a failure leaves the "send a new link" button.
@@ -63,7 +63,7 @@ authRouter.post(
     const { email, password } = req.body;
     const result = await authService.login(email, password, sessionContext(req));
     await issueSessionCookies(res, result);
-    res.json(result);
+    res.json(sessionBody(req, result));
   }),
 );
 
@@ -73,11 +73,14 @@ authRouter.post(
   asyncHandler(async (req, res) => {
     const token = readRefreshToken(req);
 
-    // Neither cookie nor body: there is no session to refresh. Answering 401
-    // rather than 422 keeps this indistinguishable from an expired session, so
-    // the client's single transparent retry ends here instead of looping.
+    // Neither cookie nor body: a visitor who never signed in. That is the
+    // normal case for every first page load, not an error, so it is answered
+    // 204 (no session) rather than 401 — a 401 here put a red error in the
+    // console of every guest. A token that is presented but no longer valid
+    // still gets 401 below.
     if (!token) {
-      throw AppError.unauthenticated("No refresh token was provided.");
+      res.status(204).send();
+      return;
     }
 
     const result = await authService.refresh(token, sessionContext(req));
@@ -86,19 +89,20 @@ authRouter.post(
     // replaced in the same response or the next refresh would present a dead
     // token and trip reuse detection.
     await issueSessionCookies(res, result);
-    res.json(result);
+    res.json(sessionBody(req, result));
   }),
 );
 
 authRouter.post(
   "/logout",
+  optionalAuth,
   validate({ body: refreshSchema }),
   asyncHandler(async (req, res) => {
     const token = readRefreshToken(req);
 
-    if (token) {
-      await authService.logout(token);
-    }
+    // Both handles end the session: the refresh token (cookie or body) and the
+    // access token in the Authorization header, whichever the client still has.
+    await authService.logout(token, req.user?.sessionId);
 
     // Cleared even when no token matched. The caller asked to be signed out,
     // and only the server can remove an httpOnly cookie — leaving one behind
@@ -152,7 +156,7 @@ authRouter.post(
   validate({ body: changePasswordSchema }),
   asyncHandler(async (req, res) => {
     const { currentPassword, newPassword } = req.body;
-    await authService.changePassword(req.user!.id, currentPassword, newPassword);
+    await authService.changePassword(req.user!.id, currentPassword, newPassword, req.user!.sessionId);
     res.status(204).send();
   }),
 );
@@ -255,7 +259,7 @@ authRouter.post(
     const result = await authService.issueSessionForVerifiedUser(userId, sessionContext(req));
 
     await issueSessionCookies(res, result);
-    res.json(result);
+    res.json(sessionBody(req, result));
   }),
 );
 
@@ -271,6 +275,21 @@ authRouter.post(
  * access token was never the part worth hiding — it is short-lived and the web
  * client holds it in memory only.
  */
+/**
+ * The response body of a sign-in, sign-up or refresh.
+ *
+ * A browser keeps its refresh token in the httpOnly cookie set alongside, so
+ * a copy in the body would only put it where a script can read it. Browsers
+ * send an Origin header on every POST; native clients, which have no cookie
+ * jar and do need the body copy, do not. So the copy is left out exactly
+ * when the cookie is the one that will be used.
+ */
+function sessionBody(req: Request, result: authService.AuthResult) {
+  if (!req.headers.origin) return result;
+  const { refreshToken: _inCookie, ...rest } = result;
+  return rest;
+}
+
 async function issueSessionCookies(res: Response, result: authService.AuthResult): Promise<void> {
   setRefreshCookie(res, result.refreshToken);
   setSessionHintCookie(

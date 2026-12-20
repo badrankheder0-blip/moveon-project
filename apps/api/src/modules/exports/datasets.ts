@@ -1,5 +1,19 @@
-import { APPLICATION_STATUSES, applicationStatusLabel, AUDIT_KINDS, type Permission } from "@mon/core";
+import {
+  APPLICATION_STATUSES,
+  applicationStatusLabel,
+  AUDIT_KINDS,
+  CLAIM_STATUS_LABELS,
+  INVOICE_STATUS_LABELS,
+  LEAD_STATUS_LABELS,
+  ORDER_STATUS_LABELS,
+  PAYMENT_STAGE_LABELS,
+  paymentStageOf,
+  QUOTE_STATUS_LABELS,
+  SERVICE_LABELS,
+  type Permission,
+} from "@mon/core";
 import { db, schema } from "@mon/db";
+import { orderCompany } from "../orders/company.js";
 import { and, asc, desc, eq, gte, ilike, isNotNull, isNull, lt, ne, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 
@@ -7,6 +21,7 @@ import { BY_STAFF, kindCondition } from "../audit/audit.routes.js";
 import { listCustomers } from "../customers/customers.routes.js";
 import { stateOf } from "../invoices/invoices.service.js";
 import { exportOrders } from "../orders/orders.service.js";
+import { calendarDay } from "../../lib/schemas.js";
 
 /**
  * Every table the dashboard can export, in one place.
@@ -50,7 +65,7 @@ export const EXPORT_MAX_ROWS = 10_000;
 
 const w = (de: string, en: string, ar: string, tr: string): Words => ({ de, en, ar, tr });
 
-const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const day = calendarDay;
 const search = z.string().trim().max(120).optional();
 
 /** A LIKE pattern with the wildcards in the term escaped. */
@@ -61,35 +76,12 @@ const num = (value: string | number | null | undefined) => (value === null || va
 
 // ── Words for codes ───────────────────────────────────────────────────────
 
-const ORDER_STATUS: Record<string, Words> = {
-  quoted: w("Neu", "New", "جديد", "Yeni"),
-  confirmed: w("Bestätigt", "Confirmed", "مؤكد", "Onaylandı"),
-  completed: w("Erledigt", "Completed", "منفّذ", "Tamamlandı"),
-  cancelled: w("Storniert", "Cancelled", "ملغى", "İptal edildi"),
-};
+// Statuses and services use the shared words (@mon/core labels): the same
+// the dashboard pages, the customer's account and the emails use.
 
-const SERVICE: Record<string, Words> = {
-  moving: w("Umzug", "Moving", "نقل الأثاث", "Taşınma"),
-  cleaning: w("Reinigung", "Cleaning", "التنظيف", "Temizlik"),
-  renovation: w("Renovierung", "Renovation", "الترميم", "Tadilat"),
-  disposal: w("Entrümpelung", "Junk removal", "إزالة الأغراض القديمة", "Eşya tasfiyesi"),
-};
 
-const INVOICE_STATUS: Record<string, Words> = {
-  draft: w("Entwurf", "Draft", "مسودة", "Taslak"),
-  sent: w("Versendet", "Sent", "مُرسلة", "Gönderildi"),
-  overdue: w("Überfällig", "Overdue", "متأخرة", "Gecikmiş"),
-  paid: w("Bezahlt", "Paid", "مدفوعة", "Ödendi"),
-  cancelled: w("Storniert", "Cancelled", "ملغاة", "İptal edildi"),
-};
 
-const QUOTE_STATUS: Record<string, Words> = {
-  request: w("Anfrage", "Request", "طلب", "Talep"),
-  visit: w("Besichtigung", "Site visit", "معاينة", "Keşif"),
-  sent: w("Versendet", "Sent", "مُرسل", "Gönderildi"),
-  accepted: w("Angenommen", "Accepted", "مقبول", "Kabul edildi"),
-  declined: w("Abgelehnt", "Declined", "مرفوض", "Reddedildi"),
-};
+
 
 const LEAD_KIND: Record<string, Words> = {
   contact: w("Kontakt", "Contact", "تواصل", "İletişim"),
@@ -98,20 +90,7 @@ const LEAD_KIND: Record<string, Words> = {
   job: w("Bewerbung", "Job application", "طلب توظيف", "İş başvurusu"),
 };
 
-const LEAD_STATUS: Record<string, Words> = {
-  new: w("Neu", "New", "جديد", "Yeni"),
-  read: w("Gelesen", "Read", "مقروء", "Okundu"),
-  replied: w("Beantwortet", "Replied", "تم الرد", "Yanıtlandı"),
-  closed: w("Erledigt", "Closed", "مغلق", "Kapatıldı"),
-};
 
-const CLAIM_STATUS: Record<string, Words> = {
-  reported: w("Gemeldet", "Reported", "مُبلّغ عنه", "Bildirildi"),
-  checking: w("In Prüfung", "Checking", "قيد التحقق", "İnceleniyor"),
-  insurer: w("Bei der Versicherung", "With the insurer", "لدى شركة التأمين", "Sigortada"),
-  resolved: w("Gelöst", "Resolved", "تم الحل", "Çözüldü"),
-  rejected: w("Abgelehnt", "Rejected", "مرفوض", "Reddedildi"),
-};
 
 const EMPLOYEE_ROLE: Record<string, Words> = {
   team_lead: w("Teamleiter", "Team lead", "قائد الفريق", "Ekip lideri"),
@@ -141,7 +120,29 @@ const CUSTOMER_TYPE: Record<string, Words> = {
 
 const YES_NO = { yes: w("Ja", "Yes", "نعم", "Evet"), no: w("Nein", "No", "لا", "Hayır") };
 
+/**
+ * Every service's name as the office keeps it (services table, renames and
+ * services of its own included), over the built-in names.
+ */
+async function serviceWords(): Promise<Record<string, Words>> {
+  const rows = await db.select({ key: schema.services.key, name: schema.services.name }).from(schema.services);
+  const named = rows.map(({ key, name }) => {
+    const own = (name ?? {}) as Partial<Words>;
+    const base: Words = (SERVICE_LABELS as Record<string, Words>)[key] ?? { de: key, en: key, ar: key, tr: key };
+    return [key, { de: own.de || base.de, en: own.en || own.de || base.en, ar: own.ar || own.de || base.ar, tr: own.tr || own.de || base.tr }] as const;
+  });
+  return { ...SERVICE_LABELS, ...Object.fromEntries(named) };
+}
+
 const word = (map: Record<string, Words>, code: string | null | undefined, lang: Lang) => (code ? (map[code]?.[lang] ?? code) : null);
+/** What an order bills, as the invoices do: its price, or once cancelled only its fee. */
+const billed = (order: { status: string; totalGross: string | null; cancellationFee?: string | null }) =>
+  num(order.status === "cancelled" ? (order.cancellationFee ?? "0") : order.totalGross);
+/** An order's status as its dashboard pill reads: for a confirmed one, how far its payment has come. */
+const orderStatusWord = (order: Parameters<typeof paymentStageOf>[0], lang: Lang) => {
+  const stage = paymentStageOf(order);
+  return stage ? PAYMENT_STAGE_LABELS[stage][lang] : word(ORDER_STATUS_LABELS, order.status, lang);
+};
 const yesNo = (value: boolean, lang: Lang) => YES_NO[value ? "yes" : "no"][lang];
 
 // ── Common columns ────────────────────────────────────────────────────────
@@ -186,27 +187,29 @@ const orders: Dataset = {
     { key: "team", label: w("Team", "Team", "الفريق", "Ekip") },
     { key: "vehicle", label: w("Fahrzeug", "Vehicle", "السيارة", "Araç") },
     { key: "discount", label: w("Rabatt", "Discount", "الخصم", "İndirim"), type: "money" },
+    // What the order bills: its price, or once cancelled only the fee (0 when free), so the column adds up.
     { key: "total", label: w("Summe", "Total", "المجموع", "Toplam"), type: "money" },
     { key: "paid", label: w("Bezahlt", "Paid", "المدفوع", "Ödenen"), type: "money" },
   ],
   async rows(filters, lang) {
-    const { items } = await exportOrders(orderFilters.parse(filters));
+    const [{ items }, services] = await Promise.all([exportOrders(orderFilters.parse(filters)), serviceWords()]);
     return items.map((o) => {
       const extra = o as typeof o & Partial<Record<"contactPhone" | "company" | "teamName" | "teamArea" | "vehicleName" | "discountGross" | "scheduledSecondDate", string | null>>;
       return {
         reference: o.reference,
         createdAt: iso(o.createdAt),
-        status: word(ORDER_STATUS, o.status, lang),
+        // The pill the dashboard shows: a confirmed order says how far its payment has come.
+        status: orderStatusWord(o, lang),
         customer: o.contactName,
         company: extra.company ?? null,
         email: o.contactEmail,
         phone: extra.contactPhone ?? null,
-        service: word(SERVICE, o.serviceType, lang),
+        service: word(services, o.serviceType, lang),
         jobDate: [o.scheduledDate, extra.scheduledSecondDate].filter((d): d is string => Boolean(d)).sort()[0] ?? null,
         team: [extra.teamName, extra.teamArea].filter(Boolean).join(" · ") || null,
         vehicle: extra.vehicleName ?? null,
         discount: num(extra.discountGross) || null,
-        total: num(o.totalGross),
+        total: billed(o),
         paid: num(o.paidAmount),
       };
     });
@@ -215,8 +218,8 @@ const orders: Dataset = {
 
 const reportFilters = z.object({
   days: z.coerce.number().int().min(7).max(400).optional(),
-  from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-  to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  from: calendarDay.optional(),
+  to: calendarDay.optional(),
 });
 
 const reports: Dataset = {
@@ -241,23 +244,25 @@ const reports: Dataset = {
         reference: schema.orders.reference,
         createdAt: schema.orders.createdAt,
         contactName: schema.orders.contactName,
-        company: sql<string | null>`${schema.orders.answers}->'company'->>'value'`,
+        company: orderCompany,
         serviceType: schema.orders.serviceType,
         status: schema.orders.status,
         totalGross: schema.orders.totalGross,
+        cancellationFee: schema.orders.cancellationFee,
       })
       .from(schema.orders)
       .where(until ? and(gte(schema.orders.createdAt, since), lt(schema.orders.createdAt, until)) : gte(schema.orders.createdAt, since))
       .orderBy(desc(schema.orders.createdAt))
       .limit(EXPORT_MAX_ROWS + 1);
+    const services = await serviceWords();
     return rows.map((o) => ({
       reference: o.reference,
       createdAt: iso(o.createdAt),
       customer: o.contactName,
       company: o.company?.trim() || null,
-      service: word(SERVICE, o.serviceType, lang),
-      status: word(ORDER_STATUS, o.status, lang),
-      total: num(o.totalGross),
+      service: word(services, o.serviceType, lang),
+      status: word(ORDER_STATUS_LABELS, o.status, lang),
+      total: billed(o),
     }));
   },
 };
@@ -336,19 +341,20 @@ const quotes: Dataset = {
       .where(conditions.length ? and(...conditions) : undefined)
       .orderBy(desc(q.createdAt))
       .limit(EXPORT_MAX_ROWS + 1);
+    const services = await serviceWords();
     return rows.map((r) => {
       const net = r.lines.reduce((sum, line) => sum + line.qty * line.unitNet, 0);
       const gross = net * (1 + (Number(r.vatRate) || 0) / 100);
       return {
         number: r.number,
         createdAt: iso(r.createdAt),
-        status: word(QUOTE_STATUS, r.status, lang),
+        status: word(QUOTE_STATUS_LABELS, r.status, lang),
         customer: r.customerName,
         company: r.company,
         email: r.customerEmail,
         phone: r.customerPhone,
         address: r.address,
-        service: word(SERVICE, r.service, lang),
+        service: word(services, r.service, lang),
         visitDate: r.visitDate,
         net: Math.round(net * 100) / 100,
         gross: Math.round(gross * 100) / 100,
@@ -396,7 +402,7 @@ const inbox: Dataset = {
     return rows.map((r) => ({
       createdAt: iso(r.createdAt),
       kind: word(LEAD_KIND, r.kind, lang),
-      status: word(LEAD_STATUS, r.status, lang),
+      status: word(LEAD_STATUS_LABELS, r.status, lang),
       name: r.name,
       company: r.company,
       email: r.email,
@@ -448,7 +454,7 @@ const invoices: Dataset = {
       .map(({ invoice, reference }) => ({
         number: invoice.number,
         order: reference,
-        status: word(INVOICE_STATUS, stateOf(invoice), lang),
+        status: word(INVOICE_STATUS_LABELS, stateOf(invoice), lang),
         issueDate: invoice.issueDate,
         dueDate: invoice.dueDate,
         customer: invoice.customer.name,
@@ -490,7 +496,7 @@ const claims: Dataset = {
     return rows.map(({ claim, reference }) => ({
       createdAt: iso(claim.createdAt),
       order: reference,
-      status: word(CLAIM_STATUS, claim.status, lang),
+      status: word(CLAIM_STATUS_LABELS, claim.status, lang),
       item: claim.item,
       description: claim.description,
       claimed: num(claim.claimedAmount),

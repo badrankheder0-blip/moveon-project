@@ -66,7 +66,7 @@ const FOOTER = {
   de: "Sie erhalten diese E-Mail von m.on. Fragen? Antworten Sie einfach auf diese E-Mail.",
   en: "You are receiving this email from m.on. Questions? Just reply to this email.",
   tr: "Bu e-postayı m.on'dan alıyorsunuz. Sorunuz mu var? Bu e-postayı yanıtlamanız yeterli.",
-  ar: "وصلتك هذه الرسالة من m.on. عندك سؤال؟ رد على هذه الرسالة مباشرة.",
+  ar: "وصلتك هذه الرسالة من m.on. لديك سؤال؟ ردّ على هذه الرسالة مباشرة.",
 } as const;
 
 function renderHtml(mail: FreeformMail): string {
@@ -77,7 +77,8 @@ function renderHtml(mail: FreeformMail): string {
     .split(/\n{2,}/)
     .map((p) => p.trim())
     .filter(Boolean)
-    .map((p) => `<p style="margin:0 0 14px;font-size:15px;line-height:1.6;color:#252b28">${escapeHtml(p).replace(/\n/g, "<br>")}</p>`)
+    // A link in the office's text ({link}) is clickable, not just printed.
+    .map((p) => `<p style="margin:0 0 14px;font-size:15px;line-height:1.6;color:#252b28;overflow-wrap:anywhere;word-break:break-word">${escapeHtml(p).replace(/\n/g, "<br>").replace(/https?:\/\/[^\s<]*[^\s<.,;:!?)]/g, (url) => `<a href="${url}" style="color:#d71635;text-decoration:underline">${url}</a>`)}</p>`)
     .join("");
   const button =
     mail.button && sanitizeUrl(mail.button.url) !== "#"
@@ -87,14 +88,15 @@ function renderHtml(mail: FreeformMail): string {
   return `<!DOCTYPE html><html lang="${locale}" dir="${dir}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(mail.subject)}</title></head>
 <body style="margin:0;padding:0;background:#f6f7f3">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f6f7f3"><tr><td align="center" style="padding:28px 12px">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border:1px solid #e3e5de;border-radius:12px;overflow:hidden">
+<!--[if mso]><table role="presentation" width="560" cellpadding="0" cellspacing="0" align="center"><tr><td><![endif]-->
+<table role="presentation" width="560" cellpadding="0" cellspacing="0" style="width:100%;max-width:560px;background:#ffffff;border:1px solid #e3e5de;border-radius:12px;overflow:hidden">
 <tr><td style="height:5px;background:#d71635;font-size:0;line-height:0">&nbsp;</td></tr>
 <tr><td dir="${dir}" style="padding:26px 28px 8px;text-align:${align};font-family:Helvetica,Arial,sans-serif">
 <div style="font-size:20px;font-weight:700;color:#d71635;margin-bottom:18px">m.on</div>
 ${paragraphs}${button}
 </td></tr>
 <tr><td dir="${dir}" style="padding:14px 28px 24px;text-align:${align};font-family:Helvetica,Arial,sans-serif;font-size:12px;color:#737870;border-top:1px solid #eef0ea">${escapeHtml(FOOTER[locale])}</td></tr>
-</table></td></tr></table></body></html>`;
+</table><!--[if mso]></td></tr></table><![endif]--></td></tr></table></body></html>`;
 }
 
 function renderText(mail: FreeformMail): string {

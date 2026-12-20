@@ -109,7 +109,7 @@ const exportBody = z.discriminatedUnion("kind", [
     params: z.object({
       dataset: z.enum(DATASET_KEYS as [DatasetKey, ...DatasetKey[]]),
       format: z.enum(["excel", "pdf"]),
-      filters: z.record(z.unknown()).default({}),
+      filters: z.record(z.string(), z.unknown()).default({}),
     }),
   }),
 ]);

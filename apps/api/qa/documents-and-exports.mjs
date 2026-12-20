@@ -9,7 +9,7 @@
  */
 import ExcelJS from "exceljs";
 
-import { API, book, call, check, login, register, results } from "./lib.mjs";
+import { API, book, call, check, login, register, results, complete, invoiceFor } from "./lib.mjs";
 
 console.log("Excel and PDF files share one template");
 
@@ -94,9 +94,9 @@ if (invoice) {
 
 // ── The customer downloads their own invoice ─────────────────────────────────
 {
-  await call("PATCH", `/api/orders/${order.json.id}/status`, { token: owner, body: { status: "completed" } });
+  await complete(order.json.id, owner);
   await call("PATCH", "/api/users/me", { token: customer, body: { profileAddress: { street: "Bebelstraße", houseNumber: "64", zip: "46049", city: "Oberhausen" } } });
-  const issued = (await call("POST", "/api/invoices", { token: owner, body: { orderId: order.json.id } })).json?.invoice;
+  const issued = (await invoiceFor(order.json.id, owner));
   const asCustomer = async (token, id) => {
     const res = await fetch(`${API}/api/invoices/mine/${id}/pdf`, { headers: { Authorization: `Bearer ${token}`, Origin: "http://localhost:3200" } });
     return { status: res.status, bytes: Buffer.from(await res.arrayBuffer()) };

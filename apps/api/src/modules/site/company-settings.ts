@@ -42,6 +42,15 @@ export const DASHBOARD_SETTINGS: SettingDefinition[] = [
   { key: "company.legalForm", group: "company", kind: "text", label: "Legal form", sortOrder: 2, initial: () => "GmbH" },
   { key: "company.register", group: "company", kind: "text", label: "Commercial register (court & number)", sortOrder: 3, initial: blank },
   { key: "company.vatId", group: "company", kind: "text", label: "VAT ID (USt-IdNr.)", sortOrder: 4, initial: blank },
+  {
+    key: "company.managingDirector",
+    group: "company",
+    kind: "text",
+    label: "Managing director (Geschäftsführung)",
+    description: "Shown in the imprint and in the footer of every PDF.",
+    sortOrder: 4,
+    initial: blank,
+  },
   { key: "company.taxNumber", group: "company", kind: "text", label: "Tax number (Steuernummer)", sortOrder: 5, initial: blank },
   { key: "company.address", group: "company", kind: "text", label: "Address", sortOrder: 6, initial: (s) => s.get("contact.address") ?? "" },
   { key: "company.email", group: "company", kind: "email", label: "Email", sortOrder: 7, initial: (s) => s.get("contact.email") ?? "" },
@@ -73,6 +82,15 @@ export const DASHBOARD_SETTINGS: SettingDefinition[] = [
     kind: "number",
     label: "Free cancellation up to (hours before)",
     description: "A customer cancelling earlier pays nothing; later, the cancellation fee.",
+    sortOrder: 13,
+    initial: () => "48",
+  },
+  {
+    key: "company.confirmWithinHours",
+    group: "company",
+    kind: "number",
+    label: "Confirm bookings within (hours)",
+    description: "Promised to the customer after a booking or request as a deadline (Sundays and public holidays are skipped). Bookings still waiting after it are marked in the orders list.",
     sortOrder: 13,
     initial: () => "48",
   },
@@ -197,6 +215,7 @@ export function settingProblem(key: string, kind: string, value: string): string
       if (Number.isNaN(Number(value))) return "Expected a number.";
       if (key === "company.paymentTermDays" && !/^\d{1,3}$/.test(value)) return "Expected a whole number of days.";
       if (key === "company.cancellationFreeHours" && !/^\d{1,4}$/.test(value)) return "Expected a whole number of hours.";
+      if (key === "company.confirmWithinHours" && (!/^\d{1,3}$/.test(value) || Number(value) < 1 || Number(value) > 720)) return "Expected a whole number of hours between 1 and 720.";
       if (key === "company.cancellationFee" && !/^\d{1,6}(\.\d{1,2})?$/.test(value)) return "Expected an amount such as 50.00.";
       return null;
     case "boolean":

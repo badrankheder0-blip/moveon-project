@@ -1,3 +1,4 @@
+import { verifyAccessToken } from "@mon/auth";
 import { isTest } from "@mon/config";
 import type { Request } from "express";
 import rateLimit, { type RateLimitRequestHandler } from "express-rate-limit";
@@ -15,6 +16,8 @@ function createLimiter(options: {
   max: number;
   prefix: string;
   byUserOrIp?: boolean;
+  /** Count a signed-in caller by the account in a verified bearer token even before requireAuth ran. */
+  byTokenOrIp?: boolean;
 }): RateLimitRequestHandler {
   return rateLimit({
     windowMs: options.windowMs,
@@ -32,8 +35,16 @@ function createLimiter(options: {
         return redis.call(command, ...rest) as Promise<never>;
       },
     }),
-    keyGenerator: (req: Request) =>
-      options.byUserOrIp && req.user ? `user:${req.user.id}` : `ip:${req.ip ?? "unknown"}`,
+    keyGenerator: async (req: Request) => {
+      if (options.byUserOrIp && req.user) return `user:${req.user.id}`;
+      const bearer = options.byTokenOrIp ? /^Bearer (.+)$/.exec(req.headers.authorization ?? "")?.[1] : undefined;
+      if (bearer) {
+        // Verified, never just decoded: an invented subject must not buy a fresh allowance.
+        const claims = await verifyAccessToken(bearer).catch(() => null);
+        if (claims) return `user:${claims.sub}`;
+      }
+      return `ip:${req.ip ?? "unknown"}`;
+    },
     message: {
       error: {
         code: "RATE_LIMITED",
@@ -114,10 +125,16 @@ export const jobApplicationRateLimit = createLimiter({
   prefix: "job-application",
 });
 
-/** Broad backstop for everything else. */
+/**
+ * Broad backstop for everything else. It runs before requireAuth, so a
+ * signed-in caller is counted by the account in their verified token: by IP,
+ * everyone in one office (one internet connection) shared 300 a minute, and a
+ * busy dashboard runs out of that.
+ */
 export const globalRateLimit = createLimiter({
   windowMs: 60_000,
   max: 300,
   prefix: "global",
   byUserOrIp: true,
+  byTokenOrIp: true,
 });

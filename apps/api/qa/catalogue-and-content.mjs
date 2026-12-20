@@ -1,4 +1,4 @@
-import { call, login, register, book, check, workingDay, results } from "./lib.mjs";
+import { call, login, register, book, check, workingDay, results, complete } from "./lib.mjs";
 const stamp = Date.now();
 const owner = await login(process.env.OWNER_EMAIL ?? "owner@moveongo.test", process.env.OWNER_PASSWORD ?? "OwnerPass123!");
 const cust = `qa2-${stamp}@test.de`; const customer = await register(cust);
@@ -37,7 +37,7 @@ console.log("\n── Reviews");
 const { order: o } = await book(customer, cust, { ahead: 57 });
 const early = await call("POST", "/api/reviews", { token: customer, body: { orderId: o?.json?.id, rating: 5, comment: "Super!" } });
 check("A review before the job is done is refused", early.status >= 400, `HTTP ${early.status}`);
-await call("PATCH", `/api/orders/${o?.json?.id}/status`, { token: owner, body: { status: "completed" } });
+await complete(o?.json?.id, owner);
 const rev = await call("POST", "/api/reviews", { token: customer, body: { orderId: o?.json?.id, rating: 4, comment: `QA review ${stamp}` } });
 check("After completion the customer can review", rev.status === 201, `HTTP ${rev.status} ${rev.json?.error?.message ?? ""}`);
 const twice = await call("POST", "/api/reviews", { token: customer, body: { orderId: o?.json?.id, rating: 1 } });

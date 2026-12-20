@@ -1,6 +1,6 @@
 import { isStaffRole } from "@mon/core";
 import { db, schema } from "@mon/db";
-import { and, asc, count, desc, eq, gte, isNull, lte, or } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, isNull, lte, or, sql } from "drizzle-orm";
 import { Router } from "express";
 import { z } from "zod";
 
@@ -9,7 +9,10 @@ import { asyncHandler } from "../../middleware/error-handler.js";
 import { requireAuth } from "../../middleware/require-auth.js";
 import { requireAnyPermission } from "../../middleware/require-permission.js";
 import { validate, validatedQuery } from "../../middleware/validate.js";
+import { billedAmount } from "../invoices/invoices.service.js";
+import { companySampleKeys } from "../site/company-samples.js";
 import { STATS_ORDER_LIMIT } from "./stats-limit.js";
+import { calendarDay } from "../../lib/schemas.js";
 
 const { orders, teams, leads, dateChangeRequests, approvalRequests } = schema;
 
@@ -37,7 +40,8 @@ adminRouter.get(
     // The capabilities resolved for this request: a member counts only what their pages open.
     const perms = req.verifiedPermissions ?? [];
 
-    const [newOrders, unreadInbox, pendingApprovals, undatedOrders] = await Promise.all([
+    const money = perms.includes("payments.read");
+    const [newOrders, unreadInbox, pendingApprovals, undatedOrders, invoiceDrafts, refundsDue, companySamples] = await Promise.all([
       perms.includes("orders.read")
         ? db.select({ n: count() }).from(orders).where(eq(orders.status, "quoted")).then((rows) => rows[0]?.n ?? 0)
         : Promise.resolve(0),
@@ -52,16 +56,22 @@ adminRouter.get(
       perms.includes("orders.read")
         ? db.select({ n: count() }).from(orders).where(and(eq(orders.status, "confirmed"), isNull(orders.scheduledDate))).then((rows) => rows[0]?.n ?? 0)
         : Promise.resolve(0),
+      // Invoices drafted (by hand or after an order was completed) and not sent yet.
+      money ? db.select({ n: count() }).from(schema.invoices).where(eq(schema.invoices.status, "draft")).then((rows) => rows[0]?.n ?? 0) : Promise.resolve(0),
+      // Orders that hold more money than they bill: a refund is owed.
+      money ? db.select({ n: count() }).from(orders).where(sql`coalesce(${orders.paidAmount}, 0) > ${billedAmount}`).then((rows) => rows[0]?.n ?? 0) : Promise.resolve(0),
+      // Example company data still in place: the owner's to replace before customers see it.
+      role === "super_admin" ? companySampleKeys() : Promise.resolve([] as string[]),
     ]);
 
-    res.json({ newOrders, unreadInbox, pendingApprovals, undatedOrders });
+    res.json({ newOrders, unreadInbox, pendingApprovals, undatedOrders, invoiceDrafts, refundsDue, companySamples });
   }),
 );
 
 const overviewQuery = z.object({
   /** How far back the period starts, in days; the previous period doubles it. */
   days: z.coerce.number().int().min(7).max(400).default(30),
-  from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  from: calendarDay.optional(),
 });
 
 /** "2026-10-25" for a Date, in UTC, the way `date` columns compare. */

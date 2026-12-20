@@ -55,17 +55,22 @@ await call("PATCH", `/api/sales-quotes/${disposal?.id}`, { token: owner, body: {
 const sent = await call("POST", `/api/sales-quotes/${disposal?.id}/send`, { token: owner, body: {} });
 check("The office sends the disposal quote", sent.status === 200 && sent.json?.quote?.status === "sent", `HTTP ${sent.status} ${sent.json?.error?.message ?? ""}`);
 
-const stranger = await call("POST", `/api/requests/mine/${disposal?.id}/accept`, { token: other, body: {} });
+// Accepting names the day of the work: the one the customer asked for.
+const when = { date: disposal?.visitDate, time: "10:00" };
+const stranger = await call("POST", `/api/requests/mine/${disposal?.id}/accept`, { token: other, body: when });
 check("Another customer cannot accept it", stranger.status === 404, `HTTP ${stranger.status}`);
-const anonymous = await call("POST", `/api/requests/mine/${disposal?.id}/accept`, { body: {} });
+const anonymous = await call("POST", `/api/requests/mine/${disposal?.id}/accept`, { body: when });
 check("Nobody signed out can accept it", anonymous.status === 401, `HTTP ${anonymous.status}`);
 
-const accepted = await call("POST", `/api/requests/mine/${disposal?.id}/accept`, { token, body: {} });
+const undated = await call("POST", `/api/requests/mine/${disposal?.id}/accept`, { token, body: {} });
+check("Accepting without a day is refused", undated.status === 422, `HTTP ${undated.status}`);
+const accepted = await call("POST", `/api/requests/mine/${disposal?.id}/accept`, { token, body: when });
 const orderId = accepted.json?.order?.id;
 const order = orderId ? (await call("GET", `/api/orders/${orderId}`, { token: owner })).json : null;
 check("The customer accepts: a confirmed order", accepted.status === 200 && order?.status === "confirmed", `HTTP ${accepted.status} ${accepted.json?.error?.message ?? order?.reference}`);
 check("…on the day the customer asked for, at the Hagen address", order?.scheduledDate === disposal?.visitDate && order?.originAddress?.includes("Hagen") && order?.serviceType === "disposal", `${order?.scheduledDate} ${order?.originAddress}`);
-const again = await call("POST", `/api/requests/mine/${disposal?.id}/accept`, { token, body: {} });
+check("…with a deposit like a booking from the planner", Number(order?.depositAmount) > 0, `deposit ${order?.depositAmount}`);
+const again = await call("POST", `/api/requests/mine/${disposal?.id}/accept`, { token, body: when });
 check("Accepting twice is refused", again.status === 409, `HTTP ${again.status}`);
 
 const mine = (await call("GET", "/api/requests/mine", { token })).json?.items ?? [];

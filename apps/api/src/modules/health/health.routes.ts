@@ -3,6 +3,7 @@ import { pingDatabase } from "@mon/db";
 import { Router } from "express";
 
 import { pingRedis } from "../../lib/redis.js";
+import { uploadsEnabled } from "../../lib/upload-storage.js";
 import { asyncHandler } from "../../middleware/error-handler.js";
 
 export const healthRouter: Router = Router();
@@ -26,7 +27,9 @@ healthRouter.get(
 
     res.status(ready ? 200 : 503).json({
       status: ready ? "ready" : "degraded",
-      checks: { database, cache },
+      // `uploads` is reported, not required: the site serves without photo
+      // uploads, but a deploy check can see at once that S3 is not set up.
+      checks: { database, cache, uploads: uploadsEnabled },
     });
   }),
 );

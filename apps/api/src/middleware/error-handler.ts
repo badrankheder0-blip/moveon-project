@@ -3,8 +3,10 @@ import { PricingError } from "@mon/core";
 import type { NextFunction, Request, Response } from "express";
 import { ZodError } from "zod";
 
+import { errorLocale, translateError } from "../lib/error-i18n.js";
 import { AppError, type ErrorResponseBody } from "../lib/errors.js";
 import { logger } from "../lib/logger.js";
+import { postgresError, sqlState, type PostgresError } from "../lib/postgres-error.js";
 
 /**
  * The single place an error becomes an HTTP response.
@@ -48,15 +50,15 @@ export function errorHandler(
     logger.warn(logPayload, appError.message);
   }
 
+  // In the language the caller asked for (the site sends the page's); English otherwise.
+  const locale = errorLocale(req.headers["accept-language"]);
+  const message = appError.statusCode >= 500 && isProduction ? "An unexpected error occurred." : appError.message;
   const body: ErrorResponseBody = {
     error: {
       code: appError.code,
       // A 500's real message may describe internals, so replace it outright.
-      message:
-        appError.statusCode >= 500 && isProduction
-          ? "An unexpected error occurred."
-          : appError.message,
-      ...(appError.details !== undefined ? { details: appError.details } : {}),
+      message: translateError(message, locale),
+      ...(appError.details !== undefined ? { details: translateIssues(appError.details, locale) } : {}),
       requestId,
     },
   };
@@ -65,6 +67,15 @@ export function errorHandler(
 }
 
 /** Maps known error types onto the AppError vocabulary. */
+/** Validation issues carry their own messages ("The amount must be above 0."): those too. */
+function translateIssues(details: unknown, locale: ReturnType<typeof errorLocale>): unknown {
+  if (!locale || !details || typeof details !== "object" || !Array.isArray((details as { issues?: unknown }).issues)) return details;
+  const issues = (details as { issues: { message?: unknown }[] }).issues.map((issue) =>
+    typeof issue.message === "string" ? { ...issue, message: translateError(issue.message, locale) } : issue,
+  );
+  return { ...(details as object), issues };
+}
+
 function normalize(error: unknown): AppError {
   if (error instanceof AppError) {
     return error;
@@ -83,26 +94,40 @@ function normalize(error: unknown): AppError {
     return new AppError("PRICING_FAILED", 422, error.message, { reason: error.code });
   }
 
-  if (isPostgresError(error)) {
-    return mapPostgresError(error);
+  const bodyError = requestBodyError(error);
+  if (bodyError) {
+    return bodyError;
+  }
+
+  const database = postgresError(error);
+  if (database) {
+    return mapPostgresError(database);
   }
 
   return AppError.internal();
 }
 
-interface PostgresError {
-  code: string;
-  constraint_name?: string;
-  detail?: string;
-}
-
-function isPostgresError(error: unknown): error is PostgresError {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    "code" in error &&
-    typeof (error as { code: unknown }).code === "string"
-  );
+/**
+ * The body parser rejects a request before any route sees it: JSON that does
+ * not parse, a body over the size limit, a charset it cannot read. Those are
+ * the client's mistakes and get a 4xx, not a logged server error.
+ */
+function requestBodyError(error: unknown): AppError | null {
+  const { type, status } = (error ?? {}) as { type?: unknown; status?: unknown };
+  if (typeof type !== "string" || typeof status !== "number" || status < 400 || status >= 500) {
+    return null;
+  }
+  switch (type) {
+    case "entity.parse.failed":
+      return AppError.badRequest("The request body is not valid JSON.");
+    case "entity.too.large":
+      return new AppError("PAYLOAD_TOO_LARGE", 413, "The request body is too large.");
+    case "charset.unsupported":
+    case "encoding.unsupported":
+      return new AppError("UNSUPPORTED_MEDIA_TYPE", 415, "The request body's encoding is not supported.");
+    default:
+      return AppError.badRequest("The request body could not be read.");
+  }
 }
 
 /**
@@ -161,6 +186,6 @@ export function asyncHandler<T extends Request>(
 const SCHEMA_BEHIND = "Database schema is behind the code (missing table or column): run `pnpm db:migrate`";
 
 function schemaBehind(error: unknown): boolean {
-  const code = (error as { code?: unknown; cause?: { code?: unknown } } | null)?.code ?? (error as { cause?: { code?: unknown } } | null)?.cause?.code;
+  const code = sqlState(error);
   return code === "42703" || code === "42P01";
 }

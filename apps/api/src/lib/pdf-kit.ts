@@ -147,7 +147,10 @@ export async function createKitDocument(input: {
   issuedAt?: Date;
   /** Wide tables (list exports) print on landscape A4. */
   landscape?: boolean;
+  /** "Seite 2 von 5" in the document's language; customer documents are German. */
+  pageLabel?: (page: number, of: number) => string;
 }): Promise<KitDocument> {
+  const pageLabel = input.pageLabel ?? ((page: number, of: number) => `Seite ${page} von ${of}`);
   const logo = await loadPdfBrandLogo();
   const { doc, done } = startPdf({
     ...(input.landscape ? { layout: "landscape" as const } : {}),
@@ -608,7 +611,7 @@ export async function createKitDocument(input: {
           });
           x += colWidth + gutter;
         });
-        text(`Seite ${page - range.start + 1} von ${range.count}`, left, doc.page.height - 20, { width, align: "right", size: 6.8, color: faint, lineBreak: false });
+        text(pageLabel(page - range.start + 1, range.count), left, doc.page.height - 20, { width, align: "right", size: 6.8, color: faint, lineBreak: false });
       }
       doc.end();
       return done;

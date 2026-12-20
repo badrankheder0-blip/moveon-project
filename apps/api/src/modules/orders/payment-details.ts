@@ -55,39 +55,60 @@ export interface BankDetails {
   lines: string[];
 }
 
+/** The company's account to pay a booking into, as data: each screen labels it in its own language. */
+export interface BankAccount {
+  holder: string;
+  iban: string;
+  bic: string | null;
+  bank: string | null;
+  /** What to quote with the transfer: the booking number. */
+  reference: string;
+}
+
 /**
- * The company's account for a booking, in the customer's language, with the
- * booking reference to quote. The booking page promises the IBAN with the
- * confirmation; this is what keeps that promise.
- *
- * Null for a customer paying cash (or by a method this office settles
- * elsewhere), and when no IBAN is set under Settings → Invoices, which is
- * logged so the office notices.
+ * The account for a booking, or null for a customer paying cash (or by a
+ * method this office settles elsewhere), and when no IBAN is set under
+ * Settings → Invoices, which is logged so the office notices.
+ */
+export async function bankAccountFor(order: Pick<Order, "answers" | "notes" | "reference">, reader?: Reader): Promise<BankAccount | null> {
+  const preference = paymentPreference(order);
+  if (preference !== null && !PAYS_BY_TRANSFER.has(preference)) return null;
+
+  const company = await companyDetails(reader);
+  if (!company.iban) {
+    logger.warn({ reference: order.reference }, "No IBAN under Settings: bank details cannot be shown");
+    return null;
+  }
+  return {
+    holder: [company.name, company.legalForm].filter(Boolean).join(" "),
+    iban: company.iban,
+    bic: company.bic || null,
+    bank: company.bank || null,
+    reference: order.reference,
+  };
+}
+
+/**
+ * The same account in the customer's language, as lines for an email, with
+ * the booking reference to quote. The booking page promises the IBAN with
+ * the confirmation; this is what keeps that promise.
  */
 export async function bankDetailsFor(
   order: Pick<Order, "answers" | "notes" | "reference">,
   locale: Locale,
   reader?: Reader,
 ): Promise<BankDetails | null> {
-  const preference = paymentPreference(order);
-  if (preference !== null && !PAYS_BY_TRANSFER.has(preference)) return null;
-
-  const company = await companyDetails(reader);
-  if (!company.iban) {
-    logger.warn({ reference: order.reference }, "No IBAN under Settings: the confirmation goes out without bank details");
-    return null;
-  }
-
+  const account = await bankAccountFor(order, reader);
+  if (!account) return null;
   const copy = COPY[locale];
-  const holder = [company.name, company.legalForm].filter(Boolean).join(" ");
   return {
     intro: copy.intro,
     lines: [
-      `${copy.holder}: ${holder}`,
-      `IBAN: ${company.iban}`,
-      ...(company.bic ? [`BIC: ${company.bic}`] : []),
-      ...(company.bank ? [`${copy.bank}: ${company.bank}`] : []),
-      `${copy.reference}: ${order.reference}`,
+      `${copy.holder}: ${account.holder}`,
+      `IBAN: ${account.iban}`,
+      ...(account.bic ? [`BIC: ${account.bic}`] : []),
+      ...(account.bank ? [`${copy.bank}: ${account.bank}`] : []),
+      `${copy.reference}: ${account.reference}`,
     ],
   };
 }

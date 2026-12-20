@@ -1,4 +1,4 @@
-import { toLocale } from "@mon/core";
+import { confirmDeadline, toLocale } from "@mon/core";
 import { env } from "@mon/config";
 import type { MailAttachment, OrderStage } from "@mon/mailer";
 
@@ -8,6 +8,7 @@ import { sendForTrigger } from "../messages/messages.service.js";
 import { greetingName } from "../../lib/names.js";
 import { bankDetailsFor, paymentPreference } from "./payment-details.js";
 import { getBundle } from "./order-bundles.js";
+import { confirmWithinHours } from "./orders.service.js";
 
 /**
  * The customer-facing email for each point in an order's life.
@@ -43,6 +44,8 @@ export interface OrderMailSubject {
   depositAmount: string;
   paidAmount: string;
   cancellationFee: string | null;
+  /** The order's status; a cancelled order's payments are measured against its fee. */
+  status?: string;
 }
 
 /**
@@ -95,6 +98,8 @@ export async function sendOrderStageMail(
   }
 
   const locale = toLocale(order.locale);
+  // "Received": the customer is told by when the office will have confirmed.
+  const confirmBy = stage === "submitted" ? confirmDeadline(new Date(), await confirmWithinHours()).toISOString() : undefined;
 
   const sent = await mailer.trySend({
     template: "order-status",
@@ -102,6 +107,7 @@ export async function sendOrderStageMail(
     locale,
     payload: {
       stage,
+      ...(confirmBy ? { confirmBy } : {}),
       reference: order.reference,
       totalGross: order.totalGross,
       depositAmount: order.depositAmount,
@@ -113,6 +119,8 @@ export async function sendOrderStageMail(
       ...(stage === "cancelled" && order.cancellationFee
         ? { cancellationFee: order.cancellationFee }
         : {}),
+      // A cancellation after a payment: what was paid, so the email can say what comes back.
+      ...(stage === "cancelled" && Number(order.paidAmount) > 0 ? { paidAmount: order.paidAmount } : {}),
     },
   });
 
@@ -147,6 +155,7 @@ export async function sendQuoteMail(
   // A booking confirmed as it was made says so ("Buchung bestätigt"), not
   // "your offer is here"; an offer the customer still has to take stays one.
   const stage: OrderStage = order.status === "confirmed" ? (attachment ? "booked" : "confirmed") : attachment ? "offer" : "submitted";
+  const confirmBy = stage === "submitted" ? confirmDeadline(new Date(), await confirmWithinHours()).toISOString() : undefined;
 
   const sent = await mailer.trySend({
     template: "order-status",
@@ -155,6 +164,7 @@ export async function sendQuoteMail(
     ...(attachment ? { attachments: [attachment] } : {}),
     payload: {
       stage,
+      ...(confirmBy ? { confirmBy } : {}),
       reference: order.reference,
       totalGross: order.totalGross,
       depositAmount: order.depositAmount,
@@ -193,6 +203,7 @@ export async function sendPaymentReceiptMail(
       kind: payment.kind,
       paidAmount: order.paidAmount,
       totalGross: order.totalGross,
+      ...(order.status === "cancelled" ? { cancellationFee: order.cancellationFee ?? "0.00" } : {}),
       url: orderUrl(order, locale),
       ...(greetingName(order.contactFirstName, order.contactName) ? { name: greetingName(order.contactFirstName, order.contactName) } : {}),
       ...(payment.method ? { method: payment.method } : {}),
