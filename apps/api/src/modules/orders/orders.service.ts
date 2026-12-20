@@ -5,6 +5,7 @@ import {
   DEFAULT_CANCELLATION_POLICY,
   DEFAULT_CONFIRM_WITHIN_HOURS,
   type CancellationPolicy,
+  quotedCrewSize,
   requiresSecondDay,
   toCalendarDate,
   toInstant,
@@ -198,7 +199,7 @@ export async function createOrder(
         scheduledSecondDate: secondDate,
         // Kept at 1: there is no daily limit any more, so nothing counts it.
         capacityUnits: 1,
-        crewSize: quoteInput.crewSize,
+        crewSize: quotedCrewSize(quote.breakdown.lines) ?? quoteInput.crewSize,
         teamId: team?.id ?? null,
         estimatedHours: quote.estimatedHours,
 
@@ -485,6 +486,7 @@ export async function listOrders(options: ListOrdersOptions) {
       contactName: orders.contactName,
       contactEmail: orders.contactEmail,
       scheduledDate: orders.scheduledDate,
+      scheduledSecondDate: orders.scheduledSecondDate,
       totalGross: orders.totalGross,
       paidAmount: orders.paidAmount,
       depositAmount: orders.depositAmount,
@@ -573,7 +575,6 @@ async function staffColumns(ids: string[]) {
         customerType: orders.customerType,
         depositAmount: orders.depositAmount,
         scheduledTime: orders.scheduledTime,
-        scheduledSecondDate: orders.scheduledSecondDate,
         teamId: orders.teamId,
         vehicleId: orders.vehicleId,
         teamName: teams.name,
@@ -581,14 +582,18 @@ async function staffColumns(ids: string[]) {
         vehicleName: vehicles.name,
         company: orderCompany,
         discountCode: orders.discountCode,
-        vatRate: orders.vatRate,
-        // The discount line is stored net and negative; the table shows it
-        // gross, as the rest of the dashboard's money is.
-        discountNet: sql<string>`coalesce((
-          select -sum((line->>'amount')::numeric)
+        // As in priceView, compare the line sum with both totals. Current
+        // bookings and sales quotes store gross lines, older bookings can be net.
+        discountGross: sql<string>`coalesce((
+          select round(
+            -sum((line->>'amount')::numeric) filter (where line->>'key' = 'line.discount_code')
+            * case when abs(sum((line->>'amount')::numeric) - ${orders.totalGross})
+                     <= abs(sum((line->>'amount')::numeric) - ${orders.netAmount})
+                   then 1 else 1 + ${orders.vatRate} / 100 end,
+            2
+          )
           from jsonb_array_elements(${orders.priceBreakdown}->'lines') as line
-          where line->>'key' = 'line.discount_code'
-        ), 0)::text`,
+        ), 0.00)::text`,
       })
       .from(orders)
       .leftJoin(teams, eq(teams.id, orders.teamId))
@@ -603,11 +608,9 @@ async function staffColumns(ids: string[]) {
 
   const sentAt = new Map(sent.map((row) => [row.id, row.at]));
 
-  for (const { discountNet, vatRate, ...row } of rows) {
-    const factor = 1 + (Number.parseFloat(vatRate) || 0) / 100;
+  for (const row of rows) {
     out.set(row.id, {
       ...row,
-      discountGross: (Math.round(Number.parseFloat(discountNet) * 100 * factor) / 100).toFixed(2),
       quoteSentAt: sentAt.get(row.id) ? new Date(sentAt.get(row.id)!).toISOString() : null,
     });
   }
