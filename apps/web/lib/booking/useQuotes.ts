@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { quotedCrewSize } from "@mon/core";
 import { ApiError, useApi } from "@/lib/api";
 import type { PricedJob } from "./plan";
 
@@ -101,7 +102,9 @@ export function usePlanQuotes(jobs: PricedJob[], active: boolean) {
     return state?.status === "ready" ? sum + Number.parseFloat(state.quote.breakdown.totalGross) : sum;
   }, 0);
 
+  const moving = current("moving");
   return {
+    movingCrew: moving?.status === "ready" ? quotedCrewSize(moving.quote.breakdown.lines) : undefined,
     stateOf: current,
     ready,
     loading: signatures.some(({ job }) => current(job.id)?.status === "loading"),

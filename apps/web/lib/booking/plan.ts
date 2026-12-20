@@ -1,4 +1,4 @@
-import { PRICED_WINDOW_TYPES, QUOTED_WINDOW_TYPES, WINDOW_TYPES, publicHolidayOn, type QuoteInput } from "@mon/core";
+import { movingCrewSize, PRICED_WINDOW_TYPES, QUOTED_WINDOW_TYPES, WINDOW_TYPES, publicHolidayOn, type QuoteInput } from "@mon/core";
 
 import {
   answerProblem,
@@ -513,7 +513,7 @@ export const anyServiceSelected = (plan: Plan) => selectedServices(plan).length 
  */
 export function customLocationKeys(plan: Plan, key: string): string[] {
   const chosen = plan.customLocations[key] ?? [];
-  return chosen.length ? homesFirst([...new Set(chosen)]) : [movingSelected(plan) ? "from" : "service"];
+  return selectedPlaces(plan, chosen, movingSelected(plan) ? "from" : "service");
 }
 
 /** The first place of a custom service. */
@@ -523,7 +523,7 @@ export function customLocation(plan: Plan, key: string): string {
 
 /** Adds or removes one place of a custom service; the last one stays. */
 export function toggleCustomLocation(plan: Plan, key: string, place: string, on: boolean): Partial<Plan> {
-  const current = customLocationKeys(plan, key);
+  const current = customLocationKeys(plan, key).filter((entry) => validAddress(plan.addresses[entry]));
   const next = on ? [...new Set([...current, place])] : current.filter((entry) => entry !== place);
   if (next.length === 0) return {};
   const customSlots = { ...plan.customSlots };
@@ -605,9 +605,16 @@ export const multiLocation = (service: LocatedService) => MULTI_LOCATION.include
  * chosen (a service may be wanted at the old and the new home).
  */
 export function locationKeys(plan: Plan, service: LocatedService): string[] {
-  const chosen = plan.locations[service];
-  if (chosen.length === 0) return [defaultLocation(plan, service)];
-  return multiLocation(service) ? homesFirst([...new Set(chosen)]) : [chosen[0]!];
+  const keys = selectedPlaces(plan, plan.locations[service], defaultLocation(plan, service));
+  return multiLocation(service) ? keys : keys.slice(0, 1);
+}
+
+// A default is only a placeholder until it has an address. Older drafts
+// can contain that empty key alongside a real location. Keep a placeholder
+// only while nothing is selected so a missing address still blocks Continue.
+function selectedPlaces(plan: Plan, chosen: string[], fallback: string): string[] {
+  const valid = [...new Set(chosen)].filter((key) => validAddress(plan.addresses[key]));
+  return valid.length ? homesFirst(valid) : [chosen[0] ?? fallback];
 }
 
 /** The old home before the new one, then the other places as chosen — the order the work happens in. */
@@ -621,7 +628,7 @@ function homesFirst(keys: string[]): string[] {
  * one stays: a chosen service always has somewhere to happen.
  */
 export function toggleServiceLocation(plan: Plan, service: LocatedService, key: string, on: boolean): Partial<Plan> {
-  const current = locationKeys(plan, service);
+  const current = locationKeys(plan, service).filter((entry) => validAddress(plan.addresses[entry]));
   const next = on ? [...new Set([...current, key])] : current.filter((entry) => entry !== key);
   if (next.length === 0) return {};
   const jobs = { ...plan.jobs };
@@ -785,16 +792,19 @@ export function inventoryCount(plan: Plan): number {
 /** Cargo volume, for the crew and vehicle advice. Never a price input. */
 export function inventoryVolume(plan: Plan): number {
   if (plan.moving.method === "area") {
-    const area = Number.parseFloat(plan.moving.areaSqm);
+    // Match the whole-square-metre quantity sent by pricedJobs().
+    const area = Math.round(decimal(plan.moving.areaSqm));
     // The prototype's middle density: 0.3 m³ of belongings per m² of home.
     return Number.isFinite(area) && area > 0 ? round1(area * 0.3) : 0;
   }
 
-  return round1(plan.moving.rooms.reduce((sum, room) => sum + roomVolume(room), 0));
+  // Sum first, then round once, as the server does at crew thresholds.
+  return round1(plan.moving.rooms.flatMap((room) => room.items)
+    .reduce((sum, item) => sum + item.count * item.volumeM3, 0));
 }
 
-/** The crew the engine can price is two or three; this says which fits. */
-export const recommendedCrew = (volume: number): 2 | 3 => (volume < 12 ? 2 : 3);
+/** Use the engine's minimum for the inventory, independent of optional upgrades. */
+export const recommendedCrew = (volume: number) => movingCrewSize(volume);
 
 /** One van carries about 19 m³ in the prototype's vehicle table. */
 export const recommendsSecondVan = (volume: number) => volume > 19;

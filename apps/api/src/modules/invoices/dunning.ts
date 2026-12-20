@@ -5,7 +5,7 @@ import { logger } from "../../lib/logger.js";
 import { recordAudit, type AuditActor } from "../audit/audit.service.js";
 import { renderInvoicePdf } from "./invoice-documents.js";
 import { sendInvoiceMail, type InvoiceMailResult } from "./invoice-mail.js";
-import type { InvoiceRow } from "./invoices.service.js";
+import { outstandingOn, type InvoiceRow } from "./invoices.service.js";
 
 const { invoices, orders, siteSettings } = schema;
 
@@ -69,9 +69,9 @@ export async function sendDunningLetter(
   context: { actor: AuditActor; ipAddress?: string | undefined; requestId?: string | undefined; manual: boolean; at?: Date },
   settings?: DunningSettings,
 ): Promise<{ invoice: InvoiceRow; mail: InvoiceMailResult }> {
-  const [order] = await db.select({ locale: orders.locale }).from(orders).where(eq(orders.id, invoice.orderId)).limit(1);
+  const [order] = await db.select({ locale: orders.locale, paidAmount: orders.paidAmount }).from(orders).where(eq(orders.id, invoice.orderId)).limit(1);
   const locale = order?.locale ?? "de";
-  const pdf = await renderInvoicePdf({ invoice, orderReference });
+  const pdf = await renderInvoicePdf({ invoice, orderReference, outstanding: outstandingOn(invoice, order?.paidAmount ?? null) });
   const attachments = [{ filename: `Rechnung_${invoice.number}.pdf`, content: pdf, contentType: "application/pdf" }];
 
   const fee = stage === 1 ? "0.00" : ((settings ?? (await loadDunningSettings())).stages[stage]?.fee ?? "0.00");

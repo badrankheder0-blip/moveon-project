@@ -33,6 +33,18 @@ export const PRICING_VERSION = 2;
 /** m³ of household goods per m² of floor area, for a normally furnished home. */
 export const VOLUME_PER_SQM = 0.3;
 
+/** A customer can request a third mover. Cargo volume sets the minimum. */
+export function movingCrewSize(volume: number, requested: 2 | 3 = 2): number {
+  const recommended = volume < 12 ? 2 : volume < 25 ? 3 : volume < 40 ? 4 : 5;
+  return requested === 3 ? Math.max(3, recommended) : recommended;
+}
+
+/** Use the actual priced crew once a quote is available, including saved quotes. */
+export function quotedCrewSize(lines: readonly { key: string; params?: Record<string, unknown> | undefined }[]): number | undefined {
+  const count = lines.find((line) => line.key === "line.crew")?.params?.movers;
+  return typeof count === "number" && Number.isInteger(count) && count > 0 ? count : undefined;
+}
+
 export interface CatalogItemRate {
   id: string;
   name: string;
@@ -187,8 +199,7 @@ function priceMove(input: QuoteInput, context: PricingContext, lines: PriceLine[
 
   // Crew: the prototype's recommendation for the volume, at least three when
   // the customer asked for a third mover.
-  const recommended = volume < 12 ? 2 : volume < 25 ? 3 : volume < 40 ? 4 : 5;
-  const movers = input.crewSize === 3 ? Math.max(3, recommended) : recommended;
+  const movers = movingCrewSize(volume, input.crewSize);
   const hours = Math.max(3, Math.ceil(volume / 5 + 1));
   if (volume > 0 && rates.perHour > 0) {
     lines.push(line("line.crew", multiply(rates.perHour, movers * hours), { movers, hours, rate: formatMoney(rates.perHour) }));

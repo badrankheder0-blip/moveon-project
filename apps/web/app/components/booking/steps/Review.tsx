@@ -38,7 +38,7 @@ export function ReviewStep({ quotes, priced }: { quotes: Quotes; priced: PricedJ
     const entry = specials.data?.find((item) => item.code === code);
     return entry ? localName(entry, locale) : undefined;
   };
-  const blocks = overview(plan, t, formatDate, locale, catalog, specialName);
+  const blocks = overview(plan, t, formatDate, locale, catalog, specialName, quotes.movingCrew);
   const pending = pendingScope(plan);
   const requestOnly = isRequestOnly(plan);
   // The code rides on the first priced job; its line says what it took off.
@@ -360,7 +360,7 @@ function PlanDocument({
     overview(plan, tDe, (value) => formatCalendarDate(value, "de"), "de", catalog, (code) => {
       const entry = specials.data?.find((item) => item.code === code);
       return entry ? localName(entry, "de") : undefined;
-    });
+    }, quotes.movingCrew);
 
   const request = () => {
     const name = [plan.contact.firstName, plan.contact.lastName].join(" ").trim() || user?.fullName || "";

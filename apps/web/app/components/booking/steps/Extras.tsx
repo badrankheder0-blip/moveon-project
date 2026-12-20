@@ -6,15 +6,13 @@ import { useApi } from "@/lib/api";
 import { useI18n } from "@/lib/i18n/provider";
 import { inventoryVolume, recommendedCrew, recommendsSecondVan } from "@/lib/booking/plan";
 import { plannerCopy, usePlanner } from "../context";
-import { Counter, Field, Icon, Section, ToggleCard, describedBy, inputClass, textButton } from "../ui";
+import { Counter, Field, Icon, Section, ToggleCard, describedBy, inputClass } from "../ui";
 
 /**
  * Crew and extras: the add-ons the engine prices, and the size of the team.
  *
- * The prototype's crew counter ran from one to eight. The engine prices a crew
- * of two or three and a second van, so that is what this offers — a counter
- * that reached five would quote three. The advice comes from the inventory's
- * own volume.
+ * Show the crew the volume requires. Only small moves offer an upgrade
+ * from two to three. Keep that choice if the inventory later shrinks.
  *
  * The add-ons' names, descriptions and whether each is offered at all come
  * from Dashboard → Booking site (`planner` section, `extras.<id>.*`); their
@@ -110,25 +108,21 @@ export function ExtrasStep() {
             {volume > 0
               ? t("plan.extras.teamAdvice", { values: { volume: volumeText, crew } })
               : t("plan.extras.teamHint")}
-            {m.crewSize !== crew && volume > 0 ? (
-              <>
-                {" "}
-                <button type="button" className={`${textButton} text-brand-red`} onClick={() => dispatch({ type: "moving", patch: { crewSize: crew } })}>
-                  {t("plan.extras.useAdvice")}
-                </button>
-              </>
-            ) : null}
           </span>
         </span>
-        <Counter
-          value={m.crewSize}
-          min={2}
-          max={3}
-          label={t("plan.extras.team")}
-          decreaseLabel={t("plan.decrease", { values: { name: t("plan.extras.team") } })}
-          increaseLabel={t("plan.increase", { values: { name: t("plan.extras.team") } })}
-          onChange={(value) => dispatch({ type: "moving", patch: { crewSize: value >= 3 ? 3 : 2 } })}
-        />
+        {crew > 2 ? (
+          <strong>{t("plan.overview.movers", { values: { crew } })}</strong>
+        ) : (
+          <Counter
+            value={m.crewSize}
+            min={2}
+            max={3}
+            label={t("plan.extras.team")}
+            decreaseLabel={t("plan.decrease", { values: { name: t("plan.extras.team") } })}
+            increaseLabel={t("plan.increase", { values: { name: t("plan.extras.team") } })}
+            onChange={(value) => dispatch({ type: "moving", patch: { crewSize: value >= 3 ? 3 : 2 } })}
+          />
+        )}
       </div>
 
       {hidden.has("secondVan") ? null : (

@@ -434,7 +434,7 @@ async function resolveItems(selected: Record<string, number> | null) {
   if (ids.length === 0) return [];
 
   const rows = await db
-    .select({ id: catalogItems.id, name: catalogItems.name, category: catalogItems.category, volumeM3: catalogItems.volumeM3 })
+    .select({ id: catalogItems.id, name: catalogItems.name, nameI18n: catalogItems.nameI18n, category: catalogItems.category, volumeM3: catalogItems.volumeM3 })
     .from(catalogItems)
     .where(inArray(catalogItems.id, ids));
   const byId = new Map(rows.map((row) => [row.id, row]));
@@ -442,6 +442,7 @@ async function resolveItems(selected: Record<string, number> | null) {
   return ids.map((id) => ({
     id,
     name: byId.get(id)?.name ?? id,
+    nameI18n: byId.get(id)?.nameI18n ?? {},
     category: byId.get(id)?.category ?? null,
     count: Number(selected?.[id] ?? 0),
     volumeM3: byId.get(id)?.volumeM3 ?? null,

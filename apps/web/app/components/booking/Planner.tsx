@@ -1051,6 +1051,7 @@ export function Planner({
                 <aside className="hidden xl:block" aria-label={t("plan.summary.label")}>
                   <div className="sticky top-4">
                     <PlanSummary
+                      movingCrew={quotes.movingCrew}
                       total={total}
                       action={primary}
                       next={nextStep ? t("plan.summary.next", { values: { step: stepLabel(nextStep) } }) : undefined}
@@ -1086,7 +1087,7 @@ export function Planner({
 
         {planOpen ? (
           <Dialog title={t("plan.summary.title")} onClose={() => setPlanOpen(false)} closeLabel={t("plan.close")}>
-            <PlanSummary total={total} action={primary} />
+            <PlanSummary total={total} action={primary} movingCrew={quotes.movingCrew} />
           </Dialog>
         ) : null}
 

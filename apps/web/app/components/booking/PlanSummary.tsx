@@ -18,11 +18,13 @@ import { localName, useSpecialCatalog } from "@/lib/booking/lookups";
  */
 export function PlanSummary({
   total,
+  movingCrew,
   action,
   next,
 }: {
   /** The priced subtotal block, on review and payment only. */
   total?: ReactNode;
+  movingCrew?: number | undefined;
   /** The primary button. */
   action: ReactNode;
   /** "Next: Property", under the button. */
@@ -35,7 +37,7 @@ export function PlanSummary({
     const entry = specials.data?.find((item) => item.code === code);
     return entry ? localName(entry, locale) : undefined;
   };
-  const blocks = overview(plan, t, formatDate, locale, catalog, specialName);
+  const blocks = overview(plan, t, formatDate, locale, catalog, specialName, movingCrew);
 
   return (
     <div className="flex flex-col overflow-hidden rounded-xl border-2 border-border-default bg-surface-card text-start">

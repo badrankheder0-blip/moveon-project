@@ -65,6 +65,7 @@ export interface OrderSummary {
   contactLastName?: string | null;
   contactEmail: string;
   scheduledDate: string | null;
+  scheduledSecondDate?: string | null;
   totalGross: string;
   paidAmount: string;
   depositAmount?: string;

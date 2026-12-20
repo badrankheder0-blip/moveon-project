@@ -32,6 +32,7 @@ import {
 import { ApiError, useApi } from "@/lib/api";
 import { useI18n } from "@/lib/i18n/provider";
 import { useLiveOrder } from "@/lib/live/useLiveData";
+import { localName } from "@/lib/booking/lookups";
 import { lineParams } from "@/lib/booking/line-params";
 import { useSiteSettings } from "@/lib/site/useSiteSettings";
 import { AvailabilityMonth } from "@/app/components/booking/AvailabilityCalendar";
@@ -203,6 +204,8 @@ export default function AccountOrderPage() {
     ...(order.destinationAddress ? [{ label: tx("to"), value: order.destinationAddress, color: "#1d2220" }] : []),
   ];
 
+  const bookedItems = (order.items ?? []).filter((item) => Number.isInteger(item.count) && item.count > 0);
+  const byArea = order.serviceType === "moving" && (order.areaSqm ?? 0) > 0 && !bookedItems.length;
   const price = priceLines(order);
   // This booking's own PDF, always the one the dashboard prints: the same lines and amounts.
   const downloadableQuote = price.lines.length > 0;
@@ -441,6 +444,25 @@ export default function AccountOrderPage() {
               </div>
             ))}
           </div>
+          {bookedItems.length || byArea ? (
+            <section className="ac-card" style={{ gap: 12 }} aria-label={t("plan.summary.label")}>
+              <b className="ac-label">{t("plan.summary.label")}</b>
+              {byArea ? (
+                <div className="ac-line-item">
+                  <bdi>{t("line.area.caption", { values: { sqm: String(order.areaSqm) } })}</bdi>
+                </div>
+              ) : (
+                <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
+                  {bookedItems.map((item) => (
+                    <li className="ac-line-item" key={item.id} style={{ overflowWrap: "anywhere" }}>
+                      <bdi>{item.name && item.name !== item.id ? localName(item, locale) : t("plan.overview.items")}</bdi>
+                      <bdi dir="ltr" style={{ flexShrink: 0 }}>× {item.count}</bdi>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          ) : null}
         </div>
 
         <div className="ac-card" style={{ gap: 10 }}>

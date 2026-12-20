@@ -266,11 +266,11 @@ export async function estimateJobDays(input: QuoteInput, distanceKm: number): Pr
 
 /**
  * The worked example on the pricing page: a two-room flat (60 m²), 15 km,
- * a lift on both sides, the standard two-person crew. Priced by the same
+ * a lift on both sides, the three movers required for 18 m³. Priced by the same
  * engine and rate card as a real booking and not saved, so the page can
  * never promise a figure the booking planner does not charge.
  */
-export const PRICE_EXAMPLE = { areaSqm: 60, distanceKm: 15, crewSize: 2 } as const;
+export const PRICE_EXAMPLE = { areaSqm: 60, distanceKm: 15, crewSize: 3 } as const;
 
 export async function priceExample(): Promise<
   typeof PRICE_EXAMPLE & { lines: PriceBreakdown["lines"]; totalGross: string }

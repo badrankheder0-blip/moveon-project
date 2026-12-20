@@ -278,6 +278,8 @@ export interface DateRequest {
 /** The order as the detail endpoint returns it to its customer. */
 export interface AccountOrder extends OrderDetail {
   team: { id: string; name: string } | null;
+  /** The authenticated order detail resolves the saved catalogue quantities. */
+  items?: Array<{ id: string; name: string; nameI18n?: Partial<Record<string, string>>; count: number }>;
   dateRequests?: DateRequest[];
   quoteSentAt?: string | null;
   quoteDeliveryPending?: boolean;

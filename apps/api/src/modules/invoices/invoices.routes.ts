@@ -37,7 +37,7 @@ import { INVOICE_SETTING_KEYS, loadCompany } from "./invoice-company.js";
 import { sendInvoiceMail } from "./invoice-mail.js";
 import type { MailAttachment } from "@mon/mailer";
 import { sendForTrigger } from "../messages/messages.service.js";
-import { assertInvoiceable, billedAmount, businessToday, cancellationAsInvoice, changeInvoiceStatus, sendInvoicePaidReceipt, draftTotals, prepareFirstIssue, invoiceableOrder, issueInvoice, prefillInvoice, present, quoteOfOrder, stateOf, type InvoiceDraft, type InvoiceRow } from "./invoices.service.js";
+import { assertInvoiceable, billedAmount, outstandingOn, businessToday, cancellationAsInvoice, changeInvoiceStatus, sendInvoicePaidReceipt, draftTotals, prepareFirstIssue, invoiceableOrder, issueInvoice, prefillInvoice, present, quoteOfOrder, stateOf, type InvoiceDraft, type InvoiceRow } from "./invoices.service.js";
 import { calendarDay } from "../../lib/schemas.js";
 
 const { invoiceFiles, invoices, orders, salesQuoteFiles } = schema;
@@ -111,13 +111,17 @@ invoicesRouter.get(
   asyncHandler(async (req, res) => {
     const { id } = validatedParams<{ id: string }>(req);
     const [found] = await db
-      .select({ invoice: invoices, reference: orders.reference })
+      .select({ invoice: invoices, reference: orders.reference, orderPaid: orders.paidAmount })
       .from(invoices)
       .innerJoin(orders, eq(orders.id, invoices.orderId))
       .where(and(eq(invoices.id, id), eq(orders.userId, req.user!.id), inArray(invoices.status, ["sent", "paid"])))
       .limit(1);
     if (!found) throw AppError.notFound("Invoice");
-    const pdf = await renderInvoicePdf({ invoice: found.invoice, orderReference: found.reference });
+    const pdf = await renderInvoicePdf({
+      invoice: found.invoice,
+      orderReference: found.reference,
+      outstanding: outstandingOn(found.invoice, found.orderPaid),
+    });
     res
       .set({
         "Content-Type": "application/pdf",
@@ -730,7 +734,7 @@ async function filesOf(ids: string[]) {
 
 async function invoiceWithReference(id: string) {
   const [found] = await db
-    .select({ invoice: invoices, reference: orders.reference })
+    .select({ invoice: invoices, reference: orders.reference, orderPaid: orders.paidAmount })
     .from(invoices)
     .innerJoin(orders, eq(orders.id, invoices.orderId))
     .where(eq(invoices.id, id))
@@ -862,11 +866,13 @@ invoicesRouter.get(
     // approval as the invoice itself: it is the same document's other half.
     const cancellation = variant === "cancellation" ? await loadCancellation(id) : null;
     if (variant === "cancellation" && !cancellation) throw AppError.notFound("Cancellation invoice");
-    const { invoice, reference } = cancellation ? { invoice: cancellation.document, reference: cancellation.orderReference } : await invoiceWithReference(id);
+    const { invoice, reference, orderPaid } = cancellation
+      ? { invoice: cancellation.document, reference: cancellation.orderReference, orderPaid: null }
+      : await invoiceWithReference(id);
     let data: Buffer;
     try {
       data =
-        format === "pdf" ? await renderInvoicePdf({ invoice, orderReference: reference })
+        format === "pdf" ? await renderInvoicePdf({ invoice, orderReference: reference, outstanding: cancellation ? "0.00" : outstandingOn(invoice, orderPaid) })
         : format === "xml" ? Buffer.from(buildXRechnung(invoice, reference), "utf8")
         : await renderInvoiceXlsx({ invoice, orderReference: reference });
     } catch (error) {
@@ -906,9 +912,15 @@ const sendBody = z
   })
   .prefault({});
 
-async function attachmentsFor(invoice: InvoiceRow, reference: string | null, choice: z.infer<typeof sendBody>): Promise<MailAttachment[]> {
+async function attachmentsFor(invoice: InvoiceRow, reference: string | null, orderPaid: string | null, choice: z.infer<typeof sendBody>): Promise<MailAttachment[]> {
   const attachments: MailAttachment[] = [];
-  if (choice.attachPdf) attachments.push({ filename: `Rechnung_${invoice.number}.pdf`, content: await renderInvoicePdf({ invoice, orderReference: reference }), contentType: "application/pdf" });
+  if (choice.attachPdf) {
+    attachments.push({
+      filename: `Rechnung_${invoice.number}.pdf`,
+      content: await renderInvoicePdf({ invoice, orderReference: reference, outstanding: outstandingOn(invoice, orderPaid) }),
+      contentType: "application/pdf",
+    });
+  }
   // A business customer gets the e-invoice (XRechnung) with it. When company
   // or customer details it needs are missing, the PDF still goes and the
   // dashboard's XRechnung download says what to fill in.
@@ -967,7 +979,7 @@ invoicesRouter.post(
       // and a due date that has not already passed (see prepareFirstIssue).
       const issue = await prepareFirstIssue(db, invoice);
       if (issue) invoice = { ...invoice, ...issue };
-      const attachments = await attachmentsFor(invoice, reference, choice);
+      const attachments = await attachmentsFor(invoice, reference, found.orderPaid, choice);
 
       // Sent before the row changes: an invoice must not read "sent" when the
       // email never left.
