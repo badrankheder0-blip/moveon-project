@@ -207,8 +207,15 @@ export async function createOrderFromQuote(tx: Tx, quote: SalesQuoteRow, locale:
       unitNet: line.unitNet,
     },
   }));
-  const total = round2(lines.reduce((sum, line) => sum + Number.parseFloat(line.amount), 0));
-  const net = round2(quote.lines.reduce((sum, line) => sum + line.qty * line.unitNet, 0));
+  // The accepted document controls the total. As on the dashboard, put any
+  // line-rounding remainder on the largest line so that the cents reconcile.
+  const { net, gross: total } = quoteTotals(quote.lines, quote.vatRate);
+  const cents = lines.map((line) => Math.round(Number(line.amount) * 100));
+  const difference = Math.round(total * 100) - cents.reduce((sum, n) => sum + n, 0);
+  if (difference && lines.length) {
+    const largest = cents.reduce((best, n, i) => Math.abs(n) > Math.abs(cents[best]!) ? i : best, 0);
+    lines[largest]!.amount = ((cents[largest]! + difference) / 100).toFixed(2);
+  }
   const depositPercent = (await loadRateCard(tx).catch(() => null))?.depositPercent ?? 0;
   const deposit = formatMoney(percentOf(parseMoney(total.toFixed(2)), depositPercent));
 
