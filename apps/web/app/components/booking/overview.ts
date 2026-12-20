@@ -1,5 +1,6 @@
 "use client";
 
+import { movingCrewSize } from "@mon/core";
 import {
   answerText,
   customBlockStep,
@@ -81,6 +82,7 @@ export function overview(
   catalog: BookingCatalog = null,
   /** A special item's name as the office gave it, in the customer's language. */
   specialName?: (code: string) => string | undefined,
+  quotedMovers?: number,
 ): OverviewBlock[] {
   const number = (value: number) =>
     new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(value);
@@ -187,7 +189,7 @@ export function overview(
     rows.push({
       label: t("plan.overview.team"),
       value:
-        t("plan.overview.movers", { values: { crew: m.crewSize } }) +
+        t("plan.overview.movers", { values: { crew: quotedMovers ?? movingCrewSize(inventoryVolume(plan), m.crewSize) } }) +
         (m.secondVan ? ` · ${t("plan.overview.secondVan")}` : ""),
     });
     if (dis + re > 0)
