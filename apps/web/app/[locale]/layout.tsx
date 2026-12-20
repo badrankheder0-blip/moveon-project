@@ -15,6 +15,7 @@ import { ContentLoadBanner } from "@/app/components/site/ContentLoadBanner";
 import { LiveEditBridge } from "@/app/components/site/LiveEditBridge";
 import { readPreview } from "@/lib/site/preview";
 import { SiteChrome } from "@/app/components/SiteChrome";
+import "../fonts";
 import "../theme.css";
 import "../base.css";
 import "../buttons.css";
@@ -28,6 +29,7 @@ import de from "@/lib/i18n/messages/de.json";
 import en from "@/lib/i18n/messages/en.json";
 import ar from "@/lib/i18n/messages/ar.json";
 import tr from "@/lib/i18n/messages/tr.json";
+import { siteUrl } from "@/lib/site/seo";
 
 const MESSAGES = { de, en, ar, tr } as const;
 
@@ -99,16 +101,12 @@ export async function generateMetadata({
   return {
     // Without a base, canonical and hreflang render as relative paths, which
     // search engines treat as ambiguous across hosts.
-    metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3200"),
+    metadataBase: new URL(siteUrl()),
     title: {
       template: `%s — ${suffix}`,
       default: `${suffix} — ${meta.tagline}`,
     },
     description,
-    alternates: {
-      canonical: `/${locale}`,
-      languages: Object.fromEntries(LOCALES.map((code) => [code, `/${code}`])),
-    },
     // No og:title here: a page that sets no Open Graph of its own inherits
     // this object whole, and the homepage's title on every shared subpage
     // link would be wrong. Crawlers fall back to <title>.
@@ -161,12 +159,20 @@ export default async function LocaleLayout({
     href: service.href,
   }));
 
+  const googleFonts = fontHref(site.theme, meta.dir === "rtl");
+
   return (
     <html lang={meta.tag} dir={meta.dir}>
       <head>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link href={fontHref(site.theme, meta.dir === "rtl")} rel="stylesheet" />
+        {/* The default faces are served from this site (app/fonts.ts); Google
+            is only asked for a font an admin picked that is not among them. */}
+        {googleFonts ? (
+          <>
+            <link rel="preconnect" href="https://fonts.googleapis.com" />
+            <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+            <link href={googleFonts} rel="stylesheet" />
+          </>
+        ) : null}
 
         {/* Emitted after the stylesheets so an admin's values win, and only
             for tokens that actually differ from the defaults. */}

@@ -16,11 +16,13 @@ import { siteHref } from "@/app/components/mon/links";
 
 const SECTION = "page-blog";
 
-export async function generateMetadata({ params }: { params: { locale: Locale } }): Promise<Metadata> {
-  return pageMetadata(params.locale, SECTION);
+export async function generateMetadata(props: { params: Promise<{ locale: Locale }> }): Promise<Metadata> {
+  const params = await props.params;
+  return pageMetadata(params.locale, SECTION, "/ratgeber");
 }
 
-export default async function GuidesPage({ params }: { params: { locale: Locale } }) {
+export default async function GuidesPage(props: { params: Promise<{ locale: Locale }> }) {
+  const params = await props.params;
   const page = await loadPage(params.locale, SECTION);
   const { c } = page;
   const cards = guidesOf(page).map((guide) => ({

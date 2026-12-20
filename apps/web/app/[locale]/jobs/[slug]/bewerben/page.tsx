@@ -12,12 +12,14 @@ import { siteHref } from "@/app/components/mon/links";
 
 export const dynamic = "force-dynamic";
 
-export async function generateMetadata({ params }: { params: { locale: Locale; slug: string } }): Promise<Metadata> {
+export async function generateMetadata(props: { params: Promise<{ locale: Locale; slug: string }> }): Promise<Metadata> {
+  const params = await props.params;
   const job = await fetchJob(params.slug);
   return job ? { title: `${jobsText(params.locale).applyEyebrow}: ${job.title}`, robots: { index: false } } : {};
 }
 
-export default async function JobApplyPage({ params }: { params: { locale: Locale; slug: string } }) {
+export default async function JobApplyPage(props: { params: Promise<{ locale: Locale; slug: string }> }) {
+  const params = await props.params;
   const job = await fetchJob(params.slug);
   if (!job) notFound();
 

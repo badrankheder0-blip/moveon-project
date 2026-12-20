@@ -87,7 +87,7 @@ function formOf(profile: Profile, locale: string): PersonalForm {
  * sign-in page on their next click.
  */
 export default function AccountProfilePage() {
-  const { sdk, user, signIn, refreshUser } = useApi();
+  const { sdk, user, refreshUser } = useApi();
   const { locale, setLocale } = useI18n();
   const tx = useAccountText();
   const say = useFlash();
@@ -182,9 +182,8 @@ export default function AccountProfilePage() {
     setPwBusy(true);
     setPwErr("");
     try {
+      // This session stays signed in; the API ends every other one.
       await sdk.auth.changePassword({ currentPassword: pw.cur, newPassword: pw.nw });
-      // Every session ended with the old password, this one included.
-      await signIn(user.email, pw.nw).catch(() => undefined);
       setPw({ cur: "", nw: "" });
       say(tx("pwSaved"));
     } catch (caught) {
@@ -226,7 +225,6 @@ export default function AccountProfilePage() {
         <div id="profile-photo" className="ac-pf-photo is-wide">
           <span className="ac-pf-av" aria-hidden="true">
             {profile.data?.avatar ? (
-              // eslint-disable-next-line @next/next/no-img-element
               <img src={profile.data.avatar} alt="" />
             ) : (
               initials(`${pf.first} ${pf.last}`.trim() || profile.data?.email || "")
@@ -332,7 +330,7 @@ export default function AccountProfilePage() {
           {tx("adZip")}
           <input dir="ltr" inputMode="numeric" autoComplete="postal-code" value={pf.zip} onChange={(event) => setPf({ ...pf, zip: event.target.value })} />
         </label>
-        {pfErr ? <p className="ac-err is-wide">{pfErr}</p> : null}
+        {pfErr ? <p role="alert" className="ac-err is-wide">{pfErr}</p> : null}
         <div className="is-wide">
           <button type="submit" className="ac-pf-btn" disabled={pfBusy}>
             {tx("pfSave")}
@@ -363,7 +361,7 @@ export default function AccountProfilePage() {
           {tx("pwNew")}
           <input type="password" dir="ltr" autoComplete="new-password" value={pw.nw} onChange={(event) => setPw({ ...pw, nw: event.target.value })} />
         </label>
-        {pwErr ? <p className="ac-err is-wide">{pwErr}</p> : null}
+        {pwErr ? <p role="alert" className="ac-err is-wide">{pwErr}</p> : null}
         <div className="is-wide">
           <button type="submit" className="ac-pf-btn" disabled={pwBusy}>
             {tx("pwBtn")}

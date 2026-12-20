@@ -203,6 +203,10 @@ function NextBooking({ summary }: { summary: OrderSummary }) {
           );
         })}
       </div>
+      {/* On a phone six labels do not fit under six dots: only the current step is named, below. */}
+      {steps.find((step) => step.current) ? (
+        <p className="ac-mini-now">{tx(steps.find((step) => step.current)!.label)}</p>
+      ) : null}
     </Link>
   );
 }

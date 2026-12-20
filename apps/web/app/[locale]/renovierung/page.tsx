@@ -12,10 +12,12 @@ import { ServicePage } from "@/app/components/mon/blocks/ServicePage";
 
 const SECTION = "service-renovation";
 
-export async function generateMetadata({ params }: { params: { locale: Locale } }): Promise<Metadata> {
-  return pageMetadata(params.locale, SECTION);
+export async function generateMetadata(props: { params: Promise<{ locale: Locale }> }): Promise<Metadata> {
+  const params = await props.params;
+  return pageMetadata(params.locale, SECTION, "/renovierung");
 }
 
-export default function Page({ params }: { params: { locale: Locale } }) {
+export default async function Page(props: { params: Promise<{ locale: Locale }> }) {
+  const params = await props.params;
   return <ServicePage locale={params.locale} section={SECTION} />;
 }

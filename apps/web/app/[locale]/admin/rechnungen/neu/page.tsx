@@ -81,7 +81,7 @@ const TEXT = defineText({
   needAddress: {
     de: "Die Rechnungsadresse fehlt. Der Kunde hat keine Adresse im Profil – bitte hier eintragen.",
     en: "The billing address is missing. The customer has no address in their profile – please enter it here.",
-    ar: "عنوان الفاتورة ناقص. الزبون ما عنده عنوان بملفه الشخصي – الرجاء كتابته هنا.",
+    ar: "عنوان الفاتورة ناقص: لا يوجد عنوان في ملف الزبون الشخصي، يُرجى كتابته هنا.",
     tr: "Fatura adresi eksik. Müşterinin profilinde adres yok – lütfen buraya girin.",
   },
   addressHint: {
@@ -200,9 +200,11 @@ function NewInvoice() {
     }
   };
 
+  // Opened from an order ("?orderId="): pick it once, on arrival.
   useEffect(() => {
     const id = new URLSearchParams(window.location.search).get("orderId");
     if (id) void choose(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const setCustomer = (key: keyof Form["customer"], value: string) => setForm((current) => (current ? { ...current, customer: { ...current.customer, [key]: value } } : current));
@@ -253,7 +255,7 @@ function NewInvoice() {
         router.push(`/${locale}${ADMIN_PATHS.invoices}?pending=${picked.length ? "files" : "1"}`);
       }
     } catch (error) {
-      toast(error instanceof ApiError && error.code === "CONFLICT" ? tx("exists") : error instanceof ApiError && error.status === 422 && /cannot be invoiced yet/.test(error.message) ? tx("notYet") : error instanceof ApiError && error.status === 422 && error.message ? error.message : tx("failed"));
+      toast(error instanceof ApiError && error.code === "CONFLICT" ? tx("exists") : error instanceof ApiError && error.status === 422 && (error.details as { reason?: string } | undefined)?.reason === "ORDER_NOT_INVOICEABLE" ? tx("notYet") : error instanceof ApiError && error.status === 422 && error.message ? error.message : tx("failed"));
     } finally {
       setSaving(false);
     }
@@ -269,7 +271,7 @@ function NewInvoice() {
   const orders = ready.data?.orders ?? [];
   const cell: CSSProperties = { ...input, height: 36, fontSize: 12.5, fontVariantNumeric: "tabular-nums" };
 
-  if (!mayWrite) return <div className="a-note is-error">{tx("noAccess")}</div>;
+  if (!mayWrite) return <div role="alert" className="a-note is-error">{tx("noAccess")}</div>;
 
   return (
     <section data-screen-label="New invoice" style={{ display: "flex", flexDirection: "column", gap: 18 }}>

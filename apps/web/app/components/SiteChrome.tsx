@@ -48,9 +48,6 @@ export interface ChromeSettings {
 // Sign-in, sign-up and the password pages sit inside the header and footer,
 // as the website prototype draws its #/login, #/signup and #/forgot.
 const BARE_PREFIXES = [
-  // The booking confirmation brings the calculator's own header and has no
-  // footer; the marketing nav above it would offer a way out of a checkout.
-  "/buchen",
   // The booking planner draws its own header and step rail, and renders the
   // site footer itself; the marketing nav would offer a way out mid-booking.
   "/rechner",
@@ -79,7 +76,7 @@ export function SiteChrome({
   services?: MenuService[];
 }) {
   const pathname = usePathname();
-  const { locale } = useI18n();
+  const { locale, t } = useI18n();
 
   // Strip the locale segment so the comparison is route-shaped.
   const route = pathname.replace(/^\/[a-z]{2}(?=\/|$)/, "") || "/";
@@ -95,9 +92,15 @@ export function SiteChrome({
 
   return (
     <div className="mon-site" id="top">
+      {/* First stop for the keyboard: past the top bar and the menu. */}
+      <a href="#content" className="m-skip">
+        {t("site.skip")}
+      </a>
       <NetBackground symbol={settings.background || NET_SYMBOL} />
       <SiteHeader copy={chrome} logo={settings.logo} more={services} />
-      <div className="m-main">{children}</div>
+      <main id="content" className="m-main" tabIndex={-1}>
+        {children}
+      </main>
       {footer}
       <CookieBanner copy={chrome} locale={locale} />
       <WhatsAppButton number={settings.whatsapp} />

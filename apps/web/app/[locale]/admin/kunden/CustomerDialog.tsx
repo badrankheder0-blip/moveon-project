@@ -383,7 +383,7 @@ export function CustomerDialog({
           </div>
         ) : !isNew && account.isError ? (
           <div style={{ padding: 22 }}>
-            <div className="a-note is-error">{tx("errLoad")}</div>
+            <div role="alert" className="a-note is-error">{tx("errLoad")}</div>
           </div>
         ) : !draft ? (
           <div style={{ padding: 22, display: "flex", flexDirection: "column", gap: 12 }}>
@@ -397,7 +397,6 @@ export function CustomerDialog({
               <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
                 <span style={{ width: 56, height: 56, borderRadius: "50%", overflow: "hidden", flex: "none", display: "grid", placeItems: "center", background: "#fff6f6", color: "#d71635", fontSize: 20, fontWeight: 700 }}>
                   {data.avatar ? (
-                    // eslint-disable-next-line @next/next/no-img-element
                     <img src={data.avatar} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
                   ) : (
                     (data.firstName || data.fullName || data.email).trim().charAt(0).toUpperCase()

@@ -94,18 +94,6 @@
   background: var(--red-100);
 }
 
-/* ── Tertiary: text only ─────────────────────────────────────────────── */
-
-.btn.tertiary {
-  background: transparent;
-  color: var(--brand-red);
-  border-color: transparent;
-  padding-inline: var(--spacing-3);
-}
-.btn.tertiary:hover:not(:disabled) {
-  background: var(--red-50);
-}
-
 /* ── Destructive ─────────────────────────────────────────────────────── */
 
 /**
@@ -202,27 +190,5 @@
 @media (prefers-reduced-motion: reduce) {
   .btn[data-loading="true"]::before {
     animation-duration: 2.4s;
-  }
-}
-
-/**
- * ── Composition ───────────────────────────────────────────────────────
- *
- * The handbook pairs a secondary "cancel" with a primary "confirm", in that
- * order. On a phone they stack with the primary action on top, so the action
- * the user came to take is the one under their thumb.
- */
-.btn-row {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-3);
-}
-
-@media (max-width: 640px) {
-  .btn-row {
-    flex-direction: column-reverse;
-  }
-  .btn-row > .btn {
-    inline-size: 100%;
   }
 }

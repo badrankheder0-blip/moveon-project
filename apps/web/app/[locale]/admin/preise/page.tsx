@@ -94,7 +94,7 @@ const TEXT = defineText({
   },
   g_addons: { de: "Zusatzleistungen", en: "Add-ons", ar: "خدمات إضافية", tr: "Ek hizmetler" },
   g_addons_sub: { de: "Kunden können sie bei der Buchung dazu wählen.", en: "Customers can add them when they book.", ar: "يختارها الزبون عند الحجز.", tr: "Müşteriler rezervasyonda ekleyebilir." },
-  g_terms: { de: "Anzahlung", en: "Deposit", ar: "العربون", tr: "Ön ödeme" },
+  g_terms: { de: "Anzahlung", en: "Deposit", ar: "الدفعة الأولى", tr: "Ön ödeme" },
   g_terms_sub: { de: "Anteil des Preises, der bei der Buchung fällig wird.", en: "The share of the price due when booking.", ar: "نسبة السعر المستحقة عند الحجز.", tr: "Rezervasyonda ödenecek fiyat payı." },
   km: { de: "Strecke", en: "Distance", ar: "المسافة", tr: "Mesafe" },
   m3: { de: "Transportvolumen", en: "Transport volume", ar: "حجم النقل", tr: "Taşıma hacmi" },
@@ -131,7 +131,7 @@ const TEXT = defineText({
   holiday: { de: "Feiertag", en: "Public holiday", ar: "عطلة رسمية", tr: "Resmî tatil" },
   parking_zone: { de: "Halteverbotszone", en: "No-parking zone", ar: "منطقة منع الوقوف للشاحنة", tr: "Park yasağı alanı" },
   transport_insurance: { de: "Transportversicherung", en: "Transport insurance", ar: "تأمين النقل", tr: "Taşıma sigortası" },
-  deposit_percent: { de: "Anzahlung", en: "Deposit", ar: "العربون", tr: "Ön ödeme" },
+  deposit_percent: { de: "Anzahlung", en: "Deposit", ar: "الدفعة الأولى", tr: "Ön ödeme" },
   u_km: { de: "/ km", en: "/ km", ar: "/ كم", tr: "/ km" },
   u_m3: { de: "/ m³", en: "/ m³", ar: "/ م³", tr: "/ m³" },
   u_hour: { de: "/ Std.", en: "/ hour", ar: "/ ساعة", tr: "/ saat" },
@@ -361,8 +361,8 @@ export default function PricingPage() {
           })}
         </nav>
 
-        {data.isError || itemsQuery.isError ? <div className="a-note is-error">{tx("loadFailed")}</div> : null}
-        {failed ? <div className="a-note is-error">{tx("saveFailed")}</div> : null}
+        {data.isError || itemsQuery.isError ? <div role="alert" className="a-note is-error">{tx("loadFailed")}</div> : null}
+        {failed ? <div role="alert" className="a-note is-error">{tx("saveFailed")}</div> : null}
 
         {isService ? (
           <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>

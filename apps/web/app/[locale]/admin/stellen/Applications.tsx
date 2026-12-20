@@ -187,7 +187,7 @@ export function Applications({
         />
       </FilterBar>
 
-      {failed ? <div className="a-note is-error">{tx("appsLoadFailed")}</div> : null}
+      {failed ? <div role="alert" className="a-note is-error">{tx("appsLoadFailed")}</div> : null}
 
       <div className="a-card is-flush">
         <div className="a-table-wrap">

@@ -205,7 +205,7 @@ function FaqEditor() {
     setSel(id);
   };
 
-  if (c.error) return <p className="a-note is-error">{tx("loadFailed")}</p>;
+  if (c.error) return <p role="alert" className="a-note is-error">{tx("loadFailed")}</p>;
 
   return (
     <section style={{ display: "flex", flexDirection: "column", gap: 18 }}>

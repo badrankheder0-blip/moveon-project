@@ -1,6 +1,8 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import type { Locale } from "@/lib/i18n/config";
+import { translateApiMessage } from "@/lib/api-messages";
 import { useCallback, useMemo } from "react";
 
 import { useDrafts } from "@/lib/admin/drafts";
@@ -83,8 +85,11 @@ function guessKind(slot: string): string {
   return "text";
 }
 
+/** A refusal from the API in the page's language (lib/api-messages.ts), else the fallback. */
 export function errorText(error: unknown, fallback: string): string {
-  return error instanceof ApiError ? error.message : fallback;
+  if (!(error instanceof ApiError)) return fallback;
+  const lang = typeof document !== "undefined" ? document.documentElement.lang : "de";
+  return translateApiMessage(error.message, (["de", "en", "ar", "tr"].includes(lang) ? lang : "de") as Locale);
 }
 
 export function useContent() {

@@ -1,7 +1,14 @@
 import type { Metadata } from "next";
 
+import { lineParams } from "@/lib/booking/line-params";
 import type { Locale } from "@/lib/i18n/config";
-import { fetchSiteContent } from "@/lib/site/theme";
+import ar from "@/lib/i18n/messages/ar.json";
+import de from "@/lib/i18n/messages/de.json";
+import en from "@/lib/i18n/messages/en.json";
+import tr from "@/lib/i18n/messages/tr.json";
+import { createTranslator, formatCurrency, type Messages } from "@/lib/i18n/translate";
+import { alternatesFor } from "@/lib/site/seo";
+import { fetchPriceExample, fetchSiteContent } from "@/lib/site/theme";
 import { PageHero, path, readList, type Copy } from "@/app/components/site/Blocks";
 import { EstimatePreview, NoticePill, RateTable } from "@/app/components/site/Blocks2";
 
@@ -19,11 +26,14 @@ import { EstimatePreview, NoticePill, RateTable } from "@/app/components/site/Bl
 
 const SECTION = "page-pricing";
 
-export async function generateMetadata({
-  params,
-}: {
-  params: { locale: Locale };
-}): Promise<Metadata> {
+const MESSAGES: Record<Locale, Messages> = { de, en, ar, tr };
+
+export async function generateMetadata(
+  props: {
+    params: Promise<{ locale: Locale }>;
+  }
+): Promise<Metadata> {
+  const params = await props.params;
   const sections = await fetchSiteContent(params.locale, SECTION);
   const copy: Copy = sections[SECTION] ?? {};
 
@@ -35,12 +45,13 @@ export async function generateMetadata({
 
   // The layout's template appends the brand; without a name the page
   // inherits the default title rather than a bare brand.
-  return name ? { title: name } : {};
+  return { ...(name ? { title: name } : {}), alternates: alternatesFor(params.locale, "/preise") };
 }
 
-export default async function PricingPage({ params }: { params: { locale: Locale } }) {
+export default async function PricingPage(props: { params: Promise<{ locale: Locale }> }) {
+  const params = await props.params;
   const locale = params.locale;
-  const sections = await fetchSiteContent(locale, SECTION);
+  const [sections, example] = await Promise.all([fetchSiteContent(locale, SECTION), fetchPriceExample()]);
   const copy: Copy = sections[SECTION] ?? {};
 
   const factors = readList(copy, "factors", ["factor", "rate", "scope"]).map((entry) => ({
@@ -63,10 +74,16 @@ export default async function PricingPage({ params }: { params: { locale: Locale
     }),
   );
 
-  const lines = readList(copy, "estimate.lines", ["label", "value"]).map((entry) => ({
-    label: entry.label ?? "",
-    value: entry.value ?? "",
+  // The example's price lines and total come from the live pricing engine
+  // (GET /api/pricing/example), labelled as on a real quote. They used to be
+  // fixed texts that drifted from the rate card (274 € shown, 732,86 € charged).
+  // When the API cannot be reached no figures are shown, never stale ones.
+  const t = createTranslator(locale, MESSAGES[locale] ?? MESSAGES.de, MESSAGES.de);
+  const lines = (example?.lines ?? []).map((line) => ({
+    label: t(`line.${line.key.replace(/^line\./, "")}`, { values: lineParams(line.params, locale) }),
+    value: formatCurrency(line.amount, locale),
   }));
+  const totalValue = example ? formatCurrency(example.totalGross, locale) : undefined;
 
   return (
     <>
@@ -96,7 +113,7 @@ export default async function PricingPage({ params }: { params: { locale: Locale
         panelTitle={copy["estimate.panel.title"]}
         lines={lines}
         totalLabel={copy["estimate.total.label"]}
-        totalValue={copy["estimate.total.value"]}
+        totalValue={totalValue}
         cta={
           copy["estimate.cta"]
             ? { label: copy["estimate.cta"], href: path(locale, "/rechner") }

@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
  * and Reports (`/admin/berichte`) replaced it, so an old bookmark lands on
  * the invoices instead of a dead end.
  */
-export default function BillingPage({ params }: { params: { locale: string } }) {
-  redirect(`/${params.locale}/admin/rechnungen`);
+export default async function BillingPage(props: { params: Promise<{ locale: string }> }) {
+ const params = await props.params;
+ redirect(`/${params.locale}/admin/rechnungen`);
 }

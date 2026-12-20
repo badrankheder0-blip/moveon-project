@@ -17,11 +17,13 @@ import { heroOf } from "@/app/components/mon/blocks/ServicePage";
 
 const SECTION = "page-contact";
 
-export async function generateMetadata({ params }: { params: { locale: Locale } }): Promise<Metadata> {
-  return pageMetadata(params.locale, SECTION);
+export async function generateMetadata(props: { params: Promise<{ locale: Locale }> }): Promise<Metadata> {
+  const params = await props.params;
+  return pageMetadata(params.locale, SECTION, "/kontakt");
 }
 
-export default async function ContactPage({ params }: { params: { locale: Locale } }) {
+export default async function ContactPage(props: { params: Promise<{ locale: Locale }> }) {
+  const params = await props.params;
   const page = await loadPage(params.locale, SECTION);
   const { c, link } = page;
 

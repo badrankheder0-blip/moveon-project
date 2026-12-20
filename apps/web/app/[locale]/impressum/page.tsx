@@ -7,10 +7,12 @@ import { LegalFrame, legalMetadata } from "@/app/components/mon/blocks/LegalFram
 
 const SECTION = "page-imprint";
 
-export async function generateMetadata({ params }: { params: { locale: Locale } }): Promise<Metadata> {
-  return legalMetadata(params.locale, SECTION);
+export async function generateMetadata(props: { params: Promise<{ locale: Locale }> }): Promise<Metadata> {
+  const params = await props.params;
+  return legalMetadata(params.locale, SECTION, "/impressum");
 }
 
-export default function Page({ params }: { params: { locale: Locale } }) {
+export default async function Page(props: { params: Promise<{ locale: Locale }> }) {
+  const params = await props.params;
   return <LegalFrame locale={params.locale} section={SECTION} />;
 }

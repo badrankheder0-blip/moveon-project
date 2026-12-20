@@ -23,6 +23,9 @@ export const TEXT = defineText({
   t_invoice_sent: { de: "Rechnung versendet", en: "Invoice sent", ar: "إرسال الفاتورة", tr: "Fatura gönderildi" },
   t_payment_reminder: { de: "Zahlungserinnerung", en: "Payment reminder", ar: "تذكير بالدفع", tr: "Ödeme hatırlatması" },
   t_review_request: { de: "Bitte um Bewertung", en: "Review request", ar: "طلب تقييم", tr: "Değerlendirme isteği" },
+  // Sent by the invoices screen without a template of their own: named here for the "recently sent" list.
+  t_dunning_notice: { de: "Mahnung", en: "Dunning notice", ar: "إنذار بالدفع", tr: "İhtarname" },
+  t_invoice_cancelled: { de: "Rechnung storniert", en: "Invoice cancelled", ar: "إلغاء الفاتورة", tr: "Fatura iptal edildi" },
 
   // When a message goes out, per trigger.
   w_booking_confirmed: { de: "Direkt nach der Bestätigung der Buchung", en: "Right after the booking is confirmed", ar: "فور تأكيد الحجز", tr: "Rezervasyon onaylanır onaylanmaz" },

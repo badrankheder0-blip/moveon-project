@@ -16,11 +16,13 @@ import { cardItems, heroOf } from "@/app/components/mon/blocks/ServicePage";
 
 const SECTION = "page-why";
 
-export async function generateMetadata({ params }: { params: { locale: Locale } }): Promise<Metadata> {
-  return pageMetadata(params.locale, SECTION);
+export async function generateMetadata(props: { params: Promise<{ locale: Locale }> }): Promise<Metadata> {
+  const params = await props.params;
+  return pageMetadata(params.locale, SECTION, "/warum-mon");
 }
 
-export default async function WhyPage({ params }: { params: { locale: Locale } }) {
+export default async function WhyPage(props: { params: Promise<{ locale: Locale }> }) {
+  const params = await props.params;
   const [page, published] = await Promise.all([loadPage(params.locale, SECTION), fetchPublishedReviews()]);
   const { c, link } = page;
 

@@ -11,6 +11,7 @@ import type { Locale } from "@/lib/i18n/config";
  * the guide keeps one canonical URL instead of two addresses serving identical
  * content — and so the footer link, which points at /ratgeber, costs no hop.
  */
-export default function BlogRedirect({ params }: { params: { locale: Locale } }) {
-  permanentRedirect(`/${params.locale}/ratgeber`);
+export default async function BlogRedirect(props: { params: Promise<{ locale: Locale }> }) {
+ const params = await props.params;
+ permanentRedirect(`/${params.locale}/ratgeber`);
 }

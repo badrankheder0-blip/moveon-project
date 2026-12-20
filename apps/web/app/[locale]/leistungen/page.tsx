@@ -19,11 +19,13 @@ import { fetchCatalogServices } from "@/lib/site/theme";
 
 const SECTION = "page-services";
 
-export async function generateMetadata({ params }: { params: { locale: Locale } }): Promise<Metadata> {
-  return pageMetadata(params.locale, SECTION);
+export async function generateMetadata(props: { params: Promise<{ locale: Locale }> }): Promise<Metadata> {
+  const params = await props.params;
+  return pageMetadata(params.locale, SECTION, "/leistungen");
 }
 
-export default async function ServicesPage({ params }: { params: { locale: Locale } }) {
+export default async function ServicesPage(props: { params: Promise<{ locale: Locale }> }) {
+  const params = await props.params;
   const [page, catalog] = await Promise.all([loadPage(params.locale, SECTION), fetchCatalogServices()]);
   const { c, items, img } = page;
   const panels = items("panels", ["name", "short", "href"]).map((panel, i) => ({

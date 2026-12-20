@@ -1,11 +1,13 @@
 "use client";
 
+import { LEAD_STATUS_LABELS, prefixed } from "@mon/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 
 import { AdminShell, useToast } from "@/app/components/admin/AdminShell";
 import { ExportButton } from "@/app/components/admin/ExportButton";
+import { ShowMoreButton, useShowMore } from "@/app/components/admin/ShowMore";
 import { dateTag } from "@/lib/admin/format";
 import { ADMIN_PATHS } from "@/lib/admin/nav";
 import { defineText, useText } from "@/lib/admin/text";
@@ -52,10 +54,7 @@ const TEXT = defineText({
   f_request: { de: "Anfrage", en: "Request", ar: "الطلب", tr: "Talep" },
   f_service: { de: "Leistung", en: "Service", ar: "الخدمة", tr: "Hizmet" },
   f_visitOff: { de: "Besichtigung entfällt", en: "Site visit cancelled", ar: "المعاينة ملغاة", tr: "Keşif iptal" },
-  s_new: { de: "Neu", en: "New", ar: "جديدة", tr: "Yeni" },
-  s_read: { de: "Gelesen", en: "Read", ar: "مقروءة", tr: "Okundu" },
-  s_replied: { de: "Beantwortet", en: "Replied", ar: "تم الرد", tr: "Yanıtlandı" },
-  s_closed: { de: "Geschlossen", en: "Closed", ar: "مغلقة", tr: "Kapalı" },
+  ...prefixed("s_", LEAD_STATUS_LABELS),
   min: { de: "vor {n} Min.", en: "{n} min ago", ar: "قبل {n} دقيقة", tr: "{n} dk önce" },
   hr: { de: "vor {n} Std.", en: "{n} h ago", ar: "قبل {n} ساعة", tr: "{n} sa önce" },
   f_company: { de: "Firma", en: "Company", ar: "الشركة", tr: "Şirket" },
@@ -242,6 +241,7 @@ function Inbox() {
   const isOpen = (lead: Lead) => lead.status !== "closed";
   const inTab = (lead: Lead, key: Tab) => (key === "all" ? isOpen(lead) : key === "closed" ? !isOpen(lead) : lead.kind === key && isOpen(lead));
   const rows = all.filter((lead) => inTab(lead, tab));
+  const page = useShowMore(rows, 100, tab);
   // The export's filters for the tab, so it exports what the tab shows:
   // "Closed" is a status; "All" and the kind tabs leave closed messages out.
   const exportFilters = tab === "all" ? { open: true } : tab === "closed" ? { status: "closed" } : { kind: tab, open: true };
@@ -277,7 +277,7 @@ function Inbox() {
         <ExportButton dataset="inbox" filters={exportFilters} title={tx("title")} fileName="inbox" />
       </div>
 
-      {list.isError ? <div className="a-note is-error">{tx("loadFailed")}</div> : null}
+      {list.isError ? <div role="alert" className="a-note is-error">{tx("loadFailed")}</div> : null}
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))", gap: 12 }}>
         {kpis.map((k) => (
@@ -310,7 +310,7 @@ function Inbox() {
         <div style={{ ...card, padding: 8, display: "flex", flexDirection: "column", gap: 6 }}>
           {list.isLoading
             ? [0, 1, 2, 3].map((i) => <div key={i} className="a-skel" style={{ height: 86, borderRadius: 8 }} />)
-            : rows.map((lead) => {
+            : page.shown.map((lead) => {
                 const on = lead.id === selId;
                 const unread = lead.status === "new";
                 const c = ST[lead.status];
@@ -345,6 +345,7 @@ function Inbox() {
                   </button>
                 );
               })}
+          <ShowMoreButton list={page} />
           {!list.isLoading && rows.length === 0 ? <p style={{ padding: "30px 12px", textAlign: "center", color: "#737870", fontSize: 13 }}>{tx("none")}</p> : null}
         </div>
 

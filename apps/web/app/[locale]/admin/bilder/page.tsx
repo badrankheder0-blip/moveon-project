@@ -81,7 +81,7 @@ function ContentImages() {
         </div>
         <LangSwitch value={lang} onChange={setLang} />
       </div>
-      {c.error || settings.error ? <p className="a-note is-error">{kx("loadFailed")}</p> : null}
+      {c.error || settings.error ? <p role="alert" className="a-note is-error">{kx("loadFailed")}</p> : null}
 
       <div style={{ ...CARD, display: "flex", flexDirection: "column", gap: 16 }}>
         <h2 style={H2}>{tx("images")}</h2>

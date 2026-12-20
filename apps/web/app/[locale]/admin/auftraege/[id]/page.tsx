@@ -1,6 +1,7 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
+import { useIsMutating, useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
+import { apiMessage } from "@/lib/api-messages";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
@@ -14,6 +15,7 @@ import { JobDayPanel } from "@/app/components/admin/orders/JobDayPanel";
 import { WithdrawalBanner } from "@/app/components/admin/orders/WithdrawalBanner";
 import { PaymentsPanel } from "@/app/components/admin/orders/PaymentsPanel";
 import { BundlePanel } from "@/app/components/admin/orders/BundlePanel";
+import { StageDialog, type StageKind, type StageResult } from "@/app/components/admin/orders/StageDialog";
 import type { Invoice, OrderDetail } from "@/app/components/admin/orders/types";
 import { SERVICE_COLOURS, SERVICE_TEXT, STATUS_TEXT, dateTag, money, type OrderStatus } from "@/lib/admin/format";
 import { ADMIN_PATHS } from "@/lib/admin/nav";
@@ -38,9 +40,13 @@ const TEXT = defineText({
   order: { de: "AUFTRAG", en: "ORDER", ar: "الطلب", tr: "SİPARİŞ" },
   private: { de: "Privatkunde", en: "Private customer", ar: "زبون فرد", tr: "Bireysel müşteri" },
   business: { de: "Geschäftskunde", en: "Business", ar: "شركة", tr: "Kurumsal" },
+  billTo: { de: "Rechnung an", en: "Invoice to", ar: "الفاتورة إلى", tr: "Fatura" },
   status: { de: "Status", en: "Status", ar: "الحالة", tr: "Durum" },
-  pdf: { de: "PDF herunterladen", en: "Download PDF", ar: "تنزيل PDF", tr: "PDF indir" },
+  pdf: { de: "Angebot (PDF)", en: "Quote (PDF)", ar: "عرض السعر (PDF)", tr: "Teklif (PDF)" },
+  pdfConfirmed: { de: "Auftragsbestätigung (PDF)", en: "Order confirmation (PDF)", ar: "تأكيد الطلب (PDF)", tr: "Sipariş onayı (PDF)" },
+  pdfCancelled: { de: "Stornobestätigung (PDF)", en: "Cancellation (PDF)", ar: "تأكيد الإلغاء (PDF)", tr: "İptal onayı (PDF)" },
   sendQuote: { de: "Angebot senden", en: "Send quote", ar: "إرسال عرض السعر", tr: "Teklif gönder" },
+  sendConfirmation: { de: "Bestätigung erneut senden", en: "Send confirmation again", ar: "إعادة إرسال التأكيد", tr: "Onayı tekrar gönder" },
   assign: { de: "Team & Fahrzeug", en: "Team & vehicle", ar: "الفريق والسيارة", tr: "Ekip ve araç" },
   team: { de: "Team", en: "Team", ar: "الفريق", tr: "Ekip" },
   vehicle: { de: "Fahrzeug", en: "Vehicle", ar: "السيارة", tr: "Araç" },
@@ -67,26 +73,17 @@ const TEXT = defineText({
   },
   quoteToast: { de: "Das Angebot wurde an den Kunden gesendet.", en: "The quote was emailed to the customer.", ar: "أُرسل عرض السعر إلى الزبون بالبريد الإلكتروني.", tr: "Teklif müşteriye e-postayla gönderildi." },
   quoteFailed: { de: "Das Angebot konnte nicht gesendet werden.", en: "The quote could not be sent.", ar: "تعذّر إرسال عرض السعر.", tr: "Teklif gönderilemedi." },
+  saveAll: { de: "Speichern", en: "Save", ar: "حفظ", tr: "Kaydet" },
+  saving: { de: "Wird gespeichert …", en: "Saving …", ar: "جارٍ الحفظ…", tr: "Kaydediliyor …" },
+  savedAt: { de: "Gespeichert · {t}", en: "Saved · {t}", ar: "محفوظ · {t}", tr: "Kaydedildi · {t}" },
+  savedAll: {
+    de: "Alle Änderungen sind gespeichert. Der Kunde sieht sie in seinem Konto.",
+    en: "All changes are saved. The customer sees them in their account.",
+    ar: "تم حفظ كل التغييرات، والزبون يراها في حسابه.",
+    tr: "Tüm değişiklikler kaydedildi. Müşteri bunları hesabında görür.",
+  },
   st_deposit: { de: "Anzahlung erhalten", en: "Deposit received", ar: "وصلت الدفعة الأولى", tr: "Ön ödeme alındı" },
   st_paid: { de: "Vollständig bezahlt", en: "Paid in full", ar: "مدفوع بالكامل", tr: "Tamamı ödendi" },
-  depositAsk: {
-    de: "Anzahlung von {v} als erhalten verbuchen? Der Kunde bekommt eine Zahlungsbestätigung per E-Mail.",
-    en: "Book the deposit of {v} as received? The customer gets a payment receipt by email.",
-    ar: "تسجيل الدفعة الأولى بقيمة {v} كمستلمة؟ سيصل إلى الزبون إيصال دفع بالبريد الإلكتروني.",
-    tr: "{v} tutarındaki ön ödeme alındı olarak kaydedilsin mi? Müşteri e-postayla makbuz alır.",
-  },
-  depositAskBundle: {
-    de: "Anzahlung der ganzen Buchung {r} ({v}) als erhalten verbuchen? Sie wird auf alle Leistungen verteilt, der Kunde bekommt eine Zahlungsbestätigung.",
-    en: "Book the deposit of the whole booking {r} ({v}) as received? It is split across all its services; the customer gets a receipt.",
-    ar: "تسجيل الدفعة الأولى للحجز كاملاً {r} ({v}) كمستلمة؟ ستُوزَّع على كل الخدمات ويصل إلى الزبون إيصال.",
-    tr: "{r} rezervasyonunun tüm ön ödemesi ({v}) alındı olarak kaydedilsin mi? Tüm hizmetlere dağıtılır; müşteri makbuz alır.",
-  },
-  paidAsk: {
-    de: "Restbetrag von {v} als erhalten verbuchen? Der Auftrag ist dann vollständig bezahlt, der Kunde bekommt eine Zahlungsbestätigung.",
-    en: "Book the remaining {v} as received? The order is then paid in full; the customer gets a receipt.",
-    ar: "تسجيل المبلغ المتبقي {v} كمستلم؟ يصبح الطلب مدفوعاً بالكامل ويصل إلى الزبون إيصال.",
-    tr: "Kalan {v} alındı olarak kaydedilsin mi? Sipariş tamamen ödenmiş olur; müşteri makbuz alır.",
-  },
   payStepFirst: { de: "Bitte zuerst bestätigen.", en: "Please confirm the order first.", ar: "أكّد الطلب أولاً.", tr: "Lütfen önce siparişi onaylayın." },
   payBooked: { de: "Zahlung verbucht. Der Kunde bekommt eine Zahlungsbestätigung.", en: "Payment booked. The customer gets a receipt.", ar: "تم تسجيل الدفعة، وسيصل إلى الزبون إيصال.", tr: "Ödeme kaydedildi. Müşteri makbuz alır." },
   payRequested: { de: "Zur Freigabe an den Inhaber gesendet.", en: "Sent to the owner for approval.", ar: "أُرسلت إلى المالك للموافقة.", tr: "Onay için sahibine gönderildi." },
@@ -96,13 +93,6 @@ const TEXT = defineText({
     ar: "تم تغيير الحالة، والزبون يراها في حسابه.",
     tr: "Durum değişti. Müşteri bunu hesabında görür.",
   },
-  cancelAsk: {
-    de: "Diesen Auftrag stornieren? Der Kunde wird per E-Mail informiert.\n\nStornogebühr in € (0 = keine):",
-    en: "Cancel this order? The customer is told by email.\n\nCancellation fee in € (0 = none):",
-    ar: "هل تريد إلغاء هذا الطلب؟ سيُبلَّغ الزبون بالبريد الإلكتروني.\n\nرسوم الإلغاء باليورو (0 = بدون رسوم):",
-    tr: "Bu sipariş iptal edilsin mi? Müşteriye e-postayla bildirilir.\n\nİptal ücreti € (0 = yok):",
-  },
-  doneAsk: { de: "Diesen Auftrag wirklich als erledigt markieren?", en: "Mark this order as done?", ar: "هل تريد فعلاً اعتبار هذا الطلب منجزاً؟", tr: "Bu sipariş gerçekten tamamlandı olarak işaretlensin mi?" },
   doneEarly: { de: "Der Termin ist erst am {d}.", en: "The job is only on {d}.", ar: "موعد التنفيذ لم يحن بعد ({d}).", tr: "İş tarihi henüz gelmedi ({d})." },
   doneNoTeam: { de: "Kein Team ist zugewiesen.", en: "No team is assigned.", ar: "لا يوجد فريق مُسند.", tr: "Atanmış bir ekip yok." },
   doneTeamOpen: { de: "Das Team hat den Auftrag noch nicht angenommen.", en: "The team has not accepted the job yet.", ar: "لم يقبل الفريق المهمة بعد.", tr: "Ekip işi henüz kabul etmedi." },
@@ -116,6 +106,13 @@ const TEXT = defineText({
     tr: "PDF'i indirmek için açılır pencerelere izin verin.",
   },
   notFound: { de: "Dieser Auftrag wurde nicht gefunden.", en: "This order could not be found.", ar: "لم يُعثر على هذا الطلب.", tr: "Bu sipariş bulunamadı." },
+  loadFailed: {
+    de: "Der Auftrag konnte gerade nicht geladen werden. Bitte versuchen Sie es gleich noch einmal.",
+    en: "The order could not be loaded just now. Please try again in a moment.",
+    ar: "تعذّر تحميل الطلب الآن. حاول مرة أخرى بعد قليل.",
+    tr: "Sipariş şu anda yüklenemedi. Lütfen birazdan tekrar deneyin.",
+  },
+  retry: { de: "Erneut laden", en: "Reload", ar: "إعادة التحميل", tr: "Yeniden yükle" },
   // The invoice card
   invoice: { de: "Rechnung", en: "Invoice", ar: "الفاتورة", tr: "Fatura" },
   noInvoice: { de: "Noch keine Rechnung.", en: "No invoice yet.", ar: "لا توجد فاتورة بعد.", tr: "Henüz fatura yok." },
@@ -244,6 +241,8 @@ function Detail({ id, detail }: { id: string; detail: UseQueryResult<OrderDetail
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
       if (event.key !== "Escape" || target?.closest("input, textarea, select")) return;
+      // An open dialog takes Esc for itself.
+      if (document.querySelector('[role="dialog"], [aria-modal="true"]')) return;
       router.push(listHref);
     };
     document.addEventListener("keydown", onKey);
@@ -256,13 +255,18 @@ function Detail({ id, detail }: { id: string; detail: UseQueryResult<OrderDetail
     void queryClient.invalidateQueries({ queryKey: ["admin", "orders", "calendar"] });
     void queryClient.invalidateQueries({ queryKey: ["admin", "counts"] });
   };
-  const failed = (error: unknown) => toast(error instanceof ApiError && error.status !== 500 ? error.message : tx("saveFailed"));
+  const failed = (error: unknown) => toast(apiMessage(error, locale, tx("saveFailed")));
 
+  const [savedAt, setSavedAt] = useState<Date | null>(null);
   const patch = useMutation({
     mutationFn: (body: Record<string, unknown>) => sdk.http.patch<OrderDetail>(`/api/orders/${id}`, body),
-    onSuccess: put,
+    onSuccess: (next) => {
+      put(next);
+      setSavedAt(new Date());
+    },
     onError: failed,
   });
+  const pendingSaves = useIsMutating();
 
   const cancelOrder = useMutation({
     mutationFn: (fee: string | undefined) => sdk.http.post(`/api/orders/${id}/cancel`, fee ? { fee } : {}),
@@ -276,7 +280,7 @@ function Detail({ id, detail }: { id: string; detail: UseQueryResult<OrderDetail
   });
 
   const changeStatus = useMutation({
-    mutationFn: (status: OrderStatus) => sdk.http.patch(`/api/orders/${id}/status`, { status }),
+    mutationFn: (input: { status: OrderStatus; completedOn?: string }) => sdk.http.patch(`/api/orders/${id}/status`, input),
     onSuccess: async () => {
       toast(tx("statusToast"));
       await detail.refetch();
@@ -330,6 +334,8 @@ function Detail({ id, detail }: { id: string; detail: UseQueryResult<OrderDetail
   const [notes, setNotes] = useState("");
   // The last price save, so "Send quote" waits for lines typed a moment ago.
   const lastSave = useRef<Promise<unknown>>(Promise.resolve());
+  const [dialog, setDialog] = useState<StageKind | null>(null);
+  const [saving, setSaving] = useState(false);
   useEffect(() => setNotes(order?.internalNotes ?? ""), [order?.internalNotes]);
 
   if (detail.isLoading) {
@@ -343,34 +349,47 @@ function Detail({ id, detail }: { id: string; detail: UseQueryResult<OrderDetail
   }
 
   if (!order) {
+    // "Not found" only when the API said so: a server that is down or erroring must not
+    // tell the office that an order which exists is gone.
+    const missing = detail.error instanceof ApiError && (detail.error.status === 404 || detail.error.status === 422);
     return (
       <section style={{ display: "flex", flexDirection: "column", gap: 18 }}>
         <BackLink label={tx("backOrders")} rtl={rtl} onClick={() => router.push(listHref)} />
-        <div className="a-note is-error">{tx("notFound")}</div>
+        <div className="a-note is-error" role="alert" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+          <span>{missing ? tx("notFound") : tx("loadFailed")}</span>
+          {missing ? null : (
+            <button type="button" className="a-link-btn" onClick={() => void detail.refetch()}>
+              {tx("retry")}
+            </button>
+          )}
+        </div>
       </section>
     );
   }
 
   const serviceName = (key: string) => (key in SERVICE_TEXT ? sx(key as keyof typeof SERVICE_TEXT) : key);
-  const longDate = (day: string) => new Date(`${day}T12:00:00`).toLocaleDateString(loc, { weekday: "long", day: "numeric", month: "long" });
+  // The year only when it is not this year: a request in December for February must say which February.
+  const longDate = (day: string) =>
+    new Date(`${day}T12:00:00`).toLocaleDateString(loc, { weekday: "long", day: "numeric", month: "long", ...(day.slice(0, 4) !== String(new Date().getFullYear()) ? { year: "numeric" } : {}) });
   const created = new Date(order.createdAt).toLocaleString(loc, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
   const stage = stageOf(order);
   const sStyle = stage === "deposit" || stage === "paid" ? PAY_STYLE : STATUS_STYLE[order.status];
-  const fmt = (cents: number) => money((cents / 100).toFixed(2));
   const cents = (value: string | number | null | undefined) => Math.round((Number(value) || 0) * 100);
-  const payMethod = /Zahlungswunsch:\s*bar/i.test(order.notes ?? "") || order.answers?.["pay.method"]?.value === "cash" ? "cash" : "bank_transfer";
+  const payPreference = order.answers?.["pay.method"]?.value ?? "";
+  const payMethod = /Zahlungswunsch:\s*bar/i.test(order.notes ?? "") || payPreference === "cash" ? "cash" : payPreference === "online" ? "card" : "bank_transfer";
   const depositOpen = Math.max(cents(order.depositAmount) - cents(order.paidAmount), 0);
   const balanceOpen = Math.max(cents(order.totalGross) - cents(order.paidAmount), 0);
-  const bundleDue = order.bundle ? cents(order.bundle.depositDue) : 0;
   /** Which stages the select offers from here. */
   const reachable = (next: Stage): boolean => {
     if (next === stage) return true;
+    // Booking a payment needs the payments right (an operator changes status, not money).
+    if ((next === "deposit" || next === "paid") && !can("payments.write")) return false;
     if (next === "deposit") return order.status === "confirmed" && cents(order.depositAmount) > 0 && depositOpen > 0;
     if (next === "paid") return order.status === "confirmed" && balanceOpen > 0;
     if (next === "cancelled" && !canCancel) return false;
     return NEXT[order.status].includes(next as OrderStatus);
   };
-  const company = order.answers?.company?.value;
+  const company = order.company || order.answers?.company?.value;
   const request = order.status !== "cancelled" ? order.dateRequests.find((r) => r.status === "requested") : undefined;
   const teams = fleet.data?.teams ?? [];
   const vehicles = fleet.data?.vehicles ?? [];
@@ -378,66 +397,98 @@ function Detail({ id, detail }: { id: string; detail: UseQueryResult<OrderDetail
   const teamOptions = order.team && !teams.some((t) => t.id === order.team!.id) ? [...teams, order.team] : teams;
   const vehicleOptions = order.vehicle && !vehicles.some((v) => v.id === order.vehicle!.id) ? [...vehicles, order.vehicle] : vehicles;
 
-  const saveLines = (lines: LineSave[]) => (lastSave.current = patch.mutateAsync({ lines }).catch(() => undefined));
-
-  const onStage = (next: Stage) => {
-    if (next === stage) return;
-    if (next === "deposit" || next === "paid") {
-      if (order.status !== "confirmed") return void toast(tx("payStepFirst"));
-      if (next === "deposit" && order.bundle && bundleDue > 0) {
-        if (!window.confirm(tx("depositAskBundle", { r: order.bundle.reference, v: fmt(bundleDue) }))) return;
-        bookPayment.mutate({ path: `/api/payments/bundles/${order.bundle.id}`, body: { amount: (bundleDue / 100).toFixed(2), method: payMethod } });
-        return;
-      }
-      const amount = next === "deposit" ? depositOpen : balanceOpen;
-      if (!window.confirm(tx(next === "deposit" ? "depositAsk" : "paidAsk", { v: fmt(amount) }))) return;
-      bookPayment.mutate({
-        path: `/api/payments/${order.id}`,
-        body: { amount: (amount / 100).toFixed(2), kind: next === "deposit" && cents(order.paidAmount) === 0 ? "deposit" : "balance", method: payMethod },
-      });
-      return;
-    }
-    onStatus(next);
+  const saveLines = (lines: LineSave[]) => {
+    const saving = patch.mutateAsync({ lines });
+    lastSave.current = saving.catch(() => undefined);
+    return saving;
   };
 
-  const onStatus = (next: OrderStatus) => {
-    if (next === order.status) return;
-    if (next === "cancelled") {
-      // The customer's own terms suggest the fee: inside the free period, the
-      // fee from Settings; the office may charge less, more or nothing.
-      const startsAt = order.scheduledDate ? new Date(`${order.scheduledDate}T${(order.scheduledTime ?? "09:00").slice(0, 5)}:00`) : null;
-      const hoursLeft = startsAt ? (startsAt.getTime() - Date.now()) / 3_600_000 : Number.POSITIVE_INFINITY;
-      const suggested = hoursLeft < cancellation.freeHours ? cancellation.fee : "0";
-      const answer = window.prompt(tx("cancelAsk"), suggested);
-      if (answer === null) return;
-      const fee = answer.trim().replace(",", ".") || "0";
-      if (!/^\d{1,10}(\.\d{1,2})?$/.test(fee)) return void toast(tx("cancelFeeInvalid"));
-      cancelOrder.mutate(Number.parseFloat(fee) > 0 ? fee : undefined);
-      return;
+  // Every stage change opens the two-step dialog; nothing is booked from the select alone.
+  const onStage = (next: Stage) => {
+    if (next === stage) return;
+    if ((next === "deposit" || next === "paid") && order.status !== "confirmed") return void toast(tx("payStepFirst"));
+    setDialog(next as StageKind);
+  };
+
+  // The customer's own terms suggest the fee: inside the free period, the
+  // fee from Settings; the office may charge less, more or nothing.
+  const suggestedFee = (() => {
+    const startsAt = order.scheduledDate ? new Date(`${order.scheduledDate}T${(order.scheduledTime ?? "09:00").slice(0, 5)}:00`) : null;
+    const hoursLeft = startsAt ? (startsAt.getTime() - Date.now()) / 3_600_000 : Number.POSITIVE_INFINITY;
+    return hoursLeft < cancellation.freeHours ? cancellation.fee : "0";
+  })();
+
+  // Done is final for the customer (and opens the invoice): say what does
+  // not look finished yet, and let the office decide.
+  const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Berlin" });
+  const lastDay = order.scheduledSecondDate && order.scheduledSecondDate > (order.scheduledDate ?? "") ? order.scheduledSecondDate : order.scheduledDate;
+  // Finishing before the booked day asks for the day the work was really done.
+  const earlyFrom = lastDay && lastDay > today ? lastDay : null;
+  const doneWarnings = (): string[] => {
+    const warnings: string[] = [];
+    if (earlyFrom) warnings.push(tx("doneEarly", { d: new Date(`${earlyFrom}T12:00:00`).toLocaleDateString(dateTag(locale), { day: "numeric", month: "long", year: "numeric" }) }));
+    const offers = order.routing?.offers ?? [];
+    const current = offers[offers.length - 1];
+    if (!order.team) warnings.push(tx("doneNoTeam"));
+    else if (current && current.status !== "accepted") warnings.push(tx("doneTeamOpen"));
+    const day = queryClient.getQueryData<{ signature: unknown }>(["admin", "orders", "job-day", id]);
+    if (day && !day.signature) warnings.push(tx("doneUnsigned"));
+    return warnings;
+  };
+
+  const saveStage = async (result: StageResult) => {
+    setSaving(true);
+    try {
+      if ("fee" in result) {
+        await cancelOrder.mutateAsync(Number.parseFloat(result.fee) > 0 ? result.fee : undefined);
+      } else if (!("amount" in result)) {
+        await changeStatus.mutateAsync(result.kind === "completed" && result.completedOn ? { status: result.kind, completedOn: result.completedOn } : { status: result.kind });
+      } else {
+        // Services of the same booking the office confirms along with the payment.
+        // One already confirmed (a retry after a failed payment) is skipped.
+        const pending = result.confirmFirst.filter((sibling) => order.bundle?.orders.find((entry) => entry.id === sibling)?.status !== "confirmed");
+        try {
+          for (const sibling of pending) await sdk.http.patch(`/api/orders/${sibling}/status`, { status: "confirmed" });
+        } catch (error) {
+          failed(error);
+          void detail.refetch();
+          throw error;
+        }
+        if (result.kind === "deposit" && order.bundle) {
+          await bookPayment.mutateAsync({ path: `/api/payments/bundles/${order.bundle.id}`, body: { amount: result.amount, method: result.method } });
+        } else {
+          await bookPayment.mutateAsync({
+            path: `/api/payments/${order.id}`,
+            // A deposit stays a deposit while part of it is still open.
+            body: { amount: result.amount, kind: result.kind === "deposit" && depositOpen > 0 ? "deposit" : "balance", method: result.method },
+          });
+        }
+      }
+      setDialog(null);
+    } catch {
+      // Already told: each step's own error toast. What did go through shows at once.
+      void detail.refetch();
+    } finally {
+      setSaving(false);
     }
-    if (next === "completed") {
-      // Done is final for the customer (and opens the invoice): say what
-      // does not look finished yet, and let the office decide.
-      const warnings: string[] = [];
-      const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Berlin" });
-      const lastDay = order.scheduledSecondDate && order.scheduledSecondDate > (order.scheduledDate ?? "") ? order.scheduledSecondDate : order.scheduledDate;
-      if (lastDay && lastDay > today) warnings.push(tx("doneEarly", { d: new Date(`${lastDay}T12:00:00`).toLocaleDateString(dateTag(locale), { day: "numeric", month: "long", year: "numeric" }) }));
-      const offers = order.routing?.offers ?? [];
-      const current = offers[offers.length - 1];
-      if (!order.team) warnings.push(tx("doneNoTeam"));
-      else if (current && current.status !== "accepted") warnings.push(tx("doneTeamOpen"));
-      const day = queryClient.getQueryData<{ signature: unknown }>(["admin", "orders", "job-day", id]);
-      if (day && !day.signature) warnings.push(tx("doneUnsigned"));
-      if (warnings.length > 0 && !window.confirm(`${tx("doneAsk")}\n\n• ${warnings.join("\n• ")}`)) return;
-    }
-    changeStatus.mutate(next);
+  };
+
+  // Fields save as they are left; the button leaves the one being typed in
+  // and waits until every save has landed, so the office knows it is stored.
+  const saveAll = async () => {
+    (document.activeElement as HTMLElement | null)?.blur();
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    await lastSave.current;
+    while (queryClient.isMutating() > 0) await new Promise((resolve) => setTimeout(resolve, 120));
+    setSavedAt(new Date());
+    toast(tx("savedAll"));
   };
 
   const printOrder = async () => {
     const win = window.open("", "_blank");
     if (!win) return toast(tx("popup"));
     try {
-      if (!(await documentExport.open("order", order.id, win, `Auftrag_${order.reference}.pdf`))) {
+      if (!(await documentExport.open("order", order.id, win, `${order.status === "cancelled" ? "Stornobestaetigung" : order.status === "confirmed" || order.status === "completed" ? "Auftragsbestaetigung" : "Angebot"}-${order.reference}.pdf`))) {
         win.close();
         toast(documentExport.text("pending"));
       }
@@ -453,6 +504,26 @@ function Detail({ id, detail }: { id: string; detail: UseQueryResult<OrderDetail
   return (
     <section data-screen-label="Order" className={styles.detailWrap} style={{ display: "flex", flexDirection: "column", gap: 18 }}>
       <BackLink label={tx("backOrders")} rtl={rtl} onClick={() => router.push(listHref)} />
+
+      {dialog ? (
+        <StageDialog
+          kind={dialog}
+          reference={order.reference}
+          orderId={order.id}
+          totalGross={order.totalGross}
+          depositAmount={order.depositAmount}
+          paidAmount={order.paidAmount}
+          bundle={dialog === "deposit" ? order.bundle : null}
+          method={payMethod}
+          suggestedFee={suggestedFee}
+          warnings={dialog === "completed" ? doneWarnings() : []}
+          earlyFrom={dialog === "completed" ? earlyFrom : null}
+          today={today}
+          busy={saving}
+          onClose={() => setDialog(null)}
+          onSave={(result) => void saveStage(result)}
+        />
+      ) : null}
 
       <WithdrawalBanner orderId={id} />
 
@@ -518,9 +589,41 @@ function Detail({ id, detail }: { id: string; detail: UseQueryResult<OrderDetail
               </svg>
               <span dir="ltr">{order.contactPhone || "—"}</span>
             </a>
+            {/* Where the invoice goes, as given when booking: the customer's own address or the person who pays. */}
+            {order.billing ? (
+              <span style={{ ...chip, maxWidth: "100%", minWidth: 0, whiteSpace: "normal" }}>
+                <b style={{ fontWeight: 600 }}>{tx("billTo")}:</b>
+                <span>{order.billing.payer === "other" ? `${order.billing.name}, ${order.billing.address}` : order.billing.address}</span>
+              </span>
+            ) : null}
           </div>
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+          {canWrite ? (
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+              {savedAt && pendingSaves === 0 ? (
+                <small style={{ fontSize: 11.5, color: "#3f705a", whiteSpace: "nowrap" }}>
+                  ✓ {tx("savedAt", { t: savedAt.toLocaleTimeString(loc, { hour: "2-digit", minute: "2-digit" }) })}
+                </small>
+              ) : null}
+              <button
+                type="button"
+                data-testid="order-save"
+                className={styles.lineBtn}
+                disabled={pendingSaves > 0}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => void saveAll()}
+                style={{ display: "inline-flex", alignItems: "center", gap: 8, whiteSpace: "nowrap", minHeight: 41, padding: "0 15px", border: "1px solid #3f705a", borderRadius: 8, background: "#ffffff", color: "#252b28", fontSize: 12, fontWeight: 600 }}
+              >
+                {pendingSaves > 0 ? <span className="a-spin" /> : (
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#3f705a" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2zM17 21v-8H7v8M7 3v5h8" />
+                  </svg>
+                )}
+                {pendingSaves > 0 ? tx("saving") : tx("saveAll")}
+              </button>
+            </span>
+          ) : null}
           <select
             value={stage}
             aria-label={tx("status")}
@@ -543,13 +646,13 @@ function Detail({ id, detail }: { id: string; detail: UseQueryResult<OrderDetail
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M12 18v-6M9 15l3 3 3-3" />
             </svg>
-            {tx("pdf")}
+            {order.status === "cancelled" ? tx("pdfCancelled") : order.status === "confirmed" || order.status === "completed" ? tx("pdfConfirmed") : tx("pdf")}
           </button>
-          {canWrite ? (
+          {canWrite && order.status !== "cancelled" && order.status !== "completed" ? (
             <button
               type="button"
               className={styles.redBtn}
-              disabled={order.price.lines.length === 0 || sendQuote.isPending || order.status === "cancelled" || order.status === "completed"}
+              disabled={order.price.lines.length === 0 || sendQuote.isPending}
               onClick={() => void lastSave.current.then(() => sendQuote.mutate())}
               style={{ display: "inline-flex", alignItems: "center", gap: 8, whiteSpace: "nowrap", minHeight: 41, padding: "0 16px", border: "1px solid #d71635", borderRadius: 8, background: "#d71635", color: "#ffffff", fontSize: 12, fontWeight: 600 }}
             >
@@ -558,7 +661,7 @@ function Detail({ id, detail }: { id: string; detail: UseQueryResult<OrderDetail
                   <path d="M22 2 11 13M22 2l-7 20-4-9-9-4z" />
                 </svg>
               )}
-              {tx("sendQuote")}
+              {order.status === "confirmed" ? tx("sendConfirmation") : tx("sendQuote")}
             </button>
           ) : null}
         </div>
@@ -653,7 +756,14 @@ function Detail({ id, detail }: { id: string; detail: UseQueryResult<OrderDetail
             </div>
           ) : null}
 
-          <PricePanel order={order} editable={canWrite} onSave={saveLines} />
+          <PricePanel
+            order={order}
+            editable={canWrite}
+            // The API keeps the price of a cancelled order, and of one with an invoice, fixed
+            // (only the draft the system drafted on completion follows it): say so instead of offering edits it refuses.
+            lockedBy={order.status === "cancelled" ? { cancelled: true } : invoice && invoice.status !== "cancelled" && !(invoice.status === "draft" && invoice.automatic) ? { invoice: invoice.number } : null}
+            onSave={saveLines}
+          />
           {order.status === "cancelled" && Number(order.cancellationFee) > 0 ? (
             <p style={{ ...card, padding: "14px 20px", fontSize: 13 }}>
               {t("orders.cancellationFee", { values: { amount: money(order.cancellationFee) } })}
@@ -664,7 +774,8 @@ function Detail({ id, detail }: { id: string; detail: UseQueryResult<OrderDetail
             <BundlePanel
               bundle={order.bundle}
               orderId={id}
-              canPay={can("payments.write")}
+              canPay={can("payments.write") && order.status !== "cancelled"}
+              onPay={() => setDialog("deposit")}
               onChanged={() => {
                 void queryClient.invalidateQueries({ queryKey: ["admin", "orders", "detail", id] });
                 void queryClient.invalidateQueries({ queryKey: ["admin", "orders", "payments", id] });
@@ -673,12 +784,13 @@ function Detail({ id, detail }: { id: string; detail: UseQueryResult<OrderDetail
             />
           ) : null}
 
-          {order.status !== "quoted" || Number(order.paidAmount) > 0 ? (
+          {/* Roles without payments.read (customer service) get a 404 from the ledger: no panel for them. */}
+          {can("payments.read") && (order.status !== "cancelled" || Number(order.paidAmount) > 0) ? (
             <PaymentsPanel
               orderId={id}
               depositAmount={order.depositAmount}
               preferCash={/Zahlungswunsch:\s*bar/i.test(order.notes ?? "") || order.answers?.["pay.method"]?.value === "cash"}
-              canWrite={can("payments.write") && order.status !== "cancelled"}
+              canWrite={can("payments.write") && order.status !== "quoted"}
               onChanged={() => {
                 void queryClient.invalidateQueries({ queryKey: ["admin", "orders", "detail", id] });
                 void queryClient.invalidateQueries({ queryKey: ["admin", "orders", "invoice", id] });
@@ -703,7 +815,7 @@ function Detail({ id, detail }: { id: string; detail: UseQueryResult<OrderDetail
                   </b>
                   <span style={{ fontSize: 12, color: "#737870" }}>
                     {invoice.totalGross ? <span dir="ltr">{money(invoice.totalGross)}</span> : null}
-                    {invoice.dueDate ? ` · ${tx("invoiceDue", { d: new Date(`${invoice.dueDate}T12:00:00`).toLocaleDateString(loc, { day: "numeric", month: "short" }) })}` : ""}
+                    {invoice.dueDate && invoice.status !== "paid" && invoice.status !== "cancelled" ? ` · ${tx("invoiceDue", { d: new Date(`${invoice.dueDate}T12:00:00`).toLocaleDateString(loc, { day: "numeric", month: "short" }) })}` : ""}
                   </span>
                 </div>
                 <button type="button" className="a-link-btn" style={{ alignSelf: "flex-start" }} onClick={() => router.push(`/${locale}${ADMIN_PATHS.invoices}`)}>
@@ -746,7 +858,8 @@ function Detail({ id, detail }: { id: string; detail: UseQueryResult<OrderDetail
             />
           </div>
 
-          {order.status !== "quoted" ? <JobDayPanel orderId={id} /> : null}
+          {/* The day's checklist belongs to work that happens: not before it is confirmed, not after a cancellation (its photos stay under files). */}
+          {order.status === "confirmed" || order.status === "completed" ? <JobDayPanel orderId={id} /> : null}
 
           <div style={{ ...card, padding: "18px 20px", display: "flex", flexDirection: "column", gap: 12 }}>
             <h3 style={{ fontSize: 13.5, fontWeight: 650 }}>{tx("records")}</h3>

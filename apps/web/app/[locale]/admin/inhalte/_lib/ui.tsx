@@ -1,6 +1,6 @@
 "use client";
 
-import { isSafeImageSrc, isSafeVideoSrc } from "@mon/core";
+import { isSafeImageSrc, isSafeVideoSrc, SERVICE_LABELS } from "@mon/core";
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
 import { useToast } from "@/app/components/admin/AdminShell";
@@ -294,7 +294,7 @@ export const PAGE_INFO: Record<string, { name: Words; route: string }> = {
   "service-moving": { name: { de: "Umzug", en: "Moving", ar: "نقل الأثاث", tr: "Taşınma" }, route: "/umzug" },
   "service-renovation": { name: { de: "Renovierung", en: "Renovation", ar: "الترميم", tr: "Tadilat" }, route: "/renovierung" },
   "service-cleaning": { name: { de: "Reinigung", en: "Cleaning", ar: "التنظيف", tr: "Temizlik" }, route: "/reinigung" },
-  "service-disposal": { name: { de: "Entrümpelung", en: "Junk Removal", ar: "إزالة الأغراض القديمة", tr: "Eşya Tahliyesi" }, route: "/entsorgung" },
+  "service-disposal": { name: SERVICE_LABELS.disposal, route: "/entsorgung" },
   "page-about": { name: { de: "Über uns", en: "About us", ar: "من نحن", tr: "Hakkımızda" }, route: "/ueber-uns" },
   "page-why": { name: { de: "Sechs Gründe", en: "Six ways", ar: "ستة أسباب", tr: "Altı neden" }, route: "/warum-mon" },
   "page-how-it-works": { name: { de: "Umzugsplan", en: "Moving plan", ar: "خطة النقل", tr: "Taşınma planı" }, route: "/so-funktioniert" },
@@ -392,10 +392,10 @@ export function groupName(group: string, locale: Loc): string {
 const ITEM_NAMES: Record<string, Words> = {
   private: { de: "Privat", en: "Private", ar: "فرد", tr: "Bireysel" },
   business: { de: "Geschäftlich", en: "Business", ar: "شركة", tr: "Kurumsal" },
-  moving: { de: "Umzug", en: "Moving", ar: "نقل الأثاث", tr: "Taşınma" },
-  renovation: { de: "Renovierung", en: "Renovation", ar: "الترميم", tr: "Tadilat" },
-  cleaning: { de: "Reinigung", en: "Cleaning", ar: "التنظيف", tr: "Temizlik" },
-  disposal: { de: "Entrümpelung", en: "Junk removal", ar: "إزالة الأغراض", tr: "Eşya tahliyesi" },
+  moving: SERVICE_LABELS.moving,
+  renovation: SERVICE_LABELS.renovation,
+  cleaning: SERVICE_LABELS.cleaning,
+  disposal: SERVICE_LABELS.disposal,
   insurance: { de: "Versicherung", en: "Insurance", ar: "التأمين", tr: "Sigorta" },
   packing: { de: "Packservice", en: "Packing", ar: "التغليف", tr: "Paketleme" },
   parkingZone: { de: "Halteverbot", en: "No-parking zone", ar: "منطقة منع الوقوف", tr: "Park yasağı" },

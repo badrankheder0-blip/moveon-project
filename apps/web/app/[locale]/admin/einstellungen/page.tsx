@@ -1,12 +1,15 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import Link from "next/link";
 import { useState, type CSSProperties } from "react";
 
 import { AdminShell, useToast } from "@/app/components/admin/AdminShell";
 import { useDrafts } from "@/lib/admin/drafts";
 import { defineText, useText } from "@/lib/admin/text";
 import { useApi } from "@/lib/api";
+import { useI18n } from "@/lib/i18n/provider";
+import { ADMIN_PATHS } from "@/lib/admin/nav";
 import { AddRow, CrewOptionsEditor, LiveInput, TeamsEditor, X, useFleet } from "@/app/components/admin/crew-editors";
 
 import { errorText, useSiteSettingsDrafts } from "../inhalte/_lib/cms";
@@ -41,12 +44,20 @@ const TEXT = defineText({
   address: { de: "Adresse", en: "Address", ar: "العنوان", tr: "Adres" },
   legalForm: { de: "Rechtsform", en: "Legal form", ar: "الشكل القانوني", tr: "Hukuki yapı" },
   register: { de: "Handelsregister (Gericht & Nummer)", en: "Commercial register (court & number)", ar: "السجل التجاري (المحكمة والرقم)", tr: "Ticaret sicili (mahkeme ve numara)" },
+  managingDirector: { de: "Geschäftsführung", en: "Managing director", ar: "المدير العام (Geschäftsführung)", tr: "Genel müdür" },
   vatId: { de: "USt-IdNr.", en: "VAT ID (USt-IdNr.)", ar: "رقم ضريبة القيمة المضافة (USt-IdNr.)", tr: "KDV no. (USt-IdNr.)" },
   taxNumber: { de: "Steuernummer", en: "Tax number (Steuernummer)", ar: "الرقم الضريبي (Steuernummer)", tr: "Vergi numarası (Steuernummer)" },
   iban: { de: "IBAN", en: "IBAN", ar: "IBAN", tr: "IBAN" },
   bic: { de: "BIC", en: "BIC", ar: "BIC", tr: "BIC" },
   bank: { de: "Bank", en: "Bank", ar: "البنك", tr: "Banka" },
   paymentTerm: { de: "Zahlungsziel (Tage)", en: "Payment term (days)", ar: "مهلة الدفع (أيام)", tr: "Ödeme vadesi (gün)" },
+  confirmHours: { de: "Buchungen bestätigen innerhalb (Stunden)", en: "Confirm bookings within (hours)", ar: "تأكيد الحجوزات خلال (ساعات)", tr: "Rezervasyonları onaylama süresi (saat)" },
+  confirmHint: {
+    de: "„Bestätigen innerhalb“: Kunden sehen nach der Buchung oder Anfrage eine feste Frist („Bestätigung bis spätestens Mo., 14:00 Uhr“) – auf der Bestätigungsseite, in der E-Mail und im Konto. Sonntage und Feiertage werden übersprungen. Buchungen, die danach noch „In Prüfung“ sind, werden in der Auftragsliste rot markiert.",
+    en: "“Confirm within”: after booking or sending a request, customers see a fixed deadline (“confirmation by Mon, 14:00”) on the done screen, in the email and in their account. Sundays and public holidays are skipped. Bookings still “in review” after it are marked red in the orders list.",
+    ar: "«التأكيد خلال»: بعد الحجز أو إرسال الطلب يرى الزبون موعداً محدداً («التأكيد في موعد أقصاه الاثنين 14:00») في صفحة التأكيد وفي البريد وفي حسابه. تُتخطّى أيام الأحد والعطل الرسمية. الحجوزات التي تبقى «قيد المراجعة» بعده تُعلَّم بالأحمر في قائمة الطلبات.",
+    tr: "“Onaylama süresi”: Müşteri rezervasyon veya talepten sonra sabit bir süre görür (“en geç Pzt 14:00’e kadar onay”) – onay sayfasında, e-postada ve hesabında. Pazar günleri ve resmî tatiller atlanır. Bu süreden sonra hâlâ “incelemede” olan rezervasyonlar sipariş listesinde kırmızı işaretlenir.",
+  },
   cancelHours: { de: "Kostenlos stornierbar bis (Stunden vorher)", en: "Free cancellation up to (hours before)", ar: "إلغاء مجاني حتى (ساعات قبل الموعد)", tr: "Ücretsiz iptal (saat önce)" },
   cancelFee: { de: "Stornogebühr danach (€)", en: "Late cancellation fee (€)", ar: "رسوم الإلغاء المتأخر (€)", tr: "Geç iptal ücreti (€)" },
   dun2Days: { de: "1. Mahnung: Tage nach der Erinnerung", en: "1st dunning notice: days after the reminder", ar: "الإنذار الأول: أيام بعد التذكير", tr: "1. ihtar: hatırlatmadan sonra gün" },
@@ -55,7 +66,7 @@ const TEXT = defineText({
   dun3Fee: { de: "Letzte Mahnung: Gebühr (€)", en: "Final notice: fee (€)", ar: "الإنذار الأخير: الرسوم (€)", tr: "Son ihtar: ücret (€)" },
   dunHint: { de: "Mahnwesen: Die Zahlungserinnerung geht 7 Tage nach Fälligkeit raus (Kundennachrichten), danach automatisch die 1. und die letzte Mahnung. Leer = 14 Tage und keine Gebühr; 0 Tage schaltet eine Stufe ab. Gebühren stehen in der Mahnung, nie auf der Rechnung.", en: "Dunning: the payment reminder goes out 7 days after the due date (Customer messages), then the first and final notices automatically. Empty = 14 days and no fee; 0 days switches a stage off. Fees are named in the notice, never put on the invoice.", ar: "الإنذارات: يُرسل التذكير بعد 7 أيام من الاستحقاق (رسائل الزبائن)، ثم الإنذار الأول والأخير تلقائياً. فارغ = 14 يوماً بلا رسوم؛ 0 أيام يوقف المرحلة. الرسوم تُذكر في الإنذار ولا تُضاف للفاتورة.", tr: "İhtar: ödeme hatırlatması vadeden 7 gün sonra gider (Müşteri mesajları), ardından 1. ve son ihtar otomatik gider. Boş = 14 gün ve ücretsiz; 0 gün aşamayı kapatır. Ücretler ihtarda belirtilir, faturaya eklenmez." },
   cancelHint: {
-    de: "Gilt für neue Stornierungen sofort. Passe auch den Text unter Inhalte → Stornierung an, damit die AGB dasselbe sagen.",
+    de: "Gilt für neue Stornierungen sofort. Passen Sie auch den Text unter Inhalte → Stornierung an, damit die AGB dasselbe sagen.",
     en: "Applies to new cancellations at once. Update the text under Content → Cancellation too, so the terms say the same.",
     ar: "تسري على الإلغاءات الجديدة فوراً. عدّل أيضاً نص الإلغاء في المحتوى ← الإلغاء حتى تقول الشروط الشيء نفسه.",
     tr: "Yeni iptallere hemen uygulanır. Şartların aynı şeyi söylemesi için İçerik → İptal metnini de güncelleyin.",
@@ -85,16 +96,16 @@ const TEXT = defineText({
   },
   vatBad: { de: "Bitte eine Zahl wie 19 oder 7 eingeben.", en: "Enter a number such as 19 or 7.", ar: "أدخل رقماً مثل 19 أو 7.", tr: "19 veya 7 gibi bir sayı girin." },
   zones: { de: "Servicegebiete", en: "Service areas", ar: "مناطق الخدمة", tr: "Hizmet bölgeleri" },
-  zonesSub: { de: "Städte oder Postleitzahlen, die Sie bedienen.", en: "Cities or postcodes you serve.", ar: "المدن أو الرموز البريدية التي تخدمها.", tr: "Hizmet verdiğiniz şehirler veya posta kodları." },
-  zonePh: { de: "z. B. Köln oder 50667", en: "e.g. Köln or 50667", ar: "مثلاً Köln أو 50667", tr: "ör. Köln veya 50667" },
+  zonesSub: { de: "Die Gebiete, in denen Kunden buchen können. Sie werden auf der Seite „Servicegebiete“ gezeichnet.", en: "The areas customers can book in. They are drawn on the Service zones page.", ar: "المناطق التي يمكن للزبائن الحجز فيها، وتُرسم في صفحة «مناطق الخدمة».", tr: "Müşterilerin rezervasyon yapabileceği bölgeler. Hizmet bölgeleri sayfasında çizilir." },
+  editZones: { de: "Servicegebiete bearbeiten →", en: "Edit service zones →", ar: "تعديل مناطق الخدمة ←", tr: "Hizmet bölgelerini düzenle →" },
   add: { de: "Hinzufügen", en: "Add", ar: "إضافة", tr: "Ekle" },
   remove: { de: "Entfernen", en: "Remove", ar: "حذف", tr: "Kaldır" },
   onlyZones: { de: "Nur Adressen in unseren Servicegebieten", en: "Only addresses in our service zones", ar: "نقبل فقط العناوين داخل مناطق خدمتنا", tr: "Yalnızca hizmet bölgelerimizdeki adresler" },
   onlyZonesAlways: {
-    de: "Immer aktiv: Liegt die Abhol- oder Zieladresse außerhalb aller Servicegebiete (Seite „Servicegebiete“), kann der Kunde nicht weiterbuchen und es wird kein Auftrag angelegt. Die Liste oben ist nur der Hinweistext für Kunden.",
-    en: "Always on: when the pickup or destination address lies outside every service zone (the Service zones page), the customer cannot continue and no order is created. The list above is only the text customers see.",
-    ar: "مفعّل دائماً: إذا كان عنوان الاستلام أو عنوان الوجهة خارج كل مناطق الخدمة (صفحة «مناطق الخدمة»)، فلن يتمكن الزبون من المتابعة ولن يُنشأ أي طلب. القائمة أعلاه هي فقط النص الذي يراه الزبون.",
-    tr: "Her zaman açık: Alış veya varış adresi tüm hizmet bölgelerinin dışındaysa (Hizmet bölgeleri sayfası) müşteri devam edemez ve sipariş oluşturulmaz. Yukarıdaki liste yalnızca müşterilerin gördüğü metindir.",
+    de: "Immer aktiv: Liegt die Abhol- oder Zieladresse außerhalb aller Servicegebiete, kann der Kunde nicht weiterbuchen und es wird kein Auftrag angelegt.",
+    en: "Always on: when the pickup or destination address lies outside every service zone, the customer cannot continue and no order is created.",
+    ar: "مفعّل دائماً: إذا كان عنوان الاستلام أو عنوان الوجهة خارج كل مناطق الخدمة، فلن يتمكن الزبون من المتابعة ولن يُنشأ أي طلب.",
+    tr: "Her zaman açık: Alış veya varış adresi tüm hizmet bölgelerinin dışındaysa müşteri devam edemez ve sipariş oluşturulmaz.",
   },
   teams: { de: "Teams", en: "Teams", ar: "الفرق", tr: "Ekipler" },
   teamPh: { de: "Teamname", en: "Team name", ar: "اسم الفريق", tr: "Ekip adı" },
@@ -125,7 +136,7 @@ const TEXT = defineText({
   optionInUse: {
     de: "{n} Mitarbeiter haben diesen Eintrag. Stellen Sie sie zuerst um.",
     en: "{n} employees have this option. Move them to another one first.",
-    ar: "في {n} موظف عندهم هالخيار. انقلهم لخيار تاني أولاً.",
+    ar: "لدى {n} من الموظفين هذا الخيار. انقلهم إلى خيار آخر أولاً.",
     tr: "{n} çalışan bu seçeneğe sahip. Önce onları başka bir seçeneğe taşıyın.",
   },
   fleetFailed: { de: "Teams und Fahrzeuge konnten nicht geladen werden.", en: "Teams and vehicles could not be loaded.", ar: "تعذّر تحميل الفرق والسيارات.", tr: "Ekipler ve araçlar yüklenemedi." },
@@ -156,12 +167,14 @@ const COMPANY_FIELDS: { key: string; label: keyof typeof TEXT; ph?: string; ltr?
   { key: "company.address", label: "address" },
   { key: "company.legalForm", label: "legalForm", ph: "GmbH", ltr: true },
   { key: "company.register", label: "register", ph: "Amtsgericht Köln, HRB 12345", ltr: true },
+  { key: "company.managingDirector", label: "managingDirector", ph: "Vorname Nachname" },
   { key: "company.vatId", label: "vatId", ph: "DE123456789", ltr: true },
   { key: "company.taxNumber", label: "taxNumber", ph: "214/5678/1234", ltr: true },
   { key: "company.iban", label: "iban", ph: "DE89 3704 0044 0532 0130 00", ltr: true },
   { key: "company.bic", label: "bic", ph: "COBADEFFXXX", ltr: true },
   { key: "company.bank", label: "bank", ph: "Commerzbank" },
   { key: "company.paymentTermDays", label: "paymentTerm", ph: "14", ltr: true },
+  { key: "company.confirmWithinHours", label: "confirmHours", ph: "48", ltr: true },
   { key: "company.cancellationFreeHours", label: "cancelHours", ph: "48", ltr: true },
   { key: "company.cancellationFee", label: "cancelFee", ph: "50.00", ltr: true },
   { key: "company.dunning2Days", label: "dun2Days", ph: "14", ltr: true },
@@ -179,6 +192,7 @@ export default function SettingsPage() {
 }
 
 function Settings() {
+  const { locale } = useI18n();
   const tx = useText(TEXT);
   const kx = useText(KIT_TEXT);
   const toast = useToast();
@@ -197,11 +211,11 @@ function Settings() {
 
   const saveSetting = (key: string, value: string) => settings.save([{ key, value }]).catch((error) => toast(errorText(error, kx("saveFailed"))));
 
-  const areas = settings
-    .value("company.serviceAreas")
-    .split(/[,\n]/)
-    .map((area) => area.trim())
-    .filter(Boolean);
+  const zones = useQuery({
+    queryKey: ["admin", "settings", "zone-names"],
+    queryFn: () => sdk.http.get<{ areas: { name: string }[] }>("/api/zones/regions"),
+  });
+  const zoneNames = [...new Set((zones.data?.areas ?? []).map((area) => area.name))];
 
   return (
     <section style={{ display: "flex", flexDirection: "column", gap: 18 }}>
@@ -209,7 +223,7 @@ function Settings() {
         <h1 style={{ lineHeight: 1.2 }}>{tx("title")}</h1>
         <p>{tx("sub")}</p>
       </div>
-      {settings.error ? <p className="a-note is-error">{kx("loadFailed")}</p> : null}
+      {settings.error ? <p role="alert" className="a-note is-error">{kx("loadFailed")}</p> : null}
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,400px),1fr))", gap: 16, alignItems: "start" }}>
         <div style={{ ...CARD, gap: 18 }}>
@@ -239,6 +253,7 @@ function Settings() {
           <small style={{ fontSize: 11.5, color: "#92958e" }}>{tx("invoiceHint")}</small>
           <small style={{ fontSize: 11.5, color: "#92958e" }}>{tx("dunHint")}</small>
           <small style={{ fontSize: 11.5, color: "#92958e" }}>{tx("cancelHint")}</small>
+          <small style={{ fontSize: 11.5, color: "#92958e" }}>{tx("confirmHint")}</small>
         </div>
 
         <div style={{ ...CARD, gap: 12 }}>
@@ -272,31 +287,18 @@ function Settings() {
             <h2 style={H2}>{tx("zones")}</h2>
             <p style={{ fontSize: 12.5, color: "#737870" }}>{tx("zonesSub")}</p>
           </div>
+          {/* The zones themselves, drawn on the Service zones page: one list, the
+              one the planner checks addresses against and shows customers. */}
           <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-            {areas.map((area) => (
-              <span key={area} style={{ display: "inline-flex", alignItems: "center", gap: 4, paddingBlock: 5, paddingInline: "10px 4px", border: `1px solid ${settings.edited("company.serviceAreas") ? "#ffcb08" : "#e3e5de"}`, borderRadius: 6, background: "#ffffff", fontSize: 12.5, fontWeight: 550 }}>
+            {zoneNames.map((area) => (
+              <span key={area} style={{ display: "inline-flex", alignItems: "center", paddingBlock: 5, paddingInline: 10, border: "1px solid #e3e5de", borderRadius: 6, background: "#ffffff", fontSize: 12.5, fontWeight: 550 }}>
                 {area}
-                <button
-                  type="button"
-                  aria-label={`${tx("remove")} ${area}`}
-                  className={kit.rowX}
-                  onClick={() => saveSetting("company.serviceAreas", areas.filter((item) => item !== area).join(", "))}
-                  style={{ width: 22, height: 22, display: "grid", placeItems: "center", border: 0, borderRadius: 4, background: "transparent", color: "#92958e", padding: 0 }}
-                >
-                  <X size={12} width={2.4} />
-                </button>
               </span>
             ))}
           </div>
-          <AddRow
-            placeholder={tx("zonePh")}
-            label={tx("add")}
-            ariaLabel={tx("zones")}
-            solid
-            onAdd={(value) => {
-              if (!areas.some((area) => area.toLowerCase() === value.toLowerCase())) void saveSetting("company.serviceAreas", [...areas, value].join(", "));
-            }}
-          />
+          <Link href={`/${locale}${ADMIN_PATHS.zones}`} style={{ alignSelf: "flex-start", color: "#d71635", fontSize: 12.5, fontWeight: 600 }}>
+            {tx("editZones")}
+          </Link>
           {/* No longer a switch: addresses outside every service zone are always refused. */}
           <p style={{ padding: "12px 14px", border: "1px solid #e3e5de", borderRadius: 8, background: "#fafaf7", color: "#252b28" }}>
             <b style={{ display: "block", fontSize: 12.5, fontWeight: 600 }}>{tx("onlyZones")}</b>
@@ -444,7 +446,7 @@ function VatField({ label, value, edited, onCommit }: { label: string; value: st
               if (next !== value) await onCommit(next);
               setTyping(null);
             } catch (error) {
-              toast(error instanceof Error ? error.message : String(error));
+              toast(errorText(error, error instanceof Error ? error.message : String(error)));
             }
           }}
           style={{ flex: 1, minWidth: 0, height: "100%", border: 0, padding: "0 12px", background: "transparent", fontSize: 14, fontWeight: 600, boxShadow: "none" }}
@@ -469,7 +471,7 @@ function Vehicles() {
   return (
     <div style={{ ...CARD, gap: 12 }}>
       <h2 style={H2}>{tx("vehicles")}</h2>
-      {fleet.error ? <p className="a-note is-error">{tx("fleetFailed")}</p> : null}
+      {fleet.error ? <p role="alert" className="a-note is-error">{tx("fleetFailed")}</p> : null}
       {fleet.rows.map((vehicle) => (
         <div key={vehicle.id} style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <LiveInput value={vehicle.name} ariaLabel={tx("vehPh")} onSave={(name) => name && void fleet.update(vehicle.id, { name })} style={{ flex: 1, minWidth: 0 }} />

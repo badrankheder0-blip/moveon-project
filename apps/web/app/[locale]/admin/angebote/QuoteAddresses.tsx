@@ -152,7 +152,7 @@ function AddressCard({
   const [note, setNote] = useState("");
   const [notes, setNotes] = useState(access.notes);
   const sequence = useRef(0);
-  const timer = useRef<ReturnType<typeof setTimeout>>();
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const host = useRef<HTMLDivElement>(null);
   const picking = useRef(false);
 

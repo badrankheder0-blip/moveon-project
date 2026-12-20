@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import type { Locale } from "@/lib/i18n/config";
+import { alternatesFor } from "@/lib/site/seo";
 import { fetchSiteContent } from "@/lib/site/theme";
 import { CookieChoice } from "@/app/components/mon/blocks/CookieChoice";
 import { LEGAL_DOCS } from "@/app/components/mon/blocks/LegalFrame";
@@ -21,13 +22,15 @@ import { readItems, siteHref } from "@/app/components/mon/links";
 
 const SECTION = "page-legal-cookie";
 
-export async function generateMetadata({ params }: { params: { locale: Locale } }): Promise<Metadata> {
+export async function generateMetadata(props: { params: Promise<{ locale: Locale }> }): Promise<Metadata> {
+  const params = await props.params;
   const copy = (await fetchSiteContent(params.locale))[SECTION] ?? {};
   const title = copy["doc.title"]?.trim();
-  return title ? { title } : {};
+  return { ...(title ? { title } : {}), alternates: alternatesFor(params.locale, "/cookies") };
 }
 
-export default async function CookiesPage({ params }: { params: { locale: Locale } }) {
+export default async function CookiesPage(props: { params: Promise<{ locale: Locale }> }) {
+  const params = await props.params;
   const locale = params.locale;
   const sections = await fetchSiteContent(locale);
   const copy = sections[SECTION] ?? {};

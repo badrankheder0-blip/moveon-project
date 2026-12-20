@@ -9,6 +9,7 @@ import { eq } from "drizzle-orm";
 import { Server, type Socket } from "socket.io";
 
 import { effectiveRole } from "../lib/account-state.js";
+import { isSessionEnded } from "../lib/ended-sessions.js";
 import { logger } from "../lib/logger.js";
 import { redis } from "../lib/redis.js";
 
@@ -168,9 +169,9 @@ export function createRealtimeGateway(httpServer: HttpServer): Server {
       // The token proves who is connecting. What they may receive is a second
       // question, asked of the database — so an account blocked a minute ago
       // cannot open a feed with a token minted before it was blocked.
-      const role = await effectiveRole(claims.sub);
+      const [role, ended] = await Promise.all([effectiveRole(claims.sub), isSessionEnded(claims.sid)]);
 
-      if (!role) {
+      if (!role || ended) {
         next(new Error("UNAUTHENTICATED"));
         return;
       }

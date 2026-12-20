@@ -8,6 +8,7 @@ import { ExportButton } from "@/app/components/admin/ExportButton";
 import { defineText, useText, type TextFn } from "@/lib/admin/text";
 import { ApiError, useApi } from "@/lib/api";
 import { optionLabel, optionPill, useCrewOptions, type CrewOption } from "@/lib/admin/crew-options";
+import { dateTag } from "@/lib/admin/format";
 import { CrewOptionsEditor, TeamsEditor } from "@/app/components/admin/crew-editors";
 import type { Locale } from "@/lib/i18n/config";
 import { useI18n } from "@/lib/i18n/provider";
@@ -59,6 +60,8 @@ const TEXT = defineText({
   days: { de: "Arbeitet am", en: "Works on", ar: "أيام العمل", tr: "Çalıştığı günler" },
   save: { de: "Speichern", en: "Save", ar: "حفظ", tr: "Kaydet" },
   remove: { de: "Entfernen", en: "Remove", ar: "حذف", tr: "Kaldır" },
+  inactive: { de: "Inaktiv", en: "Inactive", ar: "غير نشط", tr: "Pasif" },
+  activeLabel: { de: "Aktiv – kann sich im Team-Bereich anmelden und Einsätze bekommen", en: "Active – can sign in to the team area and get jobs", ar: "نشط – يمكنه الدخول إلى منطقة الفريق وتلقي المهام", tr: "Aktif – ekip alanına giriş yapabilir ve iş alabilir" },
   delAsk: { de: "Diesen Mitarbeiter entfernen?", en: "Remove this employee?", ar: "هل تريد حذف هذا الموظف؟", tr: "Bu çalışan kaldırılsın mı?" },
   edit: { de: "Bearbeiten", en: "Edit", ar: "تعديل", tr: "Düzenle" },
   none: { de: "Noch keine Mitarbeiter.", en: "No employees yet.", ar: "لا يوجد موظفون بعد.", tr: "Henüz çalışan yok." },
@@ -128,7 +131,7 @@ interface CrewData {
   teams: Team[];
 }
 
-type EmployeePatch = Partial<Pick<Employee, "fullName" | "role" | "teamId" | "phone" | "licence" | "status" | "workDays">>;
+type EmployeePatch = Partial<Pick<Employee, "fullName" | "role" | "teamId" | "phone" | "licence" | "status" | "workDays" | "isActive">>;
 
 const QUERY_KEY = ["admin", "crew", "employees"];
 
@@ -266,7 +269,7 @@ export default function EmployeesPage() {
           </div>
         </div>
 
-        {data.isError ? <div className="a-note is-error">{tx("loadFailed")}</div> : null}
+        {data.isError ? <div role="alert" className="a-note is-error">{tx("loadFailed")}</div> : null}
 
         {editingEmployee ? <div style={{ ...card, overflow: "hidden" }}>{renderEmployee(editingEmployee)}</div> : null}
 
@@ -458,7 +461,8 @@ function EmployeeRow({
   const field: CSSProperties = { display: "flex", flexDirection: "column", gap: 5, fontSize: 11.5, color: "#737870" };
   const control: CSSProperties = { height: 38, padding: "0 10px", border: "1px solid #cfd3cb", borderRadius: 6, background: "#ffffff", fontSize: 13, color: "#252b28" };
   const select: CSSProperties = { ...control, padding: "0 8px" };
-  const hours = `${Number.isInteger(employee.hoursWeek) ? employee.hoursWeek : employee.hoursWeek.toFixed(1)} h`;
+  // "25,5 h" in German, "25.5 h" in English: the decimal sign of the dashboard's language.
+  const hours = `${employee.hoursWeek.toLocaleString(dateTag(locale), { maximumFractionDigits: 1 })} h`;
 
   return (
     <div style={{ borderBottom: "1px solid #eef0ea" }}>
@@ -484,7 +488,12 @@ function EmployeeRow({
           <bdi>{employee.licence || "—"}</bdi>
         </span>
         <span style={{ flex: "0 0 100px" }}>
-          <span style={{ display: "inline-block", padding: "4px 9px", borderRadius: 999, background: statusPill[0], color: statusPill[1], fontSize: 11, fontWeight: 650 }}>{statusName}</span>
+          {/* Switched off: no sign-in to the team area, whatever the status says. */}
+          {employee.isActive ? (
+            <span style={{ display: "inline-block", padding: "4px 9px", borderRadius: 999, background: statusPill[0], color: statusPill[1], fontSize: 11, fontWeight: 650 }}>{statusName}</span>
+          ) : (
+            <span style={{ display: "inline-block", padding: "4px 9px", borderRadius: 999, background: "#eceeea", color: "#5c615d", fontSize: 11, fontWeight: 650 }}>{tx("inactive")}</span>
+          )}
         </span>
         <span style={{ flex: "0 0 80px", fontSize: 13, fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>
           <bdi>{hours}</bdi>
@@ -638,6 +647,10 @@ function EmployeeRow({
               })}
             </div>
           </div>
+          <label style={{ gridColumn: "1/-1", display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, fontWeight: 550, color: "#252b28" }}>
+            <input type="checkbox" checked={employee.isActive} onChange={(event) => onChange({ isActive: event.target.checked })} />
+            {tx("activeLabel")}
+          </label>
           <div style={{ gridColumn: "1/-1", display: "flex", justifyContent: "space-between", gap: 10 }}>
             <button
               type="button"

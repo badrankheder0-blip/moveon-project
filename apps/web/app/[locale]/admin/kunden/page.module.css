@@ -2,8 +2,14 @@
 
 .head { display: flex; }
 
+/* Without the column titles (phones), each figure carries its own label and the surname joins the first name. */
+.phoneOnly, .phoneLabel { display: none; }
 @media (max-width: 899px) {
   .head { display: none; }
+  .wideOnly { display: none; }
+  .phoneOnly { display: inline; }
+  .phoneLabel { display: inline; font-weight: 500; color: #737870; }
+  .phoneCell { flex: 0 1 auto !important; text-align: start !important; }
 }
 
 /* A name opens the customer's account. */

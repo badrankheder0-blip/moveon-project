@@ -97,9 +97,9 @@ function useDraftWriter<V>(onError: (error: unknown) => void) {
 }
 
 /** The draft for a ref: the one being written, else the stored one. */
-function draftOf<V>(ref: string, local: Record<string, V | null>, drafts: Drafts): V | Deleted | null | undefined {
+function draftOf<V>(ref: string, local: Record<string, V | null>, drafts: Drafts["drafts"]): V | Deleted | null | undefined {
   if (ref in local) return local[ref];
-  return drafts.drafts.get(ref) as V | Deleted | undefined;
+  return drafts.get(ref) as V | Deleted | undefined;
 }
 
 export default function CustomerMessagesPage() {
@@ -145,7 +145,7 @@ export default function CustomerMessagesPage() {
     ];
     const out: CategoryView[] = [];
     for (const ref of refs) {
-      const draft = draftOf(ref, categoryWriter.local, categoryDrafts);
+      const draft = draftOf(ref, categoryWriter.local, categoryDrafts.drafts);
       if (isDeleted(draft)) continue;
       const base = byId.get(ref);
       const value = draft ?? (base ? { name: base.name, sortOrder: base.sortOrder } : null);
@@ -168,7 +168,7 @@ export default function CustomerMessagesPage() {
     ];
     const out: Message[] = [];
     for (const ref of refs) {
-      const draft = draftOf(ref, messageWriter.local, messageDrafts);
+      const draft = draftOf(ref, messageWriter.local, messageDrafts.drafts);
       if (isDeleted(draft)) continue;
       const base = byKey.get(ref) ?? null;
       if (!draft && !base) continue;
@@ -365,7 +365,7 @@ export default function CustomerMessagesPage() {
           {tx("note")}
         </div>
 
-        {data.isError ? <div className="a-note is-error">{tx("loadFailed")}</div> : null}
+        {data.isError ? <div role="alert" className="a-note is-error">{tx("loadFailed")}</div> : null}
 
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 320px), 1fr))", gap: 16, alignItems: "start" }}>
           <div style={{ display: "flex", flexDirection: "column", gap: 16, minWidth: 0 }}>

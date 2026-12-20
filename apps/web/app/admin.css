@@ -66,8 +66,8 @@
 @keyframes aSpin { to { transform: rotate(360deg); } }
 
 /* ── Shell ──────────────────────────────────────────────────────────── */
-/* The admin v11 background: the red network GIF, fixed behind everything at 15%. */
-.adm::before { content: ""; position: fixed; inset: 0; z-index: 0; pointer-events: none; background: url("/images/Q_plexus_network_red_transparent.gif") center/cover no-repeat; opacity: .15; }
+/* The admin background: the red network as a still picture (the moving one distracted the office), fixed behind everything at 15%. */
+.adm::before { content: ""; position: fixed; inset: 0; z-index: 0; pointer-events: none; background: url("/images/brand/network-backdrop-still.webp") center/cover no-repeat; opacity: .15; }
 /* Above that background layer, which otherwise paints over unpositioned cards. */
 .a-frame { position: relative; z-index: 1; display: flex; min-height: 100vh; align-items: stretch; }
 .a-side {
@@ -78,7 +78,7 @@
 }
 .a-side.is-closed { width: 76px; }
 .a-side-glow { position: absolute; inset: 0; border-radius: 20px; overflow: hidden; pointer-events: none; }
-.a-side-glow b { position: absolute; inset: 0; background: url("/images/Q_plexus_network_red_transparent.gif") center/cover no-repeat; opacity: .12; }
+.a-side-glow b { position: absolute; inset: 0; background: url("/images/brand/network-backdrop-still.webp") center/cover no-repeat; opacity: .12; }
 .a-side-glow i { position: absolute; width: 320px; height: 320px; top: -170px; inset-inline-start: -120px; border-radius: 50%; background: radial-gradient(circle, #d716351f 0%, #d7163500 70%); }
 .a-side-logo { position: relative; flex: none; padding: 16px 16px 10px; }
 .is-closed .a-side-logo { padding: 16px 14px 10px; }
@@ -234,7 +234,7 @@
 .a-login-lang { display: inline-flex; align-items: center; gap: 7px; min-height: 38px; padding: 0 14px; border: 1px solid #ffffff4d; border-radius: 999px; background: #161a1859; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); color: #ffffff; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
 .adm .a-login-lang:hover { background: #161a1899; }
 .adm.a-login::before { display: none; }
-.a-login-side::before { content: ""; position: absolute; inset: 0; background: url("/images/Q_plexus_network_red_transparent.gif") center/cover no-repeat; opacity: .1; pointer-events: none; }
+.a-login-side::before { content: ""; position: absolute; inset: 0; background: url("/images/brand/network-backdrop-still.webp") center/cover no-repeat; opacity: .1; pointer-events: none; }
 .a-login-side > * { position: relative; }
 .a-login-side { position: relative; flex: 1 1 0; display: flex; align-items: center; justify-content: center; padding: clamp(32px, 5vw, 72px) clamp(20px, 4vw, 64px); }
 .a-login-label { display: flex; flex-direction: column; gap: 8px; font-size: 12.5px; font-weight: 600; color: #252b28; }

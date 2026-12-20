@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import type { Locale } from "@/lib/i18n/config";
+import { alternatesFor } from "@/lib/site/seo";
 import { siteService, type SiteService } from "@/lib/site/services";
 import { fetchCatalogServices } from "@/lib/site/theme";
 import { cardItems } from "@/app/components/mon/blocks/ServicePage";
@@ -12,7 +13,7 @@ import { siteHref } from "@/app/components/mon/links";
 
 const SECTION = "page-services";
 
-type Params = { params: { locale: Locale; key: string } };
+type Params = { params: Promise<{ locale: Locale; key: string }> };
 
 async function findService(key: string, locale: Locale): Promise<SiteService | null> {
   const service = (await fetchCatalogServices()).find((entry) => entry.key === key && !entry.isBuiltin);
@@ -21,14 +22,16 @@ async function findService(key: string, locale: Locale): Promise<SiteService | n
   return shown.name ? shown : null;
 }
 
-export async function generateMetadata({ params }: Params): Promise<Metadata> {
+export async function generateMetadata(props: Params): Promise<Metadata> {
+  const params = await props.params;
   const service = await findService(params.key, params.locale);
   if (!service) return {};
   const description = service.tagline || service.description;
-  return { title: service.name, ...(description ? { description } : {}) };
+  return { title: service.name, ...(description ? { description } : {}), alternates: alternatesFor(params.locale, `/leistungen/${params.key}`) };
 }
 
-export default async function CustomServicePage({ params }: Params) {
+export default async function CustomServicePage(props: Params) {
+  const params = await props.params;
   const [service, page] = await Promise.all([findService(params.key, params.locale), loadPage(params.locale, SECTION)]);
   if (!service) notFound();
 

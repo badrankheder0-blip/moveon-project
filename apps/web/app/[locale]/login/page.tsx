@@ -45,6 +45,8 @@ export default function LoginPage() {
     event.preventDefault();
     setError("");
     if (!email.trim() || !password) return setError(tx("errFill"));
+    // Said here, not by the server's generic 422: "something went wrong" helps nobody fix a typo.
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return setError(tx("errEmail"));
 
     setBusy(true);
     try {
@@ -67,7 +69,9 @@ export default function LoginPage() {
                 ? tx("errRate")
                 : code === "NETWORK_ERROR"
                   ? tx("errNetwork")
-                  : tx("errGeneric"),
+                  : code === "VALIDATION_FAILED"
+                    ? tx("errEmail")
+                    : tx("errGeneric"),
       );
     }
   }

@@ -1,5 +1,6 @@
 "use client";
 
+import { PAYMENT_STAGE_LABELS, confirmDeadline, formatDeadline, paymentStageOf, type Locale } from "@mon/core";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
@@ -15,6 +16,7 @@ import { defineText, useText } from "@/lib/admin/text";
 import { useApi } from "@/lib/api";
 import { LOCALE_META } from "@/lib/i18n/config";
 import { useI18n } from "@/lib/i18n/provider";
+import { useSiteSettings } from "@/lib/site/useSiteSettings";
 
 /**
  * Orders: every booking, newest first, as the admin prototype lists them —
@@ -43,8 +45,8 @@ const TEXT = defineText({
   col_services: { de: "Leistungen", en: "Services", ar: "الخدمات", tr: "Hizmetler" },
   col_date: { de: "Einsatztermin", en: "Job date", ar: "موعد التنفيذ", tr: "İş tarihi" },
   col_sent: { de: "Angebot vom", en: "Offer sent", ar: "تاريخ العرض", tr: "Teklif tarihi" },
-  st_deposit: { de: "Anzahlung erhalten", en: "Deposit received", ar: "وصلت الدفعة الأولى", tr: "Ön ödeme alındı" },
-  st_paid: { de: "Bezahlt", en: "Paid", ar: "مدفوع", tr: "Ödendi" },
+  st_deposit: PAYMENT_STAGE_LABELS.deposit,
+  st_paid: PAYMENT_STAGE_LABELS.paid,
   col_team: { de: "Team", en: "Team", ar: "الفريق", tr: "Ekip" },
   col_total: { de: "Summe", en: "Total", ar: "المجموع", tr: "Toplam" },
   col_status: { de: "Status", en: "Status", ar: "الحالة", tr: "Durum" },
@@ -52,8 +54,10 @@ const TEXT = defineText({
   quoteSent: { de: "Angebot gesendet", en: "Quote sent", ar: "أُرسل عرض السعر", tr: "Teklif gönderildi" },
   noDate: { de: "Kein Termin", en: "No date", ar: "بدون موعد", tr: "Tarih yok" },
   noDateSet: { de: "Termin fehlt", en: "Date missing", ar: "الموعد ناقص", tr: "Tarih eksik" },
+  overdue: { de: "Überfällig", en: "Overdue", ar: "متأخر", tr: "Gecikti" },
+  overdueTitle: { de: "Zugesagt bis {d}", en: "Promised by {d}", ar: "الموعد الموعود {d}", tr: "Söz verilen: {d}" },
   undatedNote: {
-    de: "{n} bestätigte Aufträge haben noch keinen Termin. Öffne sie und trage den Termin unter Buchungsangaben → Termin ein.",
+    de: "{n} bestätigte Aufträge haben noch keinen Termin. Öffnen Sie sie und tragen Sie den Termin unter Buchungsangaben → Termin ein.",
     en: "{n} confirmed bookings have no date yet. Open them and set the date under Booking details → Date.",
     ar: "{n} من الطلبات المؤكدة بلا موعد بعد. افتحها وحدّد الموعد من بيانات الحجز ← الموعد.",
     tr: "{n} onaylı siparişin henüz tarihi yok. Açın ve tarihi Rezervasyon bilgileri → Tarih altında girin.",
@@ -102,6 +106,8 @@ function Orders() {
   const { sdk } = useApi();
   const { locale } = useI18n();
   const tx = useText(TEXT);
+  // Settings → Company: a booking still in review past this is overdue.
+  const { confirmWithinHours } = useSiteSettings();
   // Shared with the sidebar badges (same key), so it costs no extra request.
   const adminCounts = useQuery({
     queryKey: ["admin", "counts"],
@@ -280,9 +286,9 @@ function Orders() {
         <DateRangePicker value={range} onChange={setRange} future={dateField === "scheduled"} />
       </div>
 
-      {list.isError ? <div className="a-note is-error">{tx("loadFailed")}</div> : null}
+      {list.isError ? <div role="alert" className="a-note is-error">{tx("loadFailed")}</div> : null}
       {(adminCounts.data?.undatedOrders ?? 0) > 0 ? (
-        <div className="a-note is-error">{tx("undatedNote", { n: adminCounts.data?.undatedOrders ?? 0 })}</div>
+        <div role="alert" className="a-note is-error">{tx("undatedNote", { n: adminCounts.data?.undatedOrders ?? 0 })}</div>
       ) : null}
 
       <div style={{ background: "#ffffff", border: "1px solid #e3e5de", borderRadius: 10, overflow: "hidden", boxShadow: "0 12px 36px #202a2308" }}>
@@ -306,8 +312,8 @@ function Orders() {
 
         {rows.map((o) => {
           // A confirmed order shows how far its payment has come.
-          const paid = Number(o.paidAmount) || 0;
-          const payStage = o.status !== "confirmed" ? null : paid > 0 && paid + 0.004 >= total(o) ? "st_paid" : Number(o.depositAmount ?? 0) > 0 && paid + 0.004 >= Number(o.depositAmount) ? "st_deposit" : null;
+          const stage = paymentStageOf(o);
+          const payStage = stage ? (`st_${stage}` as const) : null;
           const pill = payStage ? { bg: "#eaf4ee", fg: "#2f5e47" } : PILL[o.status];
           const day = jobDate(o);
           const team = teamOf(o);
@@ -344,11 +350,26 @@ function Orders() {
               <span style={{ flex: "0 0 92px", textAlign: "end", fontSize: 13.5, fontWeight: 650, fontVariantNumeric: "tabular-nums" }}>
                 <span dir="ltr">{total(o) > 0 ? money(total(o)) : tx("toQuote")}</span>
               </span>
-              <span style={{ flex: "0 0 128px", display: "flex" }}>
+              <span style={{ flex: "0 0 128px", display: "flex", flexWrap: "wrap", gap: 4 }}>
                 <span style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "4px 9px", borderRadius: 4, background: pill.bg, color: pill.fg, fontSize: 11, fontWeight: 650, whiteSpace: "nowrap" }}>
                   <i style={{ display: "block", width: 6, height: 6, borderRadius: "50%", background: STATUS_DOT[o.status] }} />
                   {payStage ? tx(payStage) : st(o.status)}
                 </span>
+                {o.status === "quoted"
+                  ? (() => {
+                      // The customer was promised a confirmation by then.
+                      const due = confirmDeadline(o.createdAt, confirmWithinHours);
+                      return due.getTime() < Date.now() ? (
+                        <span
+                          title={tx("overdueTitle", { d: formatDeadline(due, locale as Locale) })}
+                          data-testid="order-overdue"
+                          style={{ padding: "4px 7px", borderRadius: 4, background: "#fdecef", color: "#b0102b", fontSize: 11, fontWeight: 700, whiteSpace: "nowrap" }}
+                        >
+                          {tx("overdue")}
+                        </span>
+                      ) : null;
+                    })()
+                  : null}
               </span>
             </button>
           );

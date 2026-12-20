@@ -157,8 +157,9 @@ function HomepageEditor() {
   const c = useContent();
   const stack = useMatch("(max-width: 1179px)");
   const rtl = locale === "ar";
-  // The prototype opens the editor in English whatever the admin language.
-  const [lang, setLang] = useState<Loc>("en");
+  // Opens in the dashboard's language, like every other editor (the prototype opened in
+  // English, and an office working in German edited the English text without noticing).
+  const [lang, setLang] = useState<Loc>(locale);
   const [openMedia, mediaDialog] = useMediaDialog();
 
   const run = (changes: ContentChange[]) => {
@@ -211,7 +212,7 @@ function HomepageEditor() {
           <LangSwitch value={lang} onChange={setLang} pad={14} />
         </div>
 
-        {c.error ? <p className="a-note is-error">{kx("loadFailed")}</p> : null}
+        {c.error ? <p role="alert" className="a-note is-error">{kx("loadFailed")}</p> : null}
 
         <div style={{ display: "grid", gridTemplateColumns: stack ? "minmax(0,1fr)" : "232px minmax(0,1fr)", gap: 18, alignItems: "start" }}>
           <aside style={{ position: stack ? "static" : "sticky", top: 84, display: "flex", flexDirection: "column", gap: 1, padding: 10, background: "#ffffff", border: "1px solid #e3e5de", borderRadius: 12, boxShadow: "0 12px 36px #202a2308" }}>

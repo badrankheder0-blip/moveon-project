@@ -1,5 +1,6 @@
 "use client";
 
+import { ORDER_STATUS_LABELS } from "@mon/core";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -67,7 +68,7 @@ const TEXT = defineText({
   cancelledN: { de: "{n} storniert", en: "{n} cancelled", ar: "{n} ملغاة", tr: "{n} iptal" },
   pricedN: { de: "Aus {n} bepreisten Aufträgen", en: "Across {n} priced orders", ar: "من {n} طلبات مسعّرة", tr: "{n} fiyatlı siparişten" },
   convSub: { de: "Bestätigt oder erledigt", en: "Confirmed or completed", ar: "مؤكدة أو مكتملة", tr: "Onaylı veya tamamlanmış" },
-  doneSub: { de: "Erledigt von allen Aufträgen", en: "Completed out of all orders", ar: "المكتملة من بين كل الطلبات", tr: "Tüm siparişler içinde tamamlananlar" },
+  doneSub: { de: "Abgeschlossen von allen Aufträgen", en: "Completed out of all orders", ar: "المكتملة من بين كل الطلبات", tr: "Tüm siparişler içinde tamamlananlar" },
   cancelSub: { de: "Storniert von allen Aufträgen", en: "Cancelled out of all orders", ar: "الملغاة من بين كل الطلبات", tr: "Tüm siparişler içinde iptal edilenler" },
 
   // Attention
@@ -124,8 +125,8 @@ const TEXT = defineText({
   funnelSub: { de: "Aufträge des Zeitraums · {open} noch neu · {cancelled} storniert", en: "This period’s orders · {open} still new · {cancelled} cancelled", ar: "طلبات هذه الفترة · {open} ما زالت جديدة · {cancelled} ملغاة", tr: "Bu dönemin siparişleri · {open} hâlâ yeni · {cancelled} iptal" },
   f_in: { de: "Eingegangen", en: "Received", ar: "واردة", tr: "Gelen" },
   f_priced: { de: "Bepreist", en: "Priced", ar: "مسعّرة", tr: "Fiyatlandı" },
-  f_conf: { de: "Bestätigt", en: "Confirmed", ar: "مؤكدة", tr: "Onaylandı" },
-  f_done: { de: "Erledigt", en: "Completed", ar: "مكتملة", tr: "Tamamlandı" },
+  f_conf: ORDER_STATUS_LABELS.confirmed,
+  f_done: ORDER_STATUS_LABELS.completed,
   custTypeTitle: { de: "Privat- und Geschäftskunden", en: "Private and business customers", ar: "الزبائن الأفراد والشركات", tr: "Bireysel ve kurumsal müşteriler" },
   private: { de: "Privat", en: "Private", ar: "أفراد", tr: "Bireysel" },
   business: { de: "Geschäftlich", en: "Business", ar: "شركات", tr: "Kurumsal" },
@@ -349,7 +350,7 @@ function Statistics() {
   const next = rtl ? "M15 18l-6-6 6-6" : "M9 18l6-6-6-6";
   const href = (path: string) => `/${locale}${path}`;
   const openOrder = (id: string) => router.push(href(`${ADMIN_PATHS.orders}/${id}`));
-  const customSpan = period === "custom" ? spanOf(customFrom, customTo) : null;
+  const customSpan = useMemo(() => (period === "custom" ? spanOf(customFrom, customTo) : null), [period, customFrom, customTo]);
   const preset: Preset = period === "custom" ? "30d" : period;
   const days = customSpan ? Math.min(400, Math.max(7, customSpan.days)) : REPORT_DAYS[preset];
   const fetchFrom = customSpan
@@ -755,7 +756,7 @@ function Statistics() {
       unassignedWeek: week.filter((j) => !j.o.teamId).length,
       curN: cur.length,
     };
-  }, [overview.data, report.data, period, customSpan?.days, customFrom, customTo, metric, loc, tx, sx, st]);
+  }, [overview.data, report.data, period, customSpan, metric, loc, tx, sx, st]);
 
   const ago = (iso: string) => {
     const minutes = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
@@ -827,7 +828,7 @@ function Statistics() {
         </div>
       </div>
 
-      {overview.isError || report.isError ? <div className="a-note is-error">{tx("loadFailed")}</div> : null}
+      {overview.isError || report.isError ? <div role="alert" className="a-note is-error">{tx("loadFailed")}</div> : null}
       {overview.data?.truncated || report.data?.truncated ? (
         <div className="a-note is-warn" role="status">
           {tx("partial").replace("{n}", (50_000).toLocaleString(loc))}

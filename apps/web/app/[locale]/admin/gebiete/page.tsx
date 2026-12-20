@@ -33,7 +33,7 @@ import { TownPicker, type ZonePlace } from "./TownPicker";
 const TEXT = defineText({
   znTitle: { de: "Servicegebiete", en: "Service zones", ar: "مناطق الخدمة", tr: "Hizmet bölgeleri" },
   znSub: {
-    de: "Zeichne Gebiete auf der Karte ein, wähle einzelne Städte oder füge ein ganzes Bundesland oder Land mit seiner offiziellen Grenze hinzu. Für jedes Gebiet legst du Anfahrtszuschlag, Team und Status fest.",
+    de: "Zeichnen Sie Gebiete auf der Karte ein, wählen Sie einzelne Städte oder fügen Sie ein ganzes Bundesland oder Land mit seiner offiziellen Grenze hinzu. Für jedes Gebiet legen Sie Anfahrtszuschlag, Team und Status fest.",
     en: "Draw areas on the map, pick single towns, or add a whole German state or country with its official boundary. Set a travel surcharge, team and status for each zone.",
     ar: "ارسم مناطق على الخريطة، أو اختر مدناً بعينها، أو أضف ولاية ألمانية كاملة أو دولة بحدودها الرسمية. حدّد لكل منطقة رسوم التنقل والفريق والحالة.",
     tr: "Haritada bölge çizin, tek tek şehirler seçin veya resmi sınırlarıyla bütün bir eyalet ya da ülke ekleyin. Her bölge için yol ücreti, ekip ve durumu belirleyin.",
@@ -47,9 +47,9 @@ const TEXT = defineText({
   znAnyState: { de: "Alle Bundesländer", en: "Any state", ar: "كل الولايات", tr: "Tüm eyaletler" },
   znTowns: { de: "Städte", en: "Towns", ar: "المدن", tr: "Şehirler" },
   znTownsHint: {
-    de: "Wähle eine oder mehrere Städte. Sie bilden zusammen ein Gebiet mit derselben Farbe, demselben Zuschlag und demselben Team.",
+    de: "Wählen Sie eine oder mehrere Städte. Sie bilden zusammen ein Gebiet mit derselben Farbe, demselben Zuschlag und demselben Team.",
     en: "Choose one or more towns. Together they make one zone with the same colour, surcharge and team.",
-    ar: "اختر مدينة أو أكثر. بتشكّل مع بعض منطقة وحدة بنفس اللون ونفس رسوم التنقل ونفس الفريق.",
+    ar: "اختر مدينة أو أكثر. تشكّل المدن المختارة معاً منطقة واحدة باللون نفسه ورسوم التنقل نفسها والفريق نفسه.",
     tr: "Bir veya birden fazla şehir seçin. Birlikte aynı renk, ücret ve ekiple tek bir bölge oluştururlar.",
   },
   znCreateTowns: { de: "Gebiet aus {n} Städten anlegen", en: "Create a zone of {n} towns", ar: "إنشاء منطقة من {n} مدن", tr: "{n} şehirden bölge oluştur" },
@@ -57,13 +57,13 @@ const TEXT = defineText({
   znTownsLoading: { de: "Grenzen werden geladen …", en: "Loading the boundaries…", ar: "جارٍ تحميل الحدود…", tr: "Sınırlar yükleniyor…" },
   znTownFailed: { de: "Die Grenze von {name} konnte nicht geladen werden.", en: "The boundary of {name} could not be loaded.", ar: "تعذّر تحميل حدود {name}.", tr: "{name} sınırı yüklenemedi." },
   znKindTowns: { de: "Städte · {name}", en: "Towns · {name}", ar: "مدن · {name}", tr: "Şehirler · {name}" },
-  znLastTown: { de: "Ein Gebiet braucht mindestens eine Stadt. Lösche sonst das Gebiet.", en: "A zone needs at least one town. Delete the zone instead.", ar: "المنطقة بحاجة لمدينة وحدة على الأقل. احذف المنطقة بدلاً من ذلك.", tr: "Bir bölgenin en az bir şehri olmalı. Bunun yerine bölgeyi silin." },
+  znLastTown: { de: "Ein Gebiet braucht mindestens eine Stadt. Löschen Sie sonst das Gebiet.", en: "A zone needs at least one town. Delete the zone instead.", ar: "المنطقة بحاجة لمدينة وحدة على الأقل. احذف المنطقة بدلاً من ذلك.", tr: "Bir bölgenin en az bir şehri olmalı. Bunun yerine bölgeyi silin." },
   znTeamsEdit: { de: "Teams bearbeiten", en: "Edit teams", ar: "تعديل الفرق", tr: "Ekipleri düzenle" },
   znTeamsTitle: { de: "Teams", en: "Teams", ar: "الفرق", tr: "Ekipler" },
   znTeamsHint: {
     de: "Hinzufügen, umbenennen, Gebiet und Farbe ändern oder löschen. Änderungen gelten sofort überall.",
     en: "Add, rename, change area and colour, or delete. Changes apply everywhere at once.",
-    ar: "أضف أو غيّر الاسم أو المنطقة أو اللون أو احذف. التغييرات بتنطبق فوراً بكل مكان.",
+    ar: "أضف أو غيّر الاسم أو المنطقة أو اللون أو احذف. تُطبَّق التغييرات فوراً في كل مكان.",
     tr: "Ekleyin, yeniden adlandırın, bölgeyi ve rengi değiştirin veya silin. Değişiklikler her yerde hemen geçerli olur.",
   },
   znDone: { de: "Fertig", en: "Done", ar: "تم", tr: "Tamam" },
@@ -83,7 +83,7 @@ const TEXT = defineText({
   },
   znNew: { de: "Neues Gebiet", en: "New zone", ar: "منطقة جديدة", tr: "Yeni bölge" },
   znDrawHint: {
-    de: "Klicke auf die Karte, um die Ecken des Gebiets zu setzen.",
+    de: "Klicken Sie auf die Karte, um die Ecken des Gebiets zu setzen.",
     en: "Click on the map to place the corners of the zone.",
     ar: "اضغط على الخريطة لتحديد زوايا المنطقة.",
     tr: "Bölgenin köşelerini yerleştirmek için haritaya tıklayın.",
@@ -94,7 +94,7 @@ const TEXT = defineText({
   znFinish: { de: "Gebiet speichern", en: "Save zone", ar: "حفظ المنطقة", tr: "Bölgeyi kaydet" },
   znZones: { de: "GEBIETE", en: "ZONES", ar: "المناطق", tr: "BÖLGELER" },
   znEmpty: {
-    de: "Noch keine Gebiete. Klicke auf „Neues Gebiet“ und zeichne es auf der Karte.",
+    de: "Noch keine Gebiete. Klicken Sie auf „Neues Gebiet“ und zeichnen Sie es auf der Karte.",
     en: "No zones yet. Click “New zone” and draw it on the map.",
     ar: "لا توجد مناطق بعد. اضغط «منطقة جديدة» وارسمها على الخريطة.",
     tr: "Henüz bölge yok. “Yeni bölge”ye tıklayın ve haritada çizin.",
@@ -124,7 +124,7 @@ const TEXT = defineText({
   znFree: { de: "kein Zuschlag", en: "no surcharge", ar: "بدون رسوم", tr: "ek ücret yok" },
   znOutside: { de: "Außerhalb aller Gebiete", en: "Outside all zones", ar: "خارج كل المناطق", tr: "Tüm bölgelerin dışında" },
   znNotFound: {
-    de: "Stadt nicht gefunden. Versuche eine größere Stadt oder eine PLZ.",
+    de: "Stadt nicht gefunden. Versuchen Sie eine größere Stadt oder eine PLZ.",
     en: "City not found. Try a larger city or a postcode.",
     ar: "لم نجد المدينة. جرّب مدينة أكبر أو رمزاً بريدياً.",
     tr: "Şehir bulunamadı. Daha büyük bir şehir veya posta kodu deneyin.",
@@ -138,7 +138,7 @@ const TEXT = defineText({
   znCoverage: { de: "ABDECKUNG", en: "COVERAGE", ar: "التغطية", tr: "KAPSAMA" },
   znNewName: { de: "Gebiet", en: "Zone", ar: "منطقة", tr: "Bölge" },
   edited: { de: "Nicht veröffentlicht", en: "Unpublished", ar: "لم يُنشر بعد", tr: "Yayınlanmadı" },
-  badFee: { de: "Gib einen Betrag wie 25 oder 25,50 ein.", en: "Enter an amount like 25 or 25.50.", ar: "أدخل مبلغاً مثل 25 أو 25.50.", tr: "25 veya 25,50 gibi bir tutar girin." },
+  badFee: { de: "Geben Sie einen Betrag wie 25 oder 25,50 ein.", en: "Enter an amount like 25 or 25.50.", ar: "أدخل مبلغاً مثل 25 أو 25.50.", tr: "25 veya 25,50 gibi bir tutar girin." },
   needName: { de: "Ein Gebiet braucht einen Namen.", en: "A zone needs a name.", ar: "المنطقة تحتاج إلى اسم.", tr: "Bölgenin bir adı olmalı." },
   moveCorner: { de: "Ziehen, um die Ecke zu verschieben", en: "Drag to move this corner", ar: "اسحب لتحريك هذه الزاوية", tr: "Köşeyi taşımak için sürükleyin" },
   mapFailed: { de: "Die Karte konnte nicht geladen werden.", en: "The map could not be loaded.", ar: "تعذّر تحميل الخريطة.", tr: "Harita yüklenemedi." },
@@ -213,6 +213,12 @@ function zoneHit(zones: Zone[], point: Point, activeOnly: boolean): Zone | undef
 }
 
 const zoneAt = (zones: Zone[], point: Point) => zoneHit(zones, point, true);
+
+/** A zone's surcharge as the dashboard's language writes euros ("12,50 €", "€12.50"). */
+function feeText(value: number, locale: "de" | "en" | "ar" | "tr"): string {
+  const tag = { de: "de-DE", en: "en-GB", tr: "tr-TR", ar: "ar-u-nu-latn" }[locale];
+  return new Intl.NumberFormat(tag, { style: "currency", currency: "EUR" }).format(value);
+}
 
 function regionName(kind: ZoneKind, code: string | null | undefined, locale: "de" | "en" | "ar" | "tr"): string {
   if (!code) return "";
@@ -473,10 +479,10 @@ export default function ZonesPage() {
     if (!city && !zone) return null;
     if (zone) {
       const fee = feeNumber(zone.surcharge);
-      return { ok: true, text: `${tx("znIn", { place, zone: zone.name })} · ${fee ? `+ €${fee.toFixed(2)}` : tx("znFree")}` };
+      return { ok: true, text: `${tx("znIn", { place, zone: zone.name })} · ${fee ? `+ ${feeText(fee, locale)}` : tx("znFree")}` };
     }
     return { ok: false, text: `${place}: ${tx("znOutside")}` };
-  }, [query, zones, tx]);
+  }, [query, zones, tx, locale]);
 
   const remoteTerm = !result && term.length >= 3 && term === query.trim() ? term : "";
   const located = useQuery({
@@ -497,8 +503,8 @@ export default function ZonesPage() {
     const zone = zoneForPlace(zones, place);
     if (!zone) return { ok: false, text: `${place.text}: ${tx("znOutside")}` };
     const fee = feeNumber(zone.surcharge);
-    return { ok: true, text: `${tx("znIn", { place: place.text, zone: zone.name })} · ${fee ? `+ €${fee.toFixed(2)}` : tx("znFree")}` };
-  }, [query, result, remoteTerm, located.isFetching, located.isError, located.data, zones, tx]);
+    return { ok: true, text: `${tx("znIn", { place: place.text, zone: zone.name })} · ${fee ? `+ ${feeText(fee, locale)}` : tx("znFree")}` };
+  }, [query, result, remoteTerm, located.isFetching, located.isError, located.data, zones, tx, locale]);
 
   const coverage = useMemo(
     () =>
@@ -1113,7 +1119,7 @@ function ZoneMap({
     <>
       <div ref={el} style={{ position: "absolute", inset: 0 }} />
       {failed ? (
-        <p className="a-note is-error" style={{ position: "absolute", top: 12, insetInlineStart: 12, zIndex: 900 }}>
+        <p role="alert" className="a-note is-error" style={{ position: "absolute", top: 12, insetInlineStart: 12, zIndex: 900 }}>
           {tx("mapFailed")}
         </p>
       ) : null}

@@ -212,7 +212,7 @@ export function DayPanel({ date, canEditDay, onDay, onClose }: { date: string; c
             <DayAvailability key={date} date={date} canEdit={canEditDay} />
           </section>
 
-          {day.isError ? <div className="a-note is-error">{tx("loadFailed")}</div> : null}
+          {day.isError ? <div role="alert" className="a-note is-error">{tx("loadFailed")}</div> : null}
           {day.isLoading ? (
             <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
               <div className="a-skel" style={{ height: 120 }} />

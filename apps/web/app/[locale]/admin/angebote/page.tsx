@@ -1,5 +1,6 @@
 "use client";
 
+import { QUOTE_STATUS_LABELS, prefixed } from "@mon/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -7,6 +8,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AdminShell, useToast } from "@/app/components/admin/AdminShell";
 import { DateRangePicker, inDayRange, type DayRange } from "@/app/components/admin/DateRange";
 import { ExportButton } from "@/app/components/admin/ExportButton";
+import { ShowMoreButton, useShowMore } from "@/app/components/admin/ShowMore";
 import { FilterBar, FilterSelect, SearchField, matchesText } from "@/app/components/admin/FilterSelect";
 import { PhotoGrid } from "@/app/components/admin/office-files";
 import { SERVICE_TEXT, dateTag, dayKey, money } from "@/lib/admin/format";
@@ -49,6 +51,7 @@ import {
 } from "./quote-shared";
 import css from "./page.module.css";
 import { splitName } from "@/lib/name";
+import { fileSize } from "@/lib/file-size";
 
 /**
  * Quotes & site visits, as the admin prototype runs them: every hand-priced
@@ -79,12 +82,7 @@ const TEXT = defineText({
   fTypeAll: { de: "Alle Arten", en: "All types", ar: "كل الأنواع", tr: "Tüm türler" },
   fSearch: { de: "Nummer, Name, Firma, E-Mail oder Adresse", en: "Number, name, company, email or address", ar: "الرقم أو الاسم أو الشركة أو البريد أو العنوان", tr: "Numara, ad, şirket, e-posta veya adres" },
   fNone: { de: "Kein Angebot passt zu diesen Filtern.", en: "No quote matches these filters.", ar: "لا يوجد عرض يطابق هذه الفلاتر.", tr: "Bu filtrelere uyan teklif yok." },
-  s_request: { de: "Anfrage", en: "Request", ar: "استفسار", tr: "Talep" },
-  s_visit: { de: "Besichtigung", en: "Site visit", ar: "معاينة", tr: "Keşif" },
-  s_sent: { de: "Angebot gesendet", en: "Quote sent", ar: "أُرسل العرض", tr: "Teklif gönderildi" },
-  s_accepted: { de: "Angenommen", en: "Accepted", ar: "مقبول", tr: "Kabul edildi" },
-  s_declined: { de: "Abgelehnt", en: "Declined", ar: "مرفوض", tr: "Reddedildi" },
-  s_withdrawn: { de: "Vom Kunden storniert", en: "Cancelled by customer", ar: "ألغاه الزبون", tr: "Müşteri iptal etti" },
+  ...prefixed("s_", QUOTE_STATUS_LABELS),
   withdrawnNote: {
     de: "Der Kunde hat diese Anfrage am {d} in seinem Konto storniert. Eine geplante Besichtigung entfällt.",
     en: "The customer cancelled this request in their account on {d}. Any planned site visit is off.",
@@ -141,7 +139,7 @@ const TEXT = defineText({
   orderT: { de: "Angebot angenommen. Auftrag {r} angelegt.", en: "Quote accepted. Booking {r} created.", ar: "تم قبول العرض وإنشاء الطلب {r}.", tr: "Teklif kabul edildi. {r} siparişi oluşturuldu." },
   jobDate: { de: "Ausführungstermin", en: "Job date", ar: "موعد التنفيذ", tr: "İş tarihi" },
   jobDateHint: {
-    de: "Optional. Ohne Termin wird der Auftrag in der Auftragsliste rot markiert, bis du ihn einträgst.",
+    de: "Optional. Ohne Termin wird der Auftrag in der Auftragsliste rot markiert, bis Sie ihn eintragen.",
     en: "Optional. Without a date the booking is marked red on the orders list until you set one.",
     ar: "اختياري. بدون موعد يُعلَّم الطلب بالأحمر في قائمة الطلبات حتى تحدّد موعده.",
     tr: "İsteğe bağlı. Tarih olmadan sipariş, siz girene kadar sipariş listesinde kırmızı işaretlenir.",
@@ -372,6 +370,7 @@ function Quotes() {
       matchesText(query, q.number, q.requestReference ?? "", q.customerName, q.company, q.customerEmail, q.customerPhone, q.address),
   );
   const rows = filtered.filter((q) => inTab(q, tab));
+  const page = useShowMore(rows, 100, `${tab}|${query}`);
   const sel = quotes.find((q) => q.id === selId) ?? null;
   const fd = (day: string) => new Date(`${day}T12:00:00`).toLocaleDateString(loc, { weekday: "short", day: "numeric", month: "short" });
 
@@ -446,7 +445,7 @@ function Quotes() {
         </div>
       </div>
 
-      {list.isError ? <div className="a-note is-error">{tx("loadFailed")}</div> : null}
+      {list.isError ? <div role="alert" className="a-note is-error">{tx("loadFailed")}</div> : null}
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))", gap: 12 }}>
         {kpis.map((k) => (
@@ -486,7 +485,7 @@ function Quotes() {
         </div>
         {list.isLoading
           ? [0, 1, 2, 3].map((i) => <div key={i} className="a-skel" style={{ height: 56, margin: 10, borderRadius: 8 }} />)
-          : rows.map((q) => {
+          : page.shown.map((q) => {
               const c = ST[q.status];
               const names = servicesOf(q);
               return (
@@ -531,6 +530,7 @@ function Quotes() {
                 </button>
               );
             })}
+        <ShowMoreButton list={page} />
         {!list.isLoading && rows.length === 0 ? <p style={{ padding: "30px 12px", textAlign: "center", color: "#737870", fontSize: 13 }}>{tx(quotes.length > 0 ? "fNone" : "none")}</p> : null}
       </div>
     </section>
@@ -1084,7 +1084,7 @@ function Detail({
   );
 }
 
-const sizeOf = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
+const sizeOf = fileSize;
 const isPdf = (file: QuoteFile) => file.contentType === "application/pdf" || /\.pdf$/i.test(file.name);
 const ACCEPT_PDF = "application/pdf,.pdf";
 const ACCEPT_ANY = "application/pdf,.pdf,.xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv";

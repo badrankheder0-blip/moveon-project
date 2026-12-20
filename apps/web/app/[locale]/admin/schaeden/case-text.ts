@@ -1,3 +1,5 @@
+import { CLAIM_STATUS_LABELS, prefixed } from "@mon/core";
+
 import { defineText, type TextFn } from "@/lib/admin/text";
 
 export const TEXT = defineText({
@@ -37,11 +39,7 @@ export const TEXT = defineText({
   colStatus: { de: "Status", en: "Status", ar: "الحالة", tr: "Durum" },
   docsOf: { de: "{n} von {m}", en: "{n} of {m}", ar: "{n} من {m}", tr: "{n} / {m}" },
 
-  st_reported: { de: "Gemeldet", en: "Reported", ar: "تم الإبلاغ", tr: "Bildirildi" },
-  st_checking: { de: "In Prüfung", en: "Checking", ar: "قيد المراجعة", tr: "İnceleniyor" },
-  st_insurer: { de: "Bei der Versicherung", en: "With insurer", ar: "لدى شركة التأمين", tr: "Sigortada" },
-  st_resolved: { de: "Erledigt", en: "Resolved", ar: "تم الحل", tr: "Çözüldü" },
-  st_rejected: { de: "Abgelehnt", en: "Rejected", ar: "مرفوض", tr: "Reddedildi" },
+  ...prefixed("st_", CLAIM_STATUS_LABELS),
   so_none: { de: "Noch offen", en: "Not decided", ar: "لم يُقرَّر بعد", tr: "Karar verilmedi" },
   so_repair: { de: "Reparatur", en: "Repair", ar: "إصلاح", tr: "Onarım" },
   so_compensation: { de: "Entschädigung", en: "Compensation", ar: "تعويض", tr: "Tazminat" },

@@ -147,7 +147,7 @@ export default function CrewPage() {
   }
 
   return (
-    <main style={{ width: "min(680px, 100% - 32px)", margin: "48px auto", color: "#252b28" }}>
+    <section style={{ width: "min(680px, 100% - 32px)", margin: "48px auto", color: "#252b28" }}>
       <h1 style={{ fontSize: 30, fontWeight: 650 }}>{tx("title")}</h1>
       {error ? <p role="alert" style={{ color: "#b7122b", marginBlock: 12 }}>{tx("failed")}</p> : null}
       {crew ? (
@@ -201,6 +201,6 @@ export default function CrewPage() {
           <button type="submit" className="mp-btn" disabled={busy || pin.length < 4}>{tx("signIn")}</button>
         </form>
       )}
-    </main>
+    </section>
   );
 }

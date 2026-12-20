@@ -118,7 +118,7 @@ export default function AccountAddressesPage() {
               <option value="no">{tx("no")}</option>
             </select>
           </label>
-          {draft.err ? <p className="ac-err is-wide">{draft.err}</p> : null}
+          {draft.err ? <p role="alert" className="ac-err is-wide">{draft.err}</p> : null}
           <div className="ac-btns is-wide">
             <button type="button" className="ac-btn-red" disabled={busy} onClick={() => void submit()}>
               {tx("save")}

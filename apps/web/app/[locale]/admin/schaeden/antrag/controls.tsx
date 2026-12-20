@@ -329,7 +329,7 @@ export function MultiSelectControl({ id, value, onChange, disabled, invalid, opt
     onChange([...value.filter((key) => !exclusive.has(key)), option.key]);
   };
   return (
-    <div id={id} role="group" aria-invalid={invalid || undefined} style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+    <div id={id} role="group" data-invalid={invalid || undefined} style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
       {options.map((option) => {
         const on = value.includes(option.key);
         return (

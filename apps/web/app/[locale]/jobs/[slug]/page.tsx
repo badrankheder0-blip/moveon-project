@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 
 import type { Locale } from "@/lib/i18n/config";
 import { fetchJob, jobsText } from "@/lib/site/jobs";
+import { alternatesFor } from "@/lib/site/seo";
 import { loadPage } from "@/app/components/mon/blocks/content";
 import { PageHero } from "@/app/components/mon/blocks/PageHero";
 import { siteHref } from "@/app/components/mon/links";
@@ -19,12 +20,14 @@ import { Arrow } from "@/app/components/mon/Icons";
 
 export const dynamic = "force-dynamic";
 
-export async function generateMetadata({ params }: { params: { locale: Locale; slug: string } }): Promise<Metadata> {
+export async function generateMetadata(props: { params: Promise<{ locale: Locale; slug: string }> }): Promise<Metadata> {
+  const params = await props.params;
   const job = await fetchJob(params.slug);
-  return job ? { title: job.title, description: job.summary || null } : {};
+  return job ? { title: job.title, description: job.summary || null, alternates: alternatesFor(params.locale, `/jobs/${params.slug}`) } : {};
 }
 
-export default async function JobPage({ params }: { params: { locale: Locale; slug: string } }) {
+export default async function JobPage(props: { params: Promise<{ locale: Locale; slug: string }> }) {
+  const params = await props.params;
   const [job, page] = await Promise.all([fetchJob(params.slug), loadPage(params.locale, "page-jobs")]);
   if (!job) notFound();
 

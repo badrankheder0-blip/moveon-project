@@ -1,12 +1,14 @@
 "use client";
 
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { apiMessage } from "@/lib/api-messages";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { AdminShell } from "@/app/components/admin/AdminShell";
 import { FilterSelect } from "@/app/components/admin/FilterSelect";
 import { ExportButton } from "@/app/components/admin/ExportButton";
+import { ShowMoreButton, useShowMore } from "@/app/components/admin/ShowMore";
 import { formatDate, money } from "@/lib/admin/format";
 import { ADMIN_PATHS } from "@/lib/admin/nav";
 import { downloadFrom } from "@/lib/admin/approvals";
@@ -117,13 +119,14 @@ export default function CustomersPage() {
 
   async function gdprErase(c: Customer) {
     const typed = window.prompt(tx("gdprEraseAsk", { email: c.email }), "");
-    if (typed === null) return;
+    // Nothing typed is a cancel, not a wrong answer to send to the server.
+    if (typed === null || !typed.trim()) return;
     try {
       const { erased } = await sdk.http.post<{ erased: { orders: number; quotes: number; invoicesKept: number } }>("/api/admin/customers/privacy/erase", { email: c.email, confirm: typed });
       toast(tx("gdprErased", { orders: erased.orders, quotes: erased.quotes, invoices: erased.invoicesKept }));
       void cache.invalidateQueries({ queryKey: ["admin", "customers"] });
     } catch (error) {
-      toast(tx("gdprFailed", { why: error instanceof Error ? error.message : "" }));
+      toast(tx("gdprFailed", { why: apiMessage(error, locale, error instanceof Error ? error.message : "") }));
     }
   }
   const router = useRouter();
@@ -149,6 +152,7 @@ export default function CustomersPage() {
 
   const everyone = data.data?.customers ?? [];
   const customers = kind === "all" ? everyone : everyone.filter((c) => c.type === kind);
+  const page = useShowMore(customers, 100, `${kind}|${term}`);
   const countOf = (type: "private" | "business") => everyone.filter((c) => c.type === type).length;
   const mayOpenOrders = can("orders.read");
   const canWrite = can("customers.write");
@@ -222,7 +226,7 @@ export default function CustomersPage() {
           </div>
         </div>
 
-        {data.isError ? <div className="a-note is-error">{tx("loadFailed")}</div> : null}
+        {data.isError ? <div role="alert" className="a-note is-error">{tx("loadFailed")}</div> : null}
 
         <div style={{ background: "#ffffff", border: "1px solid #e3e5de", borderRadius: 10, overflow: "hidden", boxShadow: "0 12px 36px #202a2308" }}>
           <div
@@ -235,7 +239,8 @@ export default function CustomersPage() {
             <span style={COLS.n}>{tx("orders")}</span>
             <span style={COLS.spent}>{tx("spent")}</span>
             <span style={COLS.last}>{tx("last")}</span>
-            <span style={COLS.act} />
+            {/* The owner's three buttons sit on a line of their own under each row, so they take no column here. */}
+            {owner ? null : <span style={COLS.act} />}
           </div>
 
           {data.isPending
@@ -245,7 +250,7 @@ export default function CustomersPage() {
                   <div className="a-skel" style={{ flex: 1, maxWidth: 260 }} />
                 </div>
               ))
-            : customers.map((c) => {
+            : page.shown.map((c) => {
                 const sub = [c.company, c.email].filter(Boolean).join(" · ");
                 const opens = Boolean(c.userId) || canWrite;
                 return (
@@ -263,7 +268,11 @@ export default function CustomersPage() {
                       </span>
                       <span style={{ minWidth: 0, display: "flex", flexDirection: "column" }}>
                         <b style={{ fontSize: 13.5, fontWeight: 600, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-                          <span className={styles.name}>{c.firstName || c.name || "—"}</span>
+                          <span className={styles.name}>
+                            {c.firstName || c.name || "—"}
+                            {/* On a phone the surname column is hidden: the whole name stands here. */}
+                            {c.firstName && c.lastName ? <span className={styles.phoneOnly}> {c.lastName}</span> : null}
+                          </span>
                           <span style={{ padding: "1px 7px", borderRadius: 999, background: c.type === "business" ? "#eef3fb" : "#f5f5f0", color: c.type === "business" ? "#2d5a8c" : "#4a514d", fontSize: 10, fontWeight: 650 }}>
                             {tx(c.type === "business" ? "pillBusiness" : "pillPrivate")}
                           </span>
@@ -276,18 +285,23 @@ export default function CustomersPage() {
                         </small>
                       </span>
                     </button>
-                    <span style={{ ...COLS.last2, fontSize: 13.5, fontWeight: 600, color: "#252b28" }}>{c.firstName || c.lastName ? c.lastName || "—" : ""}</span>
+                    <span className={styles.wideOnly} style={{ ...COLS.last2, fontSize: 13.5, fontWeight: 600, color: "#252b28" }}>{c.firstName || c.lastName ? c.lastName || "—" : ""}</span>
                     <span dir="ltr" style={{ ...COLS.phone, fontSize: 12.5, color: "#252b28" }}>
                       {c.phone}
                     </span>
-                    <span style={{ ...COLS.n, fontSize: 13, fontWeight: 600 }}>{c.orders}</span>
-                    <span style={{ ...COLS.spent, fontSize: 13, fontWeight: 650, fontVariantNumeric: "tabular-nums" }}>
+                    <span className={styles.phoneCell} style={{ ...COLS.n, fontSize: 13, fontWeight: 600 }}>
+                      <span className={styles.phoneLabel}>{tx("orders")}: </span>
+                      {c.orders}
+                    </span>
+                    <span className={styles.phoneCell} style={{ ...COLS.spent, fontSize: 13, fontWeight: 650, fontVariantNumeric: "tabular-nums" }}>
+                      <span className={styles.phoneLabel}>{tx("spent")}: </span>
                       <bdi>{money(c.bookedValue)}</bdi>
                     </span>
-                    <span style={{ ...COLS.last, fontSize: 12.5, color: "#737870" }}>
+                    <span className={styles.phoneCell} style={{ ...COLS.last, fontSize: 12.5, color: "#737870" }}>
+                      <span className={styles.phoneLabel}>{tx("last")}: </span>
                       {c.lastOrderAt ? formatDate(c.lastOrderAt, locale, { day: "numeric", month: "short", year: "numeric" }) : "—"}
                     </span>
-                    <span style={{ ...COLS.act, ...(owner ? { flex: "0 0 330px" } : {}), display: "flex", gap: 6, justifyContent: "flex-end" }}>
+                    <span style={{ ...COLS.act, ...(owner ? { flex: "1 0 100%", paddingInlineStart: 48 } : {}), display: "flex", flexWrap: "wrap", gap: 6, justifyContent: owner ? "flex-start" : "flex-end" }}>
                       {owner ? (
                         <>
                           <button type="button" title={tx("gdprExportTip")} onClick={() => void gdprExport(c)} style={{ minHeight: 34, padding: "0 10px", border: "1px solid #cfd3cb", borderRadius: 6, background: "#ffffff", color: "#252b28", fontSize: 12, fontWeight: 550, whiteSpace: "nowrap" }}>
@@ -311,6 +325,7 @@ export default function CustomersPage() {
                   </div>
                 );
               })}
+          <ShowMoreButton list={page} />
 
           {!data.isPending && customers.length === 0 ? (
             <p style={{ padding: "44px 20px", textAlign: "center", color: "#737870", fontSize: 13 }}>{tx("none")}</p>

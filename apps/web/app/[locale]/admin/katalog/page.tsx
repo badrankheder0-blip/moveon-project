@@ -42,7 +42,7 @@ const TEXT = defineText({
   cleaning: { de: "Reinigung", en: "Cleaning", ar: "تنظيف", tr: "Temizlik" },
   special: { de: "Besondere Gegenstände", en: "Special items", ar: "أغراض خاصة", tr: "Özel eşyalar" },
   specialSub: {
-    de: "Zusätzliches Handling pro Stück — Klavier, Tresor und was du sonst anbietest.",
+    de: "Zusätzliches Handling pro Stück — Klavier, Tresor und was Sie sonst anbieten.",
     en: "Extra handling per piece — piano, safe, and whatever else you offer.",
     ar: "عناية إضافية لكل قطعة — البيانو والخزنة وأي شيء آخر تقدّمه.",
     tr: "Parça başına ek taşıma — piyano, kasa ve eklediğiniz diğerleri.",
@@ -54,7 +54,7 @@ const TEXT = defineText({
     ar: "أحرف لاتينية صغيرة أو أرقام أو شرطات. يُحفظ في عرض السعر ولا يمكن تغييره لاحقاً.",
     tr: "Küçük harf, rakam veya tire. Teklifte saklanır ve sonradan değişmez.",
   },
-  needCode: { de: "Gib einen Code ein (z. B. billard).", en: "Enter a code (e.g. billard).", ar: "أدخل رمزاً (مثلاً billard).", tr: "Bir kod girin (ör. billard)." },
+  needCode: { de: "Geben Sie einen Code ein (z. B. billard).", en: "Enter a code (e.g. billard).", ar: "أدخل رمزاً (مثلاً billard).", tr: "Bir kod girin (ör. billard)." },
   badCode: { de: "Nur Kleinbuchstaben, Ziffern und Bindestriche.", en: "Lower-case letters, digits and hyphens only.", ar: "أحرف صغيرة وأرقام وشرطات فقط.", tr: "Yalnızca küçük harf, rakam ve tire." },
   codeExists: { de: "Diesen Code gibt es schon.", en: "That code already exists.", ar: "هذا الرمز موجود مسبقاً.", tr: "Bu kod zaten var." },
   search: { de: "Suchen", en: "Search", ar: "بحث", tr: "Ara" },
@@ -116,9 +116,9 @@ const TEXT = defineText({
   },
   catDone: { de: "Kategorie gespeichert.", en: "Category saved.", ar: "تم حفظ الفئة.", tr: "Kategori kaydedildi." },
   catRemoved: { de: "Kategorie gelöscht.", en: "Category deleted.", ar: "تم حذف الفئة.", tr: "Kategori silindi." },
-  needName: { de: "Gib einen Namen und eine Kategorie ein.", en: "Enter a name and a category.", ar: "أدخل اسماً وفئة.", tr: "Bir ad ve kategori girin." },
+  needName: { de: "Geben Sie einen Namen und eine Kategorie ein.", en: "Enter a name and a category.", ar: "أدخل اسماً وفئة.", tr: "Bir ad ve kategori girin." },
   nameExists: { de: "Diesen Gegenstand gibt es schon in dieser Kategorie.", en: "That item already exists in this category.", ar: "هذا الغرض موجود مسبقاً في هذه الفئة.", tr: "Bu kalem bu kategoride zaten var." },
-  badNumber: { de: "Gib einen Betrag mit höchstens zwei Nachkommastellen ein.", en: "Enter an amount with at most two decimals.", ar: "أدخل مبلغاً بخانتين عشريتين كحد أقصى.", tr: "En fazla iki ondalık basamaklı bir tutar girin." },
+  badNumber: { de: "Geben Sie einen Betrag mit höchstens zwei Nachkommastellen ein.", en: "Enter an amount with at most two decimals.", ar: "أدخل مبلغاً بخانتين عشريتين كحد أقصى.", tr: "En fazla iki ondalık basamaklı bir tutar girin." },
   saveFailed: { de: "Nicht gespeichert.", en: "Not saved.", ar: "لم يُحفظ.", tr: "Kaydedilmedi." },
   saved: { de: "Gespeichert.", en: "Saved.", ar: "تم الحفظ.", tr: "Kaydedildi." },
   retired: { de: "Stillgelegt. Alte Aufträge behalten ihn.", en: "Retired. Old orders keep it.", ar: "تم الإيقاف، ويبقى محفوظاً في الطلبات القديمة.", tr: "Kullanımdan kaldırıldı. Eski siparişler korur." },
@@ -589,6 +589,9 @@ const NAME_LANGS = [
   { key: "tr", label: "Türkçe", dir: "ltr" },
 ] as const;
 
+type Names = Partial<Record<"en" | "ar" | "tr", string>>;
+const sameNames = (a: Names, b: Names) => NAME_LANGS.every(({ key }) => (a[key] ?? "").trim() === (b[key] ?? "").trim());
+
 /** The item's name in English, Arabic and Turkish, saved when the box closes. */
 function NamesEditor({
   value,
@@ -602,12 +605,11 @@ function NamesEditor({
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(value);
   const box = useRef<HTMLDivElement>(null);
-  const same = (a: typeof value, b: typeof value) => NAME_LANGS.every(({ key }) => (a[key] ?? "").trim() === (b[key] ?? "").trim());
 
   useEffect(() => setDraft(value), [value]);
   const close = useCallback(() => {
     setOpen(false);
-    if (!same(draft, value)) onChange(Object.fromEntries(NAME_LANGS.map(({ key }) => [key, (draft[key] ?? "").trim()])));
+    if (!sameNames(draft, value)) onChange(Object.fromEntries(NAME_LANGS.map(({ key }) => [key, (draft[key] ?? "").trim()])));
   }, [draft, value, onChange]);
   useEffect(() => {
     if (!open) return;

@@ -23,8 +23,9 @@ import { requireAuth } from "../../middleware/require-auth.js";
 import { requireAnyPermission, requirePermission } from "../../middleware/require-permission.js";
 import { validate, validatedParams, validatedQuery } from "../../middleware/validate.js";
 import { recordAudit } from "../audit/audit.service.js";
-import { cancellationPolicy } from "../orders/orders.service.js";
+import { cancellationPolicy, confirmWithinHours } from "../orders/orders.service.js";
 import { CACHE_TTL_SECONDS, CONTENT_CACHE_PREFIX, SETTINGS_CACHE_KEY, invalidateSiteCache } from "./site-cache.js";
+import { companyValues, fillCompanyTokens } from "./company-tokens.js";
 import { siteEditorRouter } from "./site-editor.routes.js";
 import { previewContent, verifyPreviewToken } from "./site-preview.js";
 // Registers the "content" and "settings" draft publishers at startup.
@@ -95,6 +96,9 @@ siteRouter.get(
         onlyInsideAreas: true,
         // Settings → Company: the cancellation terms the website quotes.
         cancellation: await cancellationPolicy(),
+        // Settings → Company: hours within which the office confirms; the
+        // planner turns it into "Bestätigung bis spätestens …".
+        confirmWithinHours: await confirmWithinHours(),
       },
     };
 
@@ -146,6 +150,7 @@ siteRouter.get(
       grouped[row.section] ??= {};
       grouped[row.section]![row.slot] = row.value;
     }
+    fillCompanyTokens(grouped, await companyValues(), locale);
 
     const payload = { locale, sections: grouped };
 

@@ -61,7 +61,7 @@ const l = (de: string, en: string, tr: string, ar: string): L4 => ({ de, en, tr,
 const NAME = {
   address: l("Adresse", "Address", "Adres", "العنوان"),
   property: l("Zugang", "Property", "Mülk", "طريقة الوصول"),
-  home: l("Dein Zuhause", "Your home", "Eviniz", "منزلك"),
+  home: l("Ihr Zuhause", "Your home", "Eviniz", "منزلك"),
   extras: l("Team & Extras", "Crew & extras", "Ekip ve ekstralar", "الفريق والإضافات"),
   renovation: l("Renovierung", "Renovation", "Tadilat", "الترميم"),
   cleaning: l("Reinigung", "Cleaning", "Temizlik", "التنظيف"),
@@ -74,7 +74,7 @@ const COPY = {
   address: [
     l("Wohin soll es gehen?", "Where are we taking you?", "Sizi nereye taşıyoruz?", "إلى أين ننقل أغراضك؟"),
     l(
-      "Wähle deine Adressen. Wir zeigen sie auf der Karte; die Fahrstrecke berechnen wir mit dem Preis.",
+      "Wählen Sie Ihre Adressen. Wir zeigen sie auf der Karte; die Fahrstrecke berechnen wir mit dem Preis.",
       "Choose your locations. We map them and work out the driving distance with your price.",
       "Adreslerinizi seçin. Haritada gösteriyor, sürüş mesafesini fiyatla birlikte hesaplıyoruz.",
       "اختر عناوينك. سنعرضها على الخريطة ونحسب مسافة الطريق ضمن السعر.",
@@ -83,14 +83,14 @@ const COPY = {
   addressAlt: [
     l("Wo können wir helfen?", "Where can we help you?", "Size nerede yardımcı olabiliriz?", "أين يمكننا مساعدتك؟"),
     l(
-      "Wähle die Adressen, an denen du unsere Leistungen brauchst.",
+      "Wählen Sie die Adressen, an denen Sie unsere Leistungen brauchen.",
       "Choose the places where you need our services.",
       "Hizmetlerimize ihtiyaç duyduğunuz yerleri seçin.",
       "اختر الأماكن التي تحتاج فيها إلى خدماتنا.",
     ),
   ],
   property: [
-    l("Wie kommen wir zu dir?", "How can we access your places?", "Mekânlarınıza nasıl ulaşırız?", "كيف نصل إلى أماكنك؟"),
+    l("Wie kommen wir zu Ihnen?", "How can we access your places?", "Mekânlarınıza nasıl ulaşırız?", "كيف نصل إلى أماكنك؟"),
     l(
       "Ein paar kurze Angaben, damit das richtige Team ohne Überraschungen kommt.",
       "A few quick details help us bring the right team, without surprises.",
@@ -99,9 +99,9 @@ const COPY = {
     ),
   ],
   home: [
-    l("Dein Zuhause, Raum für Raum.", "Your home, mapped out.", "Eviniz, oda oda.", "منزلك، غرفة بغرفة."),
+    l("Ihr Zuhause, Raum für Raum.", "Your home, mapped out.", "Eviniz, oda oda.", "منزلك، غرفة بغرفة."),
     l(
-      "Lege deine Räume an, fülle sie mit dem, was du besitzt, und sag uns, wo wir mit anpacken.",
+      "Legen Sie Ihre Räume an, füllen Sie sie mit dem, was Sie besitzen, und sagen Sie uns, wo wir mit anpacken.",
       "Add your spaces, fill them with what you own, and tell us what needs a helping hand.",
       "Odalarınızı ekleyin, eşyalarınızla doldurun ve neyin yardıma ihtiyacı olduğunu söyleyin.",
       "أضف غرفك وما فيها من أغراض، وأخبرنا بما يحتاج إلى مساعدة.",
@@ -110,25 +110,25 @@ const COPY = {
   extras: [
     l("Die richtigen Hände für den Job.", "The right hands for the job.", "İş için doğru eller.", "الفريق المناسب للمهمة."),
     l(
-      "Wähle dein Umzugsteam und die Extras, die deine Sachen brauchen.",
+      "Wählen Sie Ihr Umzugsteam und die Extras, die Ihre Sachen brauchen.",
       "Choose your moving team and the extra care your belongings need.",
       "Taşıma ekibinizi ve eşyalarınızın ihtiyaç duyduğu ekstra özeni seçin.",
       "اختر فريق النقل والعناية الإضافية التي تحتاجها أغراضك.",
     ),
   ],
   renovation: [
-    l("Erzähl uns von der Arbeit.", "Tell us the work.", "İşi bize anlatın.", "أخبرنا عن العمل."),
+    l("Erzählen Sie uns von der Arbeit.", "Tell us the work.", "İşi bize anlatın.", "أخبرنا عن العمل."),
     l(
-      "Wähle die Arbeiten und die ungefähre Fläche. Wir schauen sie uns vor Ort an.",
+      "Wählen Sie die Arbeiten und die ungefähre Fläche. Wir schauen sie uns vor Ort an.",
       "Choose the work and its approximate area. We’ll assess it on site.",
       "İşi ve yaklaşık alanını seçin. Yerinde değerlendireceğiz.",
       "اختر الأعمال ومساحتها التقريبية، وسنعاينها في المكان.",
     ),
   ],
   cleaning: [
-    l("Ein frischer Raum. Ganz nach dir.", "A fresh space. On your terms.", "Ferah bir alan. Sizin koşullarınızda.", "مساحة نظيفة. على طريقتك."),
+    l("Ein frischer Raum. Ganz nach Ihren Wünschen.", "A fresh space. On your terms.", "Ferah bir alan. Sizin koşullarınızda.", "مساحة نظيفة. على طريقتك."),
     l(
-      "Sag uns, was gereinigt werden soll. Um die Details kümmern wir uns.",
+      "Sagen Sie uns, was gereinigt werden soll. Um die Details kümmern wir uns.",
       "Tell us what needs cleaning. We’ll take care of the details.",
       "Neyin temizlenmesi gerektiğini söyleyin. Ayrıntıları biz hallederiz.",
       "أخبرنا بما يحتاج إلى تنظيف. سنهتم بالتفاصيل.",
@@ -137,16 +137,16 @@ const COPY = {
   disposal: [
     l("Weniger Kram. Mehr Platz.", "A little less clutter. A little more space.", "Biraz daha az dağınıklık. Biraz daha fazla alan.", "فوضى أقل. مساحة أكثر."),
     l(
-      "Sag uns, was weg soll und wie wir es erreichen.",
+      "Sagen Sie uns, was weg soll und wie wir es erreichen.",
       "Tell us what needs to go and how we can reach it.",
       "Neyin gideceğini ve ona nasıl ulaşacağımızı söyleyin.",
       "أخبرنا بما يجب التخلص منه وكيف نصل إليه.",
     ),
   ],
   schedule: [
-    l("Lass uns einen Termin finden.", "Let’s make a date of it.", "Bir tarih belirleyelim.", "لنحدّد موعداً."),
+    l("Finden wir einen Termin.", "Let’s make a date of it.", "Bir tarih belirleyelim.", "لنحدّد موعداً."),
     l(
-      "Wähle Tag und Ankunftsfenster, die für dich passen.",
+      "Wählen Sie Tag und Ankunftsfenster, die für Sie passen.",
       "Choose the day and arrival window that work for you.",
       "Size uygun günü ve varış aralığını seçin.",
       "اختر اليوم وفترة الوصول المناسبين لك.",
@@ -155,7 +155,7 @@ const COPY = {
   visit: [
     l("Ein Termin für die Besichtigung.", "A time to visit.", "İnceleme için bir zaman.", "موعد للمعاينة."),
     l(
-      "Wähle einen Wunschtermin für die Besichtigung. Das Team bestätigt ihn.",
+      "Wählen Sie einen Wunschtermin für die Besichtigung. Das Team bestätigt ihn.",
       "Choose a preferred assessment date. The team will confirm availability.",
       "Tercih ettiğiniz inceleme tarihini seçin. Ekip uygunluğu onaylayacak.",
       "اختر الموعد المفضّل للمعاينة، وسيؤكد الفريق توفّره.",
@@ -254,7 +254,7 @@ export const SERVICE_STEPS: Record<BuiltinServiceKey, BuiltinStep[]> = {
         type: "multi",
         required: true,
         locked: true,
-        label: l("Wie sollen wir deinen Umzug berechnen?", "How should we calculate your move?", "Taşınmanızı nasıl hesaplayalım?", "كيف نحسب تكلفة النقل؟"),
+        label: l("Wie sollen wir Ihren Umzug berechnen?", "How should we calculate your move?", "Taşınmanızı nasıl hesaplayalım?", "كيف نحسب تكلفة النقل؟"),
         options: [BY_ITEMS, BY_AREA],
       },
     ]),
@@ -328,7 +328,7 @@ export const SERVICE_STEPS: Record<BuiltinServiceKey, BuiltinStep[]> = {
         type: "multi",
         required: true,
         locked: true,
-        label: l("Welche Reinigung brauchst du?", "What kind of clean do you need?", "Ne tür bir temizliğe ihtiyacınız var?", "ما نوع التنظيف الذي تحتاجه؟"),
+        label: l("Welche Reinigung brauchen Sie?", "What kind of clean do you need?", "Ne tür bir temizliğe ihtiyacınız var?", "ما نوع التنظيف الذي تحتاجه؟"),
         options: [l("Umzugsreinigung", "Moving clean", "Taşınma temizliği", "تنظيف عند الانتقال"), l("Fenster", "Windows", "Pencereler", "النوافذ")],
       },
       { id: "cleaning.area", type: "number", unit: "m²", required: true, locked: true, label: l("Zu reinigende Fläche", "Floor area to clean", "Temizlenecek alan", "المساحة المراد تنظيفها") },
@@ -371,10 +371,10 @@ export type QuestionType = (typeof QUESTION_TYPES)[number];
 
 /** What a new question asks until the office rewrites it (the prototype's `f_*`). */
 export const QUESTION_DEFAULTS: Record<QuestionType, L4> = {
-  text: l("Erzähl uns mehr", "Tell us more", "Bize daha fazlasını anlatın", "أخبرنا أكثر"),
+  text: l("Erzählen Sie uns mehr", "Tell us more", "Bize daha fazlasını anlatın", "أخبرنا أكثر"),
   number: l("Wie viele?", "How many?", "Kaç tane?", "كم العدد؟"),
-  select: l("Wähle eine Option", "Choose an option", "Bir seçenek seçin", "اختر خياراً"),
-  yesno: l("Brauchst du das?", "Do you need this?", "Buna ihtiyacınız var mı?", "هل تحتاج إلى هذا؟"),
+  select: l("Wählen Sie eine Option", "Choose an option", "Bir seçenek seçin", "اختر خياراً"),
+  yesno: l("Brauchen Sie das?", "Do you need this?", "Buna ihtiyacınız var mı?", "هل تحتاج إلى هذا؟"),
   counter: l("Anzahl", "Quantity", "Adet", "الكمية"),
   address: l("Adresse für den Einsatz", "Service address", "Hizmet adresi", "عنوان الخدمة"),
   photos: l("Fotos vom Bereich", "Photos of the area", "Alanın fotoğrafları", "صور المكان"),

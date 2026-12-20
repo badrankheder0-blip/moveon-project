@@ -1,5 +1,6 @@
 "use client";
 
+import { INVOICE_STATUS_LABELS, prefixed } from "@mon/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
@@ -7,6 +8,7 @@ import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { AdminShell, useToast } from "@/app/components/admin/AdminShell";
 import { DateRangePicker, inDayRange, type DayRange } from "@/app/components/admin/DateRange";
 import { ExportButton } from "@/app/components/admin/ExportButton";
+import { ShowMoreButton, useShowMore } from "@/app/components/admin/ShowMore";
 import { FilterBar, FilterSelect, SearchField, matchesText } from "@/app/components/admin/FilterSelect";
 
 import { InvoiceImport } from "./InvoiceImport";
@@ -36,7 +38,7 @@ const TEXT = defineText({
   sub: {
     de: "Das Archiv Ihrer Rechnungen: ansehen, senden, exportieren und von Hand neue anlegen. Zahlungen verbuchen Sie im Auftrag; Erinnerungen und Mahnungen gehen automatisch hinaus.",
     en: "Your invoice archive: view, send, export and create new ones by hand. Payments are booked on the order; reminders and dunning go out on their own.",
-    ar: "أرشيف الفواتير: عرض وإرسال وتصدير وإنشاء فواتير يدوية. الدفعات بتتسجل من صفحة الطلب، والتذكيرات والإنذارات بتروح لحالها.",
+    ar: "أرشيف الفواتير: عرض وإرسال وتصدير وإنشاء فواتير يدوية. تُسجَّل الدفعات من صفحة الطلب، وتُرسَل التذكيرات والإنذارات تلقائياً.",
     tr: "Fatura arşiviniz: görüntüleyin, gönderin, dışa aktarın ve elle yenilerini oluşturun. Ödemeler siparişte kaydedilir; hatırlatma ve ihtarlar kendiliğinden gider.",
   },
   datev: { de: "Export für Steuerberater", en: "Export for accountant", ar: "تصدير للمحاسب", tr: "Muhasebeci için dışa aktar" },
@@ -58,11 +60,7 @@ const TEXT = defineText({
   fDue: { de: "Fälligkeit", en: "Due date", ar: "تاريخ الاستحقاق", tr: "Vade tarihi" },
   fSearch: { de: "Nummer, Kunde, Firma, E-Mail oder Auftrag", en: "Number, customer, company, email or order", ar: "الرقم أو العميل أو الشركة أو البريد أو الطلب", tr: "Numara, müşteri, şirket, e-posta veya sipariş" },
   fNone: { de: "Keine Rechnung passt zu diesen Filtern.", en: "No invoice matches these filters.", ar: "لا توجد فاتورة تطابق هذه الفلاتر.", tr: "Bu filtrelere uyan fatura yok." },
-  st_draft: { de: "Entwurf", en: "Draft", ar: "مسودة", tr: "Taslak" },
-  st_sent: { de: "Versendet", en: "Sent", ar: "مرسلة", tr: "Gönderildi" },
-  st_overdue: { de: "Überfällig", en: "Overdue", ar: "متأخرة", tr: "Gecikmiş" },
-  st_paid: { de: "Bezahlt", en: "Paid", ar: "مدفوعة", tr: "Ödendi" },
-  st_cancelled: { de: "Storniert", en: "Cancelled", ar: "ملغاة", tr: "İptal edildi" },
+  ...prefixed("st_", INVOICE_STATUS_LABELS),
   colNo: { de: "Rechnung", en: "Invoice", ar: "الفاتورة", tr: "Fatura" },
   colCustomer: { de: "Kunde", en: "Customer", ar: "الزبون", tr: "Müşteri" },
   colDate: { de: "Datum", en: "Date", ar: "التاريخ", tr: "Tarih" },
@@ -71,6 +69,11 @@ const TEXT = defineText({
   files: { de: "Dateien", en: "Files", ar: "الملفات", tr: "Dosyalar" },
   newInvoice: { de: "Neue Rechnung", en: "New invoice", ar: "فاتورة جديدة", tr: "Yeni fatura" },
   send: { de: "Senden", en: "Send", ar: "إرسال", tr: "Gönder" },
+  noAddress: { de: "Adresse fehlt", en: "Address missing", ar: "العنوان ناقص", tr: "Adres eksik" },
+  addAddress: { de: "Adresse eintragen", en: "Add address", ar: "إضافة العنوان", tr: "Adres ekle" },
+  addressAsk: { de: "Rechnungsadresse für {n} (Straße Hausnummer, PLZ Ort):", en: "Billing address for {n} (street and number, postcode and town):", ar: "عنوان الفاتورة {n} (الشارع والرقم، الرمز البريدي والمدينة):", tr: "{n} için fatura adresi (sokak ve numara, posta kodu ve şehir):" },
+  addressShort: { de: "Bitte die vollständige Adresse eintragen (mindestens 8 Zeichen).", en: "Please enter the full address (at least 8 characters).", ar: "يرجى إدخال العنوان كاملاً (8 أحرف على الأقل).", tr: "Lütfen adresin tamamını girin (en az 8 karakter)." },
+  addressSaved: { de: "Adresse auf {n} eingetragen.", en: "Address added to {n}.", ar: "أُضيف العنوان إلى {n}.", tr: "Adres {n} faturasına eklendi." },
   remind: { de: "Erinnerung", en: "Reminder", ar: "تذكير", tr: "Hatırlatma" },
   dun2: { de: "1. Mahnung", en: "1st notice", ar: "الإنذار الأول", tr: "1. ihtar" },
   dun3: { de: "Letzte Mahnung", en: "Final notice", ar: "الإنذار الأخير", tr: "Son ihtar" },
@@ -92,6 +95,15 @@ const TEXT = defineText({
     tr: "Faturası olmayan tamamlanmış veya onaylanmış siparişler.",
   },
   create: { de: "Rechnung erstellen", en: "Create invoice", ar: "إنشاء فاتورة", tr: "Fatura oluştur" },
+  refundTitle: { de: "ERSTATTUNGEN OFFEN", en: "REFUNDS DUE", ar: "مبالغ مستحقة الإرجاع", tr: "BEKLEYEN İADELER" },
+  refundSub: {
+    de: "Aufträge, für die mehr bezahlt wurde, als sie kosten – meist nach einer Stornierung. Den Betrag zurückzahlen und im Auftrag als Erstattung verbuchen.",
+    en: "Orders paid for more than they cost, usually after a cancellation. Pay the amount back and book it as a refund on the order.",
+    ar: "طلبات دُفع لها أكثر من قيمتها، غالباً بعد الإلغاء. أعد المبلغ إلى الزبون وسجّله في الطلب كاسترجاع.",
+    tr: "Tutarından fazla ödenmiş siparişler, genellikle iptalden sonra. Tutarı geri ödeyin ve siparişte iade olarak kaydedin.",
+  },
+  refundOpen: { de: "Zum Auftrag", en: "Open order", ar: "فتح الطلب", tr: "Siparişi aç" },
+  kDrafts: { de: "Entwürfe zu versenden", en: "Drafts to send", ar: "مسودات بانتظار الإرسال", tr: "Gönderilecek taslaklar" },
   details: { de: "RECHNUNGSDATEN", en: "INVOICE DETAILS", ar: "بيانات الفاتورة", tr: "FATURA BİLGİLERİ" },
   iban: { de: "IBAN", en: "IBAN", ar: "IBAN", tr: "IBAN" },
   vatId: { de: "USt-IdNr.", en: "VAT ID", ar: "رقم ضريبة القيمة المضافة", tr: "KDV kimlik numarası" },
@@ -151,6 +163,15 @@ interface ReadyOrder {
   contactName: string;
   company: string | null;
   totalGross: string;
+}
+
+interface RefundDue {
+  id: string;
+  reference: string;
+  status: OrderStatus;
+  contactName: string;
+  company: string | null;
+  refundDue: string;
 }
 
 interface InvoiceSettings {
@@ -230,6 +251,11 @@ function Invoices() {
     queryFn: () => sdk.http.get<{ orders: ReadyOrder[] }>("/api/invoices/ready"),
     refetchInterval: 30_000,
   });
+  const refunds = useQuery({
+    queryKey: ["invoices", "refunds-due"],
+    queryFn: () => sdk.http.get<{ orders: RefundDue[] }>("/api/invoices/refunds-due"),
+    refetchInterval: 30_000,
+  });
   const settings = useQuery({
     queryKey: ["invoices", "settings"],
     queryFn: () => sdk.http.get<InvoiceSettings>("/api/invoices/settings"),
@@ -237,7 +263,8 @@ function Invoices() {
   // The caller's own approval requests: what is waiting, and exports already approved.
   const mine = useMyApprovals();
 
-  const refresh = () => client.invalidateQueries({ queryKey: ["invoices"] });
+  // The sidebar badge (drafts, refunds) counts invoices too.
+  const refresh = () => Promise.all([client.invalidateQueries({ queryKey: ["invoices"] }), client.invalidateQueries({ queryKey: ["admin", "counts"] })]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -248,6 +275,8 @@ function Invoices() {
     if (created) toast(failedFiles ? `${tx("created", { number: created })} · ${tx("failedFiles", { n: failedFiles })}` : tx("created", { number: created }));
     else toast(pending === "files" ? `${tx("pendingSent")} ${tx("pendingFiles")}` : tx("pendingSent"));
     window.history.replaceState(window.history.state, "", window.location.pathname);
+    // Once, on arrival: the notice from the page that sent us here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const failure = (error: unknown) => {
@@ -289,6 +318,22 @@ function Invoices() {
       { id: inv.id, run: async () => mailToast(await sdk.http.post<MailAnswer>(`/api/invoices/${inv.id}/send`, choice), "sentTo") },
       { onSuccess: () => setSending(null) },
     );
+  // An invoice is not sent without its recipient's address; a draft gets it here first.
+  const addAddress = (inv: Invoice) => {
+    const typed = window.prompt(tx("addressAsk", { n: inv.number }), inv.customer.address ?? "");
+    if (typed === null) return;
+    if (typed.trim().length < 8) {
+      toast(tx("addressShort"));
+      return;
+    }
+    act.mutate({
+      id: inv.id,
+      run: async () => {
+        await sdk.http.patch(`/api/invoices/${inv.id}/address`, { address: typed.trim() });
+        return tx("addressSaved", { n: inv.number });
+      },
+    });
+  };
   const cancelInvoice = (inv: Invoice) => {
     const sent = inv.status !== "draft";
     let reason: string | null = "";
@@ -383,6 +428,7 @@ function Invoices() {
       { label: tx("kOverdue"), value: money(owed(live.filter((inv) => inv.status === "overdue"))), fg: "#b7122b" },
       { label: tx("kPaidMonth"), value: money(sum(live.filter((inv) => inv.status === "paid" && inv.paidAt && dayKey(new Date(inv.paidAt)).slice(0, 7) === thisMonth))), fg: "#3f705a" },
       { label: tx("kReady"), value: String(readyOrders.length), fg: "#252b28" },
+      { label: tx("kDrafts"), value: String(live.filter((inv) => inv.status === "draft").length), fg: "#252b28" },
     ];
 
     const matching = all.filter(
@@ -402,6 +448,7 @@ function Invoices() {
 
     return { kpis, tabs, rows, ready: readyOrders.slice(0, 8) };
   }, [list.data, ready.data, filter, tx, query, dateBy, range]);
+  const page = useShowMore(view.rows, 100, `${filter}|${query}|${dateBy}|${range.from}|${range.to}`);
 
   const data = settings.data;
   const mayEdit = canWrite && can("theme.write");
@@ -475,7 +522,7 @@ function Invoices() {
         </div>
       </div>
 
-      {list.isError ? <div className="a-note is-error">{tx("loadFailed")}</div> : null}
+      {list.isError ? <div role="alert" className="a-note is-error">{tx("loadFailed")}</div> : null}
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))", gap: 12 }}>
         {view.kpis.map((k) => (
@@ -524,7 +571,7 @@ function Invoices() {
               ))
             : null}
 
-          {view.rows.map((inv) => {
+          {page.shown.map((inv) => {
             const [bg, fg] = INVOICE_COLOURS[inv.status];
             const held = waiting.invoices.has(inv.id);
             const disabled = busy === inv.id || !canWrite || held;
@@ -556,6 +603,9 @@ function Invoices() {
                 <span style={{ flex: "0 0 140px", display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 4 }}>
                   <span style={{ display: "inline-block", padding: "4px 9px", borderRadius: 999, background: bg, color: fg, fontSize: 11, fontWeight: 650, whiteSpace: "nowrap" }}>{statusLabel(inv)}</span>
                   {held ? <PendingChip label={tx("pending")} /> : null}
+                  {inv.status === "draft" && !inv.customer.address?.trim() ? (
+                    <span style={{ fontSize: 11, fontWeight: 650, color: "#b7122b" }}>{tx("noAddress")}</span>
+                  ) : null}
                 </span>
                 <span style={{ flex: "1 1 220px", display: "flex", gap: 6, justifyContent: "flex-end", flexWrap: "wrap" }}>
                   <ExportMenu invoice={inv} onPrint={() => openPdf(inv)} />
@@ -563,7 +613,11 @@ function Invoices() {
                     {tx("files")}
                     {inv.files?.length ? <span style={{ marginInlineStart: 6, padding: "1px 6px", borderRadius: 999, background: "#f1f2ee", fontSize: 10.5, fontVariantNumeric: "tabular-nums" }}>{inv.files.length}</span> : null}
                   </button>
-                  {canWrite && inv.status === "draft" ? (
+                  {canWrite && inv.status === "draft" && !inv.customer.address?.trim() ? (
+                    <button type="button" disabled={disabled} onClick={() => addAddress(inv)} style={{ ...rowBtn, borderColor: "#f3c7ce", color: "#b7122b" }}>
+                      {tx("addAddress")}
+                    </button>
+                  ) : canWrite && inv.status === "draft" ? (
                     <button type="button" disabled={disabled} onClick={() => setSending(inv)} style={rowBtn}>
                       {tx("send")}
                     </button>
@@ -583,6 +637,7 @@ function Invoices() {
               </div>
             );
           })}
+          <ShowMoreButton list={page} />
 
           {!list.isLoading && view.rows.length === 0 ? <p style={{ padding: "40px 20px", textAlign: "center", color: "#737870", fontSize: 13 }}>{tx((list.data?.invoices.length ?? 0) > 0 ? "fNone" : "none")}</p> : null}
         </div>
@@ -616,6 +671,35 @@ function Invoices() {
                     {tx("create")}
                   </button>
                 ) : null}
+              </div>
+            ))}
+          </div>
+        ) : null}
+
+        {refunds.data?.orders.length ? (
+          <div style={{ ...card, overflow: "hidden" }} data-testid="refunds-due">
+            <div style={{ padding: "14px 18px", borderBottom: "1px solid #eef0ea" }}>
+              <b style={{ ...eyebrow, color: "#b7122b" }}>{tx("refundTitle")}</b>
+              <p style={{ fontSize: 12, color: "#737870", marginTop: 3, lineHeight: 1.45 }}>{tx("refundSub")}</p>
+            </div>
+            {refunds.data.orders.slice(0, 8).map((order) => (
+              <div key={order.id} style={{ display: "flex", alignItems: "center", gap: 12, padding: "11px 18px", borderBottom: "1px solid #eef0ea" }}>
+                <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>
+                  <span style={{ fontSize: 13, fontWeight: 600 }}>{order.company || order.contactName || "—"}</span>
+                  <small style={{ fontSize: 11.5, color: "#737870" }}>
+                    <bdi dir="ltr">{order.reference}</bdi> · {st(order.status)}
+                  </small>
+                </span>
+                <b style={{ fontSize: 13, fontWeight: 650, color: "#b7122b", fontVariantNumeric: "tabular-nums" }}>
+                  <span dir="ltr">{money(order.refundDue)}</span>
+                </b>
+                <button
+                  type="button"
+                  onClick={() => openOrder(order.id)}
+                  style={{ minHeight: 32, padding: "0 11px", border: "1px solid #cfd3cb", borderRadius: 6, background: "#ffffff", color: "#252b28", fontSize: 11.5, fontWeight: 600, whiteSpace: "nowrap" }}
+                >
+                  {tx("refundOpen")}
+                </button>
               </div>
             ))}
           </div>

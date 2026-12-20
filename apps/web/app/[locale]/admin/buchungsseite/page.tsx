@@ -144,7 +144,7 @@ function BookingSite() {
         </div>
         <LangSwitch value={lang} onChange={setLang} />
       </div>
-      {c.error ? <p className="a-note is-error">{kx("loadFailed")}</p> : null}
+      {c.error ? <p role="alert" className="a-note is-error">{kx("loadFailed")}</p> : null}
 
       <div style={{ ...CARD, padding: "22px 24px", display: "flex", flexDirection: "column", gap: 16 }}>
         <div>

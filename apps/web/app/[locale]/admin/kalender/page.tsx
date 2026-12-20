@@ -325,7 +325,7 @@ export default function CalendarPage() {
           </div>
         </div>
 
-        {jobs.isError || availability.isError ? <div className="a-note is-error">{tx("loadFailed")}</div> : null}
+        {jobs.isError || availability.isError ? <div role="alert" className="a-note is-error">{tx("loadFailed")}</div> : null}
 
         {view === "week" ? (
           <WeekView days={span} byDate={byDate} visitsByDate={visitsByDate} dayInfo={dayInfo} shutLabel={shutLabel} chipOf={chipOf} todayKey={todayKey} loc={loc} tx={tx} onJob={open} onVisit={openQuote} onDayPanel={setOpenDay} onDayView={showDay} />

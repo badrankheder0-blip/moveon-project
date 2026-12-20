@@ -1,6 +1,6 @@
 "use client";
 
-import { publicHolidayOn } from "@mon/core";
+import { confirmDeadline, formatDeadline, paymentStageOf, publicHolidayOn, type Locale } from "@mon/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -33,6 +33,8 @@ import { ApiError, useApi } from "@/lib/api";
 import { useI18n } from "@/lib/i18n/provider";
 import { useLiveOrder } from "@/lib/live/useLiveData";
 import { lineParams } from "@/lib/booking/line-params";
+import { useSiteSettings } from "@/lib/site/useSiteSettings";
+import { AvailabilityMonth } from "@/app/components/booking/AvailabilityCalendar";
 
 /**
  * One booking, as the prototype's order page draws it: the status tracker,
@@ -52,6 +54,7 @@ export default function AccountOrderPage() {
   const tx = useAccountText();
   const say = useFlash();
   const queryClient = useQueryClient();
+  const { confirmWithinHours } = useSiteSettings();
 
   const detail = useLiveOrder(id);
   const invoices = useMyInvoices();
@@ -136,12 +139,31 @@ export default function AccountOrderPage() {
 
   const today = todayIso();
   const service = serviceOf(order.serviceType);
+  const confirmDue = confirmDeadline(order.createdAt, confirmWithinHours);
   const status = statusPill(order.status);
   const steps = trackOf(order, locale, tx("pending"), today);
   const at = truckIndex(steps);
   const upcoming = tabOf(order, today) === "up";
   const cancelAllowed = upcoming && !cancelClosed;
   const cancelledWithFee = order.status === "cancelled" && Number(order.cancellationFee) > 0;
+  // After a cancellation: what was paid against the fee, so the customer knows whether money comes back.
+  const settleC = order.status === "cancelled"
+    ? Math.round((Number(order.paidAmount) || 0) * 100) - Math.round((Number(order.cancellationFee) || 0) * 100)
+    : 0;
+  // paidAmount is net of refunds; what came back already is shown beside it.
+  const refundedC = Math.round((Number(order.refundedAmount) || 0) * 100);
+  const cancelSettle =
+    order.status !== "cancelled"
+      ? ""
+      : settleC === 0 && refundedC > 0
+        ? t("orders.cancelRefunded", {
+            values: { paid: money(((Number(order.paidAmount) || 0) + refundedC / 100).toFixed(2), locale), amount: money((refundedC / 100).toFixed(2), locale) },
+          })
+        : (Number(order.paidAmount) > 0 || cancelledWithFee) && settleC !== 0
+          ? t(settleC > 0 ? "orders.cancelRefund" : "orders.cancelOpen", {
+              values: { paid: money(order.paidAmount, locale), amount: money(Math.abs(settleC) / 100, locale) },
+            })
+          : "";
   const invoice = invoices.data?.invoices.find((entry) => entry.orderId === order.id) ?? null;
 
   // The latest date-change request decides the note under the title.
@@ -158,12 +180,20 @@ export default function AccountOrderPage() {
           ? { text: tx("changeNo"), bg: "#fff6f6" }
           : request
             ? { text: `${tx("changeNote")}: ${requestWhen}`, bg: "#f1f3f5" }
-            : null;
+            : order.status === "quoted"
+              ? // Still in review: by when the office has promised to confirm (Settings → Company);
+                // once that time has passed, no promise of a day already gone.
+                { text: confirmDue.getTime() > Date.now() ? tx("confirmBy", { deadline: formatDeadline(confirmDue, locale as Locale) }) : tx("stillChecking"), bg: "#f1f3f5" }
+              : null;
 
   const slot = windowOf(order.scheduledTime);
   const days = [
     order.scheduledDate
-      ? { name: tx(service.name), when: `${longDay(order.scheduledDate, locale)}${slot ? ` · ${slot}` : ""}`, icon: service.icon }
+      ? {
+          name: tx(service.name),
+          when: `${longDay(order.scheduledDate, locale)}${slot ? ` · ${slot}` : ""}${order.status === "cancelled" ? ` · ${tx("stCancelled")}` : ""}`,
+          icon: service.icon,
+        }
       : null,
     order.scheduledSecondDate ? { name: tx(service.name), when: longDay(order.scheduledSecondDate, locale), icon: service.icon } : null,
   ].filter((entry): entry is { name: string; when: string; icon: string } => entry !== null);
@@ -174,12 +204,33 @@ export default function AccountOrderPage() {
   ];
 
   const price = priceLines(order);
-  const downloadableQuote = price.lines.length > 0 && (order.status !== "quoted" || Boolean(order.quoteSentAt));
+  // This booking's own PDF, always the one the dashboard prints: the same lines and amounts.
+  const downloadableQuote = price.lines.length > 0;
+  const confirmedOrDone = order.status === "confirmed" || order.status === "completed";
+  const totalC = Math.round((Number(order.totalGross) || 0) * 100);
+  const depositC = Math.round((Number(order.depositAmount) || 0) * 100);
+  const paidC = Math.round((Number(order.paidAmount) || 0) * 100);
+  const openC = Math.max(totalC - paidC, 0);
+  // What is still to pay: the price, or after a cancellation the fee.
+  const dueC = order.status === "cancelled" ? Math.max(Math.round((Number(order.cancellationFee) || 0) * 100) - paidC, 0) : openC;
+  // A confirmed booking pays its deposit first. A combined booking pays one
+  // deposit for all its services, under its own number: that is in its overview.
+  const depositOpen = order.status === "confirmed" && depositC > paidC;
+  const transferC = depositOpen ? (order.bundle ? 0 : depositC - paidC) : dueC;
+  const eur = (c: number) => money((c / 100).toFixed(2), locale);
+  // The same stages as the dashboard: confirmed, deposit received, paid in full.
+  const stage = paymentStageOf(order);
+  const payStage = stage === "paid" ? "stPaid" : stage === "deposit" ? "stDeposit" : null;
+  const netC = Math.round((Number(order.price?.netAmount ?? order.netAmount) || 0) * 100);
   const numberTag = dateLocale(locale);
   const fmtParams = (params: Record<string, unknown>) => lineParams(params, locale);
   const lineLabel = (key: string, params: Record<string, unknown>) =>
     key === "line.custom" && params.label ? String(params.label) : t(`line.${key.replace(/^line\./, "")}`, { values: fmtParams(params) });
   const lineRate = (key: string, params: Record<string, unknown>) => {
+    // A line from an accepted offer: its quantity and net unit price, as the offer listed them.
+    const qty = Number(params.qty);
+    const unitNet = Number(params.unitNet);
+    if (params.qty !== undefined && Number.isFinite(qty) && Number.isFinite(unitNet)) return `${qty !== 1 ? `${qty} × ` : ""}${money(unitNet, locale)} (${tx("net")})`;
     if (key === "line.custom" || Object.keys(params).length === 0) return "";
     const caption = `line.${key.replace(/^line\./, "")}.caption`;
     const text = t(caption, { values: fmtParams(params) });
@@ -234,7 +285,7 @@ export default function AccountOrderPage() {
     setDownloadingQuote(true);
     try {
       const file = await fetchSigned(sdk, `/api/orders/${order.id}/quote.pdf`);
-      saveBlob(file, `${order.status === "confirmed" || order.status === "completed" ? "Auftragsbestaetigung" : "Angebot"}-${order.reference}.pdf`);
+      saveBlob(file, `${order.status === "cancelled" ? "Stornobestaetigung" : order.status === "confirmed" || order.status === "completed" ? "Auftragsbestaetigung" : "Angebot"}-${order.reference}.pdf`);
     } catch {
       say(tx("quoteDownloadFailed"), true);
     } finally {
@@ -292,7 +343,6 @@ export default function AccountOrderPage() {
   }
 
   const currentWindow = slot;
-  const tomorrow = new Date(Date.parse(`${today}T12:00:00Z`) + 864e5).toISOString().slice(0, 10);
 
   return (
     <>
@@ -305,8 +355,8 @@ export default function AccountOrderPage() {
             <span dir="ltr">{order.reference}</span> · {tx("created")} {day(order.createdAt, locale)}
           </small>
         </div>
-        <span className="ac-pill" style={{ background: status.bg, color: status.color }}>
-          {tx(status.label)}
+        <span className="ac-pill" style={payStage ? { background: "#eaf4ee", color: "#2f5e47" } : { background: status.bg, color: status.color }}>
+          {tx(payStage ?? status.label)}
         </span>
       </div>
 
@@ -322,6 +372,11 @@ export default function AccountOrderPage() {
       {cancelledWithFee ? (
         <p className="ac-note" style={{ background: "#fff1f3" }}>
           {t("orders.cancellationFee", { values: { amount: money(order.cancellationFee, locale) } })}
+        </p>
+      ) : null}
+      {cancelSettle ? (
+        <p className="ac-note" style={{ background: "#fff1f3" }}>
+          {cancelSettle}
         </p>
       ) : null}
 
@@ -417,14 +472,66 @@ export default function AccountOrderPage() {
               <b dir="ltr">−{money(price.discount.gross, locale)}</b>
             </div>
           ) : null}
-          <div className="ac-total">
-            <b>{tx("total")}</b>
-            <b dir="ltr">{money(order.totalGross, locale)}</b>
+          {/* After a cancellation the price is history, not something to pay. */}
+          <div className="ac-total" style={order.status === "cancelled" ? { color: "#5b625e" } : undefined}>
+            <b>{tx(order.status === "cancelled" ? "totalBefore" : "total")}</b>
+            <b dir="ltr" style={order.status === "cancelled" ? { color: "#5b625e", textDecoration: "line-through" } : undefined}>
+              {money(order.totalGross, locale)}
+            </b>
           </div>
           {price.includesVat ? (
             <small className="ac-vat">
-              {tx("vatIncl", { rate: Number.parseFloat(order.vatRate).toLocaleString(numberTag) })} · <span dir="ltr">{money(order.vatAmount, locale)}</span>
+              {tx("net")} <span dir="ltr">{eur(netC)}</span> · {tx("vatIncl", { rate: Number.parseFloat(order.vatRate).toLocaleString(numberTag) })} · <span dir="ltr">{money(order.vatAmount, locale)}</span>
             </small>
+          ) : null}
+          {order.status !== "cancelled" && (depositC > 0 || paidC > 0) ? (
+            <div className="ac-paybox" data-testid="pay-summary">
+              {depositC > 0 ? (
+                <div className="ac-line-item">
+                  <span>
+                    <span>{tx(order.bundle ? "depositShare" : "depositLabel")}</span>
+                    {!confirmedOrDone ? <small>{tx("depositAfterConfirm")}</small> : null}
+                  </span>
+                  <b dir="ltr">{eur(depositC)}</b>
+                </div>
+              ) : null}
+              <div className="ac-line-item">
+                <span>
+                  <span>{tx("paidSoFar")}</span>
+                </span>
+                <b dir="ltr" style={{ color: paidC > 0 ? "#2f6b4c" : undefined }}>{eur(paidC)}</b>
+              </div>
+              <div className="ac-line-item">
+                <span>
+                  <span>
+                    <b>{tx("stillOpen")}</b>
+                  </span>
+                </span>
+                <b dir="ltr">{eur(openC)}</b>
+              </div>
+            </div>
+          ) : null}
+          {order.payByTransfer && transferC > 0 ? (
+            <div className="ac-paybox" data-testid="pay-transfer">
+              <b style={{ fontSize: 13 }}>{tx("transferTitle")}</b>
+              {(
+                [
+                  [depositOpen ? tx("depositLabel") : tx("transferAmount"), eur(transferC)],
+                  [tx("transferHolder"), order.payByTransfer.holder],
+                  ["IBAN", order.payByTransfer.iban],
+                  ...(order.payByTransfer.bic ? [["BIC", order.payByTransfer.bic]] : []),
+                  ...(order.payByTransfer.bank ? [[tx("transferBank"), order.payByTransfer.bank]] : []),
+                  [tx("transferRef"), order.payByTransfer.reference],
+                ] as [string, string][]
+              ).map(([name, value]) => (
+                <div key={name} className="ac-line-item">
+                  <span>
+                    <span>{name}</span>
+                  </span>
+                  <b dir="ltr" style={{ userSelect: "all" }}>{value}</b>
+                </div>
+              ))}
+            </div>
           ) : null}
         </div>
       </div>
@@ -447,7 +554,8 @@ export default function AccountOrderPage() {
               onClick={() => {
                 setCancelPrompt(null);
                 setChange({
-                  date: order.scheduledDate && order.scheduledDate > today ? order.scheduledDate : tomorrow,
+                  // The booked day when still ahead; else nothing picked yet (a pre-chosen day might be closed).
+                  date: order.scheduledDate && order.scheduledDate > today ? order.scheduledDate : "",
                   time: TIME_WINDOWS.includes(currentWindow) ? currentWindow : TIME_WINDOWS[0]!,
                   note: "",
                   err: "",
@@ -468,7 +576,7 @@ export default function AccountOrderPage() {
           {downloadableQuote ? (
             <button type="button" className="ac-act" disabled={downloadingQuote} onClick={() => void downloadQuote()}>
               <Icon d={IC.download} size={16} sw={1.9} />
-              {tx("downloadQuote")}
+              {tx(order.status === "cancelled" ? "downloadCancellation" : confirmedOrDone ? "downloadConfirmation" : "downloadQuote")}
             </button>
           ) : null}
           {order.bundle ? (
@@ -519,12 +627,13 @@ export default function AccountOrderPage() {
       {change ? (
         <div className="ac-panel is-red">
           <b className="ac-panel-title">{tx("changeTitle")}</b>
-          <div className="ac-two">
-            <label className="ac-fl">
+          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+            {/* The booking calendar, so a closed day cannot be asked for; a two-day job needs its next day open too. */}
+            <span role="group" aria-label={tx("newDate")} className="ac-fl" style={{ maxWidth: 380 }}>
               {tx("newDate")}
-              <input type="date" dir="ltr" min={tomorrow} value={change.date} onChange={(event) => setChange({ ...change, date: event.target.value, err: "" })} />
-            </label>
-            <label className="ac-fl">
+              <AvailabilityMonth value={change.date} twoDays={Boolean(order.scheduledSecondDate)} onChange={(iso) => setChange({ ...change, date: iso, err: "" })} />
+            </span>
+            <label className="ac-fl" style={{ maxWidth: 380 }}>
               {tx("timeWindow")}
               <select dir="ltr" value={change.time} onChange={(event) => setChange({ ...change, time: event.target.value, err: "" })}>
                 {TIME_WINDOWS.map((value) => (
@@ -539,7 +648,7 @@ export default function AccountOrderPage() {
             {tx("noteForTeam")}
             <textarea rows={3} maxLength={1000} value={change.note} onChange={(event) => setChange({ ...change, note: event.target.value })} />
           </label>
-          {change.err ? <p className="ac-err">{change.err}</p> : null}
+          {change.err ? <p role="alert" className="ac-err">{change.err}</p> : null}
           <div className="ac-btns">
             <button type="button" className="ac-btn-red" disabled={change.busy} onClick={() => void sendChange()}>
               {tx("sendRequest")}
@@ -655,7 +764,7 @@ function ReviewCard({ orderId }: { orderId: string }) {
               setErr("");
             }}
           />
-          {err ? <p className="ac-err">{err}</p> : null}
+          {err ? <p role="alert" className="ac-err">{err}</p> : null}
           <div style={{ display: "flex" }}>
             <button type="button" className="ac-btn-red" disabled={busy} onClick={() => void send()}>
               {tx("rvSend")}
@@ -815,7 +924,7 @@ function DamageCard({ orderId }: { orderId: string }) {
               </div>
             </div>
           ) : null}
-          {form.err ? <p className="ac-err">{form.err}</p> : null}
+          {form.err ? <p role="alert" className="ac-err">{form.err}</p> : null}
           <div className="ac-btns">
             <button type="button" className="ac-btn-red" disabled={form.busy || form.uploading} onClick={() => void send()}>
               {tx("dmSend")}

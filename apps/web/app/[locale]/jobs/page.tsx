@@ -21,11 +21,13 @@ const SECTION = "page-jobs";
 
 export const dynamic = "force-dynamic";
 
-export async function generateMetadata({ params }: { params: { locale: Locale } }): Promise<Metadata> {
-  return pageMetadata(params.locale, SECTION);
+export async function generateMetadata(props: { params: Promise<{ locale: Locale }> }): Promise<Metadata> {
+  const params = await props.params;
+  return pageMetadata(params.locale, SECTION, "/jobs");
 }
 
-export default async function JobsPage({ params }: { params: { locale: Locale } }) {
+export default async function JobsPage(props: { params: Promise<{ locale: Locale }> }) {
+  const params = await props.params;
   const [page, jobs] = await Promise.all([loadPage(params.locale, SECTION), fetchJobs()]);
   const { c } = page;
 

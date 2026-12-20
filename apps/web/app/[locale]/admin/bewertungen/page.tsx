@@ -106,7 +106,7 @@ export default function ReviewsPage() {
   const tx = useText(TEXT);
   const sx = useText(SERVICE_TEXT);
   const toast = useToast();
-  const drafts = useDrafts("reviews");
+  const drafts = useDrafts("reviews", { enabled: can("reviews.moderate") });
   const rtl = LOCALE_META[locale].dir === "rtl";
   const loc = dateTag(locale);
   const canModerate = can("reviews.moderate");
@@ -130,7 +130,7 @@ export default function ReviewsPage() {
     const published = list.filter((x) => x.status === "published");
     const avg = published.length ? published.reduce((n, x) => n + (x.r.rating || 5), 0) / published.length : 0;
     const kpis = [
-      { label: tx("avg"), value: avg.toFixed(1) },
+      { label: tx("avg"), value: avg.toLocaleString(loc, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) },
       { label: tx("waitingN"), value: String(list.filter((x) => x.status === "waiting").length) },
       { label: tx("publishedN"), value: String(published.length) },
     ];
@@ -152,7 +152,7 @@ export default function ReviewsPage() {
       .sort((a, b) => (a.status === "waiting" ? 0 : 1) - (b.status === "waiting" ? 0 : 1) || b.r.createdAt.localeCompare(a.r.createdAt));
     return { kpis, tabs, cards, services, list };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [reviews.data, drafts.drafts, filter, rating, service, query, range, tx]);
+  }, [reviews.data, drafts.drafts, filter, rating, service, query, range, tx, loc]);
 
   /** Drafts the change, or drops the draft when it would change nothing. */
   const moderate = async (review: Review, next: Moderation) => {
@@ -178,7 +178,7 @@ export default function ReviewsPage() {
           <ExportButton dataset="reviews" filters={filter === "all" ? {} : { state: filter }} title={tx("title")} fileName="reviews" />
         </div>
 
-        {reviews.isError ? <div className="a-note is-error">{tx("loadFailed")}</div> : null}
+        {reviews.isError ? <div role="alert" className="a-note is-error">{tx("loadFailed")}</div> : null}
 
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12 }}>
           {view.kpis.map((k) => (

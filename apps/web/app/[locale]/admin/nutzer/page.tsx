@@ -484,7 +484,7 @@ export default function UsersPage() {
           </div>
         ) : null}
 
-        {list.isError ? <div className="a-note is-error">{tx("loadFailed")}</div> : null}
+        {list.isError ? <div role="alert" className="a-note is-error">{tx("loadFailed")}</div> : null}
 
         <div style={{ background: "#ffffff", border: "1px solid #e3e5de", borderRadius: 12, boxShadow: "0 12px 36px #202a2308", overflow: "hidden" }}>
           <div

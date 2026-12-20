@@ -217,7 +217,7 @@ function Approvals() {
         ))}
       </div>
 
-      {list.isError ? <div className="a-note is-error">{tx("loadFailed")}</div> : null}
+      {list.isError ? <div role="alert" className="a-note is-error">{tx("loadFailed")}</div> : null}
 
       <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         {list.isLoading ? <div className="a-skel" style={{ height: 90 }} /> : null}

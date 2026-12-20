@@ -23,6 +23,7 @@ import { z } from "zod";
 
 import { pagesFor } from "../../lib/account-state.js";
 import { AppError } from "../../lib/errors.js";
+import { sqlState } from "../../lib/postgres-error.js";
 import { asyncHandler } from "../../middleware/error-handler.js";
 import { requireAuth } from "../../middleware/require-auth.js";
 import { requirePermission } from "../../middleware/require-permission.js";
@@ -613,7 +614,7 @@ usersRouter.delete(
     try {
       await db.delete(users).where(eq(users.id, id));
     } catch (error) {
-      if ((error as { code?: string }).code === "23503") {
+      if (sqlState(error) === "23503") {
         throw AppError.conflict(
           "CONFLICT",
           "This account has orders or other records attached. Switch it off instead.",

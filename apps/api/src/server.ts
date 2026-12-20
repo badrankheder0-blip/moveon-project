@@ -53,6 +53,7 @@ import { requestsRouter } from "./modules/requests/requests.routes.js";
 import { reviewsRouter } from "./modules/reviews/reviews.routes.js";
 import { siteRouter } from "./modules/site/site.routes.js";
 import { usersRouter } from "./modules/users/users.routes.js";
+import { noNul } from "./lib/no-nul.js";
 
 /**
  * Builds the Express application.
@@ -113,6 +114,7 @@ export function createServer(): Express {
   // A bounded body limit: without it a single large POST can exhaust memory.
   app.use(express.json({ limit: "1mb" }));
   app.use(express.urlencoded({ extended: false, limit: "1mb" }));
+  app.use(noNul);
   app.use(cookieParser());
 
   // Health checks are mounted before the limiter so probes are never throttled.

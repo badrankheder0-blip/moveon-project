@@ -8,6 +8,7 @@ import { defineText, useText } from "@/lib/admin/text";
 import { ApiError, useApi } from "@/lib/api";
 import { LOCALE_META, LOCALES } from "@/lib/i18n/config";
 import { useI18n } from "@/lib/i18n/provider";
+import { safeNextPath } from "@/lib/site/safe-next";
 import { useSiteSettings } from "@/lib/site/useSiteSettings";
 
 /**
@@ -26,7 +27,7 @@ import { useSiteSettings } from "@/lib/site/useSiteSettings";
  */
 
 const TEXT = defineText({
-  lgPanel: { de: "M.ON ADMIN", en: "M.ON ADMIN", ar: "إدارة M.ON", tr: "M.ON YÖNETİM" },
+  lgPanel: { de: "m.on ADMIN", en: "m.on ADMIN", ar: "إدارة m.on", tr: "m.on YÖNETİM" },
   lgHead1: { de: "Jeder Umzug.", en: "Every move.", ar: "كل عملية نقل.", tr: "Her taşınma." },
   lgHead2: { de: "Komplett geplant.", en: "All planned out.", ar: "مخطّطة بالكامل.", tr: "Tamamen planlı." },
   lgFoot: {
@@ -131,7 +132,8 @@ export default function AdminSignInPage() {
 
   /** Where they were going, read when needed (as /login does) so the page still prerenders. */
   function target(): string {
-    const next = new URLSearchParams(window.location.search).get("next");
+    // A dashboard page of this site only, judged after the path is resolved ("/de/admin/../.." is not one).
+    const next = safeNextPath(new URLSearchParams(window.location.search).get("next"));
     return next && next.startsWith(`/${locale}/admin`) && !next.startsWith(`/${locale}/admin/anmelden`) ? next : `/${locale}/admin`;
   }
 
@@ -180,7 +182,8 @@ export default function AdminSignInPage() {
     } catch (caught) {
       if (caught instanceof ApiError && caught.code === "ACCOUNT_BLOCKED") setError(tx("lgDisabled"));
       else if (caught instanceof ApiError && caught.status === 429) setError(tx("lgTooMany"));
-      else if (caught instanceof ApiError && (caught.status === 401 || caught.code === "INVALID_CREDENTIALS")) setError(tx("lgWrong"));
+      // A malformed address (422) is a wrong sign-in to the person typing it, not a server failure.
+      else if (caught instanceof ApiError && (caught.status === 401 || caught.code === "INVALID_CREDENTIALS" || caught.code === "VALIDATION_FAILED")) setError(tx("lgWrong"));
       else setError(tx("lgFailed"));
     } finally {
       setBusy(false);
@@ -252,7 +255,7 @@ export default function AdminSignInPage() {
                 type="email"
                 value={email}
                 autoComplete="username"
-                placeholder="name@m-on.de"
+                placeholder="name@moveongo.de"
                 onChange={(event) => {
                   setEmail(event.target.value);
                   setError("");

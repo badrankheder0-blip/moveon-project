@@ -6,6 +6,7 @@ import { Footer } from "@/app/components/site/Footer";
 import { isLocale, type Locale } from "@/lib/i18n/config";
 import type { BookingConfig } from "@/app/components/booking/Planner";
 import { markSrc } from "@/lib/site/defaults";
+import { alternatesFor } from "@/lib/site/seo";
 import { fetchSiteContent, fetchSiteTheme } from "@/lib/site/theme";
 
 /**
@@ -40,9 +41,13 @@ async function fetchBookingServices(): Promise<BookingConfig | null> {
  * the planner's design closes with the site's own footer, so it renders it.
  */
 
-export const metadata: Metadata = {
-  title: "Buchungsplaner",
-};
+const TITLE: Record<Locale, string> = { de: "Buchungsplaner", en: "Booking planner", ar: "مخطط الحجز", tr: "Rezervasyon planlayıcı" };
+
+export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
+  const { locale: raw } = await params;
+  const locale: Locale = isLocale(raw) ? raw : "de";
+  return { title: TITLE[locale], alternates: alternatesFor(locale, "/rechner") };
+}
 
 export default async function PlannerPage({ params }: { params: Promise<{ locale: string }> }) {
   const { locale: raw } = await params;

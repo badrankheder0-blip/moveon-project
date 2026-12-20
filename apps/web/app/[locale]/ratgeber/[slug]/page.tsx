@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import type { Locale } from "@/lib/i18n/config";
+import { alternatesFor } from "@/lib/site/seo";
 import { fetchSiteContent } from "@/lib/site/theme";
 import { ctaOf, pageCopy, servicesOf, type PageCopy } from "@/app/components/mon/blocks/content";
 import { guidesOf, serviceGuidesOf, type Guide, type ServiceGuide } from "@/app/components/mon/blocks/guides";
@@ -31,13 +32,15 @@ function find(page: PageCopy, slug: string): Found | null {
   return service ? { kind: "service", guide: service } : null;
 }
 
-export async function generateMetadata({ params }: { params: { locale: Locale; slug: string } }): Promise<Metadata> {
+export async function generateMetadata(props: { params: Promise<{ locale: Locale; slug: string }> }): Promise<Metadata> {
+  const params = await props.params;
   const page = pageCopy(params.locale, await fetchSiteContent(params.locale), SECTION);
   const found = find(page, decodeURIComponent(params.slug));
-  return found ? { title: found.guide.title, description: found.guide.excerpt } : {};
+  return found ? { title: found.guide.title, description: found.guide.excerpt, alternates: alternatesFor(params.locale, `/ratgeber/${params.slug}`) } : {};
 }
 
-export default async function GuidePage({ params }: { params: { locale: Locale; slug: string } }) {
+export default async function GuidePage(props: { params: Promise<{ locale: Locale; slug: string }> }) {
+  const params = await props.params;
   const page = pageCopy(params.locale, await fetchSiteContent(params.locale), SECTION);
   const found = find(page, decodeURIComponent(params.slug));
   if (!found) notFound();

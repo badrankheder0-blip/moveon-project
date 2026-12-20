@@ -179,7 +179,7 @@ function PageIndex({ c }: { c: Content }) {
           {tx("live")}
         </a>
       </div>
-      {c.error ? <p className="a-note is-error">{kx("loadFailed")}</p> : null}
+      {c.error ? <p role="alert" className="a-note is-error">{kx("loadFailed")}</p> : null}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(min(100%,250px),1fr))", gap: 12 }}>
         {c.loading
           ? Array.from({ length: 8 }, (_, i) => (

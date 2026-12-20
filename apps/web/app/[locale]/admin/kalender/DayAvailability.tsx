@@ -85,7 +85,7 @@ export function DayAvailability({ date, canEdit }: { date: string; canEdit: bool
     onError: () => toast(tx("saveFailed")),
   });
 
-  if (info.isError) return <div className="a-note is-error">{tx("loadFailed")}</div>;
+  if (info.isError) return <div role="alert" className="a-note is-error">{tx("loadFailed")}</div>;
   if (!day) return <div className="a-skel" style={{ height: 40 }} />;
   if (day.holiday) {
     return (

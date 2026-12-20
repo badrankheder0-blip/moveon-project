@@ -1,16 +1,19 @@
 "use client";
 
-import Link from "next/link";
+import { paymentStageOf, publicHolidayOn } from "@mon/core";
 import { useQuery } from "@tanstack/react-query";
+import Link from "next/link";
 import { useMemo, useState } from "react";
 
 import { ApiError, useApi } from "@/lib/api";
 import { useAccountText } from "@/app/components/account/AccountShell";
 import { useMyBookingRequests, useMyOrders, type MyBookingRequest } from "@/app/components/account/data";
 import { Icon } from "@/app/components/account/Icon";
-import { IC, day, money, requestTab, serviceOf, statusPill, tabOf, type Tab } from "@/app/components/account/model";
+import { IC, TIME_WINDOWS, day, money, requestTab, serviceOf, statusPill, tabOf, type Tab } from "@/app/components/account/model";
 import { useI18n } from "@/lib/i18n/provider";
+import { fetchSigned, saveBlob } from "@/app/components/admin/office-files";
 import { findService, textAny, type BookingCatalog } from "@/lib/booking/catalog";
+import { AvailabilityMonth } from "@/app/components/booking/AvailabilityCalendar";
 
 const REQUEST_LABEL = {
   request: "stNew",
@@ -72,17 +75,31 @@ export default function MyBookingsPage() {
   const [notice, setNotice] = useState<{ text: string; bad: boolean } | null>(null);
 
   /** The customer's yes or no to a quote the office sent. */
+  // Asked on the page itself (not a browser pop-up): what is accepted, for how much.
+  // Accepting also picks the day of the work, so the booking is complete at once.
+  const [asked, setAsked] = useState<{ id: string; kind: "accept" | "decline"; date: string; time: string; err: string } | null>(null);
+  const tomorrow = new Date(Date.now() + 864e5).toLocaleDateString("sv-SE", { timeZone: "Europe/Berlin" });
+  const ask = (id: string, kind: "accept" | "decline") => setAsked({ id, kind, date: "", time: TIME_WINDOWS[0]!, err: "" });
   async function answer(request: MyBookingRequest, kind: "accept" | "decline") {
-    const sum = request.totalGross !== null ? money(request.totalGross, locale) : "";
-    if (!window.confirm(tx(kind === "accept" ? "quoteAcceptAsk" : "quoteDeclineAsk", { n: request.number, sum }))) return;
+    if (!asked) return;
+    if (kind === "accept") {
+      if (!asked.date || asked.date < tomorrow) return setAsked({ ...asked, err: tx("acceptPickDay") });
+      if (publicHolidayOn(asked.date)) return setAsked({ ...asked, err: t("plan.error.publicHoliday") });
+    }
     setAnswering(request.id);
     setNotice(null);
     try {
-      await sdk.http.post(`/api/requests/mine/${request.id}/${kind}`, {});
+      await sdk.http.post(`/api/requests/mine/${request.id}/${kind}`, kind === "accept" ? { date: asked.date, time: asked.time.slice(0, 5) } : {});
+      setAsked(null);
       setNotice({ text: tx(kind === "accept" ? "quoteDone" : "quoteDeclined"), bad: false });
       await Promise.all([orders.refetch(), requests.refetch()]);
     } catch (caught) {
-      setNotice({ text: tx("quoteFailed", { m: caught instanceof ApiError ? caught.message : "—" }), bad: true });
+      // A day that is full or closed: the customer picks another.
+      if (caught instanceof ApiError && caught.code === "SLOT_TAKEN") setAsked({ ...asked, err: tx("acceptDayTaken") });
+      else {
+        setAsked(null);
+        setNotice({ text: tx("quoteFailed", { m: caught instanceof ApiError ? caught.message : "—" }), bad: true });
+      }
     } finally {
       setAnswering(null);
     }
@@ -90,6 +107,14 @@ export default function MyBookingsPage() {
 
   /** Cancelling a request the office has not answered with an offer yet. */
   const [cancelling, setCancelling] = useState<{ id: string; reason: string } | null>(null);
+  async function offerPdf(request: MyBookingRequest) {
+    try {
+      saveBlob(await fetchSigned(sdk, `/api/requests/mine/${request.id}/offer.pdf`), `Angebot-${request.number}.pdf`);
+    } catch {
+      // The row stays as it is; the offer also came by email.
+    }
+  }
+
   async function cancelRequest(request: MyBookingRequest, reason: string) {
     setAnswering(request.id);
     setNotice(null);
@@ -118,7 +143,8 @@ export default function MyBookingsPage() {
         <div className="ac-seg" role="group" aria-label={tx("myOrders")}>
           {tabs.map(([key, label]) => (
             <button key={key} type="button" aria-pressed={tab === key} onClick={() => setTab(key)}>
-              {label} <span>{all.filter((row) => row.tab === key).length}</span>
+              {/* No count while loading or after a failed load: "0" would read as "none". */}
+              {label} {loading || failed ? null : <span>{all.filter((row) => row.tab === key).length}</span>}
             </button>
           ))}
         </div>
@@ -144,7 +170,10 @@ export default function MyBookingsPage() {
                 <span className="ac-row-t">
                   <b>
                     {tx("bookingRequest")}
-                    {request.service && serviceName(request.service) ? ` · ${serviceName(request.service)}` : ""}
+                    {(() => {
+                      const names = (request.services?.length ? request.services : request.service ? [request.service] : []).map(serviceName).filter(Boolean);
+                      return names.length ? ` · ${names.join(" + ")}` : "";
+                    })()}
                     {request.company ? ` · ${request.company}` : ""}
                   </b>
                   <small>
@@ -191,15 +220,55 @@ export default function MyBookingsPage() {
                     </span>
                   </span>
                 ) : null}
-                {answerable ? (
+                {answerable && asked?.id !== request.id ? (
                   <span className="ac-btns" style={{ flexBasis: "100%", justifyContent: "flex-end", alignItems: "center" }}>
                     {request.validUntil ? <small style={{ color: "#737870", marginInlineEnd: "auto" }}>{tx("quoteValid", { d: day(request.validUntil, locale) })}</small> : null}
-                    <button type="button" className="ac-btn-line" style={{ minHeight: 40 }} disabled={answering !== null} onClick={() => void answer(request, "decline")}>
+                    {/* The positions, readable before a binding yes. */}
+                    <button type="button" className="ac-btn-line" style={{ minHeight: 40 }} onClick={() => void offerPdf(request)}>
+                      <Icon d={IC.download} size={16} sw={1.9} />
+                      {tx("offerPdf")}
+                    </button>
+                    <button type="button" className="ac-btn-line" style={{ minHeight: 40 }} disabled={answering !== null} onClick={() => ask(request.id, "decline")}>
                       {tx("quoteDecline")}
                     </button>
-                    <button type="button" className="ac-btn-red" style={{ minHeight: 40 }} disabled={answering !== null} onClick={() => void answer(request, "accept")}>
+                    <button type="button" className="ac-btn-red" style={{ minHeight: 40 }} disabled={answering !== null} onClick={() => ask(request.id, "accept")}>
                       {tx("quoteAccept")}
                     </button>
+                  </span>
+                ) : null}
+                {answerable && asked?.id === request.id ? (
+                  <span role="group" style={{ flexBasis: "100%", display: "flex", flexDirection: "column", gap: 10, padding: "12px 14px", borderRadius: 10, background: asked.kind === "accept" ? "#f3f8f4" : "#fff6f7" }}>
+                    <span style={{ fontSize: 14, color: "#1d2220", lineHeight: 1.5 }}>
+                      {tx(asked.kind === "accept" ? "quoteAcceptAsk" : "quoteDeclineAsk", { n: request.number, sum: request.totalGross !== null ? money(request.totalGross, locale) : "" })}
+                    </span>
+                    {asked.kind === "accept" ? (
+                      <span style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                        {/* The booking calendar: closed days and holidays are struck through before anyone picks one. */}
+                        <span role="group" aria-label={tx("acceptDay")} className="ac-fl" style={{ maxWidth: 380 }}>
+                          {tx("acceptDay")}
+                          <AvailabilityMonth value={asked.date} onChange={(iso) => setAsked({ ...asked, date: iso, err: "" })} />
+                        </span>
+                        <label className="ac-fl" style={{ maxWidth: 380 }}>
+                          {tx("timeWindow")}
+                          <select dir="ltr" value={asked.time} onChange={(event) => setAsked({ ...asked, time: event.target.value, err: "" })}>
+                            {TIME_WINDOWS.map((value) => (
+                              <option key={value} value={value}>
+                                {value}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      </span>
+                    ) : null}
+                    {asked.err ? <span role="alert" className="ac-err">{asked.err}</span> : null}
+                    <span className="ac-btns" style={{ justifyContent: "flex-end" }}>
+                      <button type="button" className="ac-btn-line" style={{ minHeight: 40 }} disabled={answering !== null} onClick={() => setAsked(null)}>
+                        {tx("goBack")}
+                      </button>
+                      <button type="button" className="ac-btn-red" style={{ minHeight: 40 }} disabled={answering !== null} onClick={() => void answer(request, asked.kind)}>
+                        {tx(asked.kind === "accept" ? "quoteAcceptYes" : "quoteDeclineYes")}
+                      </button>
+                    </span>
                   </span>
                 ) : null}
               </div>
@@ -208,6 +277,9 @@ export default function MyBookingsPage() {
           const { order } = row;
           const service = serviceOf(order.serviceType);
           const status = statusPill(order.status);
+          // The same stage the booking page and the dashboard show.
+          const stage = paymentStageOf(order);
+          const payStage = stage === "paid" ? "stPaid" : stage === "deposit" ? "stDeposit" : null;
           return (
             <Link key={order.id} href={`/${locale}/konto/auftraege/${order.id}`} className="ac-row" data-rv={String((i % 4) + 1)}>
               <span className="ac-row-ic">
@@ -218,14 +290,20 @@ export default function MyBookingsPage() {
                 <small>
                   <span dir="ltr">{order.reference}</span> · {day(order.scheduledDate ?? order.createdAt, locale)}
                 </small>
+                {order.originAddress ? (
+                  // Two cleanings of one move (old and new home) look alike without the address.
+                  <small className="ac-row-addr" dir="auto">
+                    {order.destinationAddress ? `${streetOf(order.originAddress)} → ${streetOf(order.destinationAddress)}` : streetOf(order.originAddress)}
+                  </small>
+                ) : null}
                 {order.status === "cancelled" && Number(order.cancellationFee) > 0 ? (
                   <small className="ac-row-fee">
                     {t("orders.cancellationFee", { values: { amount: money(order.cancellationFee, locale) } })}
                   </small>
                 ) : null}
               </span>
-              <span className="ac-pill" style={{ background: status.bg, color: status.color }}>
-                {tx(status.label)}
+              <span className="ac-pill" style={payStage ? { background: "#eaf4ee", color: "#2f5e47" } : { background: status.bg, color: status.color }}>
+                {tx(payStage ?? status.label)}
               </span>
               <b dir="ltr" className="ac-row-sum">
                 {money(order.totalGross, locale)}
@@ -246,4 +324,9 @@ export default function MyBookingsPage() {
       </div>
     </>
   );
+}
+
+/** "Königsallee 1, 40212 Düsseldorf" → "Königsallee 1". */
+function streetOf(address: string): string {
+  return address.split(/,\s*/)[0] ?? address;
 }

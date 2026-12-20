@@ -150,23 +150,6 @@
     border-radius: var(--radius-sm);
   }
 
-  /** The handbook's display and overline styles, as utilities. */
-  .text-display {
-    font-size: var(--text-display);
-    line-height: var(--leading-display);
-    letter-spacing: var(--tracking-display);
-    font-weight: var(--weight-bold);
-    color: var(--text-strong);
-  }
-
-  .text-overline {
-    font-size: var(--text-overline);
-    line-height: var(--leading-caption);
-    letter-spacing: var(--tracking-overline);
-    font-weight: var(--weight-bold);
-    text-transform: uppercase;
-  }
-
   .text-caption {
     font-size: var(--text-caption);
     line-height: var(--leading-caption);

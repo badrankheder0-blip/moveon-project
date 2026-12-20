@@ -1,10 +1,14 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { isLocale, type Locale } from "@/lib/i18n/config";
+import { alternatesFor } from "@/lib/site/seo";
 import { siteServices } from "@/lib/site/services";
 import { fetchCatalogServices, fetchSiteContent } from "@/lib/site/theme";
 import { storiesOf } from "@/app/components/mon/blocks/content";
 import { HomePage, type Testimonial } from "@/app/components/mon/home/HomePage";
+import { liveGuideCards } from "@/app/components/mon/blocks/guides";
+import { readItems } from "@/app/components/mon/links";
 import { type Copy } from "@/app/components/mon/links";
 
 /**
@@ -94,12 +98,19 @@ function pickTestimonials(reviewsCopy: Copy, published: PublishedReview[], local
   return fromFeed;
 }
 
-export default async function Page({
-  params,
-}: {
-  // Not `Locale`: the segment is whatever the URL held.
-  params: { locale: string };
-}) {
+/** The homepage names itself as canonical, in each language. */
+export async function generateMetadata(props: { params: Promise<{ locale: string }> }): Promise<Metadata> {
+  const { locale } = await props.params;
+  return isLocale(locale) ? { alternates: alternatesFor(locale, "") } : {};
+}
+
+export default async function Page(
+  props: {
+    // Not `Locale`: the segment is whatever the URL held.
+    params: Promise<{ locale: string }>;
+  }
+) {
+  const params = await props.params;
   const { locale } = params;
 
   // `[locale]` matches any single path segment, so `/favicon.ico` and every
@@ -111,6 +122,13 @@ export default async function Page({
   const testimonials = pickTestimonials(sections["page-reviews"] ?? {}, published, locale);
 
   return (
-    <HomePage copy={copy} locale={locale} testimonials={testimonials} stories={storiesOf(sections)} services={siteServices(catalog, locale)} />
+    <HomePage
+      copy={copy}
+      locale={locale}
+      testimonials={testimonials}
+      stories={storiesOf(sections)}
+      services={siteServices(catalog, locale)}
+      liveGuides={liveGuideCards(sections, readItems(copy, "guides", ["title", "excerpt", "minutes", "img", "icon", "href"]))}
+    />
   );
 }

@@ -333,7 +333,7 @@ export default function NotificationsPage() {
           <p style={{ color: "#737870", fontSize: 13, marginTop: 6, textWrap: "pretty" } as CSSProperties}>{tx("sub")}</p>
         </div>
 
-        {list.isError ? <div className="a-note is-error">{tx("loadFailed")}</div> : null}
+        {list.isError ? <div role="alert" className="a-note is-error">{tx("loadFailed")}</div> : null}
 
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 180px), 1fr))", gap: 12 }}>
           {history.kpis.map((k) => (

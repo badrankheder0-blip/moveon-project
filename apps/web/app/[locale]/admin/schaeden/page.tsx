@@ -229,7 +229,7 @@ export default function DamageCasesPage() {
           </div>
         </div>
 
-        {claims.isError ? <div className="a-note is-error">{tx("loadFailed")}</div> : null}
+        {claims.isError ? <div role="alert" className="a-note is-error">{tx("loadFailed")}</div> : null}
 
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12 }}>
           {view.kpis.map((k) => (

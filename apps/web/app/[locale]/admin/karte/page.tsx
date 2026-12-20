@@ -273,7 +273,7 @@ export default function LiveMapPage() {
     return straightRoute(a, b);
   }, []);
 
-  const vehicles = fleetQuery.data?.vehicles ?? [];
+  const vehicles = useMemo(() => fleetQuery.data?.vehicles ?? [], [fleetQuery.data]);
 
   // Each vehicle with the order it works on: its own assignment first, then
   // an unassigned order, then any, so no two vehicles share an order.
@@ -306,7 +306,7 @@ export default function LiveMapPage() {
       phBg,
       phFg,
       bar,
-      meta: [f.vehicle.plate, capacity ? `${capacity % 1 ? capacity.toFixed(1) : capacity} m³` : ""].filter(Boolean).join(" · "),
+      meta: [f.vehicle.plate, capacity ? `${capacity.toLocaleString(typeof document !== "undefined" && document.documentElement.lang !== "ar" ? document.documentElement.lang : "en-GB", { maximumFractionDigits: 1 })} m³` : ""].filter(Boolean).join(" · "),
     };
   });
 

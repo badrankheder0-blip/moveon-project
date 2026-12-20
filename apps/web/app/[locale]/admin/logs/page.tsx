@@ -108,9 +108,39 @@ const TEXT = defineText({
   e_approval: { de: "Freigabe {x}", en: "approval request {x}", ar: "طلب الموافقة {x}", tr: "{x} onay talebi" },
   e_message_template: { de: "Kundennachricht „{x}“", en: "customer message \"{x}\"", ar: "رسالة الزبون «{x}»", tr: "\"{x}\" müşteri mesajı" },
   e_message_category: { de: "Nachrichtenkategorie „{x}“", en: "message category \"{x}\"", ar: "تصنيف الرسائل «{x}»", tr: "\"{x}\" mesaj kategorisi" },
+  e_site_setting: { de: "Einstellung {x}", en: "setting {x}", ar: "الإعداد {x}", tr: "{x} ayarı" },
+  e_content_block: { de: "Website-Text {x}", en: "website text {x}", ar: "نص الموقع {x}", tr: "{x} site metni" },
+  e_config: { de: "Konfiguration {x}", en: "configuration {x}", ar: "الإعدادات {x}", tr: "{x} yapılandırması" },
+  e_upload: { de: "Datei {x}", en: "file {x}", ar: "الملف {x}", tr: "{x} dosyası" },
+  e_discount_code: { de: "Rabattcode {x}", en: "discount code {x}", ar: "رمز الخصم {x}", tr: "{x} indirim kodu" },
+  e_faq_entry: { de: "FAQ-Eintrag {x}", en: "FAQ entry {x}", ar: "سؤال الأسئلة الشائعة {x}", tr: "{x} SSS kaydı" },
+  e_employee: { de: "Mitarbeiter {x}", en: "employee {x}", ar: "الموظف {x}", tr: "{x} çalışanı" },
+  e_team: { de: "Team {x}", en: "team {x}", ar: "الفريق {x}", tr: "{x} ekibi" },
+  e_vehicle: { de: "Fahrzeug {x}", en: "vehicle {x}", ar: "المركبة {x}", tr: "{x} aracı" },
+  e_job: { de: "Stelle {x}", en: "job posting {x}", ar: "الوظيفة {x}", tr: "{x} iş ilanı" },
+  e_job_application: { de: "Bewerbung {x}", en: "application {x}", ar: "طلب التوظيف {x}", tr: "{x} başvurusu" },
+  e_damage_claim: { de: "Schadensmeldung {x}", en: "damage claim {x}", ar: "بلاغ الضرر {x}", tr: "{x} hasar bildirimi" },
+  e_insurance_application: { de: "Versicherungsantrag {x}", en: "insurance application {x}", ar: "طلب التأمين {x}", tr: "{x} sigorta başvurusu" },
+  e_notification: { de: "Benachrichtigung {x}", en: "notification {x}", ar: "الإشعار {x}", tr: "{x} bildirimi" },
+  e_invoice_list: { de: "Rechnungsliste {x}", en: "invoice list {x}", ar: "قائمة الفواتير {x}", tr: "{x} fatura listesi" },
+  e_crew_option: { de: "Team-Option {x}", en: "crew option {x}", ar: "خيار الفريق {x}", tr: "{x} ekip seçeneği" },
+  e_catalog_set: { de: "Katalog-Set {x}", en: "catalogue set {x}", ar: "مجموعة الكتالوج {x}", tr: "{x} katalog seti" },
+  e_catalog_item: { de: "Katalogeintrag {x}", en: "catalogue item {x}", ar: "عنصر الكتالوج {x}", tr: "{x} katalog öğesi" },
+  e_catalog_category: { de: "Katalogkategorie {x}", en: "catalogue category {x}", ar: "فئة الكتالوج {x}", tr: "{x} katalog kategorisi" },
+  e_service: { de: "Leistung {x}", en: "service {x}", ar: "الخدمة {x}", tr: "{x} hizmeti" },
+  e_review: { de: "Bewertung {x}", en: "review {x}", ar: "التقييم {x}", tr: "{x} değerlendirmesi" },
+  e_price_setting: { de: "Preiseinstellung {x}", en: "price setting {x}", ar: "إعداد السعر {x}", tr: "{x} fiyat ayarı" },
+  e_price_item: { de: "Preisposition {x}", en: "price item {x}", ar: "بند السعر {x}", tr: "{x} fiyat kalemi" },
+  e_complaint: { de: "Reklamation {x}", en: "complaint {x}", ar: "الشكوى {x}", tr: "{x} şikâyeti" },
+  e_chat_thread: { de: "Chat {x}", en: "chat {x}", ar: "المحادثة {x}", tr: "{x} sohbeti" },
+  e_mail: { de: "E-Mail {x}", en: "email {x}", ar: "البريد {x}", tr: "{x} e-postası" },
+  e_lead: { de: "Anfrage {x}", en: "enquiry {x}", ar: "الاستفسار {x}", tr: "{x} talebi" },
+  e_export: { de: "Export {x}", en: "export {x}", ar: "التصدير {x}", tr: "{x} dışa aktarımı" },
   e_generic: { de: "{type} {x}", en: "{type} {x}", ar: "{type} {x}", tr: "{type} {x}" },
 
   // Sentences.
+  s_photoUploaded: { de: "{who} hat ein Foto hochgeladen ({file})", en: "{who} uploaded a photo ({file})", ar: "رفع {who} صورة ({file})", tr: "{who} bir fotoğraf yükledi ({file})" },
+  s_videoUploaded: { de: "{who} hat ein Video hochgeladen ({file})", en: "{who} uploaded a video ({file})", ar: "رفع {who} فيديو ({file})", tr: "{who} bir video yükledi ({file})" },
   s_created: { de: "{who} hat {what} angelegt", en: "{who} created {what}", ar: "أنشأ {who} {what}", tr: "{who}, {what} oluşturdu" },
   s_updated: { de: "{who} hat {what} geändert", en: "{who} changed {what}", ar: "عدّل {who} {what}", tr: "{who}, {what} üzerinde değişiklik yaptı" },
   s_deleted: { de: "{who} hat {what} gelöscht", en: "{who} deleted {what}", ar: "حذف {who} {what}", tr: "{who}, {what} sildi" },
@@ -281,7 +311,7 @@ export default function AuditLogPage() {
   const items = list.data?.pages.flatMap((page) => page.items) ?? [];
   const timeFormat = new Intl.DateTimeFormat(dateTag(locale), { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
   const hasFilters = filters.kind !== "" || filters.actorId !== "" || filters.range.from !== "" || filters.range.to !== "" || filters.search !== "";
-  const control = { height: 38, padding: "0 10px", border: "1px solid #cfd3cb", borderRadius: 6, background: "#ffffff", fontSize: 12.5, color: "#252b28" } as const;
+  const control = { height: 38, maxWidth: "100%", minWidth: 0, padding: "0 10px", border: "1px solid #cfd3cb", borderRadius: 6, background: "#ffffff", fontSize: 12.5, color: "#252b28" } as const;
 
   return (
     <AdminShell view="logs">
@@ -325,7 +355,7 @@ export default function AuditLogPage() {
           ) : null}
         </div>
 
-        {list.isError ? <div className="a-note is-error">{tx("loadFailed")}</div> : null}
+        {list.isError ? <div role="alert" className="a-note is-error">{tx("loadFailed")}</div> : null}
 
         <div style={{ background: "#ffffff", border: "1px solid #e3e5de", borderRadius: 12, overflow: "hidden" }}>
           {list.isLoading
@@ -408,7 +438,9 @@ function actorOf(item: AuditItem, tx: Tx): string {
 
 /** "order UP-2026-000001", "invoice RE-2026-0004", … */
 function thingOf(item: AuditItem, tx: Tx): string {
-  const label = item.entityLabel ?? item.entityId ?? "";
+  // Older entries carry no label, but many wrote the number into their changes ("AN-2026-0716").
+  const written = (item.changes as Record<string, unknown> | null)?.number;
+  const label = item.entityLabel ?? (typeof written === "string" && written ? written : null) ?? item.entityId ?? "";
   const key = `e_${item.entityType}`;
   if (key in TEXT) return tx(key as keyof typeof TEXT, { x: label }).trim();
   return tx("e_generic", { type: item.entityType.replace(/_/g, " "), x: label }).trim();
@@ -486,6 +518,11 @@ function describe(item: AuditItem, tx: Tx, locale: string): string {
       return tx("s_approvalRejected", { who, kind: `${approvalKind(changes.kind)}${item.entityLabel ? ` · ${item.entityLabel}` : ""}` });
     case "approval.failed":
       return tx("s_approvalFailed", { who, kind: `${approvalKind(changes.kind)}${item.entityLabel ? ` · ${item.entityLabel}` : ""}` });
+    case "site.image_uploaded":
+    case "site.video_uploaded":
+    case "claim.photo_uploaded":
+      // "Owner hat ein Foto hochgeladen (umzug.jpg)": the file the person picked, not the storage key.
+      return tx(item.action === "site.video_uploaded" ? "s_videoUploaded" : "s_photoUploaded", { who, file: String(changes.originalName ?? item.entityId ?? "—") });
     case "invoice.imported":
       return tx("s_import", { who, file: String(changes.fileName ?? item.entityLabel ?? "—"), rows: String(changes.rows ?? "—") });
     default:

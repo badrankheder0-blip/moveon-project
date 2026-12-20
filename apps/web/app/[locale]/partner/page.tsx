@@ -20,11 +20,13 @@ import { heroOf } from "@/app/components/mon/blocks/ServicePage";
 
 const SECTION = "page-partner";
 
-export async function generateMetadata({ params }: { params: { locale: Locale } }): Promise<Metadata> {
-  return pageMetadata(params.locale, SECTION);
+export async function generateMetadata(props: { params: Promise<{ locale: Locale }> }): Promise<Metadata> {
+  const params = await props.params;
+  return pageMetadata(params.locale, SECTION, "/partner");
 }
 
-export default async function PartnerPage({ params }: { params: { locale: Locale } }) {
+export default async function PartnerPage(props: { params: Promise<{ locale: Locale }> }) {
+  const params = await props.params;
   const page = await loadPage(params.locale, SECTION);
   const { c, items, img } = page;
 

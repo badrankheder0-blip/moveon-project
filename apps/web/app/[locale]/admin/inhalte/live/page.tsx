@@ -233,7 +233,7 @@ function LiveEditor() {
         </span>
       </div>
 
-      {token.isError || c.error ? <p className="a-note is-error">{token.isError ? tx("tokenFailed") : kx("loadFailed")}</p> : null}
+      {token.isError || c.error ? <p role="alert" className="a-note is-error">{token.isError ? tx("tokenFailed") : kx("loadFailed")}</p> : null}
 
       <div style={{ display: "grid", gridTemplateColumns: stack ? "minmax(0,1fr)" : "minmax(0,1fr) 340px", gap: 16, alignItems: "start" }}>
         <div style={{ position: "relative", display: "flex", justifyContent: "center", padding: device === "desktop" ? 0 : 16, border: "1px solid #e3e5de", borderRadius: 12, background: device === "desktop" ? "#ffffff" : "#eceee8", overflow: "auto" }}>

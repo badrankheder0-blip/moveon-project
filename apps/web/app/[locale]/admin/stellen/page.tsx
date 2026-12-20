@@ -274,7 +274,7 @@ export default function JobsAdminPage() {
           </button>
         </div>
 
-        {jobs.isError ? <div className="a-note is-error">{tx("loadFailed")}</div> : null}
+        {jobs.isError ? <div role="alert" className="a-note is-error">{tx("loadFailed")}</div> : null}
 
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 12 }}>
           {kpis.map((k) => (
@@ -483,7 +483,7 @@ function JobsTable({
                         </button>
                       </td>
                       <td>
-                        <div style={{ display: "flex", gap: 12, justifyContent: "flex-end", whiteSpace: "nowrap" }}>
+                        <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 12px", justifyContent: "flex-end", whiteSpace: "nowrap" }}>
                           {job.state === "online" ? (
                             <a className="a-link-btn" href={`/${locale}/jobs/${job.slug}`} target="_blank" rel="noreferrer">
                               {tx("view")}

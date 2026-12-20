@@ -259,7 +259,7 @@ export function InvoiceImport({ onImported }: { onImported: () => void }) {
               {busy && !plan && problems.length === 0 ? <p style={{ margin: 0, fontSize: 13 }}>{tx("checking")}</p> : null}
 
               {problems.length > 0 ? (
-                <div className="a-note is-error" style={{ display: "block" }}>
+                <div role="alert" className="a-note is-error" style={{ display: "block" }}>
                   <b style={{ display: "block", marginBottom: 6 }}>{tx("problems")}</b>
                   <ul style={{ margin: 0, paddingInlineStart: 18 }}>
                     {problems.map((problem, index) => (

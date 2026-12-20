@@ -17,11 +17,13 @@ import { cardItems, heroOf } from "@/app/components/mon/blocks/ServicePage";
 
 const SECTION = "page-for-business";
 
-export async function generateMetadata({ params }: { params: { locale: Locale } }): Promise<Metadata> {
-  return pageMetadata(params.locale, SECTION);
+export async function generateMetadata(props: { params: Promise<{ locale: Locale }> }): Promise<Metadata> {
+  const params = await props.params;
+  return pageMetadata(params.locale, SECTION, "/fuer-unternehmen");
 }
 
-export default async function ForBusinessPage({ params }: { params: { locale: Locale } }) {
+export default async function ForBusinessPage(props: { params: Promise<{ locale: Locale }> }) {
+  const params = await props.params;
   const page = await loadPage(params.locale, SECTION);
   const { c, items } = page;
 

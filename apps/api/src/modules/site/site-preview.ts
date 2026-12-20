@@ -6,6 +6,7 @@ import { db, schema } from "@mon/db";
 import { and, eq } from "drizzle-orm";
 
 import { parseContentRef, type BlockLocale } from "./site-content.js";
+import { companyValues, fillCompanyTokens } from "./company-tokens.js";
 
 const { contentBlocks, configDrafts } = schema;
 
@@ -79,5 +80,6 @@ export async function previewContent(locale: BlockLocale): Promise<PreviewConten
     edited.add(`${ref.section}|${ref.slot}`);
   }
 
+  fillCompanyTokens(sections, await companyValues(), locale);
   return { locale, sections, kinds, edited: [...edited] };
 }

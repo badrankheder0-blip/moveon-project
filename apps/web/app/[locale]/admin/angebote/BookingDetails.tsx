@@ -190,9 +190,12 @@ export function BookingEditor({
     void onSave(next).finally(() => setSaving("saved"));
   };
 
+  // The newest persist/close, so the timers and the Escape key never use an old one.
+  const persistRef = useRef(persist);
+  persistRef.current = persist;
   useEffect(() => {
     latest.current = plan;
-    const timer = setTimeout(() => persist(plan), 700);
+    const timer = setTimeout(() => persistRef.current(plan), 700);
     return () => clearTimeout(timer);
   }, [plan]);
 
@@ -200,12 +203,14 @@ export function BookingEditor({
     persist(latest.current);
     onClose();
   };
+  const closeRef = useRef(close);
+  closeRef.current = close;
 
   useEffect(() => {
     const previous = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     const escape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") close();
+      if (event.key === "Escape") closeRef.current();
     };
     document.addEventListener("keydown", escape);
     return () => {

@@ -163,6 +163,8 @@ function Amount({ value, onChange, disabled, placeholder, label, onBad }: { valu
   useEffect(() => {
     const parsed = parseAmount(textValue);
     if (parsed === "bad" || parsed !== (value ?? null)) setText(shown(value));
+    // Only a new value from outside resets the box; what is being typed must stay.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value]);
   return (
     <input
