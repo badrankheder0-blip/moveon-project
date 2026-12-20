@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { QuoteInput } from "../domain-types.js";
-import { calculatePrice, PricingError, type CatalogItemRate } from "../pricing/engine.js";
+import { calculatePrice, movingCrewSize, quotedCrewSize, PricingError, type CatalogItemRate } from "../pricing/engine.js";
 import { buildRateCard, RATE_KEYS } from "../pricing/rate-card.js";
 
 /** The admin prototype's default rates (m-on-admin, pricing defaults). */
@@ -91,6 +91,23 @@ describe("calculatePrice, version 2 (the booking prototype's model)", () => {
     expect(amount(result, "line.crew")).toBe("480.00");
     expect(result.totalGross).toBe("811.80");
     expect(result.pricingVersion).toBe(2);
+  });
+
+  it.each([
+    [11.9, 2, 2], [11.9, 3, 3], [12, 2, 3], [18, 2, 3],
+    [24.9, 3, 3], [25, 2, 4], [39.9, 3, 4], [40, 2, 5],
+  ] as const)("uses the same crew for %s m³ with %s requested", (volume, requested, expected) => {
+    expect(movingCrewSize(volume, requested)).toBe(expected);
+    const goods = new Map([["sofa", { ...sofa, volumeM3: volume }]]);
+    const result = calculatePrice(move({ crewSize: requested, calculationMethod: "items", selectedItems: { sofa: 1 } }),
+      { rates, catalog: goods, distanceKm: 0 });
+    expect(quotedCrewSize(result.lines)).toBe(expected);
+  });
+
+  it("keeps the stored number of movers and leaves unpriced jobs to the caller", () => {
+    expect(quotedCrewSize([{ key: "line.crew", params: { movers: 4 } }])).toBe(4);
+    expect(quotedCrewSize([])).toBeUndefined();
+    expect(quotedCrewSize([{ key: "line.crew", params: { movers: 0 } }])).toBeUndefined();
   });
 
   it("works VAT back out of the gross total", () => {
