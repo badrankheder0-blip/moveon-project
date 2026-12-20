@@ -22,7 +22,7 @@ export async function loadCancellation(invoiceId: string): Promise<{ document: I
 }
 
 export function cancellationPdf(document: InvoiceRow, orderReference: string | null): Promise<Buffer> {
-  return renderInvoicePdf({ invoice: document, orderReference });
+  return renderInvoicePdf({ invoice: document, orderReference, outstanding: "0.00" });
 }
 
 /**

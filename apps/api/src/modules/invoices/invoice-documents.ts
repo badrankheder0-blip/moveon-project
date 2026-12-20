@@ -57,9 +57,16 @@ function facts({ invoice, orderReference }: InvoiceDocumentInput) {
  * meta block and the footer, positions with quantity and unit price when the
  * invoice has them, net / VAT / gross, and how to pay with a GiroCode.
  */
-export async function renderInvoicePdf(input: InvoiceDocumentInput): Promise<Buffer> {
+export async function renderInvoicePdf(input: InvoiceDocumentInput & { outstanding: string }): Promise<Buffer> {
   const { invoice } = input;
   const { customer, seller, details, rateText, sellerName, detailed, meta, service, storno } = facts(input);
+  // Gross and tax are the original invoice. The transfer and GiroCode ask
+  // only for what is still owed after payments on the order.
+  const grossC = Math.round(Number(invoice.totalGross) * 100);
+  const dueC = Math.round(Number(input.outstanding) * 100);
+  if (!Number.isSafeInteger(dueC) || dueC < 0 || dueC > Math.max(grossC, 0)) throw new Error("Invalid invoice balance");
+  const settled = !storno && invoice.status !== "cancelled" && (Boolean(invoice.paidAt) || invoice.status === "paid" || dueC === 0);
+  const partial = !storno && invoice.status !== "cancelled" && !settled && dueC < grossC;
   const title = storno ? "Stornorechnung" : "Rechnung";
   const kit = await createKitDocument({
     title,
@@ -82,6 +89,7 @@ export async function renderInvoicePdf(input: InvoiceDocumentInput): Promise<Buf
 
   kit.letterhead();
   kit.addressBlock({
+    wrapMetaValues: true,
     recipient: [
       customer.company || customer.name,
       ...(customer.company ? [customer.name] : []),
@@ -90,7 +98,7 @@ export async function renderInvoicePdf(input: InvoiceDocumentInput): Promise<Buf
     ].filter(Boolean),
     meta,
   });
-  kit.title(title, invoice.status === "cancelled" ? "STORNIERT" : invoice.paidAt && !storno ? "BEZAHLT" : undefined);
+  kit.title(title, invoice.status === "cancelled" ? "STORNIERT" : settled && grossC > 0 ? "BEZAHLT" : undefined);
 
   // Street over town, as an address is read.
   const shown = service.map(([label, value]): [string, string] => [label, label === "Leistungen" ? value : value.split(/,\s*/).join("\n")]);
@@ -129,7 +137,11 @@ export async function renderInvoicePdf(input: InvoiceDocumentInput): Promise<Buf
   kit.totals([
     { label: "Nettobetrag", value: money(Number(invoice.netAmount)) },
     { label: `Umsatzsteuer ${rateText}`, value: money(Number(invoice.vatAmount)) },
-    { label: storno ? "Stornobetrag" : "Rechnungsbetrag", value: money(Number(invoice.totalGross)), strong: true, ...(storno || invoice.paidAt || invoice.status === "cancelled" ? {} : { accent: true }) },
+    { label: storno ? "Stornobetrag" : "Rechnungsbetrag", value: money(Number(invoice.totalGross)), strong: !partial, accent: !storno && !partial && !settled && invoice.status !== "cancelled" },
+    ...(partial ? [
+      { label: "Bereits gezahlt", value: money((grossC - dueC) / 100) },
+      { label: "Restbetrag", value: money(dueC / 100), strong: true, accent: true },
+    ] : []),
   ]);
 
   if (details.notes) {
@@ -147,14 +159,17 @@ export async function renderInvoicePdf(input: InvoiceDocumentInput): Promise<Buf
         ? `Diese Rechnung wurde durch die Stornorechnung ${details.cancellation.number} vom ${dayDe(details.cancellation.issueDate)} aufgehoben und ist nicht zu bezahlen.`
         : "Diese Rechnung wurde storniert und ist nicht zu bezahlen.",
     );
-  } else if (invoice.paidAt) {
-    kit.callout("Bezahlt", `Betrag dankend erhalten am ${instantDe(invoice.paidAt)}.`);
+  } else if (settled) {
+    kit.callout(grossC > 0 ? "Bezahlt" : "Kein offener Betrag", invoice.paidAt ? `Betrag dankend erhalten am ${instantDe(invoice.paidAt)}.` : "Keine weitere Zahlung erforderlich.");
   } else {
-    const ask = own
+    // Custom reminders may still refer to the full invoice amount.
+    const ask = partial
+      ? `Bitte überweisen Sie nur den Restbetrag von ${money(dueC / 100)} bis zum ${dayDe(invoice.dueDate)} unter Angabe der Rechnungsnummer.`
+      : own
       ? (seller.paymentText ?? "").replace(/\{datum\}/g, dayDe(invoice.dueDate)).replace(/\{nummer\}/g, invoice.number)
       : `Bitte überweisen Sie den Rechnungsbetrag bis zum ${dayDe(invoice.dueDate)} unter Angabe der Rechnungsnummer.`;
     if (seller.iban) {
-      await kit.payment({ title: `Zahlbar bis ${dayDe(invoice.dueDate)}`, intro: ask, amount: Number(invoice.totalGross), reference: invoice.number });
+      await kit.payment({ title: `Zahlbar bis ${dayDe(invoice.dueDate)}`, intro: ask, amount: dueC / 100, reference: invoice.number });
     } else if (ask) {
       kit.paragraph(ask);
     }
