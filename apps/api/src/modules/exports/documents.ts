@@ -46,14 +46,22 @@ export async function exportDocumentPdf(params: DocumentParams): Promise<{ filen
   if (document === "invoice") {
     const { invoices, orders } = schema;
     const [found] = await db
-      .select({ invoice: invoices, reference: orders.reference })
+      .select({ invoice: invoices, reference: orders.reference, orderPaid: orders.paidAmount })
       .from(invoices)
       .innerJoin(orders, eq(orders.id, invoices.orderId))
       .where(eq(invoices.id, id))
       .limit(1);
     if (!found) throw AppError.notFound("Invoice");
     const { renderInvoicePdf } = await import("../invoices/invoice-documents.js");
-    return { filename: `Rechnung_${found.invoice.number}.pdf`, data: await renderInvoicePdf({ invoice: found.invoice, orderReference: found.reference }) };
+    const { outstandingOn } = await import("../invoices/invoices.service.js");
+    return {
+      filename: `Rechnung_${found.invoice.number}.pdf`,
+      data: await renderInvoicePdf({
+        invoice: found.invoice,
+        orderReference: found.reference,
+        outstanding: outstandingOn(found.invoice, found.orderPaid),
+      }),
+    };
   }
   if (document === "order") {
     const { getOrderById } = await import("../orders/orders.service.js");
