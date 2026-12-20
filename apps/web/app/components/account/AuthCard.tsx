@@ -5,6 +5,7 @@ import { useEffect, useState, type FormEvent, type InputHTMLAttributes, type Rea
 
 import { useText } from "@/lib/admin/text";
 import { useI18n } from "@/lib/i18n/provider";
+import { safeNextPath } from "@/lib/site/safe-next";
 
 import { Icon } from "./Icon";
 import { IC } from "./model";
@@ -31,9 +32,8 @@ export function useCarriedQuery(): string {
 /** The destination asked for in `?next=`, when it is a path on this site. */
 export function nextDestination(): string | null {
   if (typeof window === "undefined") return null;
-  const next = new URLSearchParams(window.location.search).get("next");
-  // Only a path here: an absolute or protocol-relative URL would make this an open redirect.
-  return next && next.startsWith("/") && !next.startsWith("//") ? next : null;
+  // Only a page of this site: anything else would make sign-in an open redirect.
+  return safeNextPath(new URLSearchParams(window.location.search).get("next"));
 }
 
 export function AuthCard({

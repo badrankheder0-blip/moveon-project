@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { money } from "@/lib/admin/format";
 import { defineText, useText } from "@/lib/admin/text";
@@ -23,6 +23,18 @@ export const PRICE_TEXT = defineText({
   lineDesc: { de: "Beschreibung", en: "Description", ar: "الوصف", tr: "Açıklama" },
   amount: { de: "Betrag", en: "Amount", ar: "المبلغ", tr: "Tutar" },
   remove: { de: "Entfernen", en: "Remove", ar: "حذف", tr: "Kaldır" },
+  lockedInvoice: {
+    de: "Für diesen Auftrag ist die Rechnung {n} ausgestellt. Um den Preis zu ändern, stornieren Sie zuerst die Rechnung.",
+    en: "Invoice {n} has been issued for this order. To change the price, cancel the invoice first.",
+    ar: "صدرت للطلب الفاتورة {n}. لتغيير السعر ألغِ الفاتورة أولاً.",
+    tr: "Bu sipariş için {n} numaralı fatura kesildi. Fiyatı değiştirmek için önce faturayı iptal edin.",
+  },
+  lockedCancelled: {
+    de: "Der Auftrag ist storniert. Der Preis kann nicht mehr geändert werden.",
+    en: "The order is cancelled. The price can no longer be changed.",
+    ar: "الطلب ملغى، ولم يعد بالإمكان تغيير السعر.",
+    tr: "Sipariş iptal edildi. Fiyat artık değiştirilemez.",
+  },
   noLines: {
     de: "Noch keine Preispositionen. Fügen Sie eine hinzu, um ein Angebot zu senden.",
     en: "No priced lines yet. Add one to send a quote.",
@@ -115,12 +127,16 @@ export function usePriceLabels() {
 export function PricePanel({
   order,
   editable,
+  lockedBy,
   onSave,
 }: {
   order: OrderDetail;
   editable: boolean;
+  /** Why the price is fixed: an issued invoice, or a cancelled order. Same rule as the API (orders.admin.ts). */
+  lockedBy?: { invoice: string } | { cancelled: true } | null | undefined;
   onSave: (lines: LineSave[]) => Promise<unknown>;
 }) {
+  const open = editable && !lockedBy;
   const px = useText(PRICE_TEXT);
   const { locale } = useI18n();
   const labels = usePriceLabels();
@@ -129,9 +145,21 @@ export function PricePanel({
     order.price.lines.map((line) => ({ key: line.key, params: line.params, label: labels.label(line), standard: labels.standard(line), raw: amountText(line.gross), rate: labels.rate(line), gross: Number(line.gross) || 0 }));
 
   const [lines, setLines] = useState<Draft[]>(fromOrder);
+  // The line being typed in keeps what was typed: a save landing meanwhile
+  // (from the line left a moment ago) must not wipe it.
+  const editing = useRef<number | null>(null);
+  const selectedOnFocus = useRef(false);
   // A fresh order from the server replaces the drafts (after a save, or a colleague's change).
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => setLines(fromOrder()), [order.price, locale]);
+  useEffect(
+    () =>
+      setLines((before) => {
+        const fresh = fromOrder();
+        const i = editing.current;
+        return i !== null && before[i] && fresh[i] ? fresh.map((line, j) => (j === i ? { ...line, label: before[i]!.label, raw: before[i]!.raw } : line)) : fresh;
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [order.price, locale],
+  );
 
   const save = (next: Draft[]) => {
     setLines(next);
@@ -142,7 +170,7 @@ export function PricePanel({
         gross: parseAmount(line.raw),
         ...(line.label.trim() && line.label.trim() !== line.standard ? { label: line.label.trim() } : {}),
       })),
-    );
+    ).catch(() => setLines(fromOrder())); // Refused: show the price that is saved, not the one typed.
   };
 
   const changed = (a: Draft[]) => {
@@ -162,7 +190,7 @@ export function PricePanel({
     <div style={{ background: "#ffffff", border: "1px solid #e3e5de", borderRadius: 12, boxShadow: "0 12px 36px #202a2308", overflow: "hidden" }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, padding: "16px 20px 10px" }}>
         <h3 style={{ fontSize: 13.5, fontWeight: 650 }}>{px("price")}</h3>
-        {editable ? (
+        {open ? (
           <button
             type="button"
             onClick={() => save([...lines, { key: "line.custom", params: {}, label: px("newLine"), standard: "", raw: "0", rate: "", gross: 0 }])}
@@ -175,6 +203,11 @@ export function PricePanel({
           </button>
         ) : null}
       </div>
+      {lockedBy ? (
+        <p role="note" style={{ margin: "0 20px 10px", padding: "8px 12px", borderRadius: 8, background: "#f5f5f0", color: "#5b605a", fontSize: 12, lineHeight: 1.5 }}>
+          {"invoice" in lockedBy ? px("lockedInvoice", { n: lockedBy.invoice }) : px("lockedCancelled")}
+        </p>
+      ) : null}
 
       {lines.map((line, i) => {
         const rate = line.rate;
@@ -183,11 +216,15 @@ export function PricePanel({
             <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 1 }}>
               <input
                 value={line.label}
-                disabled={!editable}
+                disabled={!open}
                 aria-label={px("lineDesc")}
                 className={styles.lineInput}
                 onChange={(e) => setLines(lines.map((l, j) => (j === i ? { ...l, label: e.target.value } : l)))}
-                onBlur={() => changed(lines) && save(lines)}
+                onFocus={() => (editing.current = i)}
+                onBlur={() => {
+                  editing.current = null;
+                  if (changed(lines)) save(lines);
+                }}
                 onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
                 style={{ width: "100%", height: 30, padding: "0 6px", border: "1px solid transparent", borderRadius: 5, background: "transparent", fontSize: 12.5, fontWeight: 550, color: "#252b28" }}
               />
@@ -197,16 +234,30 @@ export function PricePanel({
               <span style={{ fontSize: 11.5, color: "#737870" }}>€</span>
               <input
                 value={line.raw}
-                disabled={!editable}
+                disabled={!open}
                 inputMode="decimal"
                 aria-label={px("amount")}
                 onChange={(e) => setLines(lines.map((l, j) => (j === i ? { ...l, raw: e.target.value } : l)))}
-                onBlur={() => changed(lines) && save(lines)}
+                onFocus={(e) => {
+                  editing.current = i;
+                  // Typing replaces the amount ("0" of a new line would otherwise become "2400").
+                  e.target.select();
+                  selectedOnFocus.current = true;
+                }}
+                onMouseUp={(e) => {
+                  // The click that focused the field must not drop the selection again.
+                  if (selectedOnFocus.current) e.preventDefault();
+                  selectedOnFocus.current = false;
+                }}
+                onBlur={() => {
+                  editing.current = null;
+                  if (changed(lines)) save(lines);
+                }}
                 onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
                 style={{ flex: 1, minWidth: 0, border: 0, background: "transparent", textAlign: "right", fontSize: 12.5, fontWeight: 600, fontVariantNumeric: "tabular-nums", boxShadow: "none", padding: 0, outline: "none" }}
               />
             </label>
-            {editable ? (
+            {open ? (
               <button
                 type="button"
                 aria-label={px("remove")}

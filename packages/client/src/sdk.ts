@@ -41,7 +41,11 @@ export interface AuthUser {
 
 export interface AuthResult {
   accessToken: string;
-  refreshToken: string;
+  /**
+   * Only for clients without a cookie jar (native apps). A browser gets it as
+   * an httpOnly cookie instead, and the API leaves it out of the body.
+   */
+  refreshToken?: string;
   user: AuthUser;
 }
 
@@ -63,6 +67,10 @@ export interface OrderSummary {
   scheduledDate: string | null;
   totalGross: string;
   paidAmount: string;
+  depositAmount?: string;
+  /** Where the job is (or starts): tells two jobs of the same kind apart. */
+  originAddress?: string;
+  destinationAddress?: string | null;
   cancellationFee: string | null;
   createdAt: string;
 }
@@ -157,7 +165,7 @@ export class MonSdk {
         anonymous: true,
       }),
 
-    me: (): Promise<{ user: AuthUser }> => this.http.get("/api/auth/me"),
+    me: (): Promise<{ user: AuthUser }> => this.http.request("/api/auth/me", { method: "GET", sessionOnly: true }),
 
     sessions: (): Promise<{ sessions: Array<{ id: string; userAgent: string | null; createdAt: string }> }> =>
       this.http.get("/api/auth/sessions"),
@@ -233,6 +241,8 @@ export class MonSdk {
       answers?: Record<string, string>;
       /** Booked together with other services: see `bundles.create`. */
       bundleId?: string;
+      /** Who the invoice is addressed to: the customer ("self") or another person who pays. */
+      billing?: { payer: "self" | "other"; name: string; email?: string; phone?: string; address: string };
     }): Promise<OrderSummary> => this.http.post("/api/orders", body),
 
     /**

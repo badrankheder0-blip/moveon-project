@@ -7,6 +7,7 @@ import type { Locale } from "@/lib/i18n/config";
 
 import { Arrow } from "../Icons";
 import { Tick } from "./kit";
+import { fileSize } from "@/lib/file-size";
 
 /**
  * The prototype's lead form (`formB`): a white card with the intro on one
@@ -257,7 +258,7 @@ export function FormBlock({
                     <ul>
                       <li>
                         <b dir="auto">{file.name}</b>
-                        <small>{file.size >= 1024 * 1024 ? `${(file.size / (1024 * 1024)).toFixed(1)} MB` : `${Math.max(1, Math.round(file.size / 1024))} KB`}</small>
+                        <small>{fileSize(file.size)}</small>
                         <button type="button" onClick={() => setFile(null)}>
                           {upload.remove}
                         </button>

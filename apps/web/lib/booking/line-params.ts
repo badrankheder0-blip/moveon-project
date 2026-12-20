@@ -25,5 +25,20 @@ export function lineParams(params: Record<string, unknown> | null | undefined, l
     const n = Number(value);
     out[key] = n.toLocaleString(tag, MONEY.test(key) ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : { maximumFractionDigits: 2 });
   }
+  if ("floors" in out) out.floorWord = floorWord(Number(params?.floors), locale);
   return out;
+}
+
+/** "1 Etage" / "2 Etagen", "طابق / طابقان / طوابق / طابقًا": the word for a count of floors. */
+export function floorWord(count: number, locale: string): string {
+  switch (locale) {
+    case "de":
+      return count === 1 ? "Etage" : "Etagen";
+    case "en":
+      return count === 1 ? "floor" : "floors";
+    case "ar":
+      return count === 1 ? "طابق" : count === 2 ? "طابقان" : count >= 3 && count <= 10 ? "طوابق" : "طابقًا";
+    default:
+      return "kat";
+  }
 }

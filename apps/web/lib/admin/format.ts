@@ -1,3 +1,5 @@
+import { ORDER_STATUS_LABELS, SERVICE_LABELS } from "@mon/core";
+
 import type { Locale } from "@/lib/i18n/config";
 
 import { defineText } from "./text";
@@ -10,7 +12,15 @@ import { defineText } from "./text";
 /** "€1,234.56" — the dashboard always groups the English way, as the prototype does. */
 export function money(value: number | string | null | undefined): string {
   const n = typeof value === "string" ? Number.parseFloat(value) : value ?? 0;
-  return `€${(Number.isFinite(n) ? n : 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const v = Number.isFinite(n) ? n : 0;
+  // The same way the customer's account writes it, in the dashboard's language:
+  // "640,37 €" in German and Turkish, "€640.37" in English and Arabic.
+  const lang = typeof document === "undefined" ? "de" : (document.documentElement.lang || "de").slice(0, 2);
+  if (lang === "ar" || lang === "en") {
+    const abs = Math.abs(v).toLocaleString(lang === "ar" ? "ar-u-nu-latn" : "en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return `${v < 0 ? "−" : ""}€${abs}`;
+  }
+  return new Intl.NumberFormat(lang === "tr" ? "tr-TR" : "de-DE", { style: "currency", currency: "EUR" }).format(v);
 }
 
 /** "€27.4k" above ten thousand, "€940" below: chart axes and the donut's centre. */
@@ -54,12 +64,7 @@ export const SERVICE_COLOURS: Record<string, string> = {
   disposal: "#252b28",
 };
 
-export const SERVICE_TEXT = defineText({
-  moving: { de: "Umzug", en: "Moving", ar: "نقل الأثاث", tr: "Taşınma" },
-  cleaning: { de: "Reinigung", en: "Cleaning", ar: "التنظيف", tr: "Temizlik" },
-  renovation: { de: "Renovierung", en: "Renovation", ar: "الترميم", tr: "Tadilat" },
-  disposal: { de: "Entrümpelung", en: "Junk Removal", ar: "إزالة الأغراض القديمة", tr: "Eşya tasfiyesi" },
-});
+export const SERVICE_TEXT = defineText({ ...SERVICE_LABELS });
 
 // ── Order statuses ────────────────────────────────────────────────────────
 
@@ -86,12 +91,7 @@ export const STATUS_PILL: Record<OrderStatus, string> = {
   cancelled: "is-red",
 };
 
-export const STATUS_TEXT = defineText({
-  quoted: { de: "Neu", en: "New", ar: "جديد", tr: "Yeni" },
-  confirmed: { de: "Bestätigt", en: "Confirmed", ar: "مؤكد", tr: "Onaylandı" },
-  completed: { de: "Erledigt", en: "Completed", ar: "مكتمل", tr: "Tamamlandı" },
-  cancelled: { de: "Storniert", en: "Cancelled", ar: "ملغى", tr: "İptal edildi" },
-});
+export const STATUS_TEXT = defineText({ ...ORDER_STATUS_LABELS });
 
 /** The city of an address: what follows the five-digit postcode. */
 export function cityOf(address: string | null | undefined): string {

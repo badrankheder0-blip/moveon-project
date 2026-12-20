@@ -45,7 +45,7 @@ const TEXT = defineText({
   optionInUse: {
     de: "{n} Mitarbeiter haben diesen Eintrag. Stellen Sie sie zuerst um.",
     en: "{n} employees have this option. Move them to another one first.",
-    ar: "في {n} موظف عندهم هالخيار. انقلهم لخيار تاني أولاً.",
+    ar: "لدى {n} من الموظفين هذا الخيار. انقلهم إلى خيار آخر أولاً.",
     tr: "{n} çalışan bu seçeneğe sahip. Önce onları başka bir seçeneğe taşıyın.",
   },
   fleetFailed: { de: "Teams und Fahrzeuge konnten nicht geladen werden.", en: "Teams and vehicles could not be loaded.", ar: "تعذّر تحميل الفرق والسيارات.", tr: "Ekipler ve araçlar yüklenemedi." },
@@ -107,7 +107,8 @@ export function AddRow({ placeholder, label, ariaLabel, onAdd, solid, extra }: {
         style={{ ...(solid ? INPUT : DASHED), flex: 1, minWidth: 0 }}
       />
       {extra}
-      <button type="button" onClick={add} style={ADD_BTN}>
+      {/* Nothing typed yet: the button waits instead of silently doing nothing. */}
+      <button type="button" onClick={add} disabled={!value.trim()} style={{ ...ADD_BTN, ...(value.trim() ? null : { opacity: 0.45, cursor: "not-allowed" }) }}>
         <Plus />
         {label}
       </button>
@@ -172,7 +173,7 @@ export function TeamsEditor({ onChanged, bare }: { onChanged?: () => void; bare?
   return (
     <div style={bare ? { display: "flex", flexDirection: "column", gap: 12 } : { ...CARD, gap: 12 }}>
       {bare ? null : <h2 style={H2}>{tx("teams")}</h2>}
-      {fleet.error ? <p className="a-note is-error">{tx("fleetFailed")}</p> : null}
+      {fleet.error ? <p role="alert" className="a-note is-error">{tx("fleetFailed")}</p> : null}
       {fleet.rows.map((team) => (
         <div key={team.id} style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <label title={tx("colour")} style={{ position: "relative", width: 18, height: 18, borderRadius: "50%", background: team.colour, flex: "none", cursor: "pointer", boxShadow: "inset 0 0 0 1px #0000001f" }}>
@@ -237,7 +238,7 @@ export function CrewOptionsEditor({ kind, onChanged, bare }: { kind: CrewOptionK
     <div style={bare ? { display: "flex", flexDirection: "column", gap: 12 } : { ...CARD, gap: 12 }}>
       {bare ? null : <h2 style={H2}>{tx(kind === "role" ? "crewRoles" : "crewStatuses")}</h2>}
       <small style={{ fontSize: 11.5, color: "#737870", marginTop: -6 }}>{tx("crewOptionsSub")}</small>
-      {options.error ? <p className="a-note is-error">{kx("saveFailed")}</p> : null}
+      {options.error ? <p role="alert" className="a-note is-error">{kx("saveFailed")}</p> : null}
       {rows.map((option) => {
         const name = optionLabel(option, locale);
         return (

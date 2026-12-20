@@ -4,6 +4,7 @@ import { Arrow } from "../Icons";
 import { CartToggle, HeroVideo } from "./client";
 import { SYMBOL, SmartLink, type LinkSpec } from "./kit";
 import "./blocks.css";
+import { responsive } from "@/lib/site/responsive";
 
 /**
  * The top of every inner page (the prototype's `heroB`): breadcrumbs, the
@@ -75,7 +76,7 @@ export function PageHero({ crumbs, eyebrow, title, sub, img, video, btn, btn2, c
 
           {img ? (
             <div className="mp-hero-media" data-rv="2">
-              <img data-zoom="1" src={img} alt="" />
+              <img data-zoom="1" {...responsive(img, "(max-width: 768px) 100vw, 50vw")} alt="" />
               {video ? <HeroVideo src={video} /> : null}
               <img className="mp-hero-sym" src={SYMBOL} alt="" aria-hidden="true" />
             </div>

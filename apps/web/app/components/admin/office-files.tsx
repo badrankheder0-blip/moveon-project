@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 
 import { defineText, useText } from "@/lib/admin/text";
 import type { useApi } from "@/lib/api";
+import { fileSize } from "@/lib/file-size";
 
 const TEXT = defineText({
   remove: { de: "Datei entfernen", en: "Remove file", ar: "حذف الملف", tr: "Dosyayı kaldır" },
@@ -70,7 +71,7 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
 export const OFFICE_FILE_MAX_BYTES = 10 * 1024 * 1024;
 export const OFFICE_ACCEPT = "application/pdf,.pdf,.xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv";
 
-export const sizeOf = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
+export const sizeOf = fileSize;
 export const isPdf = (file: { contentType: string; name: string }) => file.contentType === "application/pdf" || /\.pdf$/i.test(file.name);
 export const isOfficeName = (name: string) => /\.(pdf|xlsx|xls|csv)$/i.test(name);
 

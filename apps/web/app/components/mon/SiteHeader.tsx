@@ -62,7 +62,10 @@ export function SiteHeader({ copy, logo, more = [] }: { copy: Copy; logo: string
   const isAccountLink = (target: string) => /^\/konto(\/|$|\?|#)/.test(target.trim());
   const showAccountLinks = Boolean(user) && !isStaff;
   const allTopLinks = readItems(copy, "topbar.links", ["label", "href"]);
-  const topLinks = allTopLinks.filter((link) => showAccountLinks || !isAccountLink(link.href));
+  // The same link twice (an extra entry added in Content) is shown once.
+  const topLinks = allTopLinks
+    .filter((link) => showAccountLinks || !isAccountLink(link.href))
+    .filter((link, index, list) => list.findIndex((other) => other.href === link.href && other.label.trim() === link.label.trim()) === index);
   const accountLinks = showAccountLinks ? allTopLinks.filter((link) => isAccountLink(link.href)) : [];
   const navLinks = [{ label: copy["nav.home"] ?? "", href: "/" }, ...readItems(copy, "nav.links", ["label", "href"])].filter(
     (link) => link.label,
@@ -155,6 +158,8 @@ export function SiteHeader({ copy, logo, more = [] }: { copy: Copy; logo: string
 
   return (
     <>
+      {/* Its links only show from 828px up; with none there is no grey strip at all. */}
+      {topLinks.length ? (
       <div className="m-topbar">
         <div className="m-topbar-in">
           {topLinks.length ? (
@@ -173,12 +178,14 @@ export function SiteHeader({ copy, logo, more = [] }: { copy: Copy; logo: string
           ) : null}
         </div>
       </div>
+      ) : null}
 
       <header className={`m-header${mega ? " is-mega" : ""}`} onMouseLeave={() => setMega(false)}>
         <div ref={progress} className="m-prog" aria-hidden="true" />
         <div className="m-header-in">
           <Link href={href("/")} aria-label="m.on" className="m-logo">
-            <img src={logo} alt="m.on" />
+            {/* The first thing drawn on most pages: sized for the header and fetched first. */}
+            <img {...logoSources(logo)} alt="m.on" fetchPriority="high" decoding="async" />
           </Link>
 
           <div className="m-pill">
@@ -257,7 +264,7 @@ export function SiteHeader({ copy, logo, more = [] }: { copy: Copy; logo: string
                   ) : (
                     inCart.map((service) => (
                       <div key={service.id} className="m-cart-row">
-                        <img src={service.img} alt="" />
+                        <img loading="lazy" decoding="async" src={service.img} alt="" />
                         <Link href={href(service.href)} onClick={() => setCartOpen(false)}>
                           {service.name}
                         </Link>
@@ -335,7 +342,7 @@ export function SiteHeader({ copy, logo, more = [] }: { copy: Copy; logo: string
             <div className="m-mega-in">
               {services.map((service) => (
                 <Link key={service.id} href={href(service.href)} className="m-mega-item" onClick={() => setMega(false)}>
-                  <img src={service.img} alt="" />
+                  <img loading="lazy" decoding="async" src={service.img} alt="" />
                   <span style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
                     <b>{service.name}</b>
                     <small>{service.short}</small>
@@ -360,7 +367,7 @@ export function SiteHeader({ copy, logo, more = [] }: { copy: Copy; logo: string
             <div className="m-menu-svcs">
               {services.map((service) => (
                 <Link key={service.id} href={href(service.href)} onClick={() => setMenu(false)}>
-                  <img src={service.img} alt="" />
+                  <img loading="lazy" decoding="async" src={service.img} alt="" />
                   {service.name}
                 </Link>
               ))}
@@ -388,4 +395,11 @@ export function SiteHeader({ copy, logo, more = [] }: { copy: Copy; logo: string
       </header>
     </>
   );
+}
+
+/** The logo at 128/256 px through the image optimizer when it is one of the site's own files. */
+function logoSources(src: string): { src: string; srcSet?: string; sizes?: string } {
+  if (!src.startsWith("/images/") || !/\.(?:png|jpe?g|webp)$/i.test(src)) return { src };
+  const url = encodeURIComponent(src);
+  return { src, srcSet: `/_next/image?url=${url}&w=128&q=75 128w, /_next/image?url=${url}&w=256&q=75 256w`, sizes: "96px" };
 }

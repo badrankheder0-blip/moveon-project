@@ -7,6 +7,7 @@ import { Arrow } from "../Icons";
 import { MovingDay, type StoryStep } from "../home/Interactive";
 import { CART_KEY } from "../SiteHeader";
 import { pad2, type LinkSpec } from "./kit";
+import { responsive } from "@/lib/site/responsive";
 
 /**
  * The inner pages' small moving parts, each a client island inside an
@@ -17,6 +18,16 @@ import { pad2, type LinkSpec } from "./kit";
 // ── Hero: the clip fades in over its poster once it actually plays ───────
 
 export function HeroVideo({ src }: { src: string }) {
+  // Not for visitors who asked for less motion or to save data: they keep the
+  // poster photo, and the clip is never downloaded.
+  const [allowed, setAllowed] = useState(false);
+  useEffect(() => {
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const saveData = Boolean((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData);
+    setAllowed(!reduced && !saveData);
+  }, []);
+  if (!allowed) return null;
+
   return (
     <video
       src={src}
@@ -168,7 +179,7 @@ export function StepsBlock({
     <div className="mp-sec mp-steps">
       {img ? (
         <div className="mp-steps-img" data-rv="1">
-          <img src={img} alt="" />
+          <img loading="lazy" decoding="async" {...responsive(img, "(max-width: 768px) 100vw, 50vw")} alt="" />
         </div>
       ) : null}
       <div className="mp-steps-body">
@@ -326,7 +337,7 @@ export function ServicePanels({ items, more }: { items: { name: string; short: s
             onMouseEnter={() => setActive(i)}
             onFocus={() => setActive(i)}
           >
-            <img className="mp-acc-img" src={item.img} alt="" />
+            <img loading="lazy" decoding="async" className="mp-acc-img" {...responsive(item.img, "(max-width: 768px) 100vw, 50vw")} alt="" />
             <span className="mp-acc-shade" />
             <span className="mp-acc-n">{pad2(i)}</span>
             <span className="mp-acc-body">

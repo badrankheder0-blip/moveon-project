@@ -23,14 +23,16 @@ const TEXT = defineText({
   title: { de: "Zahlungen", en: "Payments", ar: "الدفعات", tr: "Ödemeler" },
   paid: { de: "Bezahlt", en: "Paid", ar: "المدفوع", tr: "Ödenen" },
   open: { de: "Offen", en: "Outstanding", ar: "المتبقي", tr: "Kalan" },
-  deposit: { de: "Anzahlung laut Angebot: {v}", en: "Deposit in the offer: {v}", ar: "العربون حسب العرض: {v}", tr: "Teklifteki kapora: {v}" },
+  feeOpen: { de: "Offen (Stornogebühr)", en: "Outstanding (cancellation fee)", ar: "المتبقي (رسوم الإلغاء)", tr: "Kalan (iptal ücreti)" },
+  refundDue: { de: "Zu erstatten", en: "To refund", ar: "يجب إعادته", tr: "İade edilecek" },
+  depositRow: { de: "Anzahlung laut System", en: "Deposit set by the system", ar: "الدفعة الأولى حسب النظام", tr: "Sisteme göre ön ödeme" },
   none: { de: "Noch keine Zahlung erfasst.", en: "No payment recorded yet.", ar: "لم تُسجَّل أي دفعة بعد.", tr: "Henüz ödeme kaydedilmedi." },
   add: { de: "Zahlung erfassen", en: "Record payment", ar: "تسجيل دفعة", tr: "Ödeme kaydet" },
   amount: { de: "Betrag (€)", en: "Amount (€)", ar: "المبلغ (€)", tr: "Tutar (€)" },
   kind: { de: "Art", en: "Type", ar: "النوع", tr: "Tür" },
   method: { de: "Zahlungsweg", en: "Method", ar: "طريقة الدفع", tr: "Yöntem" },
   reference: { de: "Referenz (optional)", en: "Reference (optional)", ar: "المرجع (اختياري)", tr: "Referans (isteğe bağlı)" },
-  k_deposit: { de: "Anzahlung", en: "Deposit", ar: "عربون", tr: "Kapora" },
+  k_deposit: { de: "Anzahlung", en: "Deposit", ar: "دفعة أولى", tr: "Ön ödeme" },
   k_balance: { de: "Restzahlung", en: "Balance", ar: "الرصيد المتبقي", tr: "Bakiye" },
   k_refund: { de: "Erstattung", en: "Refund", ar: "استرداد", tr: "İade" },
   m_bank_transfer: { de: "Überweisung", en: "Bank transfer", ar: "تحويل بنكي", tr: "Havale" },
@@ -59,6 +61,8 @@ interface Ledger {
   totalGross: string;
   paidAmount: string;
   outstanding: string;
+  refundDue?: string;
+  cancelled?: boolean;
   ledger: Entry[];
 }
 
@@ -104,6 +108,8 @@ export function PaymentsPanel({
   const paidC = Math.round(Number(data?.paidAmount ?? 0) * 100);
   const openC = Math.round(Number(data?.outstanding ?? 0) * 100);
   const depositC = Math.round(Number(depositAmount) * 100);
+  const refundC = Math.round(Number(data?.refundDue ?? 0) * 100);
+  const cancelled = data?.cancelled === true;
 
   const [open, setOpen] = useState(false);
   const [amount, setAmount] = useState("");
@@ -114,9 +120,11 @@ export function PaymentsPanel({
 
   function start() {
     // Suggest what is due next: the deposit if none was paid, else the rest.
-    const firstDeposit = paidC === 0 && depositC > 0 && depositC < openC;
-    setKind(firstDeposit ? "deposit" : "balance");
-    setAmount(((firstDeposit ? depositC : Math.max(openC, 0)) / 100).toFixed(2).replace(".", locale === "de" || locale === "tr" ? "," : "."));
+    // After a cancellation: refund what was paid above the fee, or take the fee still owed.
+    const firstDeposit = !cancelled && paidC === 0 && depositC > 0 && depositC < openC;
+    const refund = cancelled && refundC > 0;
+    setKind(refund ? "refund" : firstDeposit ? "deposit" : "balance");
+    setAmount(((refund ? refundC : firstDeposit ? depositC : Math.max(openC, 0)) / 100).toFixed(2).replace(".", locale === "de" || locale === "tr" ? "," : "."));
     setMethod(preferCash ? "cash" : "bank_transfer");
     setReference("");
     setError("");
@@ -148,15 +156,27 @@ export function PaymentsPanel({
 
       {data ? (
         <>
+          {depositC > 0 && !cancelled ? (
+            // The deposit as the customer's account shows it, paid or not.
+            <div style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 12.5 }}>
+              <span style={{ color: "#4a514d" }}>{tx("depositRow")}</span>
+              <b dir="ltr">{money(depositAmount)}</b>
+            </div>
+          ) : null}
           <div style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 12.5 }}>
             <span style={{ color: "#4a514d" }}>{tx("paid")}</span>
             <b dir="ltr" style={{ color: "#3f705a" }}>{money(data.paidAmount)}</b>
           </div>
           <div style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 12.5 }}>
-            <span style={{ color: "#4a514d" }}>{tx("open")}</span>
+            <span style={{ color: "#4a514d" }}>{tx(cancelled ? "feeOpen" : "open")}</span>
             <b dir="ltr" style={{ color: openC > 0 ? "#a0661c" : "#3f705a" }}>{money(data.outstanding)}</b>
           </div>
-          {depositC > 0 && paidC === 0 ? <p style={{ fontSize: 11.5, color: "#737870" }}>{tx("deposit", { v: money(depositAmount) })}</p> : null}
+          {refundC > 0 ? (
+            <div style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 12.5 }}>
+              <span style={{ color: "#4a514d" }}>{tx("refundDue")}</span>
+              <b dir="ltr" style={{ color: "#d71635" }}>{money(data.refundDue!)}</b>
+            </div>
+          ) : null}
 
           {data.ledger.length === 0 ? (
             <p style={{ fontSize: 12, color: "#737870" }}>{tx("none")}</p>
@@ -174,8 +194,9 @@ export function PaymentsPanel({
                     </span>
                   </span>
                   <b dir="ltr" style={{ color: entry.kind === "refund" ? "#d71635" : "#252b28" }}>
+                    {/* The ledger stores a refund as a negative amount; the sign is drawn once. */}
                     {entry.kind === "refund" ? "−" : ""}
-                    {money(entry.amount)}
+                    {money(String(Math.abs(Number(entry.amount))))}
                   </b>
                 </li>
               ))}

@@ -1333,7 +1333,9 @@ export function EstimatePreview({
 
         <div className="grid gap-6 rounded-xl bg-[#111827] p-8 md:p-10">
           {panelTitle ? (
-            <h3 className="font-display text-h3 font-extrabold text-white">
+            // Colour set inline: the site-wide heading colour (`.mon-site h3`)
+            // outranks a utility class and painted this dark on dark (1.09:1).
+            <h3 className="font-display text-h3 font-extrabold" style={{ color: "#ffffff" }}>
               {panelTitle}
             </h3>
           ) : null}
@@ -1343,12 +1345,12 @@ export function EstimatePreview({
               {lines.map((line) => (
                 <div
                   key={line.label}
-                  className="flex flex-wrap items-baseline justify-between gap-3"
+                  className="flex items-baseline justify-between gap-3"
                 >
-                  <dt className="text-body-sm text-neutral-300">
+                  <dt className="min-w-0 text-body-sm text-neutral-300">
                     {line.label}
                   </dt>
-                  <dd className="text-body-sm font-bold text-white">
+                  <dd className="shrink-0 whitespace-nowrap text-body-sm font-bold text-white">
                     {line.value}
                   </dd>
                 </div>

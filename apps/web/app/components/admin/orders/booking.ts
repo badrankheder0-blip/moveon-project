@@ -1,3 +1,5 @@
+import { SERVICE_LABELS } from "@mon/core";
+
 import { defineText, type TextFn } from "@/lib/admin/text";
 
 import type { OrderDetail } from "./types";
@@ -24,9 +26,9 @@ export const BOOKING_TEXT = defineText({
   s_volume: { de: "Ihr Zuhause", en: "Your home", ar: "المنزل", tr: "Eviniz" },
   s_office: { de: "Büroinventar", en: "Office inventory", ar: "جرد المكتب", tr: "Ofis envanteri" },
   s_extras: { de: "Team & Extras", en: "Crew & extras", ar: "العمّال والإضافات", tr: "Ekip ve ekstralar" },
-  s_painting: { de: "Renovierung", en: "Renovation", ar: "الترميم", tr: "Tadilat" },
-  s_cleaning: { de: "Reinigung", en: "Cleaning", ar: "التنظيف", tr: "Temizlik" },
-  s_disposal: { de: "Entrümpelung", en: "Junk removal", ar: "إزالة الأغراض", tr: "Eşya tasfiyesi" },
+  s_painting: SERVICE_LABELS.renovation,
+  s_cleaning: SERVICE_LABELS.cleaning,
+  s_disposal: SERVICE_LABELS.disposal,
   s_photos: { de: "Fotos", en: "Photos", ar: "الصور", tr: "Fotoğraflar" },
   s_date: { de: "Termine", en: "Schedule", ar: "المواعيد", tr: "Takvim" },
   s_payment: { de: "Kontakt & Zahlung", en: "Contact & payment", ar: "التواصل والدفع", tr: "İletişim ve ödeme" },
@@ -38,10 +40,10 @@ export const BOOKING_TEXT = defineText({
   g_delivery: { de: "Einzug", en: "Delivery", ar: "التسليم", tr: "Teslim" },
   g_service: { de: "Einsatzadresse", en: "Service address", ar: "عنوان الخدمة", tr: "Hizmet adresi" },
   g_windows: { de: "Fenster", en: "Windows", ar: "النوافذ", tr: "Pencereler" },
-  g_date_moving: { de: "Umzug", en: "Moving", ar: "النقل", tr: "Taşınma" },
+  g_date_moving: SERVICE_LABELS.moving,
   g_date_renovation: { de: "Besichtigung Renovierung", en: "Renovation site visit", ar: "معاينة الترميم", tr: "Tadilat keşfi" },
-  g_date_cleaning: { de: "Reinigung", en: "Cleaning", ar: "التنظيف", tr: "Temizlik" },
-  g_date_disposal: { de: "Entrümpelung", en: "Junk removal", ar: "إزالة الأغراض", tr: "Eşya tasfiyesi" },
+  g_date_cleaning: SERVICE_LABELS.cleaning,
+  g_date_disposal: SERVICE_LABELS.disposal,
   g_more: { de: "Weitere Angaben aus der Buchung", en: "More from the booking", ar: "معلومات إضافية من الحجز", tr: "Rezervasyondan diğer bilgiler" },
 
   // Fields
@@ -160,7 +162,6 @@ export const BOOKING_TEXT = defineText({
   sp_artwork: { de: "Kunstwerk / Spiegel", en: "Artwork / mirror", ar: "عمل فني / مرآة", tr: "Sanat eseri / ayna" },
   photosChosen: { de: "{n} Fotos im Planer ausgewählt", en: "{n} photos chosen in the planner", ar: "اختيرت {n} صور في المخطِّط", tr: "Planlayıcıda {n} fotoğraf seçildi" },
   photosUploaded: { de: "{n} Foto(s) vom Kunden", en: "{n} photo(s) from the customer", ar: "{n} صورة من الزبون", tr: "Müşteriden {n} fotoğraf" },
-  photosInFiles: { de: "Unten unter „Dateien“", en: "Below under “Files”", ar: "تحت في قسم „الملفات“", tr: "Aşağıda „Dosyalar“ altında" },
   photosAsk: { de: "Nicht hochgeladen – bitte beim Kunden anfordern", en: "Not uploaded — ask the customer to send them", ar: "لم تُرفع — اطلبها من الزبون", tr: "Yüklenmedi — müşteriden isteyin" },
   itemsWord: { de: "Gegenstände", en: "Items", ar: "الأغراض", tr: "Eşyalar" },
 });
@@ -703,7 +704,7 @@ function derived(id: string, o: OrderDetail, n: ParsedNotes, tx: Tx): Value {
       return Object.keys(n.windows).length ? "yes" : n.planner ? "no" : "";
     case "photos":
       return n.photos
-        ? [n.photosUploaded ? { label: tx("photosUploaded", { n: n.photos }), sub: tx("photosInFiles") } : { label: tx("photosChosen", { n: n.photos }), sub: tx("photosAsk") }]
+        ? [n.photosUploaded ? { label: tx("photosUploaded", { n: n.photos }), sub: "" } : { label: tx("photosChosen", { n: n.photos }), sub: tx("photosAsk") }]
         : [];
     case "office.items":
       // No column or planner sentence holds an office inventory yet.
@@ -714,6 +715,11 @@ function derived(id: string, o: OrderDetail, n: ParsedNotes, tx: Tx): Value {
       return o.scheduledTime ? o.scheduledTime.slice(0, 5) : "";
     case "dates.second":
       return o.scheduledSecondDate ?? "";
+    // A business that booked under its account: the account's company, and the person who booked as the contact.
+    case "company":
+      return o.company ?? "";
+    case "bizInfo.contact":
+      return o.customerType === "business" ? o.contactName : "";
     case "contact.name":
       return o.contactName;
     case "contact.firstName":
@@ -903,6 +909,9 @@ export function buildBookingInfo(
             }
             if (missing) miss += 1;
             if (onlyMissing && !missing) continue;
+            // An optional question the customer left empty is not missing
+            // data: listing it only looked like a gap in the booking.
+            if (!question.required && empty) continue;
             if (!headed && step.id !== "more") {
               headed = true;
               fields.push({ kind: "head", label: tx("g_questions") });

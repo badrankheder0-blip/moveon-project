@@ -29,6 +29,8 @@ interface I18nContextValue {
   locale: Locale;
   dir: "ltr" | "rtl";
   t: (key: string, options?: TranslateOptions) => string;
+  /** German, whatever the page's language: for documents (the plan PDF), which are always German. */
+  tDe: (key: string, options?: TranslateOptions) => string;
   formatCurrency: (amount: string | number) => string;
   formatDate: (day: string) => string;
   /** Switches language and navigates, keeping the current route. */
@@ -59,6 +61,7 @@ export function I18nProvider({
       locale,
       dir: LOCALE_META[locale].dir,
       t: translate,
+      tDe: locale === "de" ? translate : createTranslator("de", fallback),
       formatCurrency: (amount) => formatCurrency(amount, locale),
       formatDate: (day) => formatCalendarDate(day, locale),
       setLocale: (next) => {

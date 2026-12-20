@@ -19,7 +19,7 @@ html:has(.mon-site) { zoom: .85; }
   --m-red-d: #b7122b;
   --m-ink: #1d2220;
   --m-muted: #5b625e;
-  --m-muted2: #737870;
+  --m-muted2: #5f645c; /* 5.4:1 on the pill grey; #737870 was 4.1:1 */
   --m-muted3: #8a8f8c;
   --m-line: #e3e5de;
   --m-grey: #e9ecef;
@@ -52,8 +52,12 @@ html:has(.mon-site) { zoom: .85; }
    (a white title on the red card, a DM Sans card title) and never hyphenate. */
 :where(.mon-site) :is(h1, h2, h3, h4, h5, h6) { color: inherit; font-family: inherit; letter-spacing: normal; }
 :where(.mon-site) :is(h1, h2, h3, h4, h5, h6, p, li, dd, dt, blockquote, summary) { hyphens: manual; }
-:where(.mon-site) a { color: var(--m-red); text-decoration: none; }
-:where(.mon-site) a:hover { color: var(--m-red-d); }
+/* In the components layer: the site's plain links are red, but a Tailwind colour on a link
+   (the white label of a red button, say) must still win, and unlayered rules beat every layer. */
+@layer components {
+  :where(.mon-site) a { color: var(--m-red); text-decoration: none; }
+  :where(.mon-site) a:hover { color: var(--m-red-d); }
+}
 :where(.mon-site) :is(button, input, select, textarea) { font: inherit; }
 :where(.mon-site) button { cursor: pointer; }
 .mon-site button:focus-visible, .mon-site a:focus-visible, .mon-site input:focus-visible { outline: 3px solid #d7163566; outline-offset: 2px; }
@@ -61,6 +65,11 @@ html:has(.mon-site) { zoom: .85; }
 /* Icons keep the size they are drawn at inside the flex rows. */
 .mon-site svg { flex: none; max-inline-size: none; }
 .mon-site .m-main { flex: 1; position: relative; }
+/* The skip link's target takes focus only to move the reading position. */
+main[tabindex="-1"]:focus { outline: none; }
+/* "Skip to content": off-screen until a keyboard user tabs onto it. */
+.m-skip { position: absolute; inset-inline-start: 16px; top: -100px; z-index: 1000; padding: 10px 16px; border-radius: 8px; background: #fff; color: var(--text-heading, #111); font-weight: 600; box-shadow: 0 4px 16px rgba(0,0,0,.15); text-decoration: none; }
+.m-skip:focus { top: 16px; outline: 2px solid var(--color-brand-red, #d71635); outline-offset: 2px; }
 .mon-site .m-flip { transform: scaleX(var(--m-flip)); }
 
 @keyframes monMarq { from { transform: translateX(0); } to { transform: translateX(-50%); } }
@@ -91,12 +100,14 @@ html:has(.mon-site) { zoom: .85; }
 .m-rv-armed { opacity: 0; transform: translateY(26px); }
 
 /* ── Top bar ────────────────────────────────────────────────────────── */
-.m-topbar { background: var(--m-grey); }
+.m-topbar { background: var(--m-grey); display: none; }
+@media (min-width: 828px) { .m-topbar { display: block; } }
 .m-topbar-in { max-width: 1440px; margin: 0 auto; padding: 0 clamp(20px, 4vw, 40px); min-height: 40px; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .m-topbar nav { display: none; gap: 6px 22px; flex-wrap: wrap; font-size: 13.5px; }
 @media (min-width: 828px) { .m-topbar nav { display: flex; } }
 .mon-site .m-topbar nav a { color: var(--m-text2); white-space: nowrap; font-weight: 500; }
-.mon-site .m-topbar nav a[aria-current="page"] { color: var(--m-red); font-weight: 700; }
+/* The darker red: brand red on the top bar's grey is 4.3:1, below AA for small text. */
+.mon-site .m-topbar nav a[aria-current="page"] { color: var(--m-red-d); font-weight: 700; }
 .mon-site .m-topbar nav a:hover { color: var(--m-red); }
 .mon-site .m-phone { display: inline-flex; align-items: center; gap: 8px; margin-inline-start: auto; font-size: 13.5px; color: var(--m-text2); white-space: nowrap; }
 
@@ -193,7 +204,7 @@ html:has(.mon-site) { zoom: .85; }
 .m-footer-in { max-width: 1280px; margin: 0 auto; padding: 22px clamp(20px, 4vw, 40px) 20px; }
 .m-footer-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding-bottom: 18px; border-bottom: 1px solid #d3d7db; }
 .m-footer-top img { display: block; height: 44px; width: auto; }
-.mon-site .m-footer-wd { font-weight: 700; color: var(--m-red); }
+.mon-site .m-footer-wd, .mon-site .m-footer-bot nav a.m-footer-wd { font-weight: 700; color: var(--m-red-d); }
 .mon-site .m-footer-home { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 4px; font-size: 14px; font-weight: 600; color: var(--m-ink); }
 .mon-site .m-footer-home:hover { color: var(--m-red); }
 .m-footer-bot { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding-top: 16px; }
@@ -205,6 +216,8 @@ html:has(.mon-site) { zoom: .85; }
 .m-footer-bot nav { display: flex; gap: 16px; flex-wrap: wrap; }
 .mon-site .m-footer-bot nav a { font-size: 12px; color: var(--m-text2); }
 .mon-site .m-footer-bot nav a:hover { color: var(--m-red); }
+/* Fingers, not a mouse: each small link gets a 32px-high target on phones and tablets. */
+@media (max-width: 827px) { .m-footer-bot nav { gap: 0 18px; } .mon-site .m-footer-bot nav a { display: inline-block; padding: 7px 0; font-size: 13px; } }
 
 /* ── Cookie banner and the round contact button ─────────────────────── */
 .m-ck { position: fixed; bottom: clamp(12px, 2.5vw, 24px); inset-inline-start: clamp(12px, 2.5vw, 24px); z-index: 70; width: min(440px, calc(100vw - 24px)); display: flex; flex-direction: column; gap: 14px; padding: 20px 22px; border: 1px solid var(--m-line); border-radius: 18px; background: #ffffff; box-shadow: 0 24px 60px #1d222026; }
@@ -330,6 +343,8 @@ html:has(.mon-site) { zoom: .85; }
 /* ── Home: myths (flip cards) ───────────────────────────────────────── */
 .m-myths { margin-top: clamp(24px, 3vw, 36px); display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr)); gap: 16px; }
 .m-myth { height: 320px; padding: 0; border: 0; background: transparent; perspective: 1400px; text-align: start; color: inherit; }
+/* One card per row on a phone: 320px left half of each front empty; the longest back (de, 192px) still fits. */
+@media (max-width: 599px) { .m-myth { height: 250px; } }
 .m-myth-in { position: relative; display: block; width: 100%; height: 100%; transform-style: preserve-3d; transform: rotateY(0deg); transition: transform .75s cubic-bezier(.2, .7, .2, 1); }
 .m-myth[aria-pressed="true"] .m-myth-in { transform: rotateY(180deg); }
 .m-myth-face { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 14px; padding: 26px; border-radius: 20px; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
@@ -387,8 +402,10 @@ html:has(.mon-site) { zoom: .85; }
 .m-story-bars span { height: 4px; border-radius: 999px; background: #ffffff40; transition: background .4s; }
 .m-story-bars span.is-done { background: var(--m-red); }
 .m-story ol { list-style: none; margin: 0; padding: 0; }
-.m-story li { min-height: 46vh; display: flex; flex-direction: column; justify-content: center; gap: 12px; padding: 20px 0; opacity: .32; transition: opacity .5s ease; }
-.m-story li.is-on { opacity: 1; }
+/* Steps not yet reached are told apart by colour, not by fading the whole
+   step: at 32% opacity their text was unreadable (1.6:1). */
+.m-story li { min-height: 46vh; display: flex; flex-direction: column; justify-content: center; gap: 12px; padding: 20px 0; }
+.m-story li:not(.is-on) h3, .m-story li:not(.is-on) p { color: #6b7069; transition: color .5s ease; }
 .m-story-time { align-self: flex-start; padding: 6px 12px; border-radius: 999px; background: var(--m-pill); color: var(--m-muted2); font-family: 'Outfit', sans-serif; font-size: 13px; font-weight: 700; transition: background .4s, color .4s; }
 .is-on > .m-story-time { background: var(--m-red); color: #ffffff; }
 .m-story li h3 { font-family: var(--m-head); font-size: clamp(26px, 2.8vw, 38px); font-weight: 700; line-height: 1.15; letter-spacing: var(--m-ls); }
@@ -444,7 +461,7 @@ html:has(.mon-site) { zoom: .85; }
 .m-cta { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 @media (min-width: 828px) { .m-cta { grid-template-columns: minmax(0, 1fr) minmax(0, 1.9fr); } }
 .m-cta-q { display: flex; flex-direction: column; align-items: flex-start; gap: 16px; padding: clamp(24px, 2.6vw, 32px); border: 1px solid #9ea3a0; border-radius: 16px; background: #ffffff; }
-.m-cta-q h3 { font-family: var(--m-head); font-size: clamp(24px, 2.2vw, 29px); font-weight: 700; line-height: 1.2; letter-spacing: var(--m-ls); text-wrap: balance; margin-top: 6px; }
+.m-cta-q h2 { font-family: var(--m-head); font-size: clamp(24px, 2.2vw, 29px); font-weight: 700; line-height: 1.2; letter-spacing: var(--m-ls); text-wrap: balance; margin-top: 6px; }
 .m-cta-q p { color: var(--m-muted); font-size: 14.5px; text-wrap: pretty; }
 .m-cta-q .m-btn-outline { padding: 0 20px; margin-top: auto; }
 .m-cta-red { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: clamp(24px, 3vw, 40px); align-items: center; padding: clamp(28px, 3vw, 40px); border-radius: 16px; background: var(--m-red); color: #ffffff; position: relative; overflow: hidden; }
@@ -464,4 +481,5 @@ html:has(.mon-site) { zoom: .85; }
 .m-story-tabs button { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 18px; border: 1.5px solid var(--m-line); border-radius: 999px; background: #ffffff; color: var(--m-ink); font-size: 14.5px; font-weight: 600; white-space: nowrap; transition: background .25s, color .25s, border-color .25s; }
 .m-story-tabs button:hover { border-color: var(--m-red); }
 .m-story-tabs button[aria-selected="true"] { border-color: var(--m-red); background: var(--m-red); color: #ffffff; }
-.m-story-tabs button span { font-family: 'Outfit', sans-serif; font-size: 12px; font-weight: 700; opacity: .7; }
+.m-story-tabs button span { font-family: 'Outfit', sans-serif; font-size: 12px; font-weight: 700; opacity: .8; }
+.m-story-tabs button[aria-selected="true"] span { opacity: 1; }

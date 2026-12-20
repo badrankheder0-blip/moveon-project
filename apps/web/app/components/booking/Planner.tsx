@@ -2,12 +2,13 @@
 
 import { publicHolidayOn } from "@mon/core";
 import { useQuery } from "@tanstack/react-query";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 
 import { ApiError, useApi } from "@/lib/api";
-import { PLAN_STEP_KEY, PLAN_STORAGE_KEY } from "@/lib/booking/draft";
+import { PLAN_PLACED_KEY, PLAN_STEP_KEY, PLAN_STORAGE_KEY, draftGet, draftRemove, draftSet } from "@/lib/booking/draft";
 import { serverErrorText } from "@/lib/booking/server-error";
 import { useI18n } from "@/lib/i18n/provider";
 import { useSiteSettings } from "@/lib/site/useSiteSettings";
@@ -21,6 +22,7 @@ import {
   fieldRequired,
   findService,
   hasBlock,
+  photoNames,
   stepOverride,
   textAny,
   textIn,
@@ -43,6 +45,7 @@ import {
   isBusiness,
   isCustomStep,
   asksForVisit,
+  billToOther,
   isRequestOnly,
   jobsFor,
   pendingScope,
@@ -66,19 +69,33 @@ import { useAreaChecks } from "@/lib/booking/useAreaChecks";
 import { useServiceAreaLabel } from "@/lib/booking/lookups";
 import { PlannerContext, plannerCopy, usePlanner, type PlannerContextValue } from "./context";
 import { PlanSummary } from "./PlanSummary";
-import { BusinessAccountStep, PaymentStep } from "./steps/Account";
-import { AddressStep } from "./steps/Address";
-import { ExtrasStep, hiddenExtras } from "./steps/Extras";
-import { HomeStep } from "./steps/Home";
-import { CleaningStep, DisposalStep, RenovationStep } from "./steps/Jobs";
-import { PhotosStep } from "./steps/Photos";
-import { PropertyStep } from "./steps/Property";
+import { hiddenExtras } from "@/lib/booking/extras";
 import { CustomServiceStep, StepQuestions } from "./steps/Questions";
-import { ReviewStep } from "./steps/Review";
-import { ScheduleStep } from "./steps/Schedule";
 import { CustomerTypeCards, ServicesStep } from "./steps/Start";
 import { BackIcon, Dialog, ErrorText, ForwardIcon, Icon, focusRing, primaryButton, secondaryButton, textButton } from "./ui";
 import { joinName, splitName } from "@/lib/name";
+import { PhotoMap, clearPhotos, loadPhotos } from "@/lib/booking/photo-store";
+import { useConfirmDeadline } from "@/lib/booking/useConfirmDeadline";
+
+/**
+ * The steps after the first, loaded when the planner reaches them. The
+ * opening step is what a visitor sees first; the map, the calendar, photo
+ * upload and the review were all downloaded and parsed before it could be
+ * used, which on a phone was most of the planner's wait.
+ */
+const StepLoading = () => <div className="h-64 animate-pulse rounded-xl bg-surface-page" aria-hidden="true" />;
+const AddressStep = dynamic(() => import("./steps/Address").then((m) => m.AddressStep), { loading: StepLoading });
+const PropertyStep = dynamic(() => import("./steps/Property").then((m) => m.PropertyStep), { loading: StepLoading });
+const HomeStep = dynamic(() => import("./steps/Home").then((m) => m.HomeStep), { loading: StepLoading });
+const ExtrasStep = dynamic(() => import("./steps/Extras").then((m) => m.ExtrasStep), { loading: StepLoading });
+const RenovationStep = dynamic(() => import("./steps/Jobs").then((m) => m.RenovationStep), { loading: StepLoading });
+const CleaningStep = dynamic(() => import("./steps/Jobs").then((m) => m.CleaningStep), { loading: StepLoading });
+const DisposalStep = dynamic(() => import("./steps/Jobs").then((m) => m.DisposalStep), { loading: StepLoading });
+const PhotosStep = dynamic(() => import("./steps/Photos").then((m) => m.PhotosStep), { loading: StepLoading });
+const ScheduleStep = dynamic(() => import("./steps/Schedule").then((m) => m.ScheduleStep), { loading: StepLoading });
+const ReviewStep = dynamic(() => import("./steps/Review").then((m) => m.ReviewStep), { loading: StepLoading });
+const BusinessAccountStep = dynamic(() => import("./steps/Account").then((m) => m.BusinessAccountStep), { loading: StepLoading });
+const PaymentStep = dynamic(() => import("./steps/Account").then((m) => m.PaymentStep), { loading: StepLoading });
 
 /**
  * The booking planner.
@@ -96,7 +113,7 @@ import { joinName, splitName } from "@/lib/name";
 
 const STORAGE_KEY = PLAN_STORAGE_KEY;
 /** Orders of an unfinished booking, kept until the booking is done. */
-const PLACED_KEY = "mon.planner.placed";
+const PLACED_KEY = PLAN_PLACED_KEY;
 interface SavedPlaced {
   placed: [string, string][];
   ids: [string, string][];
@@ -192,13 +209,27 @@ export function Planner({
   const placedIds = useRef(new Map<string, string>());
   /** The bundle the services of this booking share, once opened. */
   const bundleId = useRef<string | null>(null);
-  const photoFiles = useRef(new Map<string, File>());
+  const photoFiles = useRef<Map<string, File>>(new PhotoMap());
+  const [, setPhotosBack] = useState(0);
+  // The photos chosen before leaving the booking come back with it; with no
+  // plan to come back to (expired, signed out) they are dropped instead.
+  useEffect(() => {
+    if (!draftGet(STORAGE_KEY)) {
+      void clearPhotos();
+      return;
+    }
+    void loadPhotos().then((saved) => {
+      if (!saved.size) return;
+      (photoFiles.current as PhotoMap).adopt(saved);
+      setPhotosBack((n) => n + 1);
+    });
+  }, []);
 
   // What is already booked survives a reload of the page, so trying again
   // after an error never books the same job twice.
   useEffect(() => {
     try {
-      const saved = JSON.parse(sessionStorage.getItem(PLACED_KEY) ?? "null") as SavedPlaced | null;
+      const saved = JSON.parse(draftGet(PLACED_KEY) ?? "null") as SavedPlaced | null;
       if (!saved) return;
       placed.current = new Map(saved.placed);
       placedIds.current = new Map(saved.ids);
@@ -207,10 +238,36 @@ export function Planner({
       // No storage: the memory of this page is all there is.
     }
   }, []);
+  /**
+   * Forgets this attempt: jobs already placed, the shared bundle and the photos.
+   * For a plan that starts over (another customer type, a sign-out), so a new
+   * booking never reuses an old order or carries photos the customer no longer sees.
+   */
+  const forgetAttempt = () => {
+    placed.current.clear();
+    placedIds.current.clear();
+    bundleId.current = null;
+    photoFiles.current.clear();
+    draftRemove(PLACED_KEY);
+  };
+  // Signing out (from the planner's header or another tab) ends this plan here
+  // too: a shared computer must not show the next person someone else's booking.
+  const signedInBefore = useRef(false);
+  useEffect(() => {
+    if (sessionLoading) return;
+    if (signedInBefore.current && !user) {
+      forgetAttempt();
+      dispatch({ type: "reset" });
+      setAttempted({});
+      router.replace(`/${locale}/rechner?step=type`, { scroll: false });
+    }
+    signedInBefore.current = Boolean(user);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user, sessionLoading]);
   const rememberPlaced = () => {
     try {
       const saved: SavedPlaced = { placed: [...placed.current], ids: [...placedIds.current], bundle: bundleId.current };
-      sessionStorage.setItem(PLACED_KEY, JSON.stringify(saved));
+      draftSet(PLACED_KEY, JSON.stringify(saved));
     } catch {
       // As above.
     }
@@ -218,7 +275,7 @@ export function Planner({
 
   useEffect(() => {
     try {
-      const saved = sessionStorage.getItem(STORAGE_KEY);
+      const saved = draftGet(STORAGE_KEY);
       if (saved) dispatch({ type: "restore", plan: restorePlan(JSON.parse(saved)) });
     } catch {
       // A blocked or corrupt store is not a reason to fail the page.
@@ -248,17 +305,33 @@ export function Planner({
     const wanted = ids.filter((key): key is ServiceKey => (SERVICE_KEYS as readonly string[]).includes(key));
     const wantedCustom = ids.filter((key, index) => ids.indexOf(key) === index && catalog?.some((service) => service.key === key && !service.isBuiltin));
     const base = plan.customerType === type ? plan : { ...INITIAL_PLAN, answers: plan.answers };
+    if (base !== plan) forgetAttempt();
     dispatch({
       type: "restore",
       plan: {
         ...base,
         customerType: type,
-        services: { ...INITIAL_PLAN.services, ...Object.fromEntries(wanted.map((key) => [key, true])) },
-        customServices: wantedCustom,
+        // A plan already under way keeps what it has: the link adds its service.
+        services: { ...(base === plan ? plan.services : INITIAL_PLAN.services), ...Object.fromEntries(wanted.map((key) => [key, true])) },
+        customServices: base === plan ? [...new Set([...plan.customServices, ...wantedCustom])] : wantedCustom,
       },
     });
     router.replace(`/${locale}/rechner?step=services`, { scroll: false });
     // Once, on arriving with the link.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [restored, sessionLoading]);
+
+  // Back on /rechner without a step (the header's "book now", a bookmark, a
+  // new tab): a plan under way opens where the visitor left it, not at the
+  // start screen. The start screen itself is still ?step=type.
+  const resumed = useRef(false);
+  useEffect(() => {
+    if (!restored || sessionLoading || resumed.current) return;
+    resumed.current = true;
+    if (params.get("step") || params.get("type") || !plan.customerType) return;
+    const saved = draftGet(PLAN_STEP_KEY);
+    if (saved && saved !== "type") router.replace(`/${locale}/rechner?step=${encodeURIComponent(saved)}`, { scroll: false });
+    // Once, on arriving.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [restored, sessionLoading]);
 
@@ -268,10 +341,10 @@ export function Planner({
       // A booked plan is done: saving it again would bring the same move
       // back the next time the planner opens, ready to be booked twice.
       if (booked) {
-        sessionStorage.removeItem(STORAGE_KEY);
-        sessionStorage.removeItem(PLAN_STEP_KEY);
+        draftRemove(STORAGE_KEY);
+        draftRemove(PLAN_STEP_KEY);
       }
-      else sessionStorage.setItem(STORAGE_KEY, JSON.stringify(plan));
+      else draftSet(STORAGE_KEY, JSON.stringify(plan));
     } catch {
       // Private browsing: the planner still works, it just will not survive.
     }
@@ -315,7 +388,7 @@ export function Planner({
   // Settings → Company: whether each address is inside a service zone.
   useAreaChecks(plan, dispatch, onlyInsideAreas && restored);
 
-  const context: ValidationContext = { signedIn: Boolean(user), catalog, onlyInsideAreas, common };
+  const context = useMemo<ValidationContext>(() => ({ signedIn: Boolean(user), catalog, onlyInsideAreas, common }), [user, catalog, onlyInsideAreas, common]);
   const steps = flow(plan, context);
   const requested = params.get("step") as StepId | null;
   const mismatchedAccount = Boolean(accountType && plan.customerType && plan.customerType !== accountType);
@@ -334,7 +407,7 @@ export function Planner({
   useEffect(() => {
     if (!restored || welcome) return;
     try {
-      sessionStorage.setItem(PLAN_STEP_KEY, step);
+      draftSet(PLAN_STEP_KEY, step);
     } catch {
       // Without storage the basket simply opens the planner at its start.
     }
@@ -362,18 +435,21 @@ export function Planner({
       if (id === "review" && requestOnly) return t("plan.step.reviewRequest");
       return t(`plan.step.${id}`);
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [t, requestOnly, visit, customName, catalog, locale, plan, common],
+    [t, requestOnly, visit, customName, catalog, locale, plan, context],
   );
 
   const navigate = useCallback(
     (target: StepId | "type") => {
-      router.push(`/${locale}/rechner?step=${target}`, { scroll: false });
+      // Only the ?step= of this same page changes. The browser's own history
+      // call does that at once, and Next's useSearchParams follows it; a
+      // router.push made in the first moment after the page loads was now and
+      // then dropped, and the visitor's click on "Privatkunde" did nothing.
+      window.history.pushState(null, "", `/${locale}/rechner?step=${target}`);
       setStepsOpen(false);
       setPlanOpen(false);
       window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
     },
-    [router, locale],
+    [locale],
   );
 
   /** Goes to a step, unless the price screens are asked for with gaps before them. */
@@ -390,8 +466,7 @@ export function Planner({
       setNotice("");
       navigate(target);
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [plan, user, navigate, stepLabel, t],
+    [plan, context, navigate, stepLabel, t],
   );
 
   // A shared or bookmarked link straight to the price screens gets the same
@@ -418,6 +493,7 @@ export function Planner({
     }
     if (plan.customerType && plan.customerType !== type) {
       // A business plan and a home plan share nothing but the services.
+      forgetAttempt();
       dispatch({
         type: "restore",
         plan: {
@@ -569,7 +645,9 @@ export function Planner({
    * made, where the office and the team see them.
    */
   async function sendPhotos(quoteTargets: PhotoTarget[]): Promise<Pick<Booked, "photos">> {
-    const files = [...photoFiles.current.values()];
+    // Only the photos the plan still shows (the step's own and each photo question's).
+    const shown = new Set([...plan.photoNames, ...Object.entries(plan.answers).flatMap(([key, value]) => photoNames(value).map((name) => `${key}/${name}`))]);
+    const files = [...photoFiles.current.entries()].filter(([key]) => shown.has(key)).map(([, file]) => file);
     if (files.length === 0) return {};
     const targets: PhotoTarget[] = [...[...placedIds.current.values()].map((id) => ({ path: `/api/orders/${id}/photos` })), ...quoteTargets];
     if (targets.length === 0) return {};
@@ -633,6 +711,15 @@ export function Planner({
                     : cleaningNotes(plan, job.id),
               ...(Object.keys(answers).length ? { answers } : {}),
               ...(bundleId.current ? { bundleId: bundleId.current } : {}),
+              billing: billToOther(plan, common)
+                ? {
+                    payer: "other",
+                    name: joinName(plan.other.firstName, plan.other.lastName),
+                    address: plan.other.address.trim(),
+                    ...(plan.other.email.trim() ? { email: plan.other.email.trim() } : {}),
+                    ...(plan.other.phone.trim() ? { phone: plan.other.phone.trim() } : {}),
+                  }
+                : { payer: "self", name: joinName(plan.contact.firstName, plan.contact.lastName), address: plan.billingAddress.trim() },
             });
         const reference = placed.current.get(job.id) ?? created!.reference;
         if (created) placedIds.current.set(job.id, created.id);
@@ -679,9 +766,9 @@ export function Planner({
     bundleId.current = null;
     photoFiles.current.clear();
     try {
-      sessionStorage.removeItem(PLACED_KEY);
-      sessionStorage.removeItem(STORAGE_KEY);
-      sessionStorage.removeItem(PLAN_STEP_KEY);
+      draftRemove(PLACED_KEY);
+      draftRemove(STORAGE_KEY);
+      draftRemove(PLAN_STEP_KEY);
     } catch {
       // Nothing to clean up if the store was never writable.
     }
@@ -731,7 +818,7 @@ export function Planner({
     return (
       <PlannerContext.Provider value={value}>
         <Shell footer={footer} onHelp={() => setHelp(true)} plan={plan} onCustomer={() => navigate("type")} lockedType={accountType} welcome>
-          <main id="planner-main" className="mx-auto flex w-full max-w-[1040px] flex-col gap-8 px-4 py-10 md:px-6 lg:py-14">
+          <main id="planner-main" tabIndex={-1} className="mx-auto flex w-full max-w-[1040px] flex-col gap-8 px-4 py-10 md:px-6 lg:py-14">
             <div className="flex flex-col justify-between gap-6 md:flex-row md:items-end">
               <div className="flex flex-col gap-3">
                 <span className="flex items-center gap-2 text-[11px] font-bold tracking-[0.16em] text-text-heading uppercase">
@@ -822,7 +909,7 @@ export function Planner({
           <span className="text-[11px] text-text-default">{t("plan.summary.inclVat")}</span>
         </span>
         <span className="font-display text-h3 font-bold text-text-heading tabular-nums">
-          {quotes.ready ? new Intl.NumberFormat(locale, { style: "currency", currency: "EUR" }).format(quotes.total) : "…"}
+          {quotes.ready ? formatCurrency(quotes.total) : "…"}
         </span>
       </div>
     ) : undefined;
@@ -831,7 +918,8 @@ export function Planner({
   const customFirst = customHere ? customPosition(plan, context, step).index === 0 : false;
 
   const copyKey =
-    step === "address" && !plan.services.moving
+    // A business request asks one address, for the visit: no route, no price yet.
+    step === "address" && (!plan.services.moving || isBusiness(plan))
       ? "addressAlt"
       : step === "schedule" && requestOnly
         ? visit
@@ -869,10 +957,11 @@ export function Planner({
           <Sidebar steps={steps} current={step} label={stepLabel} plan={plan} onGo={go} open={stepsOpen} onClose={() => setStepsOpen(false)} />
 
           <div className="flex min-w-0 flex-col">
-            <PhaseBar phase={phase} onSteps={() => setStepsOpen(true)} />
+            <PhaseBar phase={phase} business={isBusiness(plan)} onSteps={() => setStepsOpen(true)} />
 
             {booked ? (
               <Confirmation booked={booked} onlinePay={onlinePay} onRestart={() => {
+                forgetAttempt();
                 dispatch({ type: "reset" });
                 setBooked(null);
                 setAttempted({});
@@ -880,7 +969,7 @@ export function Planner({
               }} />
             ) : (
               <div className="grid gap-6 px-4 py-6 md:px-6 xl:grid-cols-[minmax(0,1fr)_300px] xl:py-8">
-                <main id="planner-main" className="flex min-w-0 flex-col gap-6">
+                <main id="planner-main" tabIndex={-1} className="flex min-w-0 flex-col gap-6">
                   <header className="flex flex-col gap-2">
                     <div className="flex items-center justify-between gap-3 text-[11px] font-bold tracking-[0.14em] text-text-heading uppercase">
                       <span>
@@ -982,7 +1071,7 @@ export function Planner({
               </span>
               <b className="truncate text-body-sm text-text-heading">
                 {(step === "review" || step === "payment") && quotes.ready && priced.length > 0
-                  ? new Intl.NumberFormat(locale, { style: "currency", currency: "EUR" }).format(quotes.total)
+                  ? formatCurrency(quotes.total)
                   : plan.services.moving && inventoryCount(plan) > 0
                     ? t("plan.home.itemsCount", { count: inventoryCount(plan) })
                     : t("plan.summary.view")}
@@ -1201,7 +1290,9 @@ function Shell({
   const { user, signOut } = useApi();
   const { logo, brandName } = useSiteSettings();
 
-  const pill = `inline-flex items-center gap-2 rounded-full px-3 py-2 text-body-sm font-semibold text-text-heading hover:text-brand-red ${focusRing}`;
+  // On a phone each control shows a short word under its icon; an icon alone
+  // left people guessing which one was help and which one signs in.
+  const pill = `inline-flex flex-col items-center gap-0.5 rounded-xl px-2 py-1 text-[11px] leading-tight font-semibold text-text-heading hover:text-brand-red md:flex-row md:gap-2 md:rounded-full md:px-3 md:py-2 md:text-body-sm ${focusRing}`;
 
   return (
     <div className="relative flex min-h-screen flex-col bg-surface-card">
@@ -1211,7 +1302,7 @@ function Shell({
 
       {/* The designer's network backdrop, faint, behind the white space. */}
       <img
-        src="/images/Q_plexus_network_red_transparent.gif"
+        src="/images/brand/network-backdrop-still.webp"
         alt=""
         aria-hidden="true"
         className="pointer-events-none fixed inset-0 -z-0 size-full object-cover opacity-[0.07] motion-reduce:hidden"
@@ -1237,6 +1328,7 @@ function Shell({
             <span className="text-brand-red">
               <Icon name="home" size={17} />
             </span>
+            <span className="md:hidden">{t("plan.header.homeShort")}</span>
             <span className="hidden md:inline">{t("plan.header.home")}</span>
           </Link>
           <span aria-hidden="true" className="hidden h-5 w-px bg-border-default md:block" />
@@ -1244,17 +1336,18 @@ function Shell({
           <LanguageMenu variant="pill" className={pill} />
           <button type="button" onClick={onHelp} className={pill}>
             <Icon name="headphones" size={17} />
+            <span className="md:hidden">{t("plan.header.helpShort")}</span>
             <span className="hidden md:inline">{welcome ? t("plan.header.guide") : t("plan.header.help")}</span>
           </button>
           {welcome ? null : user ? (
             <button type="button" onClick={() => void signOut()} className={pill}>
               <Icon name="user" size={17} />
-              <span className="hidden md:inline">{t("plan.header.signOut")}</span>
+              <span>{t("plan.header.signOut")}</span>
             </button>
           ) : (
             <Link href={`/${locale}/login?next=${encodeURIComponent(`/${locale}/rechner`)}`} className={pill}>
               <Icon name="user" size={17} />
-              <span className="hidden md:inline">{t("plan.header.signIn")}</span>
+              <span>{t("plan.header.signIn")}</span>
             </Link>
           )}
         </nav>
@@ -1358,8 +1451,14 @@ function Sidebar({
   );
 }
 
-function PhaseBar({ phase, onSteps }: { phase: number; onSteps: () => void }) {
+function PhaseBar({ phase, onSteps, business = false }: { phase: number; onSteps: () => void; business?: boolean }) {
   const { t } = useI18n();
+  // A business request has no details to fill and books nothing yet: plan,
+  // visit, check the request — the same three stages its step list shows.
+  const phases = business
+    ? [{ key: "plan.phase.plan" }, { key: "plan.step.visit" }, { key: "plan.step.reviewRequest" }]
+    : PHASES;
+  const at = business ? (phase >= 3 ? 2 : phase >= 1 ? 1 : 0) : phase;
 
   return (
     <div className="flex items-center gap-3 overflow-x-auto border-b border-border-default bg-surface-card/90 px-4 py-3 md:px-6">
@@ -1368,9 +1467,9 @@ function PhaseBar({ phase, onSteps }: { phase: number; onSteps: () => void }) {
         {t("plan.sidebar.stepsShort")}
       </button>
       <ol className="flex flex-1 items-center gap-3">
-        {PHASES.map((entry, position) => {
-          const active = position === phase;
-          const passed = position < phase;
+        {phases.map((entry, position) => {
+          const active = position === at;
+          const passed = position < at;
           return (
             <li key={entry.key} className={`flex items-center gap-2 ${active ? "" : "hidden md:flex"} md:flex-1`}>
               <span
@@ -1381,7 +1480,7 @@ function PhaseBar({ phase, onSteps }: { phase: number; onSteps: () => void }) {
                 {passed ? <Icon name="check" size={12} /> : position + 1}
               </span>
               <span className={`text-body-sm whitespace-nowrap text-text-heading ${active ? "font-bold" : ""}`}>{t(entry.key)}</span>
-              {position < PHASES.length - 1 ? <span aria-hidden="true" className="hidden h-px flex-1 bg-border-default md:block" /> : null}
+              {position < phases.length - 1 ? <span aria-hidden="true" className="hidden h-px flex-1 bg-border-default md:block" /> : null}
             </li>
           );
         })}
@@ -1391,13 +1490,14 @@ function PhaseBar({ phase, onSteps }: { phase: number; onSteps: () => void }) {
 }
 
 function Confirmation({ booked, onlinePay = "idle", onRestart }: { booked: Booked; onlinePay?: "idle" | "later"; onRestart: () => void }) {
+  const deadline = useConfirmDeadline();
   const { t, locale, formatDate } = useI18n();
   const { user } = useApi();
   const { serviceName } = usePlanner();
   const first = splitName(user?.fullName).first;
 
   return (
-    <main id="planner-main" className="mx-auto flex w-full max-w-[760px] flex-col gap-6 px-4 py-10 md:px-6">
+    <main id="planner-main" tabIndex={-1} className="mx-auto flex w-full max-w-[760px] flex-col gap-6 px-4 py-10 md:px-6">
       <div className="flex flex-col items-center gap-4 text-center">
         <span className="grid size-16 place-items-center rounded-full bg-success-soft text-success">
           <Icon name="check" size={30} strokeWidth={2.4} />
@@ -1412,7 +1512,9 @@ function Confirmation({ booked, onlinePay = "idle", onRestart }: { booked: Booke
               : t("plan.done.requestTitle")}
         </h1>
         <p className="max-w-lg text-body text-text-default">
-          {booked.orders.length > 0 ? t("plan.done.ordersLead") : t("plan.done.requestLead")}
+          {booked.orders.length > 0
+            ? `${t("plan.done.ordersLead")} ${t("plan.done.confirmBy", { values: { deadline } })}`
+            : t("plan.done.requestLead", { values: { deadline } })}
         </p>
         {onlinePay !== "idle" ? (
           <p role="status" className="max-w-lg rounded-lg bg-surface-page px-4 py-3 text-body-sm font-semibold text-text-heading">

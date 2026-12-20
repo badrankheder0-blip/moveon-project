@@ -381,7 +381,7 @@ function RoomPanel({ room }: { room: Room }) {
   const [renaming, setRenaming] = useState(false);
 
   const category = ROOM_TYPES.find((entry) => entry.type === room.type)?.category;
-  const entries = catalog.data ?? [];
+  const entries = useMemo(() => catalog.data ?? [], [catalog.data]);
 
   // What a room of this kind usually holds: the items the office filed under
   // this room, or — for an item with no rooms chosen — under its category.

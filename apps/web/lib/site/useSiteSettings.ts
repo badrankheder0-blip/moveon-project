@@ -2,6 +2,8 @@
 
 import { useQuery } from "@tanstack/react-query";
 
+import { DEFAULT_CONFIRM_WITHIN_HOURS } from "@mon/core";
+
 import { useApi } from "@/lib/api";
 import { DEFAULT_THEME, logoSrc, markSrc, type SiteTheme } from "./defaults";
 import { REFERENCE_POLL_MS } from "@/lib/live/config";
@@ -52,6 +54,8 @@ export function useSiteSettings() {
     onlyInsideAreas: true,
     /** Settings → Company: free cancellation up to this many hours before, then this fee. */
     cancellation: settings.booking?.cancellation ?? { freeHours: 48, fee: "50.00" },
+    /** Settings → Company: hours within which the office confirms (see `confirmDeadline`). */
+    confirmWithinHours: settings.booking?.confirmWithinHours ?? DEFAULT_CONFIRM_WITHIN_HOURS,
   };
 }
 

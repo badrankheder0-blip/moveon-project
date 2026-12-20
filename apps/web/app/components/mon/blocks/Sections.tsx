@@ -4,6 +4,7 @@ import { Arrow, Icon } from "../Icons";
 import { CoverageMap } from "../home/Coverage";
 import { AudienceTabs, CompareSlider, MythCards, type AudienceTab } from "../home/Interactive";
 import { ArrowLink, BULB, BULB2, SYMBOL, SmartLink, Tick, pad2, type LinkSpec } from "./kit";
+import { responsive } from "@/lib/site/responsive";
 
 /**
  * The prototype's server-drawn blocks (splitB, cardsB with its photo cards,
@@ -35,7 +36,7 @@ export function Split({
   return (
     <section style={{ position: "relative" }}>
       <div className={`mp-sec mp-split${flip ? " is-flip" : ""}`}>
-        <div data-rv="1">{map ? <CoverageMap map={img} symbol={SYMBOL} /> : img ? <img className="mp-split-img" src={img} alt="" /> : null}</div>
+        <div data-rv="1">{map ? <CoverageMap map={img} symbol={SYMBOL} /> : img ? <img className="mp-split-img" {...responsive(img, "(max-width: 768px) 100vw, 50vw")} alt="" /> : null}</div>
         <div className="mp-split-text" data-rv="2">
           <span className="m-eyebrow">{eyebrow}</span>
           <h2 className="m-h2">{title}</h2>
@@ -111,7 +112,7 @@ export function Cards({
   return (
     <section id={id} style={{ position: "relative" }}>
       <div className="mp-sec">
-        <img className="m-why-mark" src={SYMBOL} alt="" aria-hidden="true" />
+        <img loading="lazy" decoding="async" className="m-why-mark" src={SYMBOL} alt="" aria-hidden="true" />
         <div className={`mp-cards-head${center ? " is-center" : ""}`} data-rv="1">
           <span className="m-eyebrow">{eyebrow}</span>
           <h2 className="m-h2">{title}</h2>
@@ -123,7 +124,7 @@ export function Cards({
               <div key={i} className="m-why-item" data-rv={(i % 4) + 1}>
                 {item.img ? (
                   <span className="m-why-img" data-tilt="1">
-                    <img src={item.img} alt="" loading="lazy" />
+                    <img {...responsive(item.img, "(max-width: 768px) 100vw, 33vw")} alt="" loading="lazy" />
                     <span className="m-shade" />
                   </span>
                 ) : null}
@@ -150,7 +151,7 @@ function PhotoCard({ item, rv }: { item: CardItem; rv: number }) {
   const body = (
     <>
       <span className="mp-pcard-pic">
-        {item.img ? <img src={item.img} alt={item.title} loading="lazy" style={item.pos ? { objectPosition: item.pos } : undefined} /> : null}
+        {item.img ? <img {...responsive(item.img, "(max-width: 768px) 100vw, 33vw")} alt={item.title} loading="lazy" style={item.pos ? { objectPosition: item.pos } : undefined} /> : null}
         <span>{item.icon ? <Icon d={item.icon} size={17} width={1.9} /> : null}</span>
       </span>
       <span className="mp-pcard-body">
@@ -234,7 +235,7 @@ export function PhotoGrid({
           {items.map((item, i) => (
             <SmartLink key={`${item.href}-${i}`} href={item.href} className="m-guide" data-tilt="1" data-rv={(i % 4) + 1}>
               <span className="m-guide-pic" style={{ aspectRatio: ratio }}>
-                <img src={item.img} alt="" />
+                <img loading="lazy" decoding="async" {...responsive(item.img, "(max-width: 768px) 100vw, 33vw")} alt="" />
                 {item.icon ? (
                   <span className="m-guide-ic">
                     <Icon d={item.icon} />
@@ -280,7 +281,7 @@ export function PriceFactors({
       <div className="mp-sec">
         <div className="mp-price" data-rv="1">
           <div className="mp-price-media">
-            {img ? <img data-zoom="1" src={img} alt="" /> : null}
+            {img ? <img loading="lazy" decoding="async" data-zoom="1" {...responsive(img, "(max-width: 768px) 100vw, 50vw")} alt="" /> : null}
             <span aria-hidden="true" />
           </div>
           <div className="mp-price-body">
@@ -344,7 +345,7 @@ export function ArticleCards({
           {items.map((item, i) => (
             <SmartLink key={`${item.href}-${i}`} href={item.href} className="mp-art" data-tilt="1" data-rv={(i % 4) + 1}>
               <span className="mp-art-pic">
-                <img src={item.img} alt="" loading="lazy" />
+                <img {...responsive(item.img, "(max-width: 768px) 100vw, 33vw")} alt="" loading="lazy" />
                 {item.cat ? <span>{item.cat}</span> : null}
               </span>
               <span className="mp-art-body">
@@ -435,7 +436,7 @@ export function ArticleWithAside({
           {related ? (
             <SmartLink href={related.href} className="mp-rel" data-rv="2">
               <span>
-                <img src={related.img} alt="" />
+                <img loading="lazy" decoding="async" {...responsive(related.img, "(max-width: 768px) 100vw, 33vw")} alt="" />
               </span>
               <span>
                 <small>{related.label}</small>
@@ -625,7 +626,8 @@ export function ClosingCta({ cta, question = false }: { cta: CtaCopy; question?:
               <path d="M3 4.5A2.5 2.5 0 0 1 5.5 2h20A2.5 2.5 0 0 1 28 4.5v13a2.5 2.5 0 0 1-2.5 2.5H12l-6 5v-5h-.5A2.5 2.5 0 0 1 3 17.5z" />
               <path d="M32 12h6.5a2.5 2.5 0 0 1 2.5 2.5v13a2.5 2.5 0 0 1-2.5 2.5H38v5l-6-5H19.5a2.5 2.5 0 0 1-2.5-2.5V24" />
             </svg>
-            <h3>{cta.qTitle}</h3>
+            {/* h2: it opens its own part of the page, right after the h1 on short pages. */}
+            <h2>{cta.qTitle}</h2>
             <p>{cta.qText}</p>
             <SmartLink href={cta.qHref} className="m-btn-outline">
               {cta.qBtn}
@@ -642,9 +644,9 @@ export function ClosingCta({ cta, question = false }: { cta: CtaCopy; question?:
               {cta.btn}
               <Arrow />
             </SmartLink>
-            <img className="m-cta-mark" data-par="1" src={SYMBOL} alt="" aria-hidden="true" />
+            <img loading="lazy" decoding="async" className="m-cta-mark" data-par="1" src={SYMBOL} alt="" aria-hidden="true" />
           </div>
-          {cta.img ? <img src={cta.img} alt="" /> : null}
+          {cta.img ? <img loading="lazy" decoding="async" {...responsive(cta.img, "(max-width: 768px) 100vw, 50vw")} alt="" /> : null}
         </div>
       </div>
     </section>
@@ -675,7 +677,7 @@ export function ImageTiles({ eyebrow, title, items }: { eyebrow: string; title: 
         <div className="mp-tiles">
           {items.map((item, i) => (
             <figure key={`${item.title}-${i}`} className="mp-tile" data-rv={(i % 4) + 1}>
-              {item.img ? <img src={item.img} alt="" loading="lazy" /> : null}
+              {item.img ? <img {...responsive(item.img, "(max-width: 768px) 100vw, 33vw")} alt="" loading="lazy" /> : null}
               <figcaption>{item.title}</figcaption>
             </figure>
           ))}

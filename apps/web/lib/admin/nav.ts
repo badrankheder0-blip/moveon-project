@@ -143,6 +143,18 @@ export const NAV_TEXT = defineText({
   menu: { de: "Menü", en: "Menu", ar: "القائمة", tr: "Menü" },
   close: { de: "Schließen", en: "Close", ar: "إغلاق", tr: "Kapat" },
   language: { de: "Sprache", en: "Language", ar: "اللغة", tr: "Dil" },
+  samplesTitle: {
+    de: "Firmendaten enthalten noch Beispielwerte: {list}. Kunden sehen sie auf Rechnungen, Auftrags-PDFs, im Impressum und bei den Überweisungsdaten.",
+    en: "The company data still holds example values: {list}. Customers see them on invoices, order PDFs, the imprint and the transfer details.",
+    ar: "بيانات الشركة ما زالت تحتوي على قيم تجريبية: {list}. يراها الزبائن في الفواتير وملفات الطلبات وصفحة البيانات القانونية وبيانات التحويل.",
+    tr: "Şirket bilgilerinde hâlâ örnek değerler var: {list}. Müşteriler bunları faturalarda, sipariş PDF'lerinde, künyede ve havale bilgilerinde görür.",
+  },
+  samplesFix: { de: "Jetzt eintragen", en: "Fill in now", ar: "أدخلها الآن", tr: "Şimdi girin" },
+  s_iban: { de: "IBAN", en: "IBAN", ar: "IBAN", tr: "IBAN" },
+  s_address: { de: "Anschrift", en: "Address", ar: "العنوان", tr: "Adres" },
+  s_director: { de: "Geschäftsführer", en: "Managing director", ar: "المدير العام", tr: "Genel müdür" },
+  s_phone: { de: "Telefon", en: "Phone", ar: "الهاتف", tr: "Telefon" },
+  s_vat: { de: "USt-IdNr.", en: "VAT ID", ar: "الرقم الضريبي", tr: "KDV numarası" },
   unsaved: { de: "Unveröffentlichte Änderungen an Website & Einstellungen", en: "Unpublished changes to the website & settings", ar: "تغييرات غير منشورة على الموقع والإعدادات", tr: "Web sitesi ve ayarlarda yayınlanmamış değişiklikler" },
   discard: { de: "Verwerfen", en: "Discard", ar: "تجاهل", tr: "Vazgeç" },
   publish: { de: "Speichern & veröffentlichen", en: "Save & publish", ar: "حفظ ونشر", tr: "Kaydet ve yayınla" },
@@ -162,7 +174,7 @@ export const NAV_TEXT = defineText({
   publishFailedService: {
     de: "Veröffentlichen fehlgeschlagen: Die Leistung „{key}“ hat noch keinen Namen. Geben Sie ihr unter „Leistungen“ einen Namen oder verwerfen Sie sie.",
     en: "Publishing failed: the service “{key}” has no name yet. Name it under “Services” or discard it.",
-    ar: "تعذّر النشر: الخدمة „{key}“ ما إلها اسم. اعطيها اسم من صفحة „الخدمات“ أو احذفها.",
+    ar: "تعذّر النشر: الخدمة „{key}“ ليس لها اسم بعد. أعطِها اسماً من صفحة „الخدمات“ أو احذفها.",
     tr: "Yayınlanamadı: „{key}“ hizmetinin henüz adı yok. „Hizmetler“ altında adlandırın veya silin.",
   },
   publishFailedReason: {

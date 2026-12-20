@@ -81,7 +81,16 @@ export function useProfileContact() {
           contact.phone = phone;
           changed = true;
         }
-        return changed ? { contact } : {};
+        // The invoice address: the one in the profile, else where the customer
+        // will live (a move's new home), else where the work is done. Only a
+        // suggestion in an empty field: the customer checks it on this step.
+        const saved = profile.profileAddress;
+        const own = saved && saved.street?.trim() && saved.zip?.trim()
+          ? `${[saved.street, saved.houseNumber].map((part) => part?.trim()).filter(Boolean).join(" ")}, ${[saved.zip, saved.city].map((part) => part?.trim()).filter(Boolean).join(" ")}`
+          : "";
+        const suggested = own || current.addresses.to?.text.trim() || current.addresses.from?.text.trim() || Object.values(current.addresses).find((entry) => entry?.text.trim())?.text.trim() || "";
+        const billing = !current.billingAddress.trim() && suggested ? { billingAddress: suggested } : {};
+        return changed ? { contact, ...billing } : billing;
       },
     });
   }, [profile, dispatch]);
@@ -273,6 +282,10 @@ export function BusinessAccountStep() {
         <ErrorText>{errors.auth && !user ? t(errors.auth) : undefined}</ErrorText>
       </Section>
 
+      {/* The company and its contact come after signing in, filled from the account,
+          so nothing is typed twice. */}
+      {user ? (
+      <>
       <Section title={t("plan.business.companyTitle")}>
         <Field id="company-name" label={fieldLabel("account.company", t("plan.business.company"))} required error={errors.company ? t(errors.company) : undefined}>
           <input
@@ -342,6 +355,8 @@ export function BusinessAccountStep() {
         ) : null}
         <Note>{t("plan.business.next")}</Note>
       </Section>
+      </>
+      ) : null}
     </div>
   );
 }
@@ -418,6 +433,21 @@ export function PaymentStep() {
           />
         ) : null}
 
+        {/* Paying themselves: the address their invoice is written to (§ 14 UStG asks for it). */}
+        {!(plan.billTo === "other" && fieldShown("payment.billTo")) ? (
+          <Field id="billing-address" label={t("plan.payment.ownAddress")} required error={error("billingAddress")} hint={t("plan.payment.ownAddressHint")}>
+            <input
+              id="billing-address"
+              autoComplete="street-address"
+              className={inputClass}
+              value={plan.billingAddress}
+              placeholder={t("plan.payment.billingAddressPlaceholder")}
+              onChange={(event) => dispatch({ type: "patch", patch: { billingAddress: event.target.value } })}
+              {...describedBy("billing-address", error("billingAddress"))}
+            />
+          </Field>
+        ) : null}
+
         {plan.billTo === "other" && fieldShown("payment.billTo") ? (
           <div className="grid gap-4 md:grid-cols-2">
             <Field id="other-first-name" label={t("plan.contact.firstName")} required error={error("otherFirstName")}>
@@ -449,11 +479,12 @@ export function PaymentStep() {
       <Section title={fieldLabel("payment.terms", t("plan.payment.confirmTitle"))}>
         <Checkbox id="terms" checked={plan.terms} onChange={(terms) => dispatch({ type: "patch", patch: { terms } })} error={error("terms")}>
           {t("plan.payment.termsBefore")}{" "}
-          <Link href={`/${locale}/agb`} className="font-semibold text-brand-red underline">
+          {/* A new tab: reading the terms must not take the visitor out of the booking. */}
+          <Link href={`/${locale}/agb`} target="_blank" rel="noopener" onClick={(event) => event.stopPropagation()} className="font-semibold text-brand-red underline">
             {t("plan.payment.terms")}
           </Link>{" "}
           {t("plan.payment.and")}{" "}
-          <Link href={`/${locale}/datenschutz`} className="font-semibold text-brand-red underline">
+          <Link href={`/${locale}/datenschutz`} target="_blank" rel="noopener" onClick={(event) => event.stopPropagation()} className="font-semibold text-brand-red underline">
             {t("plan.payment.privacy")}
           </Link>
           {t("plan.payment.termsAfter")}

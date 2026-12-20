@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { useApi } from "@/lib/api";
+import { ServerUnreachable } from "@/app/components/ServerUnreachable";
 import { useI18n } from "@/lib/i18n/provider";
 
 import { useMyBookingRequests, useMyNotifications, useMyOrders, useProfile } from "./data";
@@ -62,7 +63,7 @@ const NAV: { key: string; path: string; label: AcKey; icon: string }[] = [
 ];
 
 export function AccountShell({ children }: { children: ReactNode }) {
-  const { user, loading, isStaff, signOut } = useApi();
+  const { user, loading, unreachable, isStaff, signOut } = useApi();
   const { locale } = useI18n();
   const tx = useAccountText();
   const pathname = usePathname();
@@ -119,6 +120,7 @@ export function AccountShell({ children }: { children: ReactNode }) {
 
   const flashValue = useMemo(() => ({ flash, say }), [flash, say]);
 
+  if (loading && unreachable) return <ServerUnreachable />;
   if (loading || !user || isStaff) {
     return (
       <section className="ac" aria-busy="true">
@@ -141,7 +143,6 @@ export function AccountShell({ children }: { children: ReactNode }) {
           <div className="ac-who">
             <Link className="ac-avatar-link" href={`${base}/profil#profile-photo`} aria-label={tx("pfPhotoEdit")}>
               {profile.data?.avatar ? (
-                // eslint-disable-next-line @next/next/no-img-element
                 <img className="ac-ini is-photo" src={profile.data.avatar} alt="" />
               ) : (
                 <span className="ac-ini" aria-hidden="true">{initials(name)}</span>

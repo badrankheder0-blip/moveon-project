@@ -211,7 +211,7 @@ export function ServicesStep() {
               }`}
             >
               {card.image ? (
-                <img
+                <img loading="lazy" decoding="async"
                   src={card.image}
                   alt=""
                   width={375}

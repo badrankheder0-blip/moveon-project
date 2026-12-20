@@ -21,13 +21,10 @@ import { Counter, Field, Icon, Section, ToggleCard, describedBy, inputClass, tex
  * prices from the rate card, through the one public read of it.
  */
 
-const EXTRA_IDS = ["insurance", "packing", "parkingZone", "secondVan"] as const;
-type ExtraId = (typeof EXTRA_IDS)[number];
+// The list lives in lib so the planner can read it without loading this step.
+import { hiddenExtras, type ExtraId } from "@/lib/booking/extras";
 
-/** The add-ons the office took off the screen (`extras.<id>.shown` = "0"). */
-export function hiddenExtras(images: Record<string, string>): ExtraId[] {
-  return EXTRA_IDS.filter((id) => images[`extras.${id}.shown`]?.trim() === "0");
-}
+export { hiddenExtras };
 
 interface AddonPrices {
   transportInsurance: string;

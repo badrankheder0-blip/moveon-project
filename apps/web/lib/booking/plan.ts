@@ -325,6 +325,8 @@ export interface Plan {
 
   contact: { firstName: string; lastName: string; email: string; phone: string };
   billTo: "me" | "other";
+  /** The customer's own billing address, when they pay themselves (printed on the invoice). */
+  billingAddress: string;
   other: { firstName: string; lastName: string; email: string; phone: string; address: string };
   payMethod: PayMethod;
   terms: boolean;
@@ -402,6 +404,7 @@ export const INITIAL_PLAN: Plan = {
   contact: { firstName: "", lastName: "", email: "", phone: "" },
   billTo: "me",
   other: { firstName: "", lastName: "", email: "", phone: "", address: "" },
+  billingAddress: "",
   payMethod: "card",
   terms: false,
   requestConsent: false,
@@ -1236,6 +1239,9 @@ export interface ValidationContext {
 }
 
 /** "Bill someone else" offered: the office may take it off the payment step. */
+/** A postal address an invoice can carry: a street with a number and a five-digit postcode. */
+export const fullAddress = (text: string) => text.trim().length >= 8 && /\b\d{5}\b/.test(text) && /\d/.test(text.replace(/\b\d{5}\b/, ""));
+
 export const billToOther = (plan: Plan, common: CommonFlow | null | undefined) => plan.billTo === "other" && !commonHidden(common, "payment.billTo");
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -1288,7 +1294,12 @@ export function validateStep(plan: Plan, step: StepId, context: ValidationContex
       break;
 
     case "account":
-      if (!context.signedIn) errors.auth = "plan.error.businessSignIn";
+      // Signed out, the company and contact fields are not shown yet (they fill
+      // from the account once signed in), so signing in is the one thing asked.
+      if (!context.signedIn) {
+        errors.auth = "plan.error.businessSignIn";
+        break;
+      }
       if (!plan.company.trim()) errors.company = "plan.error.company";
       if (!plan.contact.firstName.trim()) errors.firstName = "plan.error.firstName";
       if (!plan.contact.lastName.trim()) errors.lastName = "plan.error.lastName";
@@ -1427,6 +1438,10 @@ export function validateStep(plan: Plan, step: StepId, context: ValidationContex
         if (!plan.other.lastName.trim()) errors.otherLastName = "plan.error.lastName";
         if (!EMAIL.test(plan.other.email.trim())) errors.otherEmail = "plan.error.email";
         if (plan.other.address.trim().length < 8) errors.otherAddress = "plan.error.billingAddress";
+      } else if (!plan.billingAddress.trim()) {
+        errors.billingAddress = "plan.error.billingAddress";
+      } else if (!fullAddress(plan.billingAddress)) {
+        errors.billingAddress = "plan.error.billingAddressFull";
       }
       if (!plan.terms) errors.terms = "plan.error.terms";
       break;

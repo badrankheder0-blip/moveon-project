@@ -53,6 +53,13 @@ const FROM_ROOT_ENV = [
    * inlined at build time like the API origin above.
    */
   "NEXT_PUBLIC_GOOGLE_MAPS_API_KEY",
+  /**
+   * The site's public address, for canonical links, hreflang and the sitemap
+   * (lib/site/seo.ts): NEXT_PUBLIC_SITE_URL, else WEB_ORIGIN, which the
+   * server's .env always holds. Without them every canonical named localhost.
+   */
+  "NEXT_PUBLIC_SITE_URL",
+  "WEB_ORIGIN",
 ];
 
 /** Mirrors `deriveHintSecret` in packages/auth — one rule, written twice. */
@@ -110,6 +117,10 @@ function loadRootEnv() {
     process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY = fromFile.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
   }
 
+  for (const key of ["NEXT_PUBLIC_SITE_URL", "WEB_ORIGIN"]) {
+    if (!process.env[key] && fromFile[key]) process.env[key] = fromFile[key];
+  }
+
   if (process.env.JWT_HINT_SECRET) return;
 
   if (fromFile.JWT_HINT_SECRET) {
@@ -140,6 +151,60 @@ loadRootEnv();
 const nextConfig = {
   distDir: process.env.NEXT_DIST_DIR || ".next",
 
+  /** No "X-Powered-By: Next.js": it tells an attacker which advisories to try. */
+  poweredByHeader: false,
+
+  /**
+   * The image optimizer resizes the site's own photos for `srcSet`
+   * (lib/site/responsive.ts) and nothing else: only files under /images,
+   * never a remote URL, never SVG, WebP out (no AVIF decoding).
+   */
+  images: {
+    localPatterns: [{ pathname: "/images/**", search: "" }],
+    remotePatterns: [],
+    formats: ["image/webp"],
+    deviceSizes: [640, 828, 1080, 1920],
+    // The header logo (about 50–90 px drawn): 128 and 256 cover normal and sharp screens.
+    imageSizes: [128, 256],
+    qualities: [75],
+    dangerouslyAllowSVG: false,
+    minimumCacheTTL: 60 * 60 * 24 * 30,
+  },
+
+  /**
+   * Security headers on every page and file the site serves.
+   *
+   * - Framing: only by the site itself (the dashboard's live preview frames
+   *   the website); any other site embedding /konto or /admin to trick a
+   *   click is refused. `frame-ancestors` for current browsers,
+   *   X-Frame-Options for old ones.
+   * - nosniff: a file is only ever run as the type it was served as.
+   * - Referrer-Policy: other sites see the origin, never a path with a token
+   *   or a booking reference in it.
+   * - HSTS: browsers keep to HTTPS once they have seen the site on it
+   *   (ignored over plain HTTP, so local development is unaffected).
+   * - Permissions-Policy: features the site never uses stay switched off,
+   *   even for a script that should not be there.
+   *
+   * A full script CSP is not set here: Next's inline scripts and Google Maps
+   * would need nonces throughout, and a half-working CSP breaks pages.
+   */
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "Content-Security-Policy", value: "frame-ancestors 'self'; base-uri 'self'; object-src 'none'" },
+          { key: "X-Frame-Options", value: "SAMEORIGIN" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
+          { key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()" },
+        ],
+      },
+    ];
+  },
+
   /**
    * Pages taken off the site, sent on permanently (301) so old links and
    * search results still land somewhere useful.
@@ -147,11 +212,16 @@ const nextConfig = {
    * The moving plan (/so-funktioniert, "Umzugsplan") was removed; its visitors
    * go to the services page. Both with and without a language prefix — the
    * middleware adds the prefix to a bare path, and this answers either form.
+   *
+   * The old calculator's checkout (/buchen) went when every booking moved to
+   * the booking planner (/rechner); a bookmark lands there, with any plan in progress.
    */
   async redirects() {
     return [
       { source: "/:locale(de|en|ar|tr)/so-funktioniert", destination: "/:locale/leistungen", statusCode: 301 },
       { source: "/so-funktioniert", destination: "/de/leistungen", statusCode: 301 },
+      { source: "/:locale(de|en|ar|tr)/buchen", destination: "/:locale/rechner", statusCode: 301 },
+      { source: "/buchen", destination: "/de/rechner", statusCode: 301 },
     ];
   },
 };

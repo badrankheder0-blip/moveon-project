@@ -121,6 +121,10 @@ export interface OrderDetail {
   vehicleId: string | null;
   internalNotes?: string | null;
   answers: Record<string, Answer> | null;
+  /** The company the booking is for: the answers, else the booking business account. */
+  company?: string | null;
+  /** Who the invoice is addressed to, as given when booking. */
+  billing?: { payer: "self" | "other"; name: string; email?: string; phone?: string; address: string } | null;
   confirmedAt: string | null;
   cancelledAt: string | null;
   completedAt: string | null;
@@ -181,6 +185,8 @@ export interface Invoice {
   id: string;
   number: string;
   status: string;
+  /** Drafted by the system on completion; only such a draft lets the price change. */
+  automatic?: boolean;
   totalGross?: string;
   issueDate?: string;
   dueDate?: string;

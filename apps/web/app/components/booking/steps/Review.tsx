@@ -5,7 +5,8 @@ import { useEffect, useState } from "react";
 
 import { useApi } from "@/lib/api";
 import { useI18n } from "@/lib/i18n/provider";
-import { isRequestOnly, pendingScope, type PricedJob } from "@/lib/booking/plan";
+import { formatCalendarDate } from "@/lib/i18n/translate";
+import { isBusiness, isRequestOnly, pendingScope, selectedServices, type PricedJob } from "@/lib/booking/plan";
 import type { QuoteResult, usePlanQuotes } from "@/lib/booking/useQuotes";
 import { usePlanner } from "../context";
 import { overview, type OverviewBlock } from "../overview";
@@ -17,6 +18,7 @@ import { discountErrorText, isDiscountRefusal } from "@/lib/booking/discount-err
 import { lineParams } from "@/lib/booking/line-params";
 import { usePlanPdf } from "@/lib/booking/plan-pdf";
 import { localName, useSpecialCatalog } from "@/lib/booking/lookups";
+import { useConfirmDeadline } from "@/lib/booking/useConfirmDeadline";
 
 type Quotes = ReturnType<typeof usePlanQuotes>;
 
@@ -51,7 +53,7 @@ export function ReviewStep({ quotes, priced }: { quotes: Quotes; priced: PricedJ
             <span className="grid size-11 place-items-center rounded-full bg-red-50 text-brand-red">
               <Icon name="doc" size={22} />
             </span>
-            <span className="text-[11px] font-bold tracking-[0.12em] text-text-heading uppercase">{t("plan.review.kicker")}</span>
+            <span className="text-[11px] font-bold tracking-[0.12em] text-text-heading uppercase">{t(isBusiness(plan) ? "plan.review.kickerBusiness" : "plan.review.kicker")}</span>
           </div>
           <div className="flex flex-col items-start gap-1 text-start">
             <span className="text-[11px] font-bold tracking-[0.12em] text-brand-red uppercase">
@@ -65,7 +67,7 @@ export function ReviewStep({ quotes, priced }: { quotes: Quotes; priced: PricedJ
         <p className="flex items-center justify-between border-b border-border-subtle py-3 text-caption font-bold tracking-[0.1em] text-text-heading uppercase">
           {t("plan.review.preview")}
           <span className="font-normal tracking-normal text-text-default normal-case">
-            {t("plan.review.serviceCount", { count: blocks.length })}
+            {t("plan.review.serviceCount", { count: isBusiness(plan) ? selectedServices(plan).length + plan.customServices.length : blocks.length })}
           </span>
         </p>
 
@@ -347,36 +349,46 @@ function PlanDocument({
   discount: AppliedDiscount | null;
   firstName: string;
 }) {
-  const { t, locale } = useI18n();
-  const { plan } = usePlanner();
+  const { t, tDe } = useI18n();
+  const { plan, catalog } = usePlanner();
   const { user } = useApi();
   const pdf = usePlanPdf();
+  const specials = useSpecialCatalog();
+  // The document is German in every language, like every other document the
+  // office sends: the same plan, read again with the German words.
+  const germanBlocks = () =>
+    overview(plan, tDe, (value) => formatCalendarDate(value, "de"), "de", catalog, (code) => {
+      const entry = specials.data?.find((item) => item.code === code);
+      return entry ? localName(entry, "de") : undefined;
+    });
 
   const request = () => {
     const name = [plan.contact.firstName, plan.contact.lastName].join(" ").trim() || user?.fullName || "";
     const email = plan.contact.email.trim() || user?.email || "";
+    const german = germanBlocks();
+    const germanFirst = german.find((block) => block.id === priced[0]?.id)?.title ?? firstName;
     return {
-      locale,
+      locale: "de",
       ...(name || email ? { customer: { ...(name ? { name } : {}), ...(email ? { email } : {}) } } : {}),
       text: {
-        title: t("plan.pdf.title"),
-        intro: t("plan.pdf.intro"),
-        number: t("plan.pdf.number"),
-        date: t("plan.pdf.date"),
-        customer: t("plan.pdf.customer"),
-        price: t("plan.pdf.price"),
-        total: t("plan.pdf.total"),
-        beforeDiscount: t("plan.review.beforeDiscount"),
-        discount: discount ? discountLabel(discount, firstName, t) : "",
-        vatNote: t("plan.pdf.vatNote"),
-        pendingNote: t("plan.pdf.pendingNote"),
-        closing: t("plan.pdf.closing"),
-        servicesTitle: t("plan.pdf.servicesTitle"),
+        title: tDe("plan.pdf.title"),
+        intro: tDe("plan.pdf.intro"),
+        number: tDe("plan.pdf.number"),
+        date: tDe("plan.pdf.date"),
+        customer: tDe("plan.pdf.customer"),
+        price: tDe("plan.pdf.price"),
+        total: tDe("plan.pdf.total"),
+        beforeDiscount: tDe("plan.review.beforeDiscount"),
+        discount: discount ? discountLabel(discount, germanFirst, tDe) : "",
+        vatNote: tDe("plan.pdf.vatNote"),
+        pendingNote: tDe("plan.pdf.pendingNote"),
+        closing: tDe("plan.pdf.closing"),
+        servicesTitle: tDe("plan.pdf.servicesTitle"),
       },
-      blocks: blocks.map((block) => {
+      blocks: (german.length === blocks.length ? german : blocks).map((block) => {
         const job = priced.find((entry) => entry.id === block.id);
         const state = job ? quotes.stateOf(job.id) : undefined;
-        const pendingText = pendingFor(block, pending, t);
+        const pendingText = pendingFor(block, pending, tDe);
         return {
           title: block.title,
           rows: block.rows.map((row) => [row.label, row.value] as [string, string]),
@@ -386,7 +398,7 @@ function PlanDocument({
       }),
     };
   };
-  const fileName = `m.on-${t("plan.pdf.fileName")}-${new Date().toISOString().slice(0, 10)}.pdf`;
+  const fileName = `m.on-${tDe("plan.pdf.fileName")}-${new Date().toISOString().slice(0, 10)}.pdf`;
   // A priced service is printed with its price: wait until the prices are in.
   const waiting = priced.length > 0 && !quotes.ready;
 
@@ -522,10 +534,18 @@ function discountLabel(discount: AppliedDiscount, service: string, t: (key: stri
 
 /** Who the team calls about a site-visit request. */
 function RequestContact() {
+  const deadline = useConfirmDeadline();
   const { t, locale } = useI18n();
   const { plan, dispatch, errors, fieldLabel } = usePlanner();
   const { user } = useApi();
   useProfileContact();
+  // A business contact without a usable phone (optional or hidden on the
+  // account step) gives it here: the office calls to arrange the visit. Kept
+  // open once shown, so it does not vanish while being typed in.
+  const [askPhone, setAskPhone] = useState(() => plan.contact.phone.replace(/\D/g, "").length < 6);
+  useEffect(() => {
+    if (errors.phone) setAskPhone(true);
+  }, [errors.phone]);
 
   useEffect(() => {
     if (!user) return;
@@ -553,6 +573,19 @@ function RequestContact() {
         <h2 className="font-display text-body-lg font-bold text-text-heading">{t("plan.request.title")}</h2>
         <p className="text-body-sm text-text-default">{t("plan.request.sub")}</p>
       </header>
+      {isBusiness(plan) ? (
+        // The contact person was given on the account step: shown, not asked again.
+        <p className="text-body-sm text-text-default">
+          <b className="text-text-heading">{t("plan.business.contactTitle")}:</b>{" "}
+          <bdi>{[`${plan.contact.firstName} ${plan.contact.lastName}`.trim(), plan.contact.email, askPhone ? "" : plan.contact.phone].filter(Boolean).join(" · ")}</bdi>
+        </p>
+      ) : null}
+      {isBusiness(plan) && askPhone ? (
+        <Field id="request-phone" label={fieldLabel("payment.phone", t("plan.contact.phone"))} required error={error("phone")}>
+          <input id="request-phone" type="tel" autoComplete="tel" dir="ltr" className={inputClass} value={plan.contact.phone} onChange={(event) => set({ phone: event.target.value })} placeholder="+49 176 1234567" {...describedBy("request-phone", error("phone"))} />
+        </Field>
+      ) : null}
+      {isBusiness(plan) ? null : (
       <div className="grid gap-4 md:grid-cols-2">
         <Field id="request-first-name" label={fieldLabel("payment.firstName", t("plan.contact.firstName"))} required error={error("firstName")}>
           <input id="request-first-name" autoComplete="given-name" className={inputClass} value={plan.contact.firstName} onChange={(event) => set({ firstName: event.target.value })} {...describedBy("request-first-name", error("firstName"))} />
@@ -569,15 +602,16 @@ function RequestContact() {
           </Field>
         </div>
       </div>
+      )}
       <Checkbox id="request-consent" checked={plan.requestConsent} onChange={(requestConsent) => dispatch({ type: "patch", patch: { requestConsent } })} error={error("consent")}>
         {t("plan.request.consent")}{" "}
-        <Link href={`/${locale}/datenschutz`} className="font-semibold text-brand-red underline">
+        <Link href={`/${locale}/datenschutz`} target="_blank" rel="noopener" onClick={(event) => event.stopPropagation()} className="font-semibold text-brand-red underline">
           {t("plan.request.privacy")}
         </Link>
       </Checkbox>
       <p className="flex items-center gap-2 text-body-sm text-text-default">
         <Icon name="clock" size={16} />
-        {t("plan.request.response")}
+        {t("plan.request.response", { values: { deadline } })}
       </p>
     </section>
   );

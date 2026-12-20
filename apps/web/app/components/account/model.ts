@@ -195,13 +195,15 @@ export type Trackable = Pick<OrderSummary, "status" | "createdAt" | "scheduledDa
   quoteSentAt?: string | null;
   quoteDeliveryPending?: boolean;
   confirmedAt?: string | null;
+  cancelledAt?: string | null;
   team?: { name: string } | null;
 };
 
 /**
  * Received → Quote sent → Confirmed → Crew assigned → Service day → Completed.
  * The current step is the first one not done — except that a confirmed
- * booking stays on "Confirmed" until the service day; a cancelled one has none.
+ * booking stays on "Confirmed" until the service day. A cancelled one keeps
+ * the steps it reached and ends on "Cancelled"; no crew, day or completion.
  */
 export function trackOf(order: Trackable, locale: Locale, pending: string, today = todayIso()): Step[] {
   const s = order.status;
@@ -224,17 +226,28 @@ export function trackOf(order: Trackable, locale: Locale, pending: string, today
     const crewStep = raw.findIndex(([label]) => label === "trCrew");
     raw.splice(crewStep, 1);
   }
-  const cancelled = s === "cancelled";
-  const current = cancelled ? -1 : waiting ? raw.findIndex(([label]) => label === "trConfirmed") : raw.findIndex((step) => !step[2]);
+  if (s === "cancelled") {
+    const reached: [AcKey, string, boolean, string][] = [
+      raw[0]!,
+      ...(order.quoteSentAt ? [raw[1]!] : []),
+      ...(order.confirmedAt ? [["trConfirmed", day(order.confirmedAt, locale), true, IC.calCheck] as [AcKey, string, boolean, string]] : []),
+      ["stCancelled", order.cancelledAt ? day(order.cancelledAt, locale) : "", true, IC.close],
+    ];
+    return reached.map(([label, sub, , icon], i) => {
+      const last = i === reached.length - 1;
+      return { label, sub, icon, done: !last, current: last, lineOn: !last };
+    });
+  }
+  const current = waiting ? raw.findIndex(([label]) => label === "trConfirmed") : raw.findIndex((step) => !step[2]);
   return raw.map(([label, sub, isDone, icon], i) => {
-    const done = !cancelled && isDone;
     const next = raw[i + 1];
-    return { label, sub, icon, done, current: i === current, lineOn: done && Boolean(next?.[2]) && !cancelled };
+    return { label, sub, icon, done: isDone, current: i === current, lineOn: isDone && Boolean(next?.[2]) };
   });
 }
 
-/** Where the little truck parks: on the current step, else on the last one done. */
+/** Where the little truck parks: on the current step, else on the last one done; nowhere once cancelled. */
 export function truckIndex(steps: Step[]): number {
+  if (steps.some((step) => step.label === "stCancelled")) return -1;
   const current = steps.findIndex((step) => step.current);
   return current >= 0 ? current : steps.filter((step) => step.done).length - 1;
 }
@@ -268,6 +281,10 @@ export interface AccountOrder extends OrderDetail {
   dateRequests?: DateRequest[];
   quoteSentAt?: string | null;
   quoteDeliveryPending?: boolean;
+  /** Paid back to the customer; `paidAmount` is already net of it. */
+  refundedAmount?: string;
+  /** Where to transfer what is still open, when the customer pays by transfer. */
+  payByTransfer?: { holder: string; iban: string; bic: string | null; bank: string | null; reference: string } | null;
   price?: PriceView;
   answers?: Record<string, { value: string; byTeam?: boolean }> | null;
   /** Booked together with other services: one overview PDF, one deposit. */

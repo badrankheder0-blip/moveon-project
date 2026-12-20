@@ -83,7 +83,7 @@ export function ReviewsBlock({
                   <small>{review.meta}</small>
                 </span>
               </figcaption>
-              <img className="m-rev-mark" src={SYMBOL} alt="" aria-hidden="true" />
+              <img loading="lazy" decoding="async" className="m-rev-mark" src={SYMBOL} alt="" aria-hidden="true" />
             </figure>
           ))}
         </div>

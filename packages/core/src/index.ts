@@ -22,6 +22,7 @@ export * from "./assistant/matcher.js";
 export * from "./rbac.js";
 export * from "./damage-case.js";
 export * from "./regions.js";
+export * from "./labels.js";
 export * from "./jobs.js";
 
 export * as insurance from "./insurance/index.js";

@@ -88,6 +88,12 @@ export function LanguageMenu({
             <Globe strokeWidth={1.5} />
           </span>
         ) : null}
+        {/* On a phone the pill shows the language's short code under the globe, like its neighbours' words. */}
+        {variant === "pill" ? (
+          <span lang={locale} className="uppercase md:hidden">
+            {locale}
+          </span>
+        ) : null}
         <span lang={locale} className={variant === "pill" ? "hidden md:inline" : undefined}>
           {LOCALE_META[locale].label}
         </span>

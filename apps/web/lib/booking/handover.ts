@@ -298,6 +298,8 @@ export interface RequestJob {
   date?: string;
   window?: string;
   summary: string;
+  /** A business visit: every service it covers (built-in keys and custom service keys). */
+  services?: string[];
   /** The address in its parts, for the office's quote page. */
   place?: { streetName?: string; houseNumber?: string; postcode?: string; city?: string; lat?: number; lng?: number };
   /** Floor, lift, parking and notes there, as the customer answered them. */
@@ -361,6 +363,7 @@ export function requestJobs(plan: Plan, catalog: BookingCatalog = null): Request
       address: plan.addresses.service?.text ?? "",
       ...whereOf(plan, "service"),
       ...when("visit"),
+      services: [...selectedServices(plan), ...plan.customServices],
       summary: withAnswers(
         [
           `Leistungen: ${[...selectedServices(plan).map((key) => names[key]), ...customNames].join(", ")}`,

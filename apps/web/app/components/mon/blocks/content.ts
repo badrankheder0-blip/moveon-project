@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 
 import type { Locale } from "@/lib/i18n/config";
 import { imageSrc } from "@/lib/site/image";
+import { alternatesFor } from "@/lib/site/seo";
 import { fetchSiteContent } from "@/lib/site/theme";
 
 import { readItems, siteHref, type Copy } from "../links";
@@ -71,7 +72,7 @@ export async function loadPage(locale: Locale, section: string): Promise<PageCop
 }
 
 /** The tab title and description: `meta.title` / `meta.description`. */
-export async function pageMetadata(locale: Locale, section: string): Promise<Metadata> {
+export async function pageMetadata(locale: Locale, section: string, path: string): Promise<Metadata> {
   const sections = await fetchSiteContent(locale);
   const copy = sections[section] ?? {};
   const title = copy["meta.title"]?.trim();
@@ -79,6 +80,7 @@ export async function pageMetadata(locale: Locale, section: string): Promise<Met
   return {
     ...(title ? { title } : {}),
     ...(description ? { description } : {}),
+    alternates: alternatesFor(locale, path),
   };
 }
 

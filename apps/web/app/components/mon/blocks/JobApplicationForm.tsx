@@ -11,6 +11,7 @@ import type { JobsText } from "@/lib/site/jobs";
 
 import { Arrow } from "../Icons";
 import { Tick } from "./kit";
+import { fileSize } from "@/lib/file-size";
 
 /**
  * The application form of one posting, in the site's lead-form card: name,
@@ -31,8 +32,7 @@ const ATTACHMENT_ACCEPT = `${CV_ACCEPT},.jpg,.jpeg,.png,image/jpeg,image/png`;
 type Field = "firstName" | "lastName" | "address" | "phone" | "email" | "message";
 const REQUIRED: Field[] = ["firstName", "lastName", "phone", "email"];
 
-const sizeText = (bytes: number) =>
-  bytes >= 1024 * 1024 ? `${(bytes / (1024 * 1024)).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+const sizeText = fileSize;
 
 export function JobApplicationForm({
   slug,

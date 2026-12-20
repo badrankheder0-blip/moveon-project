@@ -65,6 +65,7 @@ export type ApiErrorCode =
   | "SLOT_TAKEN"
   | "INVALID_STATE_TRANSITION"
   | "CANCELLATION_FEE_CHANGED"
+  | "COMPLETED_BEFORE_SERVICE_DAY"
   | "CANCELLATION_WINDOW_CLOSED"
   | "QUOTE_EXPIRED"
   | "QUOTE_ALREADY_USED"
@@ -125,12 +126,19 @@ interface RequestOptions {
   timeoutMs?: number;
   /** Extra request headers, e.g. a one-off key for an upload. */
   headers?: Record<string, string>;
+  /**
+   * Only meaningful with a session (the caller's own profile). When the
+   * page-load restore found none, the request is answered here as
+   * "not signed in" instead of going out to collect a 401 — which every
+   * visitor's browser console showed as an error.
+   */
+  sessionOnly?: boolean;
 }
 
 const DEFAULT_TIMEOUT_MS = 15_000;
 
 export class ApiClient {
-  private refreshInFlight: Promise<string | null> | null = null;
+  private refreshInFlight: Promise<string | null | typeof UNREACHABLE> | null = null;
   /** The one refresh after a page load, which every first request waits for. */
   private restoring: Promise<unknown> | null = null;
 
@@ -153,7 +161,16 @@ export class ApiClient {
     // session once, before the first such request, sends them signed in.
     if (!options.anonymous && !this.options.tokens?.get()?.accessToken) {
       this.restoring ??= this.refreshAccessToken();
-      await this.restoring;
+      const restored = await this.restoring;
+      if (restored === UNREACHABLE) {
+        // The server could not answer: that says nothing about the session.
+        // Ask again next time instead of concluding "signed out".
+        this.restoring = null;
+        throw new ApiError("NETWORK_ERROR", 0, "The server can't be reached right now.");
+      }
+      if (options.sessionOnly && !this.options.tokens?.get()?.accessToken) {
+        throw new ApiError("UNAUTHENTICATED", 401, "Not signed in.");
+      }
     }
 
     const hadToken = Boolean(this.options.tokens?.get()?.accessToken);
@@ -165,6 +182,9 @@ export class ApiClient {
     if (response.status === 401 && !options.anonymous) {
       const refreshed = hadToken ? await this.refreshAccessToken() : null;
 
+      if (refreshed === UNREACHABLE) {
+        throw new ApiError("NETWORK_ERROR", 0, "The server can't be reached right now.");
+      }
       if (refreshed) {
         return this.parse<T>(await this.send(path, options));
       }
@@ -290,7 +310,9 @@ export class ApiClient {
    * because the server's reuse detection would correctly read that as theft.
    */
   async renewAccessToken(): Promise<string | null> {
-    return this.refreshAccessToken();
+    const token = await this.refreshAccessToken();
+    // Unreachable: no new token now; the socket tries again on its next reconnect.
+    return token === UNREACHABLE ? null : token;
   }
 
   /**
@@ -301,7 +323,7 @@ export class ApiClient {
    * server's reuse detection would correctly read that as a stolen token and
    * revoke every session.
    */
-  private async refreshAccessToken(): Promise<string | null> {
+  private async refreshAccessToken(): Promise<string | null | typeof UNREACHABLE> {
     this.refreshInFlight ??= this.performRefresh().finally(() => {
       this.refreshInFlight = null;
     });
@@ -309,7 +331,8 @@ export class ApiClient {
     return this.refreshInFlight;
   }
 
-  private async performRefresh(): Promise<string | null> {
+  /** The new access token; null when there is no session; UNREACHABLE when the server could not say. */
+  private async performRefresh(): Promise<string | null | typeof UNREACHABLE> {
     const refreshToken = this.options.tokens?.get()?.refreshToken;
 
     try {
@@ -320,9 +343,9 @@ export class ApiClient {
        * it. Only a client without cookies puts the token in the body.
        *
        * The cost is one request for a visitor who has no session at all — the
-       * server answers 401 and the session is cleared. That is unavoidable:
-       * whether an httpOnly cookie exists is a question only the server can
-       * answer.
+       * server answers 204 (no session) and nothing is restored. That is
+       * unavoidable: whether an httpOnly cookie exists is a question only the
+       * server can answer.
        */
       const response = await this.send("/api/auth/refresh", {
         method: "POST",
@@ -330,17 +353,22 @@ export class ApiClient {
         anonymous: true,
       });
 
-      if (!response.ok) return null;
+      // Down, overloaded or throttled is not "signed out": the session may be fine.
+      if (response.status >= 500 || response.status === 429) return UNREACHABLE;
+      if (!response.ok || response.status === 204) return null;
 
       const tokens = (await response.json()) as TokenPair;
       this.options.tokens?.set(tokens);
 
       return tokens.accessToken;
     } catch {
-      return null;
+      return UNREACHABLE;
     }
   }
 }
+
+/** The refresh could not be answered (network down, 5xx, 429): the session's state is unknown. */
+const UNREACHABLE = Symbol("unreachable");
 
 function ensureTrailingSlash(url: string): string {
   return url.endsWith("/") ? url : `${url}/`;

@@ -11,6 +11,7 @@ import { initialsOf, readItems, siteHref, type Copy } from "../links";
 import { StoryBlock, type StoryData } from "../blocks/client";
 import { CoverageMap } from "./Coverage";
 import { AudienceTabs, CompareSlider, FaqList, HeroPanels, MythCards, ServicesCarousel } from "./Interactive";
+import { responsive } from "@/lib/site/responsive";
 
 /**
  * The homepage, section by section as the website prototype builds it:
@@ -63,12 +64,15 @@ export function HomePage({
   testimonials,
   stories = [],
   services = [],
+  liveGuides,
 }: {
   copy: Copy;
   locale: Locale;
   testimonials: Testimonial[];
   stories?: StoryData[];
   services?: SiteService[];
+  /** The guide cards filtered to pages that are online (see liveGuideCards). */
+  liveGuides?: { title: string; excerpt: string; minutes: string; img: string; icon: string; href: string }[];
 }) {
   const c = (slot: string) => copy[slot]?.trim() ?? "";
   const href = (value: string) => siteHref(locale, value);
@@ -95,7 +99,7 @@ export function HomePage({
   const reasons = readItems(copy, "why", ["title", "text", "img"]);
   const steps = readItems(copy, "story", ["time", "title", "text", "img"]);
   const faqs = readItems(copy, "faq", ["q", "a"]);
-  const guides = readItems(copy, "guides", ["title", "excerpt", "minutes", "img", "icon", "href"]);
+  const guides = liveGuides ?? readItems(copy, "guides", ["title", "excerpt", "minutes", "img", "icon", "href"]);
   const paragraphs = c("area.body")
     .split("\n")
     .map((line) => line.trim())
@@ -103,11 +107,13 @@ export function HomePage({
 
   const rows = [gallery.slice(0, 6), gallery.slice(6)].filter((row) => row.length > 0);
 
+  // The section the editor put first holds the page's largest photo: only that one is fetched with priority.
+  const order = sectionOrder(copy);
   const blocks: Record<string, ReactNode> = {
     // Hero
     hero: panels.length ? (
       <section id="hero" style={{ position: "relative" }}>
-        <HeroPanels panels={panels} cta={c("hero.cta")} symbol={SYMBOL} />
+        <HeroPanels panels={panels} cta={c("hero.cta")} symbol={SYMBOL} priority={order[0] === "hero"} />
         {c("hero.slogan") ? (
           <div className="m-slogan" data-rv="1">
             <img src={c("hero.slogan")} alt={c("hero.sloganAlt")} />
@@ -124,7 +130,7 @@ export function HomePage({
             <h2 className="m-h2">{c("services.title")}</h2>
             <p className="m-lead">{c("services.sub")}</p>
           </div>
-          <ServicesCarousel cards={cards} />
+          <ServicesCarousel cards={cards} priority={order[0] === "services"} />
         </div>
       </section>
     ) : null,
@@ -242,7 +248,7 @@ export function HomePage({
                     tabIndex={i >= row.length ? -1 : undefined}
                     aria-hidden={i >= row.length ? true : undefined}
                   >
-                    <img src={item.img} alt="" loading="lazy" />
+                    <img {...responsive(item.img, "(max-width: 768px) 100vw, 33vw")} alt="" loading="lazy" />
                     <span className="m-marq-shade" />
                     <span className="m-marq-label">
                       <i />
@@ -261,7 +267,7 @@ export function HomePage({
     why: reasons.length ? (
       <section id="why" style={{ position: "relative" }}>
         <div className="m-wrap m-sec m-why">
-          <img className="m-why-mark" src={SYMBOL} alt="" aria-hidden="true" />
+          <img loading="lazy" decoding="async" className="m-why-mark" src={SYMBOL} alt="" aria-hidden="true" />
           <div className="m-why-head" data-rv="1">
             <span className="m-eyebrow">{c("why.eyebrow")}</span>
             <h2 className="m-h2">{c("why.title")}</h2>
@@ -272,7 +278,7 @@ export function HomePage({
               <div key={`${reason.title}-${i}`} className="m-why-item" data-rv={(i % 4) + 1}>
                 {reason.img ? (
                   <span className="m-why-img" data-tilt="1">
-                    <img src={reason.img} alt="" loading="lazy" />
+                    <img {...responsive(reason.img, "(max-width: 768px) 100vw, 33vw")} alt="" loading="lazy" />
                     <span className="m-shade" />
                   </span>
                 ) : null}
@@ -329,7 +335,7 @@ export function HomePage({
                     <small>{review.meta}</small>
                   </span>
                 </figcaption>
-                <img className="m-rev-mark" src={SYMBOL} alt="" aria-hidden="true" />
+                <img loading="lazy" decoding="async" className="m-rev-mark" src={SYMBOL} alt="" aria-hidden="true" />
               </figure>
             ))}
           </div>
@@ -382,7 +388,7 @@ export function HomePage({
             {guides.map((guide, i) => (
               <Link key={`${guide.title}-${i}`} href={href(guide.href)} className="m-guide" data-tilt="1" data-rv={(i % 4) + 1}>
                 <span className="m-guide-pic">
-                  <img src={guide.img} alt="" />
+                  <img loading="lazy" decoding="async" {...responsive(guide.img, "(max-width: 768px) 100vw, 33vw")} alt="" />
                   {guide.icon ? (
                     <span className="m-guide-ic">
                       <Icon d={guide.icon} />
@@ -434,9 +440,9 @@ export function HomePage({
                 {c("cta.btn")}
                 <Arrow />
               </Link>
-              <img className="m-cta-mark" data-par="1" src={SYMBOL} alt="" aria-hidden="true" />
+              <img loading="lazy" decoding="async" className="m-cta-mark" data-par="1" src={SYMBOL} alt="" aria-hidden="true" />
             </div>
-            {c("cta.img") ? <img src={c("cta.img")} alt="" /> : null}
+            {c("cta.img") ? <img loading="lazy" decoding="async" {...responsive(c("cta.img"), "(max-width: 768px) 100vw, 50vw")} alt="" /> : null}
           </div>
         </div>
       </section>
@@ -448,7 +454,7 @@ export function HomePage({
       {c("hero.headline") ? <h1 className="sr-only">{c("hero.headline")}</h1> : null}
 
       {/* In the order the homepage editor set, without the sections it switched off. */}
-      {sectionOrder(copy).map((key) => (
+      {order.map((key) => (
         <Fragment key={key}>{blocks[key]}</Fragment>
       ))}
     </>

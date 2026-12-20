@@ -1,5 +1,7 @@
 import type { MetadataRoute } from "next";
 
+import { siteUrl } from "@/lib/site/seo";
+
 /**
  * Served at /robots.txt.
  *
@@ -19,7 +21,6 @@ export default function robots(): MetadataRoute.Robots {
       allow: "/",
       disallow: ["/api/", "/*/konto/", "/*/dashboard/", "/*/admin/"],
     },
-    // No `sitemap:` line on purpose — the site has no sitemap route yet, and
-    // pointing a crawler at a 404 is worse than saying nothing.
+    sitemap: `${siteUrl()}/sitemap.xml`,
   };
 }

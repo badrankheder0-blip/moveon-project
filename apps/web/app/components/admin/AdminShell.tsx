@@ -11,6 +11,7 @@ import { forgetSignIn, signInExpired } from "@/lib/admin/session";
 import { ADMIN_GROUPS, ADMIN_ICONS, ADMIN_PATHS, NAV_TEXT, type AdminView } from "@/lib/admin/nav";
 import { useText } from "@/lib/admin/text";
 import { pagePermissionsOf, useApi } from "@/lib/api";
+import { ServerUnreachable } from "@/app/components/ServerUnreachable";
 import { LOCALE_META, LOCALES, type Locale } from "@/lib/i18n/config";
 import { useI18n } from "@/lib/i18n/provider";
 import { useSiteSettings } from "@/lib/site/useSiteSettings";
@@ -52,7 +53,24 @@ interface AdminCounts {
   pendingApprovals?: number;
   /** Confirmed orders with no date yet. */
   undatedOrders?: number;
+  /** Invoices drafted and not sent yet. */
+  invoiceDrafts?: number;
+  /** Orders holding more money than they bill. */
+  refundsDue?: number;
+  /** Company settings still holding an example value (the owner only). */
+  companySamples?: string[];
 }
+
+/** One word per kind of example company value, however many settings hold it. */
+const SAMPLE_WORD: Record<string, "s_iban" | "s_address" | "s_director" | "s_phone" | "s_vat"> = {
+  "company.iban": "s_iban",
+  "company.address": "s_address",
+  "contact.address": "s_address",
+  "company.managingDirector": "s_director",
+  "company.phone": "s_phone",
+  "contact.phone": "s_phone",
+  "company.vatId": "s_vat",
+};
 
 function useAdminCounts(enabled: boolean) {
   const { sdk } = useApi();
@@ -106,8 +124,8 @@ export function AdminShell({
   wide?: boolean;
   children: ReactNode;
 }) {
-  const { user, loading, isStaff, can, signOut } = useApi();
-  const { locale, setLocale } = useI18n();
+  const { user, loading, unreachable, isStaff, can, signOut } = useApi();
+  const { locale, setLocale, t } = useI18n();
   const site = useSiteSettings();
   const tx = useText(NAV_TEXT);
   const router = useRouter();
@@ -120,7 +138,7 @@ export function AdminShell({
   const [query, setQuery] = useState("");
   const [toast, setToast] = useState<string | null>(null);
   const [host, setHost] = useState("");
-  const toastTimer = useRef<ReturnType<typeof setTimeout>>();
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const counts = useAdminCounts(isStaff).data;
   const drafts = useDraftSummary(isStaff).data;
@@ -242,8 +260,17 @@ export function AdminShell({
     items: group.items.filter((item) => (item === "usermgmt" ? userKids.length > 0 : allowed(item))),
   })).filter((group) => group.items.length > 0);
 
-  const badge = (key: AdminView) =>
-    (key === "orders" ? counts?.newOrders : key === "inbox" ? counts?.unreadInbox : key === "approvals" ? counts?.pendingApprovals : 0) ?? 0;
+  const samples = [...new Set((counts?.companySamples ?? []).map((key) => SAMPLE_WORD[key]).filter((word) => word !== undefined))].map((word) => tx(word));
+
+  const badge = (key: AdminView): number => {
+    if (!counts) return 0;
+    if (key === "orders") return counts.newOrders;
+    if (key === "inbox") return counts.unreadInbox;
+    if (key === "approvals") return counts.pendingApprovals ?? 0;
+    // Drafts waiting to be sent and money owed back: both are the office's to act on.
+    if (key === "invoices") return (counts.invoiceDrafts ?? 0) + (counts.refundsDue ?? 0);
+    return 0;
+  };
 
   const role = user?.role === "super_admin" ? tx("roleOwner") : user?.role === "admin" ? tx("roleAdmin") : tx("roleMember");
   const name = user?.fullName?.trim() || user?.email || "";
@@ -265,7 +292,9 @@ export function AdminShell({
       <div key={group.key} className="a-group">
         {open ? <span className="a-group-label">{tx(group.key)}</span> : <span className="a-group-rule" />}
         {group.items.map((item) => {
-          if (item === "usermgmt") {
+          // A group with one page in it (customer service sees only Kunden) is just that page.
+          const only = item === "usermgmt" && userKids.length === 1 ? userKids[0]! : null;
+          if (item === "usermgmt" && !only) {
             const highlight = inUsers && (!open || !usersExpanded);
             return (
               <div key={item}>
@@ -308,19 +337,20 @@ export function AdminShell({
             );
           }
 
-          const current = view === item || (item === "pages" && view === "home");
-          const count = badge(item);
+          const page = only ?? (item as Exclude<typeof item, "usermgmt">);
+          const current = view === page || (page === "pages" && view === "home");
+          const count = badge(page);
           return (
             <div key={item}>
-              <Link href={href(ADMIN_PATHS[item])} onClick={fresh(href(ADMIN_PATHS[item]))} className="a-nav" title={tx(item)} aria-label={tx(item)} aria-current={current ? "page" : undefined}>
+              <Link href={href(ADMIN_PATHS[page])} onClick={fresh(href(ADMIN_PATHS[page]))} className="a-nav" title={tx(page)} aria-label={tx(page)} aria-current={current ? "page" : undefined}>
                 <span className="a-nav-ic">
-                  <Svg d={ADMIN_ICONS[item]} />
+                  <Svg d={ADMIN_ICONS[page]} />
                   {count > 0 && !open ? <i className="a-nav-dot" /> : null}
                 </span>
-                {open ? <b>{tx(item)}</b> : null}
+                {open ? <b>{tx(page)}</b> : null}
                 {count > 0 && open ? <span className="a-pill-badge">{count}</span> : null}
               </Link>
-              {item === "pages" && open && current && subPages?.length ? (
+              {page === "pages" && open && current && subPages?.length ? (
                 <div className="a-subs">
                   {subPages.filter((page) => page.key !== HOME_SUB || allowed("home")).map((page) => (
                     <Link key={page.key} href={page.href} onClick={fresh(page.href)} className="a-sub" title={page.label} aria-current={page.current ? "page" : undefined}>
@@ -329,7 +359,7 @@ export function AdminShell({
                     </Link>
                   ))}
                 </div>
-              ) : item === "pages" && open && current && allowed("home") ? (
+              ) : page === "pages" && open && current && allowed("home") ? (
                 <div className="a-subs">
                   <Link href={href(ADMIN_PATHS.home)} onClick={fresh(href(ADMIN_PATHS.home))} className="a-sub" aria-current={view === "home" ? "page" : undefined}>
                     <span>{tx("home")}</span>
@@ -343,9 +373,14 @@ export function AdminShell({
     ));
   };
 
+  if (loading && unreachable) return <ServerUnreachable />;
+
   return (
     <ToastContext.Provider value={showToast}>
       <div className="adm">
+        <a href="#admin-content" className="m-skip">
+          {t("site.skip")}
+        </a>
         <div className="a-frame">
           <aside className={`a-side${collapsed ? " is-closed" : ""}`}>
             <div className="a-side-glow" aria-hidden="true">
@@ -463,8 +498,14 @@ export function AdminShell({
                 </a>
               </div>
             </header>
-            <main className="a-main">
+            <main id="admin-content" className="a-main" tabIndex={-1}>
               <div className={wide ? "a-main-in is-wide" : "a-main-in"}>
+                {samples.length ? (
+                  <div className="a-note is-error" role="alert" style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", marginBottom: 14 }} data-testid="company-samples">
+                    <span style={{ flex: 1, minWidth: 220 }}>{tx("samplesTitle", { list: samples.join(", ") })}</span>
+                    <Link className="a-btn" href={`/${locale}${ADMIN_PATHS.settings}`}>{tx("samplesFix")}</Link>
+                  </div>
+                ) : null}
                 {children}
                 {drafts?.count && onSettingsPage ? (
                   <div className="a-publish" role="region" aria-label={tx("unsaved")}>

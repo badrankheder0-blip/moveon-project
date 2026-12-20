@@ -89,22 +89,33 @@ function cssSafe(value: string): string {
   return value.replace(/[^\w\s-]/g, "").slice(0, 60);
 }
 
-/** Google Fonts URL for whichever families the theme names. */
-export function fontHref(theme: SiteTheme["theme"], isRtl: boolean): string {
-  if (isRtl) {
-    return "https://fonts.googleapis.com/css2?family=Cairo:wght@600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&family=Geist:wght@400;500;600;700&display=swap";
-  }
+/**
+ * Families the site serves itself (app/fonts.ts, from @fontsource): the
+ * default faces, the dashboard's Geist and the Arabic set.
+ *
+ * Loading fonts from Google sends every visitor's IP address to Google, which
+ * German courts have ruled needs consent (LG München I, 3 O 17493/20). Served
+ * from the site's own origin, no visitor data leaves it.
+ */
+export const SELF_HOSTED_FONTS = new Set(["Outfit", "DM Sans", "Geist", "Cairo", "IBM Plex Sans Arabic"]);
+
+/**
+ * Google Fonts URL for a family the theme names that the site does not serve
+ * itself — only when an admin picks such a font in the dashboard. Null with
+ * the default theme: then nothing is requested from Google.
+ */
+export function fontHref(theme: SiteTheme["theme"], isRtl: boolean): string | null {
+  if (isRtl) return null;
 
   const families = [
     theme["font.display"] ?? DEFAULT_THEME.theme["font.display"]!,
     theme["font.body"] ?? DEFAULT_THEME.theme["font.body"]!,
   ]
-    .map((family) => `family=${encodeURIComponent(cssSafe(family)).replace(/%20/g, "+")}:wght@400;500;600;700;800`)
-    .join("&");
+    .map(cssSafe)
+    .filter((family) => family && !SELF_HOSTED_FONTS.has(family))
+    .map((family) => `family=${encodeURIComponent(family).replace(/%20/g, "+")}:wght@400;500;600;700;800`);
 
-  // Geist is the admin dashboard's face (the admin prototype); IBM Plex Sans
-  // Arabic is in the RTL set above.
-  return `https://fonts.googleapis.com/css2?${families}&family=Geist:wght@400;500;600;700&display=swap`;
+  return families.length ? `https://fonts.googleapis.com/css2?${families.join("&")}&display=swap` : null;
 }
 
 // ── Reporting a dropped read ────────────────────────────────────────────
@@ -271,6 +282,21 @@ export async function fetchSiteContent(
   );
 
   return payload?.sections ?? {};
+}
+
+/** The pricing page's worked example, priced live by the API's engine. */
+export interface PriceExample {
+  areaSqm: number;
+  distanceKm: number;
+  crewSize: number;
+  lines: Array<{ key: string; amount: string; params?: Record<string, unknown> }>;
+  totalGross: string;
+}
+
+/** Null when the API cannot be reached: the page then shows no figures at all rather than stale ones. */
+export async function fetchPriceExample(): Promise<PriceExample | null> {
+  const payload = await readJson<PriceExample>("price example", `${apiBase()}/api/pricing/example`, 300);
+  return payload && Array.isArray(payload.lines) && typeof payload.totalGross === "string" ? payload : null;
 }
 
 export async function fetchCatalogServices(): Promise<CatalogService[]> {

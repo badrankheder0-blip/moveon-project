@@ -203,28 +203,28 @@ export function findMatches(
 /** Messages shown when the assistant cannot answer. Per locale. */
 const FALLBACK: Record<string, { clarify: string; handoff: string }> = {
   de: {
-    clarify: "Meintest du vielleicht eine dieser Fragen?",
+    clarify: "Meinten Sie vielleicht eine dieser Fragen?",
     handoff:
-      "Das kann ich leider nicht sicher beantworten. Möchtest du mit jemandem aus " +
-      "unserem Team sprechen? Du kannst uns auch unter info@moveongo.de erreichen.",
+      "Das kann ich leider nicht sicher beantworten. Möchten Sie mit jemandem aus " +
+      "unserem Team sprechen? Sie können uns auch unter {{company.email}} erreichen.",
   },
   en: {
     clarify: "Did you mean one of these?",
     handoff:
       "I am not able to answer that reliably. Would you like to talk to someone from " +
-      "our team? You can also reach us at info@moveongo.de.",
+      "our team? You can also reach us at {{company.email}}.",
   },
   ar: {
     clarify: "هل تقصد أحد هذه الأسئلة؟",
     handoff:
       "لا أستطيع الإجابة على هذا بثقة. هل تودّ التحدّث مع أحد من فريقنا؟ " +
-      "يمكنك أيضًا مراسلتنا على info@moveongo.de.",
+      "يمكنك أيضًا مراسلتنا على {{company.email}}.",
   },
   tr: {
     clarify: "Bunlardan birini mi kastettiniz?",
     handoff:
       "Bunu güvenle yanıtlayamıyorum. Ekibimizden biriyle görüşmek ister misiniz? " +
-      "Bize info@moveongo.de adresinden de ulaşabilirsiniz.",
+      "Bize {{company.email}} adresinden de ulaşabilirsiniz.",
   },
 };
 
@@ -240,6 +240,15 @@ export function answer(
   locale: string,
 ): AssistantReply {
   const fallback = FALLBACK[locale] ?? FALLBACK.de!;
+
+  // The very question an entry is listed under (as the suggestions offer it,
+  // typed or pasted) is that entry: no keyword guessing needed.
+  const asked = normalize(question, locale).join(" ");
+  const same = asked
+    ? knowledge.find((entry) => entry.locale === locale && normalize(entry.question, locale).join(" ") === asked)
+    : undefined;
+  if (same) return { kind: "answer", text: same.answer, intent: same.intent };
+
   const matches = findMatches(question, knowledge, locale);
   const best = matches[0];
 

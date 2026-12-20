@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 
 import { Arrow } from "../Icons";
+import { responsive } from "@/lib/site/responsive";
 
 /**
  * The homepage's moving parts, each a small client island inside an
@@ -22,7 +23,7 @@ export interface HeroPanel {
   video: string;
 }
 
-export function HeroPanels({ panels, cta, symbol }: { panels: HeroPanel[]; cta: string; symbol: string }) {
+export function HeroPanels({ panels, cta, symbol, priority = false }: { panels: HeroPanel[]; cta: string; symbol: string; priority?: boolean }) {
   const [active, setActive] = useState(0);
   const [hovered, setHovered] = useState(false);
   const videos = useRef<(HTMLVideoElement | null)[]>([]);
@@ -94,7 +95,8 @@ export function HeroPanels({ panels, cta, symbol }: { panels: HeroPanel[]; cta: 
               }}
               onClick={(event) => onClick(event, i)}
             >
-              <img className="m-panel-img" src={panel.poster} alt="" draggable={false} />
+              {/* The first poster is the page's largest paint when the hero opens the page (`priority`); the others can wait. */}
+              <img className="m-panel-img" {...responsive(panel.poster, "(max-width: 768px) 100vw, 50vw")} alt="" draggable={false} {...(i === 0 ? (priority ? { fetchPriority: "high" as const } : {}) : { loading: "lazy" as const, decoding: "async" as const })} />
               {panel.video ? (
                 <video
                   ref={(el) => {
@@ -105,7 +107,10 @@ export function HeroPanels({ panels, cta, symbol }: { panels: HeroPanel[]; cta: 
                   muted
                   loop
                   playsInline
-                  preload="auto"
+                  // A clip only plays while the pointer is on its panel, so
+                  // nothing is fetched before that: no download on a phone that
+                  // never hovers, and no request to the video's host on load.
+                  preload="none"
                   onPlaying={(event) => {
                     if (event.currentTarget.dataset.on) event.currentTarget.style.opacity = "1";
                   }}
@@ -160,12 +165,13 @@ export interface ServiceCard {
  * (swipe on a phone). No arrow button or dots under it: the owner asked for
  * the red arrow and the red dot to go.
  */
-export function ServicesCarousel({ cards }: { cards: ServiceCard[] }) {
+export function ServicesCarousel({ cards, priority = false }: { cards: ServiceCard[]; priority?: boolean }) {
   return (
     <div className="m-car">
       {cards.map((card, i) => (
         <Link key={`${card.title}-${i}`} href={card.href} className="m-card" data-tilt="1">
-          <img src={card.img} alt="" />
+          {/* When the editor puts the cards first, the first card is the first photo a phone shows. */}
+          <img loading={i < 2 ? "eager" : "lazy"} decoding="async" {...(i === 0 && priority ? { fetchPriority: "high" as const } : {})} {...responsive(card.img, "(max-width: 768px) 85vw, 30vw")} alt="" />
           <span className="m-card-shade" />
           <b>{card.title}</b>
           <span className="m-card-link">
@@ -185,8 +191,8 @@ export function CompareSlider(props: { before: string; after: string; beforeLabe
 
   return (
     <div className="m-cmp" data-rv="2" dir="ltr">
-      <img src={props.after} alt="" draggable={false} />
-      <img src={props.before} alt="" draggable={false} style={{ clipPath: `inset(0 ${100 - value}% 0 0)` }} />
+      <img loading="lazy" decoding="async" {...responsive(props.after, "(max-width: 768px) 100vw, 50vw")} alt="" draggable={false} />
+      <img loading="lazy" decoding="async" {...responsive(props.before, "(max-width: 768px) 100vw, 50vw")} alt="" draggable={false} style={{ clipPath: `inset(0 ${100 - value}% 0 0)` }} />
       <span className="m-cmp-l is-before">{props.beforeLabel}</span>
       <span className="m-cmp-l is-after">{props.afterLabel}</span>
       <span className="m-cmp-bar" style={{ left: `${value}%` }} />
@@ -230,7 +236,7 @@ export function AudienceTabs({ tabs }: { tabs: AudienceTab[] }) {
       </div>
       <div className="m-aud" role="tabpanel">
         <div className="m-aud-img">
-          <img src={current.img} alt="" />
+          <img loading="lazy" decoding="async" {...responsive(current.img, "(max-width: 768px) 100vw, 50vw")} alt="" />
         </div>
         <div className="m-aud-text">
           <h3>
@@ -288,7 +294,10 @@ export function MythCards({
           className="m-myth"
           data-rv={(i % 4) + 1}
           aria-pressed={!!turned[i]}
-          onClick={() => set(i, !turned[i])}
+          // On a wide screen the hover has already turned the card: a mouse click
+          // there keeps it turned instead of flipping it straight back. Keyboard
+          // (detail 0) and touch still toggle.
+          onClick={(event) => set(i, event.detail > 0 && canHover() ? true : !turned[i])}
           onMouseEnter={() => canHover() && set(i, true)}
           onMouseLeave={() => canHover() && set(i, false)}
         >
@@ -304,7 +313,7 @@ export function MythCards({
               </span>
             </span>
             <span className="m-myth-face m-myth-back">
-              <img src={symbol} alt="" aria-hidden="true" />
+              <img loading="lazy" decoding="async" src={symbol} alt="" aria-hidden="true" />
               <small>{backLabel}</small>
               <span>{item.back}</span>
             </span>
@@ -356,7 +365,7 @@ export function MovingDay({ steps }: { steps: StoryStep[] }) {
     <div className="m-story">
       <div className="m-story-pic">
         {steps.map((step, i) => (
-          <img key={`${step.time}-${i}`} src={step.img} alt="" className={i === current ? "is-on" : undefined} />
+          <img loading="lazy" decoding="async" key={`${step.time}-${i}`} {...responsive(step.img, "(max-width: 768px) 100vw, 50vw")} alt="" className={i === current ? "is-on" : undefined} />
         ))}
         <span className="m-shade" />
         <div className="m-story-now">

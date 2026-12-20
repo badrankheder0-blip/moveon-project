@@ -57,6 +57,11 @@ export function Motion() {
     const arm = () => {
       document.querySelectorAll<HTMLElement>("[data-rv]:not([data-rvd]),[data-zoom]:not([data-rvd])").forEach((el) => {
         el.setAttribute("data-rvd", "1");
+        // Already on screen when the script starts: the visitor has seen it, so it stays.
+        // Hiding it to fade it back in made the first screen blink, and the browser counted
+        // the photos there as drawn only after the fade (a slow "largest paint").
+        const box = el.getBoundingClientRect();
+        if (box.top < window.innerHeight && box.bottom > 0) return;
         const zoom = el.hasAttribute("data-zoom");
         const index = Math.max(1, Number(el.getAttribute("data-rv")) || 1);
         const delay = ((index - 1) % 6) * 80;

@@ -34,7 +34,7 @@ const TEXT = defineText({
   pickPiece: { de: "Stück wählen …", en: "Choose a piece …", ar: "اختر قطعة…", tr: "Parça seçin …" },
   addPiece: { de: "Stück hinzufügen …", en: "Add a piece …", ar: "أضف قطعة…", tr: "Parça ekle …" },
   create: { de: "Set anlegen", en: "Create set", ar: "إنشاء مجموعة", tr: "Set oluştur" },
-  needName: { de: "Gib einen Namen ein und wähle ein erstes Stück.", en: "Enter a name and choose a first piece.", ar: "اكتب اسماً واختر أول قطعة.", tr: "Bir ad girin ve ilk parçayı seçin." },
+  needName: { de: "Geben Sie einen Namen ein und wählen Sie ein erstes Stück.", en: "Enter a name and choose a first piece.", ar: "اكتب اسماً واختر أول قطعة.", tr: "Bir ad girin ve ilk parçayı seçin." },
   en: { de: "Englisch", en: "English", ar: "إنجليزي", tr: "İngilizce" },
   ar: { de: "Arabisch", en: "Arabic", ar: "عربي", tr: "Arapça" },
   tr: { de: "Türkisch", en: "Turkish", ar: "تركي", tr: "Türkçe" },

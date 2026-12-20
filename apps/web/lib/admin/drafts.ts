@@ -35,7 +35,8 @@ export function useDraftSummary(enabled = true) {
   });
 }
 
-export function useDrafts(domain: string) {
+/** `enabled: false` for a role that may look at the page but not change it: the drafts route would answer 403. */
+export function useDrafts(domain: string, options: { enabled?: boolean } = {}) {
   const { sdk } = useApi();
   const client = useQueryClient();
   const key = ["admin", "config", "drafts", domain];
@@ -43,6 +44,7 @@ export function useDrafts(domain: string) {
   const query = useQuery({
     queryKey: key,
     queryFn: () => sdk.http.get<{ drafts: { ref: string; value: unknown }[] }>(`/api/admin/config/drafts/${encodeURIComponent(domain)}`),
+    enabled: options.enabled ?? true,
   });
 
   const map = useMemo(() => new Map((query.data?.drafts ?? []).map((row) => [row.ref, row.value])), [query.data]);

@@ -26,6 +26,7 @@ import {
 
 import { HINT_COOKIE } from "./access/cookies";
 import { trackDraftWrite } from "@/lib/admin/pending";
+import { clearPlanDraft } from "@/lib/booking/draft";
 
 /**
  * The single point at which this app talks to the backend.
@@ -130,6 +131,12 @@ interface AuthState {
   user: AuthUser | null;
   /** True until the initial session check has finished. */
   loading: boolean;
+  /**
+   * The server could not be reached while checking the session (down, a deploy,
+   * no network). Still loading: nobody is sent to the sign-in page for it, and
+   * the check is retried until it gets an answer.
+   */
+  unreachable?: boolean;
   isAdmin: boolean;
   isStaff: boolean;
 }
@@ -199,6 +206,8 @@ export function ApiProvider({ children }: { children: ReactNode }) {
       baseUrl: API_URL,
       tokens: tokensRef.current,
       onSessionExpired: () => setState(SIGNED_OUT),
+      // The page's language (not the browser's): the API answers error messages in it.
+      locale: () => (typeof document !== "undefined" && document.documentElement.lang) || "de",
     });
     // Draft writes are tracked so "Save & publish" can wait for the last one
     // (lib/admin/pending.ts).
@@ -230,11 +239,24 @@ export function ApiProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  const refreshUser = useCallback(async () => {
+  const retry = useRef<{ timer: ReturnType<typeof setTimeout> | null; attempt: number }>({ timer: null, attempt: 0 });
+  const refreshUser = useCallback(async (): Promise<void> => {
+    if (retry.current.timer) clearTimeout(retry.current.timer);
+    retry.current.timer = null;
     try {
       const { user } = await sdk.auth.me();
+      retry.current.attempt = 0;
       applyUser(user);
     } catch (error) {
+      // No answer from the server (network, 5xx, 429): the session may be fine.
+      // Keep whoever is signed in signed in; before the first answer, keep
+      // waiting and try again (1, 2, 4, 8 s, then every 15 s).
+      if (error instanceof ApiError && error.isRetryable) {
+        const attempt = retry.current.attempt++;
+        setState((current) => (current.user ? current : { ...current, loading: true, unreachable: attempt >= 1 }));
+        retry.current.timer = setTimeout(() => void refreshUser(), [1000, 2000, 4000, 8000][attempt] ?? 15_000);
+        return;
+      }
       // An expired or absent session is the normal anonymous case, not a bug.
       // The hint cookie may still be valid while the session behind it is not
       // (ended elsewhere, or by a password reset). Left in place, the edge
@@ -333,6 +355,8 @@ export function ApiProvider({ children }: { children: ReactNode }) {
 
     // Cleared either way. The user asked to be out.
     tokensRef.current.clear();
+    // A booking begun under this account is theirs, not the next person's.
+    clearPlanDraft();
     applyUser(null);
   }, [sdk, applyUser]);
 

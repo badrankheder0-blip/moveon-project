@@ -1,5 +1,6 @@
 "use client";
 
+import { prefixed, SERVICE_LABELS } from "@mon/core";
 import { useMutation } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
@@ -32,6 +33,7 @@ const TEXT = defineText({
   total: { de: "Gesamt", en: "Total", ar: "الإجمالي", tr: "Toplam" },
   deposit: { de: "Anzahlung gesamt", en: "Total deposit", ar: "مجموع الدفعة الأولى", tr: "Toplam ön ödeme" },
   due: { de: "Anzahlung offen", en: "Deposit outstanding", ar: "المتبقي من الدفعة الأولى", tr: "Kalan ön ödeme" },
+  later: { de: "Kommt mit der Bestätigung dazu", en: "Added once confirmed", ar: "تُضاف عند تأكيد الخدمات المتبقية", tr: "Onaylanınca eklenir" },
   pdf: { de: "Übersicht (PDF)", en: "Overview (PDF)", ar: "الملخص (PDF)", tr: "Genel bakış (PDF)" },
   sent: { de: "Übersicht an den Kunden gesendet", en: "Overview sent to the customer", ar: "أُرسل الملخص إلى الزبون", tr: "Genel bakış müşteriye gönderildi" },
   notSent: { de: "Übersicht noch nicht gesendet", en: "Overview not sent yet", ar: "لم يُرسل الملخص بعد", tr: "Genel bakış henüz gönderilmedi" },
@@ -52,10 +54,7 @@ const TEXT = defineText({
   saved: { de: "Zahlung auf {n} Leistungen verteilt. Der Kunde erhält eine Quittung.", en: "Payment split across {n} services. The customer gets a receipt.", ar: "وُزّعت الدفعة على {n} خدمات. سيصل الزبون إيصال.", tr: "Ödeme {n} hizmete dağıtıldı. Müşteri makbuz alır." },
   requested: { de: "Zur Freigabe an den Inhaber gesendet.", en: "Sent to the owner for approval.", ar: "أُرسلت إلى المالك للموافقة.", tr: "Onay için sahibine gönderildi." },
   failed: { de: "Die Zahlung konnte nicht gespeichert werden.", en: "The payment could not be saved.", ar: "تعذّر حفظ الدفعة.", tr: "Ödeme kaydedilemedi." },
-  s_moving: { de: "Umzug", en: "Moving", ar: "نقل", tr: "Taşınma" },
-  s_cleaning: { de: "Reinigung", en: "Cleaning", ar: "تنظيف", tr: "Temizlik" },
-  s_disposal: { de: "Entrümpelung", en: "Clearance", ar: "إخلاء", tr: "Boşaltma" },
-  s_renovation: { de: "Renovierung", en: "Renovation", ar: "ترميم", tr: "Tadilat" },
+  ...prefixed("s_", SERVICE_LABELS),
 });
 
 export interface OrderBundle {
@@ -81,7 +80,7 @@ function parseAmount(raw: string): string | null {
   return n > 0 ? n.toFixed(2) : null;
 }
 
-export function BundlePanel({ bundle, orderId, canPay, onChanged }: { bundle: OrderBundle; orderId: string; canPay: boolean; onChanged: () => void }) {
+export function BundlePanel({ bundle, orderId, canPay, onChanged, onPay }: { bundle: OrderBundle; orderId: string; canPay: boolean; onChanged: () => void; onPay?: () => void }) {
   const { sdk } = useApi();
   const { locale } = useI18n();
   const tx = useText(TEXT);
@@ -91,6 +90,7 @@ export function BundlePanel({ bundle, orderId, canPay, onChanged }: { bundle: Or
   const [method, setMethod] = useState<"bank_transfer" | "cash">("bank_transfer");
   const [error, setError] = useState("");
   const due = Number(bundle.depositDue);
+  const pendingDeposit = bundle.orders.filter((entry) => entry.status === "quoted").reduce((sum, entry) => sum + (Number(entry.depositAmount) || 0), 0);
   const decimal = (value: number) => value.toFixed(2).replace(".", locale === "de" || locale === "tr" ? "," : ".");
 
   const record = useMutation({
@@ -146,17 +146,26 @@ export function BundlePanel({ bundle, orderId, canPay, onChanged }: { bundle: Or
         <b dir="ltr">{money(bundle.depositAmount)}</b>
         <span style={{ color: "#4a514d" }}>{tx("due")}</span>
         <b dir="ltr" style={{ color: due > 0 ? "#a0661c" : "#3f705a" }}>{money(bundle.depositDue)}</b>
+        {pendingDeposit > 0 ? (
+          <>
+            {/* Services still under review: their share of the deposit is not due yet. */}
+            <span style={{ color: "#737870" }}>{tx("later")}</span>
+            <b dir="ltr" style={{ color: "#737870" }}>{money(pendingDeposit.toFixed(2))}</b>
+          </>
+        ) : null}
       </div>
       <p style={{ fontSize: 11, color: "#737870" }}>{bundle.sentAt ? tx("sent") : tx("notSent")}</p>
       <div style={{ display: "flex", gap: 14, flexWrap: "wrap" }}>
         <button type="button" className="a-link-btn" onClick={() => void download()}>
           {tx("pdf")}
         </button>
-        {canPay && !open ? (
+        {canPay && !open && due > 0 ? (
           <button
             type="button"
             className="a-link-btn"
             onClick={() => {
+              // The order page's two-step dialog, like every other payment.
+              if (onPay) return onPay();
               setAmount(due > 0 ? decimal(due) : "");
               setMethod("bank_transfer");
               setError("");

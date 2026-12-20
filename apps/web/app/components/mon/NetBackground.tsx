@@ -6,7 +6,14 @@ import { useEffect, useRef } from "react";
  * The drifting red network behind the public site (the prototype's #mon-net):
  * dots that join with a line when they come within 150px of each other, a few
  * of them drawn as the m.on symbol. Still under reduced motion.
+ *
+ * Kept light, because it runs behind every page: it starts moving only once
+ * the page has loaded and the browser is idle (so it never competes with the
+ * first render), draws at most 30 frames a second, and strokes the lines in
+ * five shades — five paths a frame instead of one per line.
  */
+const SHADES = 5;
+const FRAME_MS = 1000 / 30;
 export function NetBackground({ symbol }: { symbol: string }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
@@ -25,6 +32,10 @@ export function NetBackground({ symbol }: { symbol: string }) {
     let width = 0;
     let height = 0;
     let frame = 0;
+    let last = 0;
+    let started = false;
+    const shades = Array.from({ length: SHADES }, (_, k) => `rgba(${red},${(((k + 0.5) / SHADES) * 0.42).toFixed(3)})`);
+    const buckets: number[][] = Array.from({ length: SHADES }, () => []);
     let nodes: { x: number; y: number; vx: number; vy: number; r: number; mark: boolean; red: boolean }[] = [];
 
     const resize = () => {
@@ -45,7 +56,12 @@ export function NetBackground({ symbol }: { symbol: string }) {
       }));
     };
 
-    const draw = () => {
+    const draw = (now = 0) => {
+      if (!still && started && now - last < FRAME_MS) {
+        frame = requestAnimationFrame(draw);
+        return;
+      }
+      last = now;
       context.clearRect(0, 0, width, height);
 
       if (!still) {
@@ -60,6 +76,7 @@ export function NetBackground({ symbol }: { symbol: string }) {
       }
 
       context.lineWidth = 0.8;
+      for (const bucket of buckets) bucket.length = 0;
       for (let i = 0; i < nodes.length; i += 1) {
         for (let j = i + 1; j < nodes.length; j += 1) {
           const a = nodes[i]!;
@@ -68,13 +85,23 @@ export function NetBackground({ symbol }: { symbol: string }) {
           const dy = a.y - b.y;
           const distance = dx * dx + dy * dy;
           if (distance >= reach * reach) continue;
-          context.strokeStyle = `rgba(${red},${((1 - Math.sqrt(distance) / reach) * 0.42).toFixed(3)})`;
-          context.beginPath();
-          context.moveTo(a.x, a.y);
-          context.lineTo(b.x, b.y);
-          context.stroke();
+          // Nearer pairs get a stronger line, as before, in five steps.
+          const shade = Math.min(SHADES - 1, Math.floor((1 - Math.sqrt(distance) / reach) * SHADES));
+          buckets[shade]!.push(i, j);
         }
       }
+      buckets.forEach((pairs, shade) => {
+        if (!pairs.length) return;
+        context.strokeStyle = shades[shade]!;
+        context.beginPath();
+        for (let k = 0; k < pairs.length; k += 2) {
+          const a = nodes[pairs[k]!]!;
+          const b = nodes[pairs[k + 1]!]!;
+          context.moveTo(a.x, a.y);
+          context.lineTo(b.x, b.y);
+        }
+        context.stroke();
+      });
 
       for (const node of nodes) {
         if (node.mark && icon.complete && icon.naturalWidth) {
@@ -89,16 +116,32 @@ export function NetBackground({ symbol }: { symbol: string }) {
         }
       }
 
-      if (!still) frame = requestAnimationFrame(draw);
+      if (!still && started) frame = requestAnimationFrame(draw);
     };
 
     resize();
     draw();
     window.addEventListener("resize", resize);
-    if (still) icon.onload = draw;
+    if (still) icon.onload = () => draw();
+
+    // Motion begins after the page is loaded and the browser has a quiet moment.
+    let idle = 0;
+    const begin = () => {
+      if (still || started) return;
+      const go = () => {
+        started = true;
+        frame = requestAnimationFrame(draw);
+      };
+      idle = typeof window.requestIdleCallback === "function" ? window.requestIdleCallback(go, { timeout: 3000 }) : globalThis.setTimeout(go, 1500) as unknown as number;
+    };
+    if (document.readyState === "complete") begin();
+    else window.addEventListener("load", begin, { once: true });
 
     return () => {
       cancelAnimationFrame(frame);
+      if (typeof window.cancelIdleCallback === "function") window.cancelIdleCallback(idle);
+      else globalThis.clearTimeout(idle);
+      window.removeEventListener("load", begin);
       window.removeEventListener("resize", resize);
     };
   }, [symbol]);

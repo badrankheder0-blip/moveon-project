@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type DragEvent } from "react";
 import { useI18n } from "@/lib/i18n/provider";
 import { usePlanner } from "../context";
 import { ErrorText, Icon, Note, focusRing, primaryButton } from "../ui";
+import { useConfirmDeadline } from "@/lib/booking/useConfirmDeadline";
 
 const MAX_PHOTOS = 10;
 const MAX_BYTES = 10 * 1024 * 1024;
@@ -18,6 +19,7 @@ const MAX_BYTES = 10 * 1024 * 1024;
  * customer has, so the team knows to ask for them.
  */
 export function PhotosStep() {
+  const deadline = useConfirmDeadline();
   const { t } = useI18n();
   const { plan, dispatch, photoFiles, errors, fieldRequired, fieldShown, fieldLabel } = usePlanner();
   const required = fieldRequired("photos.photos");
@@ -84,7 +86,7 @@ export function PhotosStep() {
             </span>
           ) : null}
         </h2>
-        <p className="max-w-md text-body text-text-heading">{t("plan.photos.lead")}</p>
+        <p className="max-w-md text-body text-text-heading">{t("plan.photos.lead", { values: { deadline } })}</p>
         <input
           ref={input}
           type="file"

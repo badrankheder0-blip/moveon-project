@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { responsive } from "@/lib/site/responsive";
 
 /**
  * The animated routes over the NRW map: a pulsing m.on hub in the middle and
@@ -82,11 +83,11 @@ const SVG = coverageSvg(false) + coverageSvg(true);
 export function CoverageMap({ map, symbol }: { map: string; symbol: string }) {
   return (
     <div className="m-cov">
-      <img src={map} alt="" />
+      <img loading="lazy" decoding="async" {...responsive(map, "(max-width: 768px) 100vw, 50vw")} alt="" />
       <div className="m-cov-layer">
         <div style={{ position: "relative", width: "100%" }}>
           <div dangerouslySetInnerHTML={{ __html: SVG }} />
-          <img
+          <img loading="lazy" decoding="async"
             className="m-cov-sym"
             src={symbol}
             alt=""

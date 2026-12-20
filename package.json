@@ -45,6 +45,26 @@
     "onlyBuiltDependencies": [
       "argon2",
       "esbuild"
-    ]
+    ],
+    "overrides": {
+      "unzipper": "^0.12.5",
+      "uuid@<11.1.1": "^11.1.1",
+      "engine.io": "^6.6.13",
+      "ws": "^8.23.0",
+      "source-map-js": "^1.2.2",
+      "postcss@<8.5.23": "^8.5.23",
+      "proxy-addr": "^2.0.8",
+      "body-parser@1": "^1.20.9",
+      "qs": "^6.16.1",
+      "glob": "^14.0.9",
+      "minimatch": "^11.0.8",
+      "@eslint/eslintrc>minimatch": "^3.1.5",
+      "eslint-plugin-import>minimatch": "^3.1.5",
+      "eslint-plugin-react>minimatch": "^3.1.5",
+      "eslint-plugin-jsx-a11y>minimatch": "^3.1.5",
+      "@typescript-eslint/typescript-estree>minimatch": "^9.0.9",
+      "shell-quote": "^1.11.0",
+      "semver@7": "^7.8.6"
+    }
   }
 }

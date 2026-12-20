@@ -9,6 +9,8 @@ import { useApi } from "@/lib/api";
 import { optionValue, textAny, type CatalogService, type CommonFlow, type FlowQuestion } from "@/lib/booking/catalog";
 import { useI18n } from "@/lib/i18n/provider";
 
+import { PhotoGrid, isPhoto } from "@/app/components/admin/office-files";
+import { orderRecordsKey, type OrderRecordsData } from "./OrderRecords";
 import { BOOKING_TEXT, buildBookingInfo, type ExtraQuestion, type FieldView, type ListItem } from "./booking";
 import type { OrderDetail } from "./types";
 
@@ -183,7 +185,7 @@ export function BookingInfo({
                       <i style={{ flex: 1, display: "block", height: 1, background: "#eef0ea" }} />
                     </div>
                   ) : (
-                    <Field key={field.id} field={field} editable={editable} onSave={(value) => onSave({ [field.id]: value })} serviceName={serviceName} tx={tx} />
+                    <Field key={field.id} field={field} orderId={order.id} editable={editable} onSave={(value) => onSave({ [field.id]: value })} serviceName={serviceName} tx={tx} />
                   ),
                 )}
               </div>
@@ -195,14 +197,29 @@ export function BookingInfo({
   );
 }
 
+/** The customer's photos right where the booking mentions them (the same files as under Files). */
+function OrderPhotos({ orderId }: { orderId: string }) {
+  const { sdk } = useApi();
+  const records = useQuery({
+    queryKey: orderRecordsKey(orderId),
+    queryFn: () => sdk.http.get<OrderRecordsData>(`/api/orders/${orderId}/records`),
+    staleTime: 30_000,
+  });
+  const photos = (records.data?.files ?? []).filter(isPhoto);
+  if (!photos.length) return null;
+  return <PhotoGrid sdk={sdk} photos={photos.map((file) => ({ id: file.id, name: file.name, path: `/api/orders/${orderId}/files/${file.id}` }))} />;
+}
+
 function Field({
   field,
+  orderId,
   editable,
   onSave,
   serviceName,
   tx,
 }: {
   field: FieldView;
+  orderId: string;
   editable: boolean;
   onSave: (value: string) => void;
   serviceName: (key: string) => string;
@@ -373,6 +390,11 @@ function Field({
             </div>
           ))}
           {(field.value as ListItem[]).length === 0 ? <p style={{ padding: "10px 12px", fontSize: 12, color: "#92958e" }}>{tx("nothingProvided")}</p> : null}
+          {field.id === "photos" ? (
+            <div style={{ padding: "10px 12px" }}>
+              <OrderPhotos orderId={orderId} />
+            </div>
+          ) : null}
         </div>
       ) : null}
     </div>

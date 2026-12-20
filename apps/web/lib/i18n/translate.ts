@@ -75,14 +75,19 @@ function interpolate(template: string, locale: Locale, options: TranslateOptions
   });
 }
 
-/** Currency, formatted the way the locale writes it. */
+/**
+ * Currency, the way every page and email of the site writes it: "€1,328.80"
+ * in English and Arabic (Latin digits), "1.328,80 €" in German, "€1.328,80"
+ * in Turkish — the same as the account pages and @mon/core's formatCurrency.
+ */
 export function formatCurrency(amount: string | number, locale: Locale): string {
-  const value = typeof amount === "string" ? Number.parseFloat(amount) : amount;
-
-  return new Intl.NumberFormat(locale, {
-    style: "currency",
-    currency: "EUR",
-  }).format(Number.isFinite(value) ? value : 0);
+  const parsed = typeof amount === "string" ? Number.parseFloat(amount) : amount;
+  const value = Number.isFinite(parsed) ? parsed : 0;
+  if (locale === "en" || locale === "ar") {
+    const abs = Math.abs(value).toLocaleString(locale === "ar" ? "ar-u-nu-latn" : "en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return `${value < 0 ? "−" : ""}€${abs}`;
+  }
+  return new Intl.NumberFormat(locale === "tr" ? "tr-TR" : "de-DE", { style: "currency", currency: "EUR" }).format(value);
 }
 
 /**

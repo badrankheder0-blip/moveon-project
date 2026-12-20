@@ -73,7 +73,7 @@ export function AddressInput({
   const [open, setOpen] = useState(false);
 
   const sequence = useRef(0);
-  const timer = useRef<ReturnType<typeof setTimeout>>();
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const picking = useRef(false);
   const host = useRef<HTMLDivElement>(null);
 
@@ -341,7 +341,8 @@ function keyFor(plan: Plan, address: PlanAddress): string | null {
 export function AreaError({ addressKey }: { addressKey: string }) {
   const { t, locale } = useI18n();
   const { dispatch, errors, plan } = usePlanner();
-  const { serviceAreas, onlyInsideAreas } = useSiteSettings();
+  const { onlyInsideAreas } = useSiteSettings();
+  const areaLabel = useServiceAreaLabel();
   // Said as soon as the check comes back, not only on "Continue".
   const message =
     errors[`area.${addressKey}`] ?? (onlyInsideAreas && plan.addresses[addressKey]?.area === "outside" ? "plan.error.outsideArea" : undefined);
@@ -361,11 +362,8 @@ export function AreaError({ addressKey }: { addressKey: string }) {
   if (!message) return null;
   if (message !== "plan.error.outsideArea") return <ErrorText>{t(message)}</ErrorText>;
 
-  const areas = serviceAreas
-    .split(/[,\n]/)
-    .map((area) => area.trim())
-    .filter(Boolean)
-    .join(", ");
+  // The same zones the note above the map names.
+  const areas = areaLabel;
 
   return (
     <div role="alert" className="flex flex-col gap-1 rounded-md border border-danger bg-danger-soft px-3 py-2.5 text-body-sm text-danger-text">

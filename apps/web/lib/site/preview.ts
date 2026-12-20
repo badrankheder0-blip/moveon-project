@@ -1,6 +1,11 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 
-import { cookies, draftMode } from "next/headers";
+import {
+  cookies,
+  draftMode,
+  type UnsafeUnwrappedCookies,
+  type UnsafeUnwrappedDraftMode,
+} from "next/headers";
 import { cache } from "react";
 
 import { markable, markValue } from "./live-markers";
@@ -41,8 +46,8 @@ export interface Preview {
 
 function previewToken(): string | null {
   try {
-    if (!draftMode().isEnabled) return null;
-    return cookies().get(PREVIEW_COOKIE)?.value ?? null;
+    if (!(draftMode() as unknown as UnsafeUnwrappedDraftMode).isEnabled) return null;
+    return (cookies() as unknown as UnsafeUnwrappedCookies).get(PREVIEW_COOKIE)?.value ?? null;
   } catch {
     return null;
   }
@@ -50,7 +55,7 @@ function previewToken(): string | null {
 
 export function previewEnabled(): boolean {
   try {
-    return draftMode().isEnabled;
+    return (draftMode() as unknown as UnsafeUnwrappedDraftMode).isEnabled;
   } catch {
     return false;
   }

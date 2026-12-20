@@ -265,7 +265,8 @@ function CleaningForm({ job }: { job: JobRef<"cleaning"> }) {
             {CLEAN_WINDOWS.map((kind) => {
               const count = details.windowCounts[kind] || 0;
               const name = t(`plan.cleaning.window.${kind}`);
-              const onRequest = QUOTED_WINDOWS.includes(kind);
+              // With the moving clean every window is included, so nothing is "on request".
+              const onRequest = QUOTED_WINDOWS.includes(kind) && !(details.moveClean && Number(String(details.areaSqm).replace(",", ".")) > 0);
               return (
                 <div
                   key={kind}
@@ -305,7 +306,7 @@ function CleaningForm({ job }: { job: JobRef<"cleaning"> }) {
             })}
           </div>
           <ErrorText>{error("windows")}</ErrorText>
-          <Note tone="warm">{t("plan.cleaning.windowsQuote")}</Note>
+          {details.moveClean && Number(String(details.areaSqm).replace(",", ".")) > 0 ? null : <Note tone="warm">{t("plan.cleaning.windowsQuote")}</Note>}
         </Section>
       ) : null}
     </div>

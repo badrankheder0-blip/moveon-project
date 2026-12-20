@@ -26,6 +26,11 @@ const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
 
   DATABASE_URL: z.string().url().startsWith("postgres"),
+  /**
+   * Connections each API process keeps to Postgres. Unset: 20 in production,
+   * 5 otherwise. Raise only with Postgres's own max_connections in mind.
+   */
+  DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(200).optional(),
   REDIS_URL: z.string().url().startsWith("redis"),
 
   // Secrets are long on purpose: a short HS256 key is brute-forceable offline.
@@ -170,6 +175,9 @@ const envSchema = z.object({
 
   ANTHROPIC_API_KEY: z.string().optional(),
   GEOCODING_USER_AGENT: z.string().min(1).default("m.on/1.0"),
+  // Optional: a self-hosted Nominatim (or the local stand-in the QA tools use). Its /search address;
+  // /reverse and /lookup are found beside it.
+  NOMINATIM_URL: z.string().url().default("https://nominatim.openstreetmap.org/search"),
   /**
    * Google Routes API key, server-side only, for the road distance a move is
    * priced on. Unset, the distance falls back to the straight line between the
