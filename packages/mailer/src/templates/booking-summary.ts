@@ -1,7 +1,7 @@
-import { formatCalendarDate, formatClockTime, formatCurrency, type Locale } from "@mon/core";
+import { formatArrivalWindow, formatCalendarDate, formatCurrency, type Locale, SERVICE_LABELS } from "@mon/core";
 
 import type { RenderedTemplate } from "../types.js";
-import { renderHtml, renderText, type LayoutBlock, type LayoutInput } from "./layout.js";
+import { renderHtml, renderText, type LayoutBlock, type LayoutInput, afterGreeting } from "./layout.js";
 
 /**
  * One email for a booking of several services.
@@ -52,14 +52,22 @@ interface Copy {
   button: string;
 }
 
+
+/** The services' names in one language: the shared words every page uses. */
+const servicesIn = (locale: Locale): Record<SummaryService, string> => ({
+  moving: SERVICE_LABELS.moving[locale],
+  cleaning: SERVICE_LABELS.cleaning[locale],
+  disposal: SERVICE_LABELS.disposal[locale],
+  renovation: SERVICE_LABELS.renovation[locale],
+});
 const COPY: Record<Locale, Copy> = {
   de: {
     subject: (r) => `Ihre Buchung ${r} – Gesamtübersicht`,
     heading: "Ihre Buchung auf einen Blick",
     intro: (n) => `vielen Dank für Ihre Buchung. Sie haben ${n} Leistungen bei uns gebucht. Jede Leistung hat ihre eigene Bestätigung erhalten. Hier finden Sie alles zusammen, mit einer einzigen Anzahlung für alle Leistungen. Die Gesamtübersicht liegt als PDF bei.`,
-    services: { moving: "Umzug", cleaning: "Reinigung", disposal: "Entrümpelung", renovation: "Renovierung" },
+    services: servicesIn("de"),
     labels: { reference: "Buchungsnummer", total: "Gesamtpreis aller Leistungen", deposit: "Anzahlung (einmalig für alle Leistungen)", paid: "Bereits bezahlt", pending: "wird noch geprüft" },
-    oneDeposit: "Bitte überweisen Sie die Anzahlung in einer einzigen Zahlung. Die Restbeträge rechnen wir je Leistung nach dem Termin ab.",
+    oneDeposit: "Die Anzahlung für alle Leistungen begleichen Sie mit einer einzigen Zahlung. Die Restbeträge rechnen wir je Leistung nach dem Termin ab.",
     online: "Sie haben die Online-Zahlung gewählt: Die Anzahlung für alle Leistungen bezahlen Sie in einem Schritt in Ihrem Kundenkonto.",
     cash: "Sie haben Barzahlung gewählt: Die Anzahlung für alle Leistungen begleichen Sie einmal am ersten Termin.",
     paidAll: "Die Anzahlung ist bereits vollständig bezahlt. Vielen Dank!",
@@ -70,7 +78,7 @@ const COPY: Record<Locale, Copy> = {
     subject: (r) => `Your booking ${r} – overview`,
     heading: "Your booking at a glance",
     intro: (n) => `thank you for your booking. You booked ${n} services with us. Each service has received its own confirmation. Here is everything together, with a single deposit for all of them. The overview is attached as a PDF.`,
-    services: { moving: "Moving", cleaning: "Cleaning", disposal: "Clearance", renovation: "Renovation" },
+    services: servicesIn("en"),
     labels: { reference: "Booking number", total: "Total for all services", deposit: "Deposit (once for all services)", paid: "Already paid", pending: "being checked" },
     oneDeposit: "Please transfer the deposit in one single payment. The remaining amounts are invoiced per service after the date.",
     online: "You chose to pay online: pay the deposit for all services in one step in your account.",
@@ -83,7 +91,7 @@ const COPY: Record<Locale, Copy> = {
     subject: (r) => `حجزك ${r} – ملخص شامل`,
     heading: "حجزك في لمحة واحدة",
     intro: (n) => `شكراً لحجزك. لقد حجزت ${n} خدمات لدينا. وصلك تأكيد منفصل لكل خدمة، وهنا تجد كل شيء معاً مع دفعة أولى واحدة لجميع الخدمات. الملخص مرفق كملف PDF.`,
-    services: { moving: "نقل", cleaning: "تنظيف", disposal: "إخلاء", renovation: "ترميم" },
+    services: servicesIn("ar"),
     labels: { reference: "رقم الحجز", total: "السعر الإجمالي لكل الخدمات", deposit: "الدفعة الأولى (مرة واحدة لكل الخدمات)", paid: "المدفوع حتى الآن", pending: "قيد المراجعة" },
     oneDeposit: "يُرجى تحويل الدفعة الأولى في دفعة واحدة فقط. أما المبالغ المتبقية فنصدر فاتورتها لكل خدمة بعد الموعد.",
     online: "اخترت الدفع عبر الإنترنت: ادفع الدفعة الأولى لكل الخدمات بخطوة واحدة من حسابك.",
@@ -96,7 +104,7 @@ const COPY: Record<Locale, Copy> = {
     subject: (r) => `Rezervasyonunuz ${r} – genel bakış`,
     heading: "Rezervasyonunuz tek bakışta",
     intro: (n) => `rezervasyonunuz için teşekkür ederiz. Bizden ${n} hizmet aldınız. Her hizmet için ayrı bir onay gönderildi. Burada hepsini, tüm hizmetler için tek bir ön ödemeyle birlikte bulabilirsiniz. Genel bakış PDF olarak ektedir.`,
-    services: { moving: "Taşınma", cleaning: "Temizlik", disposal: "Boşaltma", renovation: "Tadilat" },
+    services: servicesIn("tr"),
     labels: { reference: "Rezervasyon numarası", total: "Tüm hizmetlerin toplamı", deposit: "Ön ödeme (tüm hizmetler için tek sefer)", paid: "Ödenen", pending: "inceleniyor" },
     oneDeposit: "Lütfen ön ödemeyi tek bir havale ile gönderin. Kalan tutarlar randevudan sonra her hizmet için ayrı faturalandırılır.",
     online: "Çevrimiçi ödemeyi seçtiniz: tüm hizmetlerin ön ödemesini hesabınızdan tek adımda yapın.",
@@ -119,11 +127,11 @@ export function bookingSummaryTemplate(payload: BookingSummaryPayload, locale: L
   const blocks: LayoutBlock[] = [];
   const intro = copy.intro(payload.services.length);
   if (payload.name) blocks.push({ paragraph: GREETINGS[locale](payload.name) });
-  blocks.push({ paragraph: intro.charAt(0).toUpperCase() + intro.slice(1) });
+  blocks.push({ paragraph: afterGreeting(intro.charAt(0).toUpperCase() + intro.slice(1), locale, !!payload.name) });
 
   blocks.push({
     lines: payload.services.map((entry) => {
-      const when = entry.date ? `${formatCalendarDate(entry.date, locale)}${entry.time ? ` · ${formatClockTime(entry.time)}` : ""}` : "";
+      const when = entry.date ? `${formatCalendarDate(entry.date, locale)}${entry.time ? ` · ${formatArrivalWindow(entry.time)}` : ""}` : "";
       const state = entry.pending ? ` (${copy.labels.pending})` : "";
       return [`${copy.services[entry.service]} (${entry.reference})`, when, `${formatCurrency(entry.totalGross, locale)}${state}`].filter(Boolean).join(" · ");
     }),

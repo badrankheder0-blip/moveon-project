@@ -120,6 +120,16 @@ export const orderBundles = pgTable(
  * Prices are copied from the quote at creation time and are never recomputed
  * from client input afterwards.
  */
+/** The invoice recipient of an order (`orders.billing`). */
+export interface OrderBilling {
+  payer: "self" | "other";
+  name: string;
+  email?: string;
+  phone?: string;
+  /** One line: "Hohe Straße 10, 50667 Köln". */
+  address: string;
+}
+
 export const orders = pgTable(
   "orders",
   {
@@ -196,6 +206,9 @@ export const orders = pgTable(
     // Every answer the customer gave in the booking flow, by question, plus
     // the ones the office filled in after calling them (`byTeam`).
     answers: jsonb("answers").$type<Record<string, { value: string; byTeam?: boolean }>>(),
+    // Who the invoice is addressed to, as given when booking (0058): the
+    // customer at their billing address, or another person who pays.
+    billing: jsonb("billing").$type<OrderBilling>(),
     // Booked together with other services: one overview and one deposit.
     bundleId: uuid("bundle_id").references(() => orderBundles.id, { onDelete: "set null" }),
 

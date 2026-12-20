@@ -1,7 +1,7 @@
-import { formatCalendarDate, formatClockTime, formatCurrency, type Locale } from "@mon/core";
+import { formatArrivalWindow, formatCalendarDate, formatCurrency, formatDeadline, type Locale } from "@mon/core";
 
 import type { RenderedTemplate } from "../types.js";
-import { renderHtml, renderText, type LayoutBlock, type LayoutInput } from "./layout.js";
+import { renderHtml, renderText, type LayoutBlock, type LayoutInput, afterGreeting } from "./layout.js";
 
 /**
  * The stage an order has reached, from the customer's side.
@@ -16,7 +16,7 @@ import { renderHtml, renderText, type LayoutBlock, type LayoutInput } from "./la
  * the date: the office approved it (the date shown is the new one) or could
  * not (the booking stays on its date).
  */
-export type OrderStage = "submitted" | "offer" | "booked" | "confirmed" | "completed" | "cancelled" | "rescheduled" | "date_declined";
+export type OrderStage = "submitted" | "offer" | "booked" | "confirmed" | "completed" | "cancelled" | "rescheduled" | "date_moved" | "date_declined";
 
 export interface OrderStatusPayload {
   stage: OrderStage;
@@ -32,6 +32,8 @@ export interface OrderStatusPayload {
   depositAmount?: string | undefined;
   /** Only on a cancellation, and only when one was actually charged. */
   cancellationFee?: string | undefined;
+  /** Only on a cancellation: what the customer had already paid. */
+  paidAmount?: string | undefined;
   /** A link to the order in the customer's account. */
   url?: string | undefined;
   /** Where to transfer the money, already in the customer's language; on a confirmation. */
@@ -44,13 +46,33 @@ export interface OrderStatusPayload {
   bundle?: { reference: string } | undefined;
   /** The customer pays online (Stripe): the confirmation points to paying in their account. */
   payment?: "online" | undefined;
+  /**
+   * On "submitted": the ISO instant by which the office has promised to
+   * confirm (Settings → Company, "confirm within").
+   */
+  confirmBy?: string | undefined;
 }
+
+/** The line after a booking was received, with the office's own deadline. */
+const CONFIRM_BY: Record<Locale, (deadline: string) => string> = {
+  de: (d) => `Sie erhalten unsere Bestätigung spätestens bis ${d}. Sie müssen nichts weiter tun.`,
+  en: (d) => `You'll have our confirmation by ${d} at the latest. Nothing further is needed from you.`,
+  ar: (d) => `سيصلك تأكيدنا في موعد أقصاه ${d}. لا حاجة لأي خطوة أخرى من جانبك.`,
+  tr: (d) => `Onayımız en geç ${d} tarihine kadar size ulaşacak. Sizden başka bir şey gerekmiyor.`,
+};
 
 const PAY_ONLINE: Record<Locale, { text: string; button: string }> = {
   de: { text: "Bezahlen Sie die Anzahlung jetzt sicher online in Ihrem Kundenkonto – per Karte, PayPal, Apple Pay, Google Pay, Lastschrift oder Klarna.", button: "Jetzt online bezahlen" },
   en: { text: "Pay the deposit securely online in your account now – by card, PayPal, Apple Pay, Google Pay, direct debit or Klarna.", button: "Pay online now" },
-  ar: { text: "ادفع العربون الآن بأمان أونلاين من حسابك: بالبطاقة أو PayPal أو Apple Pay أو Google Pay أو الخصم المباشر أو Klarna.", button: "ادفع أونلاين الآن" },
-  tr: { text: "Kaporayı şimdi hesabınızdan güvenle çevrimiçi ödeyin – kart, PayPal, Apple Pay, Google Pay, otomatik ödeme veya Klarna ile.", button: "Şimdi çevrimiçi öde" },
+  ar: { text: "ادفع الدفعة الأولى الآن بأمان أونلاين من حسابك: بالبطاقة أو PayPal أو Apple Pay أو Google Pay أو الخصم المباشر أو Klarna.", button: "ادفع أونلاين الآن" },
+  tr: { text: "Ön ödemeyi şimdi hesabınızdan güvenle çevrimiçi ödeyin – kart, PayPal, Apple Pay, Google Pay, otomatik ödeme veya Klarna ile.", button: "Şimdi çevrimiçi öde" },
+};
+
+const SETTLE: Record<Locale, { paid: string; refund: string; open: string }> = {
+  de: { paid: "Bereits bezahlt", refund: "Wird Ihnen erstattet", open: "Noch offen" },
+  en: { paid: "Already paid", refund: "To be refunded to you", open: "Still to pay" },
+  ar: { paid: "المدفوع", refund: "سيُعاد إليك", open: "المتبقي عليك" },
+  tr: { paid: "Ödenen", refund: "Size iade edilecek", open: "Kalan" },
 };
 
 const BUNDLE_NOTE: Record<Locale, (reference: string) => string> = {
@@ -96,18 +118,18 @@ const COPY: Record<Locale, Record<OrderStage, Copy>> = {
       labels: { reference: "Referenz", date: "Termin", total: "Gesamtpreis", deposit: "Anzahlung", fee: "Gebühr" },
     },
     submitted: {
-      subject: (r) => `Anfrage ${r} erhalten`,
-      heading: "Wir haben Ihre Anfrage erhalten",
-      intro: "Vielen Dank. Ihre Anfrage liegt uns vor und wird jetzt geprüft.",
-      next: "Wir melden uns innerhalb eines Werktags mit der Bestätigung. Sie müssen nichts weiter tun.",
-      button: "Anfrage ansehen",
+      subject: (r) => `Buchung ${r} eingegangen`,
+      heading: "Wir haben Ihre Buchung erhalten",
+      intro: "Vielen Dank. Ihre Buchung liegt uns vor und wird jetzt geprüft.",
+      next: "Wir melden uns so bald wie möglich mit der Bestätigung. Sie müssen nichts weiter tun.",
+      button: "Buchung ansehen",
       notice: "Der Termin ist erst nach unserer Bestätigung verbindlich.",
       labels: { reference: "Referenz", date: "Wunschtermin", total: "Gesamtpreis", deposit: "Anzahlung", fee: "Gebühr" },
     },
     confirmed: {
       subject: (r) => `Auftrag ${r} bestätigt`,
       heading: "Ihr Auftrag ist bestätigt",
-      intro: "Wir haben Ihre Anfrage geprüft und den Termin fest eingeplant.",
+      intro: "Wir haben Ihre Buchung geprüft und den Termin fest eingeplant.",
       next: "Unser Team meldet sich vor dem Termin, um die letzten Details abzustimmen.",
       button: "Auftrag ansehen",
       labels: { reference: "Referenz", date: "Termin", total: "Gesamtpreis", deposit: "Anzahlung", fee: "Gebühr" },
@@ -124,6 +146,13 @@ const COPY: Record<Locale, Record<OrderStage, Copy>> = {
       subject: (r) => `Neuer Termin für ${r}`,
       heading: "Ihr Termin wurde verschoben",
       intro: "Wir haben Ihre Terminänderung bestätigt. Der Auftrag findet zum neuen Termin statt.",
+      button: "Auftrag ansehen",
+      labels: { reference: "Referenz", date: "Neuer Termin", total: "Gesamtpreis", deposit: "Anzahlung", fee: "Gebühr" },
+    },
+    date_moved: {
+      subject: (r) => `Neuer Termin für ${r}`,
+      heading: "Ihr Termin hat sich geändert",
+      intro: "Wir haben den Termin Ihres Auftrags geändert. Der Auftrag findet zum neuen Termin statt. Passt Ihnen der neue Termin nicht, antworten Sie bitte auf diese E-Mail.",
       button: "Auftrag ansehen",
       labels: { reference: "Referenz", date: "Neuer Termin", total: "Gesamtpreis", deposit: "Anzahlung", fee: "Gebühr" },
     },
@@ -160,18 +189,18 @@ const COPY: Record<Locale, Record<OrderStage, Copy>> = {
       labels: { reference: "Reference", date: "Date", total: "Total", deposit: "Deposit", fee: "Fee" },
     },
     submitted: {
-      subject: (r) => `Request ${r} received`,
-      heading: "We've received your request",
-      intro: "Thank you. Your request has reached us and is now being reviewed.",
-      next: "We'll come back to you within one working day with a confirmation. Nothing further is needed from you.",
-      button: "View request",
+      subject: (r) => `Booking ${r} received`,
+      heading: "We've received your booking",
+      intro: "Thank you. Your booking has reached us and is now being reviewed.",
+      next: "We'll come back to you with a confirmation as soon as possible. Nothing further is needed from you.",
+      button: "View booking",
       notice: "The date is not binding until we confirm it.",
       labels: { reference: "Reference", date: "Requested date", total: "Total", deposit: "Deposit", fee: "Fee" },
     },
     confirmed: {
       subject: (r) => `Order ${r} confirmed`,
       heading: "Your order is confirmed",
-      intro: "We've reviewed your request and the date is now booked.",
+      intro: "We've reviewed your booking and the date is now booked.",
       next: "Our team will be in touch before the date to settle the last details.",
       button: "View order",
       labels: { reference: "Reference", date: "Date", total: "Total", deposit: "Deposit", fee: "Fee" },
@@ -188,6 +217,13 @@ const COPY: Record<Locale, Record<OrderStage, Copy>> = {
       subject: (r) => `New date for ${r}`,
       heading: "Your booking has been moved",
       intro: "We've confirmed your date change. The job now takes place on the new date.",
+      button: "View order",
+      labels: { reference: "Reference", date: "New date", total: "Total", deposit: "Deposit", fee: "Fee" },
+    },
+    date_moved: {
+      subject: (r) => `New date for ${r}`,
+      heading: "Your date has changed",
+      intro: "We have changed the date of your order. The job now takes place on the new date. If the new date does not suit you, please reply to this email.",
       button: "View order",
       labels: { reference: "Reference", date: "New date", total: "Total", deposit: "Deposit", fee: "Fee" },
     },
@@ -213,7 +249,7 @@ const COPY: Record<Locale, Record<OrderStage, Copy>> = {
       heading: "عرض السعر جاهز",
       intro: "يمكنك تنزيل عرض السعر بصيغة PDF من مرفقات هذا البريد أو من حسابك.",
       button: "عرض الطلب",
-      labels: { reference: "رقم الطلب", date: "الموعد", total: "المجموع", deposit: "العربون", fee: "رسوم الإلغاء" },
+      labels: { reference: "رقم الطلب", date: "الموعد", total: "المجموع", deposit: "الدفعة الأولى", fee: "رسوم الإلغاء" },
     },
     booked: {
       subject: (r) => `تم تأكيد حجزك ${r}`,
@@ -221,24 +257,24 @@ const COPY: Record<Locale, Record<OrderStage, Copy>> = {
       intro: "شكراً لحجزك. الموعد محجوز نهائياً. تجد ملخص الخدمات والأسعار بصيغة PDF في المرفقات وفي حسابك.",
       next: "سيتواصل معك فريقنا قبل الموعد لترتيب التفاصيل الأخيرة.",
       button: "عرض الحجز",
-      labels: { reference: "رقم الطلب", date: "الموعد", total: "المجموع", deposit: "العربون", fee: "الرسوم" },
+      labels: { reference: "رقم الطلب", date: "الموعد", total: "المجموع", deposit: "الدفعة الأولى", fee: "الرسوم" },
     },
     submitted: {
-      subject: (r) => `استلمنا طلبك ${r}`,
-      heading: "استلمنا طلبك",
-      intro: "شكراً لك. وصلنا طلبك وهو الآن قيد المراجعة.",
-      next: "سنرد عليك بالتأكيد خلال يوم عمل واحد. لا حاجة لأي خطوة أخرى من جانبك.",
-      button: "عرض الطلب",
+      subject: (r) => `استلمنا حجزك ${r}`,
+      heading: "استلمنا حجزك",
+      intro: "شكراً لك. وصلنا حجزك وهو الآن قيد المراجعة.",
+      next: "سنرسل إليك التأكيد في أقرب وقت ممكن. لا حاجة لأي خطوة أخرى من جانبك.",
+      button: "عرض الحجز",
       notice: "الموعد غير مؤكد نهائياً إلا بعد تأكيدنا.",
-      labels: { reference: "رقم الطلب", date: "الموعد المطلوب", total: "المجموع", deposit: "العربون", fee: "الرسوم" },
+      labels: { reference: "رقم الطلب", date: "الموعد المطلوب", total: "المجموع", deposit: "الدفعة الأولى", fee: "الرسوم" },
     },
     confirmed: {
       subject: (r) => `تم تأكيد طلبك ${r}`,
       heading: "تم تأكيد طلبك",
-      intro: "راجعنا طلبك وحجزنا الموعد نهائياً.",
+      intro: "راجعنا حجزك وثبّتنا الموعد نهائياً.",
       next: "سيتواصل معك فريقنا قبل الموعد لترتيب التفاصيل الأخيرة.",
       button: "عرض الطلب",
-      labels: { reference: "رقم الطلب", date: "الموعد", total: "المجموع", deposit: "العربون", fee: "الرسوم" },
+      labels: { reference: "رقم الطلب", date: "الموعد", total: "المجموع", deposit: "الدفعة الأولى", fee: "الرسوم" },
     },
     completed: {
       subject: (r) => `تم إنجاز طلبك ${r}`,
@@ -246,14 +282,21 @@ const COPY: Record<Locale, Record<OrderStage, Copy>> = {
       intro: "انتهى العمل. شكراً لاختيارك لنا.",
       next: "تفاصيل الطلب متاحة دائماً في حسابك. يسعدنا أن نسمع رأيك.",
       button: "عرض الطلب",
-      labels: { reference: "رقم الطلب", date: "الموعد", total: "المجموع", deposit: "العربون", fee: "الرسوم" },
+      labels: { reference: "رقم الطلب", date: "الموعد", total: "المجموع", deposit: "الدفعة الأولى", fee: "الرسوم" },
     },
     rescheduled: {
       subject: (r) => `موعد جديد للطلب ${r}`,
       heading: "تم تغيير موعدك",
       intro: "أكّدنا طلب تغيير الموعد، وسيتم تنفيذ الطلب في الموعد الجديد.",
       button: "عرض الطلب",
-      labels: { reference: "رقم الطلب", date: "الموعد الجديد", total: "المجموع", deposit: "العربون", fee: "الرسوم" },
+      labels: { reference: "رقم الطلب", date: "الموعد الجديد", total: "المجموع", deposit: "الدفعة الأولى", fee: "الرسوم" },
+    },
+    date_moved: {
+      subject: (r) => `موعد جديد للطلب ${r}`,
+      heading: "تغيّر موعد طلبك",
+      intro: "غيّرنا موعد طلبك، وسيتم تنفيذه في الموعد الجديد. إذا لم يناسبك الموعد الجديد، يُرجى الرد على هذه الرسالة.",
+      button: "عرض الطلب",
+      labels: { reference: "رقم الطلب", date: "الموعد الجديد", total: "المجموع", deposit: "الدفعة الأولى", fee: "الرسوم" },
     },
     date_declined: {
       subject: (r) => `تغيير موعد الطلب ${r}`,
@@ -261,14 +304,14 @@ const COPY: Record<Locale, Record<OrderStage, Copy>> = {
       intro: "نعتذر، لا يمكننا ترتيب الموعد الذي طلبته. يبقى طلبك في موعده الحالي.",
       next: "إذا كان موعد آخر يناسبك، ردّ على هذا البريد أو أرسل طلباً جديداً من حسابك.",
       button: "عرض الطلب",
-      labels: { reference: "رقم الطلب", date: "الموعد", total: "المجموع", deposit: "العربون", fee: "الرسوم" },
+      labels: { reference: "رقم الطلب", date: "الموعد", total: "المجموع", deposit: "الدفعة الأولى", fee: "الرسوم" },
     },
     cancelled: {
       subject: (r) => `تم إلغاء طلبك ${r}`,
       heading: "تم إلغاء طلبك",
       intro: "تم إلغاء الطلب وأصبح الموعد متاحاً من جديد.",
       button: "عرض الطلب",
-      labels: { reference: "رقم الطلب", date: "الموعد", total: "المجموع", deposit: "العربون", fee: "رسوم الإلغاء" },
+      labels: { reference: "رقم الطلب", date: "الموعد", total: "المجموع", deposit: "الدفعة الأولى", fee: "رسوم الإلغاء" },
     },
   },
   tr: {
@@ -288,18 +331,18 @@ const COPY: Record<Locale, Record<OrderStage, Copy>> = {
       labels: { reference: "Referans", date: "Tarih", total: "Toplam", deposit: "Ön ödeme", fee: "Ücret" },
     },
     submitted: {
-      subject: (r) => `${r} talebiniz alındı`,
-      heading: "Talebinizi aldık",
-      intro: "Teşekkürler. Talebiniz bize ulaştı ve şimdi inceleniyor.",
-      next: "Bir iş günü içinde onayla size döneceğiz. Sizden başka bir şey gerekmiyor.",
-      button: "Talebi görüntüle",
+      subject: (r) => `${r} rezervasyonunuz alındı`,
+      heading: "Rezervasyonunuzu aldık",
+      intro: "Teşekkürler. Rezervasyonunuz bize ulaştı ve şimdi inceleniyor.",
+      next: "En kısa sürede onayla size döneceğiz. Sizden başka bir şey gerekmiyor.",
+      button: "Rezervasyonu görüntüle",
       notice: "Tarih, biz onaylayana kadar kesin değildir.",
       labels: { reference: "Referans", date: "İstenen tarih", total: "Toplam", deposit: "Ön ödeme", fee: "Ücret" },
     },
     confirmed: {
       subject: (r) => `${r} siparişi onaylandı`,
       heading: "Siparişiniz onaylandı",
-      intro: "Talebinizi inceledik ve tarihi kesinleştirdik.",
+      intro: "Rezervasyonunuzu inceledik ve tarihi kesinleştirdik.",
       next: "Ekibimiz tarihten önce son detaylar için sizinle iletişime geçecek.",
       button: "Siparişi görüntüle",
       labels: { reference: "Referans", date: "Tarih", total: "Toplam", deposit: "Ön ödeme", fee: "Ücret" },
@@ -316,6 +359,13 @@ const COPY: Record<Locale, Record<OrderStage, Copy>> = {
       subject: (r) => `${r} için yeni tarih`,
       heading: "Randevunuz taşındı",
       intro: "Tarih değişikliğinizi onayladık. İş artık yeni tarihte yapılacak.",
+      button: "Siparişi görüntüle",
+      labels: { reference: "Referans", date: "Yeni tarih", total: "Toplam", deposit: "Ön ödeme", fee: "Ücret" },
+    },
+    date_moved: {
+      subject: (r) => `${r} için yeni tarih`,
+      heading: "Randevunuz değişti",
+      intro: "Siparişinizin tarihini değiştirdik. İş artık yeni tarihte yapılacak. Yeni tarih size uymuyorsa lütfen bu e-postayı yanıtlayın.",
       button: "Siparişi görüntüle",
       labels: { reference: "Referans", date: "Yeni tarih", total: "Toplam", deposit: "Ön ödeme", fee: "Ücret" },
     },
@@ -345,7 +395,7 @@ export function orderStatusTemplate(
   const blocks: LayoutBlock[] = [];
 
   if (payload.name) blocks.push({ paragraph: greeting(payload.name, locale) });
-  blocks.push({ paragraph: copy.intro });
+  blocks.push({ paragraph: afterGreeting(copy.intro, locale, !!payload.name) });
 
   // The facts the customer will want to check against: reference, date, price.
   // A deposit still to pay online, on a confirmation of its own (not part of a combined booking).
@@ -359,7 +409,8 @@ export function orderStatusTemplate(
 
   if (payload.scheduledDate) {
     const date = formatCalendarDate(payload.scheduledDate, locale);
-    const time = payload.scheduledTime ? ` · ${formatClockTime(payload.scheduledTime)}` : "";
+    // The customer booked a two-hour arrival window (08:00–10:00), not a minute.
+    const time = payload.scheduledTime ? ` · ${formatArrivalWindow(payload.scheduledTime)}` : "";
     facts.push(`${copy.labels.date}: ${date}${time}`);
   }
 
@@ -369,12 +420,23 @@ export function orderStatusTemplate(
   // line that raises a question rather than answering one.
   // A service booked with others has no deposit of its own to pay: the one
   // for all of them is in the overview email.
-  if (!payload.bundle && payload.depositAmount && Number.parseFloat(payload.depositAmount) > 0) {
+  // A finished or cancelled job owes no deposit any more: the line is left out.
+  if (!payload.bundle && payload.stage !== "completed" && payload.stage !== "cancelled" && payload.stage !== "date_moved" && payload.depositAmount && Number.parseFloat(payload.depositAmount) > 0) {
     facts.push(`${copy.labels.deposit}: ${formatCurrency(payload.depositAmount, locale)}`);
   }
 
   if (payload.cancellationFee && Number.parseFloat(payload.cancellationFee) > 0) {
     facts.push(`${copy.labels.fee}: ${formatCurrency(payload.cancellationFee, locale)}`);
+  }
+
+  // After a cancellation: what was paid against the fee — money back, or still to pay.
+  if (payload.stage === "cancelled" && payload.paidAmount && Number.parseFloat(payload.paidAmount) > 0) {
+    const paidC = Math.round(Number.parseFloat(payload.paidAmount) * 100);
+    const feeC = Math.round(Number.parseFloat(payload.cancellationFee ?? "0") * 100);
+    const settle = SETTLE[locale];
+    facts.push(`${settle.paid}: ${formatCurrency(payload.paidAmount, locale)}`);
+    if (paidC > feeC) facts.push(`${settle.refund}: ${formatCurrency(((paidC - feeC) / 100).toFixed(2), locale)}`);
+    if (paidC < feeC) facts.push(`${settle.open}: ${formatCurrency(((feeC - paidC) / 100).toFixed(2), locale)}`);
   }
 
   blocks.push({ lines: facts });
@@ -388,7 +450,8 @@ export function orderStatusTemplate(
     blocks.push({ lines: payload.bank.lines });
   }
 
-  if (copy.next) blocks.push({ paragraph: copy.next });
+  if (payload.stage === "submitted" && payload.confirmBy) blocks.push({ paragraph: CONFIRM_BY[locale](formatDeadline(payload.confirmBy, locale)) });
+  else if (copy.next) blocks.push({ paragraph: copy.next });
 
   if (payload.url && (payOnline || copy.button)) {
     blocks.push({ button: { label: payOnline ? PAY_ONLINE[locale].button : copy.button!, url: payload.url } });
@@ -420,3 +483,4 @@ const GREETINGS: Record<Locale, (name: string) => string> = {
 function greeting(name: string, locale: Locale): string {
   return GREETINGS[locale](name);
 }
+

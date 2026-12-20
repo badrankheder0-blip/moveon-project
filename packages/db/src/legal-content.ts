@@ -69,10 +69,10 @@ export const LEGAL_CONTENT: ContentSeed[] = [
     tr: "Sağlayıcı",
   }, "text"),
   row(I, "1.body", "Section 1 — body", 11, {
-    de: "m.on GmbH\nKurfürstendamm 212\n10719 Berlin\nDeutschland",
-    en: "m.on GmbH\nKurfürstendamm 212\n10719 Berlin\nGermany",
-    ar: "m.on GmbH\nKurfürstendamm 212\n10719 Berlin\nألمانيا",
-    tr: "m.on GmbH\nKurfürstendamm 212\n10719 Berlin\nAlmanya",
+    de: "{{company.name}} {{company.legalForm}}\n{{company.address}}\nDeutschland",
+    en: "{{company.name}} {{company.legalForm}}\n{{company.address}}\nGermany",
+    ar: "{{company.name}} {{company.legalForm}}\n{{company.address}}\nألمانيا",
+    tr: "{{company.name}} {{company.legalForm}}\n{{company.address}}\nAlmanya",
   }),
   row(I, "2.title", "Section 2 — title", 12, {
     de: "Vertreten durch",
@@ -81,10 +81,10 @@ export const LEGAL_CONTENT: ContentSeed[] = [
     tr: "Temsilci",
   }, "text"),
   row(I, "2.body", "Section 2 — body", 13, {
-    de: "Geschäftsführung: noch einzutragen.",
-    en: "Managing director: to be completed.",
-    ar: "الإدارة: يُستكمل لاحقاً.",
-    tr: "Genel müdür: tamamlanacak.",
+    de: "Geschäftsführung: {{company.managingDirector}}",
+    en: "Managing director: {{company.managingDirector}}",
+    ar: "الإدارة: {{company.managingDirector}}",
+    tr: "Genel müdür: {{company.managingDirector}}",
   }),
   row(I, "3.title", "Section 3 — title", 14, {
     de: "Kontakt",
@@ -93,10 +93,10 @@ export const LEGAL_CONTENT: ContentSeed[] = [
     tr: "İletişim",
   }, "text"),
   row(I, "3.body", "Section 3 — body", 15, {
-    de: "Telefon: 0800 123 456 78\nE-Mail: support@moveongo.de",
-    en: "Phone: 0800 123 456 78\nEmail: support@moveongo.de",
-    ar: "الهاتف: 0800 123 456 78\nالبريد: support@moveongo.de",
-    tr: "Telefon: 0800 123 456 78\nE-posta: support@moveongo.de",
+    de: "Telefon: {{company.phone}}\nE-Mail: {{company.email}}",
+    en: "Phone: {{company.phone}}\nEmail: {{company.email}}",
+    ar: "الهاتف: {{company.phone}}\nالبريد الإلكتروني: {{company.email}}",
+    tr: "Telefon: {{company.phone}}\nE-posta: {{company.email}}",
   }),
   row(I, "4.title", "Section 4 — title", 16, {
     de: "Registereintrag und Umsatzsteuer-ID",
@@ -105,10 +105,10 @@ export const LEGAL_CONTENT: ContentSeed[] = [
     tr: "Sicil kaydı ve KDV numarası",
   }, "text"),
   row(I, "4.body", "Section 4 — body", 17, {
-    de: "Handelsregister und USt-IdNr. gemäß § 27a UStG: noch einzutragen.",
-    en: "Commercial register and VAT ID pursuant to § 27a UStG: to be completed.",
-    ar: "السجل التجاري ورقم الضريبة وفق المادة 27أ: يُستكمل لاحقاً.",
-    tr: "Ticaret sicili ve § 27a UStG uyarınca KDV no: tamamlanacak.",
+    de: "Handelsregister: {{company.register}}\nUSt-IdNr. gemäß § 27a UStG: {{company.vatId}}",
+    en: "Commercial register: {{company.register}}\nVAT ID pursuant to § 27a UStG: {{company.vatId}}",
+    ar: "السجل التجاري: {{company.register}}\nرقم ضريبة القيمة المضافة وفق المادة 27أ من قانون ضريبة المبيعات: {{company.vatId}}",
+    tr: "Ticaret sicili: {{company.register}}\n§ 27a UStG uyarınca KDV no: {{company.vatId}}",
   }),
   row(I, "5.title", "Section 5 — title", 18, {
     de: "Verbraucherstreitbeilegung",
@@ -145,10 +145,10 @@ export const LEGAL_CONTENT: ContentSeed[] = [
     tr: "1. Veri sorumlusu",
   }, "text"),
   row(P, "1.body", "Section 1 — body", 11, {
-    de: "m.on GmbH, Kurfürstendamm 212, 10719 Berlin. Kontakt: support@moveongo.de",
-    en: "m.on GmbH, Kurfürstendamm 212, 10719 Berlin. Contact: support@moveongo.de",
-    ar: "m.on GmbH, Kurfürstendamm 212, 10719 Berlin. للتواصل: support@moveongo.de",
-    tr: "m.on GmbH, Kurfürstendamm 212, 10719 Berlin. İletişim: support@moveongo.de",
+    de: "{{company.name}} {{company.legalForm}}, {{company.address}}. Kontakt: {{company.email}}",
+    en: "{{company.name}} {{company.legalForm}}, {{company.address}}. Contact: {{company.email}}",
+    ar: "{{company.name}} {{company.legalForm}}، {{company.address}}. للتواصل: {{company.email}}",
+    tr: "{{company.name}} {{company.legalForm}}, {{company.address}}. İletişim: {{company.email}}",
   }),
   row(P, "2.title", "Section 2 — title", 12, {
     de: "2. Welche Daten wir verarbeiten",
@@ -199,16 +199,16 @@ export const LEGAL_CONTENT: ContentSeed[] = [
     tr: "Sipariş ve fatura verileri yasal süre olan on yıl boyunca saklanır. Rezervasyona dönüşmeyen teklifler, geçerlilikleri sona erdiğinde silinir. Sunucu günlükleri en geç 30 gün sonra silinir.",
   }),
   row(P, "6.title", "Section 6 — title", 20, {
-    de: "6. Deine Rechte",
+    de: "6. Ihre Rechte",
     en: "6. Your rights",
     ar: "6. حقوقك",
     tr: "6. Haklarınız",
   }, "text"),
   row(P, "6.body", "Section 6 — body", 21, {
-    de: "Sie haben das Recht auf Auskunft, Berichtigung, Löschung, Einschränkung der Verarbeitung, Datenübertragbarkeit und Widerspruch. Außerdem können Sie sich bei einer Datenschutz-Aufsichtsbehörde beschweren. Wenden Sie sich an support@moveongo.de.",
-    en: "You have the right to information, rectification, erasure, restriction of processing, data portability and objection. You may also lodge a complaint with a data protection supervisory authority. Write to support@moveongo.de.",
-    ar: "لك الحقّ في الاطّلاع والتصحيح والمحو وتقييد المعالجة ونقل البيانات والاعتراض. ويمكنك أيضاً تقديم شكوى إلى هيئة الإشراف على حماية البيانات. راسلنا على support@moveongo.de.",
-    tr: "Bilgi alma, düzeltme, silme, işlemeyi kısıtlama, veri taşınabilirliği ve itiraz haklarına sahipsiniz. Ayrıca bir veri koruma denetim otoritesine şikâyette bulunabilirsiniz. support@moveongo.de adresine yazın.",
+    de: "Sie haben das Recht auf Auskunft, Berichtigung, Löschung, Einschränkung der Verarbeitung, Datenübertragbarkeit und Widerspruch. Außerdem können Sie sich bei einer Datenschutz-Aufsichtsbehörde beschweren. Wenden Sie sich an {{company.email}}.",
+    en: "You have the right to information, rectification, erasure, restriction of processing, data portability and objection. You may also lodge a complaint with a data protection supervisory authority. Write to {{company.email}}.",
+    ar: "لك الحقّ في الاطّلاع والتصحيح والمحو وتقييد المعالجة ونقل البيانات والاعتراض. ويمكنك أيضاً تقديم شكوى إلى هيئة الإشراف على حماية البيانات. راسلنا على {{company.email}}.",
+    tr: "Bilgi alma, düzeltme, silme, işlemeyi kısıtlama, veri taşınabilirliği ve itiraz haklarına sahipsiniz. Ayrıca bir veri koruma denetim otoritesine şikâyette bulunabilirsiniz. {{company.email}} adresine yazın.",
   }),
 
   // ══ Terms ══════════════════════════════════════════════════════════

@@ -169,32 +169,32 @@ const FAQ: ReadonlyArray<{
     category: "billing",
     question: "Wie berechnet sich der Preis?",
     answer:
-      "Der Preis setzt sich aus einem Grundpreis, dem Umfang (Fläche oder einzelne Positionen), " +
-      "Etagen ohne Aufzug, der Entfernung sowie gewählten Zusatzleistungen zusammen. " +
-      "Die Aufschlüsselung siehst du vor der Anfrage vollständig.",
+      "Der Preis setzt sich aus der Leistung, dem Umfang (Fläche oder einzelne Möbel), den Etagen " +
+      "ohne Aufzug, der Entfernung und den gewählten Zusatzleistungen zusammen. Im Buchungsplaner " +
+      "sehen Sie jede Position mit ihrem Betrag, bevor Sie buchen.",
   },
   {
     locale: "de",
     category: "booking",
     question: "Brauche ich ein Konto?",
     answer:
-      "Der Rechner ist ohne Konto nutzbar. Für eine verbindliche Anfrage ist ein kostenloses " +
-      "Konto nötig — dein berechnetes Angebot wird dabei automatisch übernommen.",
+      "Zum Planen und für den Preis nicht. Erst zum Buchen legen Sie ein kostenloses Konto an – " +
+      "direkt im letzten Schritt; Ihre Angaben bleiben dabei erhalten.",
   },
   {
     locale: "de",
     category: "booking",
     question: "Bis wann kann ich kostenlos stornieren?",
     answer:
-      "Ab 48 Stunden Vorlauf ist die Stornierung kostenlos. Bei weniger als 48 Stunden beträgt die Stornogebühr 50 €.",
+      "Bis {{cancel.hours}} Stunden vor dem Termin stornieren Sie kostenlos. Danach beträgt die Stornogebühr {{cancel.fee}}.",
   },
   {
     locale: "de",
     category: "general",
-    question: "In welchem Gebiet seid ihr tätig?",
+    question: "In welchem Gebiet sind Sie tätig?",
     answer:
-      "Der Startpunkt muss in Nordrhein-Westfalen liegen. Das Ziel eines Umzugs kann " +
-      "deutschlandweit sein.",
+      "Unsere Einsatzgebiete: {{zones.list}}. Alle Adressen einer Buchung – bei einem Umzug auch " +
+      "das Ziel – müssen in einem dieser Gebiete liegen.",
   },
 ];
 
@@ -211,18 +211,20 @@ async function main(): Promise<void> {
   console.log(`  price_settings   ${RATE_CARD.length} rates`);
 
   // ── Catalog ──
-  // The rooms the planner offers each piece in (migration 0048 adds the
-  // other standard pieces of each room on its own).
+  // The rooms the planner offers each piece in, including the rooms migration
+  // 0049 added: its update runs before the seed on a new database and finds
+  // no pieces yet, so they are written here. Migration 0048 adds the other
+  // standard pieces of each room on its own.
   const everywhere: CatalogRoom[] = ["living",  "bedroom",  "kids",  "guest",  "office",  "kitchen",  "dining",  "bathroom",  "wc",  "hallway",  "dressing",  "storage",  "utility",  "cellar",  "attic",  "hobby",  "balcony",  "garden",  "garage",  "other"];
   const SEED_ROOMS: Record<string, CatalogRoom[]> = {
-    "Sofa (2-Sitzer)": ["living"], "Sofa (3-Sitzer)": ["living"], Sessel: ["living", "bedroom"], Couchtisch: ["living"], "TV-Schrank": ["living"],
-    Bücherregal: ["living", "office", "kids"],
-    "Bett (Einzel)": ["bedroom", "kids"], "Bett (Doppel)": ["bedroom"], Matratze: ["bedroom", "kids"],
-    "Kleiderschrank (2-türig)": ["bedroom", "kids"], "Kleiderschrank (4-türig)": ["bedroom"], Kommode: ["bedroom", "kids", "hallway"],
-    "Küchenzeile (komplett)": ["kitchen"], Kühlschrank: ["kitchen"], Geschirrspüler: ["kitchen"], Waschmaschine: ["kitchen", "bathroom", "cellar"],
+    "Sofa (2-Sitzer)": ["living"], "Sofa (3-Sitzer)": ["living"], Sessel: ["living", "bedroom", "guest", "hobby"], Couchtisch: ["living"], "TV-Schrank": ["living"],
+    Bücherregal: ["living", "office", "kids", "guest", "hobby", "attic"],
+    "Bett (Einzel)": ["bedroom", "kids", "guest"], "Bett (Doppel)": ["bedroom", "guest"], Matratze: ["bedroom", "kids", "guest", "attic"],
+    "Kleiderschrank (2-türig)": ["bedroom", "kids", "guest", "dressing"], "Kleiderschrank (4-türig)": ["bedroom", "dressing"], Kommode: ["bedroom", "kids", "hallway", "guest", "dressing"],
+    "Küchenzeile (komplett)": ["kitchen"], Kühlschrank: ["kitchen"], Geschirrspüler: ["kitchen"], Waschmaschine: ["kitchen", "bathroom", "cellar", "utility"],
     Esstisch: ["kitchen", "dining"], Stuhl: ["kitchen", "dining", "office"],
-    Schreibtisch: ["office", "kids"], Bürostuhl: ["office", "kids"], Aktenschrank: ["office"],
-    Umzugskarton: everywhere, Fahrrad: ["cellar", "garage", "balcony", "hallway"], "Waschbecken / Sanitär": ["bathroom"],
+    Schreibtisch: ["office", "kids", "guest"], Bürostuhl: ["office", "kids"], Aktenschrank: ["office"],
+    Umzugskarton: everywhere, Fahrrad: ["cellar", "garage", "balcony", "hallway", "garden"], "Waschbecken / Sanitär": ["bathroom", "wc"],
   };
   await db
     .insert(catalogItems)

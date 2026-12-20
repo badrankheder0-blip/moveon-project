@@ -9,7 +9,7 @@ export function teamOfferTemplate(payload: { reference: string; crewUrl: string 
       { paragraph: `Auftrag ${payload.reference} wurde Ihrem Team angeboten. Bitte antworten Sie auf der Team-Seite.` },
       { button: { label: "Angebot ansehen", url: payload.crewUrl } },
     ],
-    reason: "transaction",
+    reason: "team",
   };
   return { subject: `Neues Auftragsangebot ${payload.reference}`, html: renderHtml(layout), text: renderText(layout) };
 }

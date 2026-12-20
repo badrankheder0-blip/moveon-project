@@ -5,9 +5,13 @@
  * actually type, including misspellings and colloquial forms — "storno" as
  * well as "Stornierung", "كم سعر" as well as "التكلفة".
  *
- * Business figures here must agree with `orders.service.ts` and the terms page.
- * Keeping them in one seeded table rather than in a model prompt is what stops
- * the three drifting apart.
+ * Figures the office sets in the dashboard are never written out here: an
+ * answer names them as `{{cancel.hours}}`, `{{cancel.fee}}`,
+ * `{{deposit.percent}}`, `{{lead.hours}}`, `{{zones.list}}`, `{{services.list}}` or `{{company.email}}`, and the chat
+ * fills them from the settings when it answers (apps/api chat/answer-facts.ts),
+ * so the assistant can never promise terms the booking no longer has.
+ *
+ * German addresses the customer as „Sie“; Arabic is Modern Standard Arabic.
  */
 
 export interface KnowledgeSeed {
@@ -28,35 +32,33 @@ export const KNOWLEDGE: KnowledgeSeed[] = [
         keywords: ["preis", "kosten", "kostet", "teuer", "angebot", "rechner", "berechnen", "tarif", "euro"],
         question: "Was kostet ein Umzug?",
         answer:
-          "Der Preis hängt von der Leistung, dem Umfang (Fläche oder einzelne Positionen), " +
-          "den Etagen ohne Aufzug, der Entfernung und den gewählten Zusatzleistungen ab. " +
-          "Berechne ihn in wenigen Klicks mit dem Rechner auf der Startseite — du siehst " +
-          "die vollständige Aufschlüsselung, bevor du etwas anfragst. Ein Konto brauchst du dafür nicht.",
+          "Der Preis hängt von der Leistung, dem Umfang (Fläche oder einzelne Möbel), den Etagen " +
+          "ohne Aufzug, der Entfernung und den gewählten Zusatzleistungen ab. Im Buchungsplaner " +
+          "sehen Sie jede Position mit ihrem Betrag, bevor Sie buchen. Ein Konto brauchen Sie dafür nicht.",
       },
       en: {
         keywords: ["price", "cost", "costs", "expensive", "quote", "calculator", "calculate", "rate", "euro"],
         question: "What does a move cost?",
         answer:
-          "The price depends on the service, the scope (area or individual items), floors " +
-          "without a lift, the distance and any extras. Calculate it in a few clicks with " +
-          "the calculator on the home page — you see the full breakdown before requesting " +
-          "anything, and no account is needed.",
+          "The price depends on the service, the scope (area or individual pieces of furniture), " +
+          "floors without a lift, the distance and the extras you choose. The booking planner " +
+          "shows every line with its amount before you book. You do not need an account for that.",
       },
       ar: {
-        keywords: ["سعر", "تكلفة", "كم", "غالي", "عرض", "حاسبة", "احسب", "تسعيرة", "يورو"],
+        keywords: ["سعر", "السعر", "تكلفة", "التكلفة", "كم", "غالي", "عرض", "حاسبة", "احسب", "تسعيرة", "يورو"],
         question: "كم تكلفة النقل؟",
         answer:
-          "يعتمد السعر على الخدمة، وحجم العمل (المساحة أو العناصر المختارة)، والطوابق بدون " +
-          "مصعد، والمسافة، والخدمات الإضافية. احسبه خلال ثوانٍ من الحاسبة في الصفحة الرئيسية — " +
-          "سترى التفصيل الكامل قبل إرسال أي طلب، ولا تحتاج حسابًا لذلك.",
+          "يعتمد السعر على الخدمة، وحجم العمل (المساحة أو قطع الأثاث المختارة)، والطوابق دون مصعد، " +
+          "والمسافة، والخدمات الإضافية التي تختارها. يعرض لك مخطِّط الحجز كل بند مع مبلغه قبل أن تحجز، " +
+          "ولا تحتاج إلى حساب لذلك.",
       },
       tr: {
         keywords: ["fiyat", "maliyet", "ne kadar", "tutar", "pahalı", "teklif", "hesaplayıcı", "hesapla", "euro"],
         question: "Taşınma ne kadar tutar?",
         answer:
-          "Fiyat; hizmete, kapsama (alan veya tek tek eşyalar), asansörsüz katlara, mesafeye " +
-          "ve seçilen ek hizmetlere bağlıdır. Ana sayfadaki hesaplayıcı ile birkaç tıkla " +
-          "hesaplayın — talep göndermeden önce tüm dökümü görürsünüz, hesap gerekmez.",
+          "Fiyat; hizmete, kapsama (alan veya tek tek mobilyalar), asansörsüz katlara, mesafeye ve " +
+          "seçtiğiniz ek hizmetlere bağlıdır. Rezervasyon planlayıcısı, rezervasyon yapmadan önce her " +
+          "kalemi tutarıyla gösterir. Bunun için hesap gerekmez.",
       },
     },
   },
@@ -68,29 +70,33 @@ export const KNOWLEDGE: KnowledgeSeed[] = [
         keywords: ["storno", "stornierung", "stornieren", "absagen", "abbrechen", "kündigen", "gebühr", "rücktritt"],
         question: "Bis wann kann ich kostenlos stornieren?",
         answer:
-          "Ab 48 Stunden Vorlauf ist die Stornierung kostenlos. Bei weniger als 48 Stunden beträgt die Stornogebühr 50 €. " +
-          "Sie sehen den Betrag unter „Meine Aufträge“, bevor Sie die Stornierung bestätigen.",
+          "Bis {{cancel.hours}} Stunden vor dem Termin stornieren Sie kostenlos. Danach beträgt die " +
+          "Stornogebühr {{cancel.fee}}. Den genauen Betrag sehen Sie unter „Meine Buchungen“, bevor Sie " +
+          "die Stornierung bestätigen. Was Sie darüber hinaus schon bezahlt haben, erstatten wir Ihnen.",
       },
       en: {
         keywords: ["cancel", "cancellation", "cancelling", "call off", "fee", "withdraw", "refund"],
         question: "Until when can I cancel free of charge?",
         answer:
-          "Cancellation is free with at least 48 hours’ notice. With less notice, the cancellation fee is €50. " +
-          "You’ll see the amount in My Orders before you confirm.",
+          "You can cancel free of charge up to {{cancel.hours}} hours before the appointment. After that, " +
+          "the cancellation fee is {{cancel.fee}}. You will see the exact amount under \"My bookings\" " +
+          "before you confirm. Anything you have paid beyond the fee is refunded to you.",
       },
       ar: {
-        keywords: ["الغاء", "إلغاء", "الغي", "ألغي", "رسوم", "تراجع", "استرداد", "كنسل"],
+        keywords: ["الغاء", "إلغاء", "الإلغاء", "الالغاء", "الغي", "ألغي", "رسوم", "تراجع", "استرداد", "كنسل"],
         question: "حتى متى يمكنني الإلغاء مجانًا؟",
         answer:
-          "الإلغاء مجاني قبل الموعد بـ48 ساعة على الأقل. إذا بقي أقل من 48 ساعة، فرسوم الإلغاء 50 يورو. " +
-          "بيظهر لك المبلغ في «طلباتي» قبل تأكيد الإلغاء.",
+          "يمكنك الإلغاء مجانًا حتى {{cancel.hours}} ساعة قبل الموعد، وبعد ذلك تبلغ رسوم الإلغاء " +
+          "{{cancel.fee}}. يظهر لك المبلغ الدقيق في «حجوزاتي» قبل أن تؤكد الإلغاء، ونعيد إليك ما دفعته " +
+          "زيادةً على الرسوم.",
       },
       tr: {
         keywords: ["iptal", "iptal etmek", "vazgeç", "ücret", "iade"],
         question: "Ne zamana kadar ücretsiz iptal edebilirim?",
         answer:
-          "Randevuya en az 48 saat kala iptal ücretsizdir. Daha kısa sürede iptal ücreti 50 €’dur. " +
-          "Onaylamadan önce tutarı Siparişlerim bölümünde görürsünüz.",
+          "Randevudan {{cancel.hours}} saat öncesine kadar ücretsiz iptal edebilirsiniz. Sonrasında iptal " +
+          "ücreti {{cancel.fee}} olur. Onaylamadan önce kesin tutarı \"Rezervasyonlarım\" altında görürsünüz. " +
+          "Ücretin üzerinde ödediğiniz tutarı size iade ederiz.",
       },
     },
   },
@@ -99,32 +105,36 @@ export const KNOWLEDGE: KnowledgeSeed[] = [
     priority: 2,
     translations: {
       de: {
-        keywords: ["gebiet", "wo", "region", "stadt", "nrw", "nordrhein", "deutschlandweit", "umkreis", "entfernung"],
-        question: "In welchem Gebiet seid ihr tätig?",
+        keywords: ["gebiet", "gebiete", "einsatzgebiet", "tätig", "wo", "region", "stadt", "nrw", "nordrhein", "deutschlandweit", "umkreis", "entfernung"],
+        question: "In welchem Gebiet sind Sie tätig?",
         answer:
-          "Die Startadresse muss in Nordrhein-Westfalen liegen. Das Ziel eines Umzugs kann " +
-          "deutschlandweit sein. Für Entsorgung und Reinigung gilt ebenfalls NRW.",
+          "Unsere Einsatzgebiete: {{zones.list}}. Alle Adressen einer Buchung – bei einem Umzug auch " +
+          "das Ziel – müssen in einem dieser Gebiete liegen. Der Buchungsplaner prüft das gleich bei " +
+          "der Eingabe. Für eine Adresse außerhalb schreiben Sie uns gern über das Kontaktformular.",
       },
       en: {
         keywords: ["area", "where", "region", "city", "nrw", "germany", "radius", "distance", "operate"],
         question: "Which areas do you serve?",
         answer:
-          "The starting address must be in North Rhine-Westphalia. The destination of a move " +
-          "can be anywhere in Germany. Disposal and cleaning are offered within NRW.",
+          "Our service areas: {{zones.list}}. Every address of a booking – for a move, the destination " +
+          "too – has to lie in one of these areas. The booking planner checks this as you enter it. " +
+          "For an address outside them, please write to us through the contact form.",
       },
       ar: {
-        keywords: ["منطقة", "اين", "أين", "مدينة", "ألمانيا", "المانيا", "نطاق", "تغطية", "مسافة"],
-        question: "ما هي المناطق التي تخدمونها؟",
+        keywords: ["منطقة", "المناطق", "اين", "أين", "مدينة", "ألمانيا", "المانيا", "نطاق", "تغطية", "مسافة"],
+        question: "ما المناطق التي تخدمونها؟",
         answer:
-          "يجب أن يكون عنوان البداية في ولاية شمال الراين-وستفاليا. أمّا وجهة النقل فيمكن " +
-          "أن تكون في أي مكان داخل ألمانيا. خدمتا التخلّص من الأثاث والتنظيف متاحتان داخل الولاية.",
+          "مناطق عملنا: {{zones.list}}. ويجب أن تقع جميع عناوين الحجز داخل إحدى هذه المناطق، بما في ذلك " +
+          "وجهة النقل. ويتحقق مخطِّط الحجز من ذلك عند إدخال العنوان. وإن كان عنوانك خارجها فراسلنا عبر " +
+          "نموذج التواصل.",
       },
       tr: {
         keywords: ["bölge", "nerede", "şehir", "almanya", "mesafe", "hizmet alanı"],
         question: "Hangi bölgelerde hizmet veriyorsunuz?",
         answer:
-          "Başlangıç adresi Kuzey Ren-Vestfalya'da olmalıdır. Taşınmanın varış noktası " +
-          "Almanya'nın her yeri olabilir. Tasfiye ve temizlik hizmetleri eyalet içinde verilir.",
+          "Hizmet bölgelerimiz: {{zones.list}}. Bir rezervasyonun tüm adresleri – taşınmada varış adresi " +
+          "de – bu bölgelerden birinde olmalıdır. Rezervasyon planlayıcısı bunu adresi girerken kontrol " +
+          "eder. Bölge dışındaki bir adres için bize iletişim formu üzerinden yazabilirsiniz.",
       },
     },
   },
@@ -136,32 +146,29 @@ export const KNOWLEDGE: KnowledgeSeed[] = [
         keywords: ["konto", "account", "registrieren", "anmelden", "login", "notwendig", "brauche"],
         question: "Brauche ich ein Konto?",
         answer:
-          "Für den Rechner nicht — der ist frei nutzbar. Ein kostenloses Konto brauchst du " +
-          "erst für eine verbindliche Anfrage. Dein berechnetes Angebot wird bei der " +
-          "Registrierung automatisch übernommen, du musst nichts erneut eingeben.",
+          "Zum Planen und für den Preis nicht. Erst zum Buchen legen Sie ein kostenloses Konto an – " +
+          "direkt im letzten Schritt. Ihre Angaben bleiben dabei erhalten, Sie müssen nichts erneut eingeben.",
       },
       en: {
         keywords: ["account", "register", "sign up", "login", "needed", "required"],
         question: "Do I need an account?",
         answer:
-          "Not for the calculator — that is free to use. A free account is only needed to " +
-          "submit a binding request. The quote you calculated is carried over automatically " +
-          "when you sign up, so nothing has to be entered twice.",
+          "Not for planning or for the price. You create a free account only to book, right in the last " +
+          "step. Everything you entered is kept, so nothing has to be typed twice.",
       },
       ar: {
         keywords: ["حساب", "تسجيل", "اشتراك", "دخول", "ضروري", "لازم"],
         question: "هل أحتاج إلى حساب؟",
         answer:
-          "لا تحتاج حسابًا لاستخدام الحاسبة — فهي مجانية. الحساب المجاني مطلوب فقط لإرسال " +
-          "طلب ملزم. والعرض الذي حسبته يُنقل تلقائيًّا عند التسجيل، فلا تُعيد إدخال شيء.",
+          "لا تحتاج إليه للتخطيط ولا لمعرفة السعر. تنشئ حسابًا مجانيًا عند الحجز فقط، في الخطوة الأخيرة " +
+          "مباشرة، وتبقى بياناتك كما هي فلا تُعيد إدخال شيء.",
       },
       tr: {
         keywords: ["hesap", "kayıt", "üyelik", "giriş", "gerekli"],
         question: "Hesap açmam gerekir mi?",
         answer:
-          "Hesaplayıcı için gerekmez, ücretsizdir. Ücretsiz hesap yalnızca bağlayıcı bir " +
-          "talep göndermek için gerekir. Hesapladığınız teklif kayıt sırasında otomatik " +
-          "olarak aktarılır, hiçbir şeyi tekrar girmeniz gerekmez.",
+          "Planlamak ve fiyatı görmek için gerekmez. Ücretsiz hesabı yalnızca rezervasyon için, doğrudan son " +
+          "adımda açarsınız. Girdiğiniz bilgiler korunur, hiçbir şeyi tekrar girmeniz gerekmez.",
       },
     },
   },
@@ -173,32 +180,35 @@ export const KNOWLEDGE: KnowledgeSeed[] = [
         keywords: ["anzahlung", "vorauszahlung", "zahlen", "bezahlen", "zahlung", "überweisung", "rechnung"],
         question: "Wie funktioniert die Anzahlung?",
         answer:
-          "Nach der Auftragsbestätigung ist eine Anzahlung von 20 % des Gesamtpreises innerhalb " +
-          "von 24 Stunden fällig. Den Restbetrag begleichst du nach Abschluss der Leistung. " +
-          "Deinen Zahlungsstand siehst du jederzeit im Auftrag unter „Meine Aufträge“.",
+          "Mit der Bestätigung Ihrer Buchung wird eine Anzahlung von {{deposit.percent}} des Gesamtpreises " +
+          "fällig. Haben Sie mehrere Leistungen zusammen gebucht, zahlen Sie sie nur einmal für alle. Den " +
+          "Restbetrag zahlen Sie nach Abschluss der Leistung; dafür erhalten Sie eine Rechnung. Ihren " +
+          "Zahlungsstand sehen Sie jederzeit unter „Meine Buchungen“.",
       },
       en: {
         keywords: ["deposit", "advance", "pay", "payment", "transfer", "invoice", "upfront"],
         question: "How does the deposit work?",
         answer:
-          "After the order is confirmed, a deposit of 20% of the total is due within 24 hours. " +
-          "The remainder is paid once the job is complete. You can see what has been paid at " +
-          "any time on the order under \"My Orders\".",
+          "Once your booking is confirmed, a deposit of {{deposit.percent}} of the total is due. If you " +
+          "booked several services together, you pay it only once for all of them. The rest is paid after " +
+          "the job is done, against an invoice. You can see what has been paid at any time under \"My bookings\".",
       },
       ar: {
-        keywords: ["دفعة", "عربون", "مقدم", "دفع", "تحويل", "فاتورة", "سداد"],
-        question: "كيف تعمل الدفعة المقدّمة؟",
+        keywords: ["دفعة", "الدفعة", "الدفعة الأولى", "عربون", "مقدم", "دفع", "الدفع", "تحويل", "فاتورة", "سداد"],
+        question: "كيف تعمل الدفعة الأولى؟",
         answer:
-          "بعد تأكيد الطلب، تُستحقّ دفعة مقدّمة بنسبة 20٪ من الإجمالي خلال 24 ساعة. " +
-          "ويُسدَّد الباقي بعد إتمام الخدمة. يمكنك متابعة حالة الدفع في أي وقت من صفحة الطلب في «طلباتي».",
+          "عند تأكيد حجزك تُستحق دفعة أولى نسبتها {{deposit.percent}} من السعر الإجمالي. وإذا حجزت عدة " +
+          "خدمات معًا فإنك تدفعها مرة واحدة لجميعها. أمّا المبلغ المتبقي فتدفعه بعد إتمام الخدمة، وتصلك " +
+          "به فاتورة. ويمكنك متابعة حالة الدفع في أي وقت من «حجوزاتي».",
       },
       tr: {
-        keywords: ["kapora", "peşinat", "ödeme", "öde", "havale", "fatura"],
-        question: "Kapora nasıl işliyor?",
+        keywords: ["ön ödeme", "kapora", "peşinat", "ödeme", "öde", "havale", "fatura"],
+        question: "Ön ödeme nasıl işliyor?",
         answer:
-          "Sipariş onaylandıktan sonra toplam tutarın %20'si 24 saat içinde kapora olarak " +
-          "ödenir. Kalan tutar iş tamamlandıktan sonra ödenir. Ödeme durumunuzu istediğiniz " +
-          "zaman \"Siparişlerim\" altında görebilirsiniz.",
+          "Rezervasyonunuz onaylandığında toplam tutarın {{deposit.percent}} kadarı ön ödeme olarak " +
+          "ödenir. Birden fazla hizmeti birlikte ayırttıysanız ön ödemeyi hepsi için yalnızca bir kez " +
+          "yaparsınız. Kalan tutarı iş bittikten sonra fatura ile ödersiniz. Ödeme durumunuzu istediğiniz " +
+          "zaman \"Rezervasyonlarım\" altında görebilirsiniz.",
       },
     },
   },
@@ -207,36 +217,35 @@ export const KNOWLEDGE: KnowledgeSeed[] = [
     priority: 1,
     translations: {
       de: {
-        keywords: ["leistung", "leistungen", "angebot", "service", "was macht", "umzug", "entsorgung", "reinigung", "entrümpelung"],
-        question: "Welche Leistungen bietet ihr an?",
+        keywords: ["leistung", "leistungen", "angebot", "service", "was macht", "umzug", "renovierung", "reinigung", "entrümpelung", "entsorgung"],
+        question: "Welche Leistungen bieten Sie an?",
         answer:
-          "Drei: Umzug (privat und gewerblich), Entsorgung (Entrümpelung und Haushaltsauflösung) " +
-          "und Reinigung (Übergabereinigung beim Auszug). Du kannst sie auch kombinieren — " +
-          "zum Beispiel Umzug plus Entsorgung am selben Termin.",
+          "Unsere Leistungen: {{services.list}} – für Privat- und Geschäftskunden. Sie " +
+          "können sie in einer Buchung kombinieren, zum Beispiel Umzug und Reinigung der alten Wohnung; " +
+          "die Anzahlung zahlen Sie dann nur einmal.",
       },
       en: {
-        keywords: ["service", "services", "offer", "what do you do", "moving", "disposal", "cleaning", "clearance"],
+        keywords: ["service", "services", "offer", "what do you do", "moving", "renovation", "cleaning", "clearance", "disposal"],
         question: "What services do you offer?",
         answer:
-          "Three: moving (private and business), disposal (decluttering and house clearance) " +
-          "and cleaning (move-out handover cleaning). They can be combined — for example a " +
-          "move plus disposal on the same date.",
+          "Our services: {{services.list}} – for private and business customers. You " +
+          "can combine them in one booking, for example a move plus cleaning of the old home; you then " +
+          "pay the deposit only once.",
       },
       ar: {
-        keywords: ["خدمات", "خدمة", "تقدمون", "ماذا", "نقل", "تخلص", "تنظيف", "إفراغ", "افراغ"],
-        question: "ما هي الخدمات التي تقدّمونها؟",
+        keywords: ["خدمات", "خدمة", "تقدمون", "ماذا", "نقل", "ترميم", "تنظيف", "إفراغ", "افراغ", "تخلص"],
+        question: "ما الخدمات التي تقدّمونها؟",
         answer:
-          "ثلاث خدمات: النقل (المنزلي والتجاري)، والتخلّص من الأثاث (الإفراغ وتصفية المنزل)، " +
-          "والتنظيف (تنظيف التسليم عند المغادرة). ويمكن الجمع بينها — مثل النقل مع التخلّص من " +
-          "الأثاث في الموعد نفسه.",
+          "خدماتنا: {{services.list}}، للأفراد والشركات. ويمكنك الجمع بينها في حجز " +
+          "واحد، مثل النقل مع تنظيف المنزل القديم، وعندها تدفع الدفعة الأولى مرة واحدة فقط.",
       },
       tr: {
-        keywords: ["hizmet", "hizmetler", "sunuyorsunuz", "nakliye", "tasfiye", "temizlik", "boşaltma"],
+        keywords: ["hizmet", "hizmetler", "sunuyorsunuz", "nakliye", "tadilat", "temizlik", "boşaltma", "tasfiye"],
         question: "Hangi hizmetleri sunuyorsunuz?",
         answer:
-          "Üç hizmet: nakliye (bireysel ve ticari), tasfiye (eşya boşaltma ve ev tasfiyesi) " +
-          "ve temizlik (çıkış teslim temizliği). Bunlar birleştirilebilir — örneğin aynı gün " +
-          "nakliye ve tasfiye.",
+          "Hizmetlerimiz: {{services.list}} – bireysel ve kurumsal müşteriler için. " +
+          "Bunları tek bir rezervasyonda birleştirebilirsiniz, örneğin taşınma ve eski evin temizliği; " +
+          "ön ödemeyi de yalnızca bir kez yaparsınız.",
       },
     },
   },
@@ -248,33 +257,32 @@ export const KNOWLEDGE: KnowledgeSeed[] = [
         keywords: ["termin", "datum", "wann", "verfügbar", "frei", "buchen", "kalender", "vorlauf"],
         question: "Wie schnell bekomme ich einen Termin?",
         answer:
-          "Wir brauchen mindestens 48 Stunden Vorlauf. Im Kalender siehst du direkt, welche " +
-          "Tage noch frei sind — belegte Tage, Sonntage und Feiertage sind deaktiviert. " +
-          "Größere Aufträge können zwei aufeinanderfolgende Tage benötigen.",
+          "Wir brauchen mindestens {{lead.hours}} Stunden Vorlauf. Im Buchungsplaner sehen Sie direkt, " +
+          "welche Tage noch frei sind; belegte Tage, Ruhetage und Feiertage sind nicht wählbar. Sie wählen " +
+          "dazu ein zweistündiges Ankunftsfenster.",
       },
       en: {
         keywords: ["date", "appointment", "when", "available", "free", "book", "calendar", "notice"],
         question: "How quickly can I get an appointment?",
         answer:
-          "We need at least 48 hours' notice. The calendar shows which days are still free — " +
-          "booked days, Sundays and public holidays are disabled. Larger jobs may need two " +
-          "consecutive days.",
+          "We need at least {{lead.hours}} hours' notice. The booking planner shows which days are still " +
+          "free; booked days, closing days and public holidays cannot be chosen. You also pick a two-hour " +
+          "arrival window.",
       },
       ar: {
         keywords: ["موعد", "تاريخ", "متى", "متاح", "فاضي", "حجز", "تقويم", "مهلة"],
-        question: "كم أحتاج للحصول على موعد؟",
+        question: "متى يمكنني الحصول على موعد؟",
         answer:
-          "نحتاج مهلة 48 ساعة على الأقل. ويظهر لك في التقويم أي الأيام ما زالت متاحة — " +
-          "أمّا الأيام المحجوزة والآحاد والعطل الرسمية فتكون معطّلة. وقد تحتاج الطلبات " +
-          "الكبيرة إلى يومين متتاليين.",
+          "نحتاج إلى مهلة لا تقل عن {{lead.hours}} ساعة. ويعرض لك مخطِّط الحجز الأيام المتاحة مباشرة، " +
+          "أمّا الأيام المحجوزة وأيام العطلة والعطل الرسمية فلا يمكن اختيارها. وتختار كذلك نافذة وصول مدتها ساعتان.",
       },
       tr: {
         keywords: ["randevu", "tarih", "ne zaman", "müsait", "boş", "rezervasyon", "takvim"],
         question: "Ne kadar sürede randevu alabilirim?",
         answer:
-          "En az 48 saat önceden haber gerekir. Takvimde hangi günlerin boş olduğunu doğrudan " +
-          "görürsünüz; dolu günler, pazarlar ve resmî tatiller devre dışıdır. Büyük işler " +
-          "art arda iki gün gerektirebilir.",
+          "En az {{lead.hours}} saat önceden haber gerekir. Rezervasyon planlayıcısı hangi günlerin boş " +
+          "olduğunu doğrudan gösterir; dolu günler, kapalı günler ve resmî tatiller seçilemez. Ayrıca iki " +
+          "saatlik bir varış aralığı seçersiniz.",
       },
     },
   },
@@ -284,31 +292,31 @@ export const KNOWLEDGE: KnowledgeSeed[] = [
     translations: {
       de: {
         keywords: ["kontakt", "telefon", "email", "mail", "erreichen", "anrufen", "mitarbeiter", "mensch", "sprechen"],
-        question: "Wie erreiche ich euch?",
+        question: "Wie erreiche ich Sie?",
         answer:
-          "Per E-Mail an info@moveongo.de. Du kannst hier im Chat auch nach einem Mitarbeiter " +
-          "fragen — dann übernimmt jemand aus dem Team das Gespräch persönlich.",
+          "Per E-Mail an {{company.email}} oder telefonisch unter {{company.phone}}. Sie können hier im " +
+          "Chat auch nach einem Mitarbeiter fragen – dann übernimmt jemand aus dem Team das Gespräch persönlich.",
       },
       en: {
         keywords: ["contact", "phone", "email", "mail", "reach", "call", "human", "person", "speak", "agent"],
         question: "How can I reach you?",
         answer:
-          "By email at info@moveongo.de. You can also ask for a person right here in the " +
-          "chat, and someone from the team will take over the conversation.",
+          "By email at {{company.email}} or by phone on {{company.phone}}. You can also ask for a person " +
+          "right here in the chat, and someone from the team will take over the conversation.",
       },
       ar: {
         keywords: ["تواصل", "اتصال", "هاتف", "ايميل", "بريد", "موظف", "شخص", "أتحدث", "اتحدث"],
         question: "كيف أتواصل معكم؟",
         answer:
-          "عبر البريد الإلكتروني info@moveongo.de. ويمكنك أيضًا طلب موظف هنا في المحادثة، " +
-          "وعندها يتولّى أحد أفراد الفريق الحديث معك شخصيًّا.",
+          "عبر البريد الإلكتروني {{company.email}} أو بالهاتف على الرقم {{company.phone}}. ويمكنك أيضًا " +
+          "طلب موظف هنا في المحادثة، فيتولى أحد أفراد الفريق الحديث معك شخصيًا.",
       },
       tr: {
         keywords: ["iletişim", "telefon", "eposta", "mail", "ulaşmak", "aramak", "insan", "kişi", "görüşmek"],
         question: "Size nasıl ulaşabilirim?",
         answer:
-          "info@moveongo.de adresinden e-posta ile. Ayrıca burada sohbette bir yetkili " +
-          "isteyebilirsiniz; ekipten biri görüşmeyi devralır.",
+          "{{company.email}} adresine e-posta ile veya {{company.phone}} numaralı telefondan. Ayrıca burada " +
+          "sohbette bir yetkili isteyebilirsiniz; ekipten biri görüşmeyi devralır.",
       },
     },
   },
@@ -318,33 +326,31 @@ export const KNOWLEDGE: KnowledgeSeed[] = [
     translations: {
       de: {
         keywords: ["karton", "kartons", "verpackung", "material", "einpacken", "packen", "umzugskarton"],
-        question: "Stellt ihr Kartons und Verpackungsmaterial?",
+        question: "Stellen Sie Kartons und Verpackungsmaterial?",
         answer:
-          "Ja. Der Verpackungsservice ist eine Zusatzleistung im Rechner und enthält das " +
-          "Material. Einzelne Umzugskartons kannst du auch als Position im Katalog auswählen, " +
-          "wenn du selbst packen möchtest.",
+          "Ja. Den Verpackungsservice inklusive Material wählen Sie im Buchungsplaner als Zusatzleistung. " +
+          "Möchten Sie selbst packen, geben Sie die Zahl Ihrer Umzugskartons im Inventar an.",
       },
       en: {
         keywords: ["box", "boxes", "packing", "material", "pack", "wrap", "carton"],
         question: "Do you provide boxes and packing material?",
         answer:
-          "Yes. The packing service is an extra in the calculator and includes the material. " +
-          "You can also select individual moving boxes as catalogue items if you prefer to " +
-          "pack yourself.",
+          "Yes. You choose the packing service, material included, as an extra in the booking planner. " +
+          "If you prefer to pack yourself, enter the number of your moving boxes in the inventory.",
       },
       ar: {
         keywords: ["كرتون", "صناديق", "تغليف", "مواد", "تعبئة", "أغلف"],
         question: "هل توفّرون الصناديق ومواد التغليف؟",
         answer:
-          "نعم. خدمة التغليف متاحة كخدمة إضافية في الحاسبة وتشمل المواد. ويمكنك أيضًا اختيار " +
-          "صناديق النقل كعناصر مفردة من الكتالوج إن كنت تفضّل التعبئة بنفسك.",
+          "نعم. تختار خدمة التغليف شاملةً المواد كخدمة إضافية في مخطِّط الحجز. وإن كنت تفضّل التعبئة " +
+          "بنفسك، فأدخل عدد صناديق النقل لديك في قائمة الأغراض.",
       },
       tr: {
         keywords: ["koli", "kutu", "ambalaj", "malzeme", "paketleme"],
         question: "Koli ve ambalaj malzemesi sağlıyor musunuz?",
         answer:
-          "Evet. Paketleme hizmeti hesaplayıcıda ek hizmettir ve malzemeyi içerir. Kendiniz " +
-          "paketlemek isterseniz katalogdan tek tek nakliye kolisi de seçebilirsiniz.",
+          "Evet. Malzeme dahil paketleme hizmetini rezervasyon planlayıcısında ek hizmet olarak seçersiniz. " +
+          "Kendiniz paketlemek isterseniz koli sayınızı eşya listesine girin.",
       },
     },
   },
@@ -356,32 +362,32 @@ export const KNOWLEDGE: KnowledgeSeed[] = [
         keywords: ["versicherung", "versichert", "schaden", "haftung", "beschädigt", "kaputt", "transportversicherung"],
         question: "Sind meine Möbel versichert?",
         answer:
-          "Die gesetzliche Haftung ist immer enthalten. Im Rechner kannst du zusätzlich eine " +
-          "erweiterte Transportversicherung dazubuchen. Sollte doch etwas beschädigt werden, " +
-          "melde es bitte über „Meine Aufträge“ als Beschwerde — so ist es dokumentiert.",
+          "Die gesetzliche Haftung ist immer enthalten. Im Buchungsplaner können Sie zusätzlich eine " +
+          "Transportversicherung dazubuchen. Sollte doch etwas beschädigt werden, melden Sie es bitte in " +
+          "Ihrer Buchung unter „Meine Buchungen“ über „Schaden melden“ – so ist es dokumentiert.",
       },
       en: {
         keywords: ["insurance", "insured", "damage", "liability", "broken", "damaged", "cover"],
         question: "Is my furniture insured?",
         answer:
-          "Statutory liability is always included. In the calculator you can add extended " +
-          "transport insurance on top. If something is damaged anyway, please report it as a " +
-          "complaint under \"My Orders\" so that it is documented.",
+          "Statutory liability is always included. In the booking planner you can add transport insurance " +
+          "on top. If something is damaged anyway, please report it in your booking under \"My bookings\" " +
+          "with \"Report damage\" so that it is documented.",
       },
       ar: {
         keywords: ["تأمين", "مؤمن", "ضرر", "مسؤولية", "كسر", "تلف", "تعويض"],
         question: "هل أثاثي مؤمَّن؟",
         answer:
-          "المسؤولية القانونية مشمولة دائمًا. ويمكنك في الحاسبة إضافة تأمين نقل موسّع. " +
-          "وإذا تعرّض شيء للتلف رغم ذلك، فالرجاء الإبلاغ عنه كشكوى من «طلباتي» ليكون موثّقًا.",
+          "المسؤولية القانونية مشمولة دائمًا، ويمكنك إضافة تأمين النقل في مخطِّط الحجز. وإذا تعرّض شيء " +
+          "للتلف رغم ذلك، فيُرجى الإبلاغ عنه من حجزك في «حجوزاتي» عبر «الإبلاغ عن ضرر» ليكون موثّقًا.",
       },
       tr: {
         keywords: ["sigorta", "sigortalı", "hasar", "sorumluluk", "kırık", "zarar"],
         question: "Eşyalarım sigortalı mı?",
         answer:
-          "Yasal sorumluluk her zaman dahildir. Hesaplayıcıda ek olarak genişletilmiş nakliye " +
-          "sigortası ekleyebilirsiniz. Yine de bir hasar olursa lütfen \"Siparişlerim\" " +
-          "altından şikâyet olarak bildirin; böylece kayıt altına alınır.",
+          "Yasal sorumluluk her zaman dahildir. Rezervasyon planlayıcısında ek olarak nakliye sigortası " +
+          "ekleyebilirsiniz. Yine de bir hasar olursa lütfen \"Rezervasyonlarım\" altındaki rezervasyonunuzda " +
+          "\"Hasar bildir\" ile bildirin; böylece kayıt altına alınır.",
       },
     },
   },

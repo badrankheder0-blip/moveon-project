@@ -46,7 +46,7 @@ export function jobApplicationTemplate(payload: JobApplicationPayload): Rendered
     heading: "Neue Bewerbung",
     blocks,
     notice: "Die Unterlagen sind aus Datenschutzgründen nicht angehängt. Sie können sie im Dashboard herunterladen.",
-    reason: "transaction",
+    reason: "team",
   };
 
   return {

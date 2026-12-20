@@ -288,7 +288,7 @@ export const CONTENT_DEFAULTS: BlockSeed[] = [
     kind: "textarea",
     sortOrder: 2,
     translations: {
-      de: "Melde dich an, um deine Aufträge zu verwalten, deine Checkliste anzupassen und dein Team direkt zu erreichen.",
+      de: "Melden Sie sich an, um Ihre Aufträge zu verwalten, Ihre Checkliste anzupassen und Ihr Team direkt zu erreichen.",
       en: "Log in to manage your bookings, customize your moving checklist, and connect with your dedicated professional team instantly.",
       ar: "سجّل الدخول لإدارة طلباتك، وتخصيص قائمة النقل، والتواصل مع فريقك مباشرةً.",
       tr: "Rezervasyonlarınızı yönetmek, taşınma listenizi özelleştirmek ve ekibinizle anında iletişim kurmak için giriş yapın.",

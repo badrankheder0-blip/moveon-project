@@ -1,7 +1,7 @@
 import { formatCurrency, type Locale } from "@mon/core";
 
 import type { RenderedTemplate } from "../types.js";
-import { renderHtml, renderText, type LayoutBlock, type LayoutInput } from "./layout.js";
+import { renderHtml, renderText, type LayoutBlock, type LayoutInput, afterGreeting } from "./layout.js";
 
 export interface PaymentReceiptPayload {
   reference: string;
@@ -14,6 +14,8 @@ export interface PaymentReceiptPayload {
   /** Total paid so far, after this entry. */
   paidAmount: string;
   totalGross: string;
+  /** Set when the order was cancelled: the fee is then what the payments are measured against. */
+  cancellationFee?: string | undefined;
   url?: string | undefined;
 }
 
@@ -82,7 +84,7 @@ const COPY: Record<Locale, { payment: Copy; refund: Copy }> = {
       outstanding: (a) => `المتبقّي: ${a}`,
       button: "عرض الطلب",
       labels: { reference: "رقم الطلب", amount: "المبلغ", method: "طريقة الدفع", paid: "المدفوع حتى الآن", total: "المجموع" },
-      kinds: { deposit: "عربون", balance: "الدفعة المتبقية", refund: "استرداد" },
+      kinds: { deposit: "دفعة أولى", balance: "الدفعة المتبقية", refund: "استرداد" },
     },
     refund: {
       subject: (r) => `استرداد — ${r}`,
@@ -92,7 +94,7 @@ const COPY: Record<Locale, { payment: Copy; refund: Copy }> = {
       outstanding: (a) => `المتبقّي: ${a}`,
       button: "عرض الطلب",
       labels: { reference: "رقم الطلب", amount: "المبلغ", method: "طريقة الدفع", paid: "المدفوع حتى الآن", total: "المجموع" },
-      kinds: { deposit: "عربون", balance: "الدفعة المتبقية", refund: "استرداد" },
+      kinds: { deposit: "دفعة أولى", balance: "الدفعة المتبقية", refund: "استرداد" },
     },
   },
   tr: {
@@ -119,6 +121,8 @@ const COPY: Record<Locale, { payment: Copy; refund: Copy }> = {
   },
 };
 
+const FEE: Record<Locale, string> = { de: "Stornogebühr", en: "Cancellation fee", ar: "رسوم الإلغاء", tr: "İptal ücreti" };
+
 export function paymentReceiptTemplate(
   payload: PaymentReceiptPayload,
   locale: Locale,
@@ -128,12 +132,14 @@ export function paymentReceiptTemplate(
   // mistake, and invites a support call.
   const copy = COPY[locale][payload.kind === "refund" ? "refund" : "payment"];
 
-  const outstanding =
-    Number.parseFloat(payload.totalGross) - Number.parseFloat(payload.paidAmount);
+  // A cancelled order owes only its cancellation fee, not the old total.
+  const cancelled = payload.cancellationFee !== undefined;
+  const owed = cancelled ? payload.cancellationFee! : payload.totalGross;
+  const outstanding = Number.parseFloat(owed) - Number.parseFloat(payload.paidAmount);
 
   const blocks: LayoutBlock[] = [];
   if (payload.name) blocks.push({ paragraph: greeting(payload.name, locale) });
-  blocks.push({ paragraph: copy.intro });
+  blocks.push({ paragraph: afterGreeting(copy.intro, locale, !!payload.name) });
 
   const facts = [
     `${copy.labels.reference}: ${payload.reference}`,
@@ -143,7 +149,7 @@ export function paymentReceiptTemplate(
   if (payload.method) facts.push(`${copy.labels.method}: ${METHODS[locale][payload.method] ?? payload.method}`);
 
   facts.push(`${copy.labels.paid}: ${formatCurrency(payload.paidAmount, locale)}`);
-  facts.push(`${copy.labels.total}: ${formatCurrency(payload.totalGross, locale)}`);
+  facts.push(`${cancelled ? FEE[locale] : copy.labels.total}: ${formatCurrency(owed, locale)}`);
 
   blocks.push({ lines: facts });
 

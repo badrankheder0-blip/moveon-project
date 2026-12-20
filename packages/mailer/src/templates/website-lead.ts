@@ -39,7 +39,7 @@ export function websiteLeadTemplate(payload: WebsiteLeadPayload): RenderedTempla
   blocks.push({ paragraph: payload.attachment ? `Anhang: ${payload.attachment} (an diese E-Mail angehängt)` : "Kein Anhang." });
   blocks.push({ button: { label: "Im Website-Posteingang öffnen", url: payload.inboxUrl } });
 
-  const layout: LayoutInput = { locale: "de", heading: `Neue ${payload.kindLabel}`, blocks, reason: "transaction" };
+  const layout: LayoutInput = { locale: "de", heading: `Neue ${payload.kindLabel}`, blocks, reason: "team" };
 
   return {
     subject: `Neue ${payload.kindLabel}: ${payload.company || payload.name}`,
