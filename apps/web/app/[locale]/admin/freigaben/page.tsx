@@ -200,7 +200,7 @@ function Approvals() {
     <section style={{ display: "flex", flexDirection: "column", gap: 16 }}>
       <div>
         <h1 style={{ fontSize: 30, fontWeight: 600, lineHeight: 1.2 }}>{tx("title")}</h1>
-        <p style={{ color: "#737870", fontSize: 13, marginTop: 6, maxWidth: 680 }}>{tx(owner ? "subOwner" : "subMine")}</p>
+        <p style={{ color: "#686c65", fontSize: 13, marginTop: 6, maxWidth: 680 }}>{tx(owner ? "subOwner" : "subMine")}</p>
       </div>
 
       <div style={{ display: "flex", gap: 6 }}>
@@ -222,7 +222,7 @@ function Approvals() {
       <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         {list.isLoading ? <div className="a-skel" style={{ height: 90 }} /> : null}
         {!list.isLoading && items.length === 0 ? (
-          <p style={{ padding: "36px 18px", textAlign: "center", color: "#737870", fontSize: 13, background: "#ffffff", border: "1px solid #e3e5de", borderRadius: 12 }}>{tx("empty")}</p>
+          <p style={{ padding: "36px 18px", textAlign: "center", color: "#686c65", fontSize: 13, background: "#ffffff", border: "1px solid #e3e5de", borderRadius: 12 }}>{tx("empty")}</p>
         ) : null}
 
         {items.map((item) => {
@@ -245,7 +245,7 @@ function Approvals() {
               </dl>
 
               {item.decidedAt ? (
-                <small style={{ fontSize: 12, color: "#737870" }}>{tx("decided", { who: item.deciderName ?? "—", when: when(item.decidedAt) })}</small>
+                <small style={{ fontSize: 12, color: "#686c65" }}>{tx("decided", { who: item.deciderName ?? "—", when: when(item.decidedAt) })}</small>
               ) : null}
               {item.decisionNote ? (
                 <p style={{ margin: 0, padding: "8px 12px", borderRadius: 8, background: "#fafaf7", fontSize: 12.5 }}>
@@ -317,7 +317,7 @@ function Approvals() {
 function Fact({ label, value, href }: { label: string; value: string; href?: string | undefined }) {
   return (
     <div style={{ minWidth: 0 }}>
-      <dt style={{ fontSize: 10.5, fontWeight: 650, color: "#737870" }}>{label}</dt>
+      <dt style={{ fontSize: 10.5, fontWeight: 650, color: "#686c65" }}>{label}</dt>
       <dd style={{ margin: 0, fontSize: 13, overflowWrap: "anywhere" }}>
         {href ? (
           <Link href={href} style={{ color: "#d71635", fontWeight: 600 }}>

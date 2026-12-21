@@ -36,7 +36,12 @@ export async function generateMetadata(props: { params: Promise<{ locale: Locale
   const params = await props.params;
   const page = pageCopy(params.locale, await fetchSiteContent(params.locale), SECTION);
   const found = find(page, decodeURIComponent(params.slug));
-  return found ? { title: found.guide.title, description: found.guide.excerpt, alternates: alternatesFor(params.locale, `/ratgeber/${params.slug}`) } : {};
+  if (!found) return {};
+  // The excerpt, else the article's opening (or its tip), cut at a word: some
+  // guides have no excerpt and went out with no description at all.
+  const source = [found.guide.excerpt, found.guide.secs[0]?.p, found.guide.tip].map((text) => text?.replace(/\s+/g, " ").trim()).find(Boolean) ?? "";
+  const description = source.length > 158 ? `${source.slice(0, 155).replace(/\s+\S*$/, "")}…` : source;
+  return { title: found.guide.title, ...(description ? { description } : {}), alternates: alternatesFor(params.locale, `/ratgeber/${params.slug}`) };
 }
 
 export default async function GuidePage(props: { params: Promise<{ locale: Locale; slug: string }> }) {

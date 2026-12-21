@@ -34,7 +34,7 @@ import { bodyOf, draftOf, draftProblem, EMPTY_DRAFT, sameDraft, STATE_PILL, type
 import { RichTextEditor } from "./RichTextEditor";
 
 const grid: CSSProperties = { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 210px), 1fr))", gap: 12 };
-const hint: CSSProperties = { fontSize: 11.5, color: "#737870", lineHeight: 1.5 };
+const hint: CSSProperties = { fontSize: 11.5, color: "#686c65", lineHeight: 1.5 };
 const chip = (on: boolean): CSSProperties => ({
   display: "inline-flex",
   alignItems: "center",
@@ -162,7 +162,7 @@ export function JobEditor({
   return (
     <section data-screen-label="Job editor" style={{ display: "flex", flexDirection: "column", gap: 18 }}>
       <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-        <button type="button" onClick={() => onBack(dirty)} style={{ alignSelf: "flex-start", display: "inline-flex", alignItems: "center", gap: 6, padding: 0, border: 0, background: "transparent", color: "#737870", fontSize: 12.5, fontWeight: 600 }}>
+        <button type="button" onClick={() => onBack(dirty)} style={{ alignSelf: "flex-start", display: "inline-flex", alignItems: "center", gap: 6, padding: 0, border: 0, background: "transparent", color: "#686c65", fontSize: 12.5, fontWeight: 600 }}>
           <span className="j-flip" style={{ display: "grid" }}>
             <Icon d={ICONS.back} size={14} width={2.2} />
           </span>
@@ -174,7 +174,7 @@ export function JobEditor({
           </h1>
           {job ? <span className={`a-pill ${STATE_PILL[job.state]}`}>{tx(`st_${job.state}`)}</span> : null}
         </div>
-        <p style={{ color: "#737870", fontSize: 12.5 }}>{tx("optional")}</p>
+        <p style={{ color: "#686c65", fontSize: 12.5 }}>{tx("optional")}</p>
         <nav aria-label={tx("sBasics")} style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
           {sections.map((s) => (
             <a key={s.id} href={`#${s.id}`} style={{ padding: "5px 10px", border: "1px solid #e3e5de", borderRadius: 999, background: "#ffffff", color: "#4a514d", fontSize: 11.5, fontWeight: 600, textDecoration: "none" }}>
@@ -414,7 +414,7 @@ export function JobEditor({
               <button type="button" role="switch" aria-checked={draft.isActive} aria-label={tx("fActive")} className="a-switch is-green" onClick={() => set("isActive", !draft.isActive)} />
               {tx("fActive")}
             </div>
-            <small style={{ ...hint, color: dirty ? "#7a5d00" : "#737870", fontWeight: 600 }}>{dirty ? tx("unsaved") : tx("allSaved")}</small>
+            <small style={{ ...hint, color: dirty ? "#7a5d00" : "#686c65", fontWeight: 600 }}>{dirty ? tx("unsaved") : tx("allSaved")}</small>
             {tried && problem ? (
               <div className="a-note is-error" role="alert" style={{ fontSize: 12 }}>
                 {tx(`p_${problem}`)}
@@ -440,7 +440,7 @@ export function JobEditor({
             <dl style={{ display: "flex", flexDirection: "column", gap: 8, margin: 0 }}>
               {preview.map((fact) => (
                 <div key={fact.key} style={{ display: "flex", justifyContent: "space-between", gap: 12, fontSize: 12.5 }}>
-                  <dt style={{ color: "#737870" }}>{fact.label}</dt>
+                  <dt style={{ color: "#686c65" }}>{fact.label}</dt>
                   <dd dir="auto" style={{ margin: 0, fontWeight: 650, textAlign: "end" }}>
                     {fact.value}
                   </dd>

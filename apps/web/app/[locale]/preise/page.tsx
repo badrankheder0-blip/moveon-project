@@ -7,7 +7,7 @@ import de from "@/lib/i18n/messages/de.json";
 import en from "@/lib/i18n/messages/en.json";
 import tr from "@/lib/i18n/messages/tr.json";
 import { createTranslator, formatCurrency, type Messages } from "@/lib/i18n/translate";
-import { alternatesFor } from "@/lib/site/seo";
+import { alternatesFor, descriptionFor } from "@/lib/site/seo";
 import { fetchPriceExample, fetchSiteContent } from "@/lib/site/theme";
 import { PageHero, path, readList, type Copy } from "@/app/components/site/Blocks";
 import { EstimatePreview, NoticePill, RateTable } from "@/app/components/site/Blocks2";
@@ -16,7 +16,7 @@ import { EstimatePreview, NoticePill, RateTable } from "@/app/components/site/Bl
  * The pricing page.
  *
  * Built from the M.io "page-pricing" frame: a white centred hero closed by the
- * fixed-price chip, the six billing factors as a rate table, and a worked
+ * fixed-price chip, the live moving rates as a table, and a worked
  * estimate that hands off to the live calculator. The frame carries no closing
  * CTA band — the estimate's button is the page's call to action — and no
  * imagery, so none is invented here.
@@ -27,6 +27,8 @@ import { EstimatePreview, NoticePill, RateTable } from "@/app/components/site/Bl
 const SECTION = "page-pricing";
 
 const MESSAGES: Record<Locale, Messages> = { de, en, ar, tr };
+
+const RATE_ORDER = ["perKm", "perFloor", "perM3", "perHour", "movingMinimum", "saturdayMoving", "holiday", "packingPerM3", "parkingZone", "transportInsurance"] as const;
 
 export async function generateMetadata(
   props: {
@@ -45,7 +47,8 @@ export async function generateMetadata(
 
   // The layout's template appends the brand; without a name the page
   // inherits the default title rather than a bare brand.
-  return { ...(name ? { title: name } : {}), alternates: alternatesFor(params.locale, "/preise") };
+  const description = descriptionFor(params.locale, "/preise", copy["meta.description"]);
+  return { ...(name ? { title: name } : {}), ...(description ? { description } : {}), alternates: alternatesFor(params.locale, "/preise") };
 }
 
 export default async function PricingPage(props: { params: Promise<{ locale: Locale }> }) {
@@ -54,22 +57,26 @@ export default async function PricingPage(props: { params: Promise<{ locale: Loc
   const [sections, example] = await Promise.all([fetchSiteContent(locale, SECTION), fetchPriceExample()]);
   const copy: Copy = sections[SECTION] ?? {};
 
-  const factors = readList(copy, "factors", ["factor", "rate", "scope"]).map((entry) => ({
-    factor: entry.factor ?? "",
-    rate: entry.rate ?? "",
-    scope: entry.scope ?? "",
-  }));
 
   // The frame marks the third plate — "Elevator Accessibility" answered
   // "Elevator on both sides" — with a green check, the only green anywhere in
   // it. It is an affirmative state marker rather than copy, so it is set here
   // from the frame rather than carried as a `content_blocks` row an editor
   // would have to translate.
+  // The area and distance shown are the ones the example is priced with
+  // (PRICE_EXAMPLE on the server), and no note: "within the base zone"
+  // suggested free kilometres, which the rate card has never had.
+  const number = (value: number) => new Intl.NumberFormat(locale).format(value);
   const fields = readList(copy, "estimate.fields", ["label", "value", "hint"]).map(
     (entry, index) => ({
       label: entry.label ?? "",
-      value: entry.value ?? "",
-      hint: entry.hint,
+      value:
+        index === 0 && example
+          ? `${number(example.areaSqm)} m²`
+          : index === 1 && example
+            ? `${number(example.distanceKm)} km`
+            : (entry.value ?? ""),
+      hint: undefined,
       confirmed: index === 2,
     }),
   );
@@ -84,6 +91,22 @@ export default async function PricingPage(props: { params: Promise<{ locale: Loc
     value: formatCurrency(line.amount, locale),
   }));
   const totalValue = example ? formatCurrency(example.totalGross, locale) : undefined;
+
+  // The rate table is the live rate card (Dashboard → Prices), the same
+  // figures the calculator charges. It was CMS text ("from €129", "€1.80/km
+  // above 20 km", "−€25 with a lift") that matched none of them. Without the
+  // API there is no table, never stale figures.
+  const factors = RATE_ORDER.flatMap((key) => {
+    const amount = example?.rates?.[key];
+    if (!amount) return [];
+    return [
+      {
+        factor: t(`pricing.rate.${key}.factor`),
+        rate: t(`pricing.rate.${key}.rate`, { values: { amount: formatCurrency(amount, locale) } }),
+        scope: t(`pricing.rate.${key}.scope`),
+      },
+    ];
+  });
 
   return (
     <>

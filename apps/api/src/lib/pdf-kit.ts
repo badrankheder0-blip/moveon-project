@@ -231,12 +231,25 @@ export async function createKitDocument(input: {
       // The document's facts, right column, in a soft panel.
       const metaX = left + 292;
       const metaWidth = right - metaX;
-      const valueWidth = metaWidth - 116;
-      // A service period can span two lines. Measure with the same face and
-      // width used below, so the following reference stays clear of it.
+      // The label column is as wide as its longest label, so the values get
+      // the rest: at a fixed 92 pt only 87 pt were left, too little for
+      // "UP-2026-000300" in bold, which broke onto the date below it.
+      doc.font("R").fontSize(8);
+      const labelWidth = Math.min(96, Math.ceil(Math.max(40, ...meta.map(([label]) => doc.widthOfString(pdfVisualText(label))))) + 10);
+      const valueX = metaX + 12 + labelWidth;
+      const valueWidth = right - 12 - valueX;
+      // The first row (the document's number) stays on one line, made a
+      // little smaller if it must; later rows (a service period) may wrap.
+      const firstSize = (() => {
+        const value = meta[0]?.[1] ?? "";
+        let size = 9;
+        doc.font(pdfTextFont(value, true));
+        while (size > 7 && doc.fontSize(size).widthOfString(pdfVisualText(value)) > valueWidth) size -= 0.5;
+        return size;
+      })();
       const rowHeights = meta.map(([, value], index) => {
-        if (!wrapMetaValues) return 17;
-        doc.font(pdfTextFont(value, index === 0)).fontSize(9);
+        if (!wrapMetaValues || index === 0) return 17;
+        doc.font(pdfTextFont(value, false)).fontSize(9);
         const height = doc.heightOfString(pdfVisualText(value), { width: valueWidth, ...pdfTextFeatures(value) });
         return Math.max(17, Math.ceil(height) + 5);
       });
@@ -244,8 +257,9 @@ export async function createKitDocument(input: {
       doc.roundedRect(metaX, top - 4, metaWidth, panelHeight, 5).fill(panel);
       let rowY = top + 6;
       meta.forEach(([label, value], index) => {
-        text(label, metaX + 12, rowY, { width: 92, size: 8, color: muted, lineBreak: false });
-        text(value, metaX + 104, rowY - 0.5, { width: valueWidth, size: 9, color: ink, bold: index === 0, align: "right", lineBreak: wrapMetaValues, ellipsis: !wrapMetaValues });
+        text(label, metaX + 12, rowY, { width: labelWidth, size: 8, color: muted, lineBreak: false });
+        const wrap = wrapMetaValues && index > 0;
+        text(value, valueX, rowY - 0.5, { width: valueWidth, size: index === 0 ? firstSize : 9, color: ink, bold: index === 0, align: "right", lineBreak: wrap, ellipsis: !wrap });
         rowY += rowHeights[index] ?? 17;
       });
       doc.y = Math.max(leftEnd, top - 4 + panelHeight) + 24;

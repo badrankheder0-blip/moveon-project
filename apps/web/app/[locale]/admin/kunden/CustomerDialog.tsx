@@ -332,7 +332,7 @@ export function CustomerDialog({
 
   const label: CSSProperties = { display: "flex", flexDirection: "column", gap: 6, fontSize: 11.5, fontWeight: 600, color: "#4a514d" };
   const input: CSSProperties = { height: 42, padding: "0 12px", border: "1px solid #cfd3cb", borderRadius: 8, background: canWrite ? "#ffffff" : "#f5f5f0", fontSize: 13.5, color: "#252b28", width: "100%" };
-  const eyebrow: CSSProperties = { fontSize: 10.5, fontWeight: 650, letterSpacing: "var(--a-ls-eye)", color: "#737870" };
+  const eyebrow: CSSProperties = { fontSize: 10.5, fontWeight: 650, letterSpacing: "var(--a-ls-eye)", color: "#686c65" };
   const grid: CSSProperties = { display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,220px),1fr))", gap: 12 };
   const data = account.data;
   const title = tx(isNew ? "newTitle" : "editTitle");
@@ -409,7 +409,7 @@ export function CustomerDialog({
                       <span style={{ padding: "2px 8px", borderRadius: 999, background: "#fff1f3", color: "#b7122b", fontSize: 10.5, fontWeight: 650 }}>{tx("blockedPill")}</span>
                     ) : null}
                   </b>
-                  <small style={{ fontSize: 12, color: "#737870" }}>
+                  <small style={{ fontSize: 12, color: "#686c65" }}>
                     {tx("since")} {formatDate(data.createdAt, locale, { day: "numeric", month: "short", year: "numeric" })} · {tx("lastLogin")}{" "}
                     {data.lastLoginAt ? formatDate(data.lastLoginAt, locale, { day: "numeric", month: "short", year: "numeric" }) : tx("never")}
                   </small>
@@ -427,7 +427,7 @@ export function CustomerDialog({
                     aria-pressed={draft.type === type}
                     disabled={!isNew}
                     onClick={() => set({ type })}
-                    style={{ minHeight: 34, padding: "0 16px", border: 0, borderRadius: 7, background: draft.type === type ? "#ffffff" : "transparent", color: draft.type === type ? "#1d2220" : "#737870", fontSize: 12.5, fontWeight: 650, boxShadow: draft.type === type ? "0 2px 8px #1d22201a" : "none" }}
+                    style={{ minHeight: 34, padding: "0 16px", border: 0, borderRadius: 7, background: draft.type === type ? "#ffffff" : "transparent", color: draft.type === type ? "#1d2220" : "#686c65", fontSize: 12.5, fontWeight: 650, boxShadow: draft.type === type ? "0 2px 8px #1d22201a" : "none" }}
                   >
                     {tx(type)}
                   </button>
@@ -519,7 +519,7 @@ export function CustomerDialog({
                       onClick={() => set({ show: !draft.show })}
                       aria-label={tx(draft.show ? "hide" : "show")}
                       title={tx(draft.show ? "hide" : "show")}
-                      style={{ width: 34, height: 34, display: "grid", placeItems: "center", border: 0, borderRadius: 6, background: "transparent", color: "#737870", padding: 0, flex: "none" }}
+                      style={{ width: 34, height: 34, display: "grid", placeItems: "center", border: 0, borderRadius: 6, background: "transparent", color: "#686c65", padding: 0, flex: "none" }}
                     >
                       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                         <path d={draft.show ? EYE_OFF : EYE_ON} />
@@ -537,7 +537,7 @@ export function CustomerDialog({
                     {tx("gen")}
                   </button>
                 </div>
-                {isNew ? null : <small style={{ fontSize: 11.5, color: "#737870" }}>{tx("passHint")}</small>}
+                {isNew ? null : <small style={{ fontSize: 11.5, color: "#686c65" }}>{tx("passHint")}</small>}
               </div>
             ) : null}
 
@@ -556,7 +556,7 @@ export function CustomerDialog({
                 </span>
                 <span style={{ display: "flex", flexDirection: "column", gap: 2 }}>
                   <b style={{ fontSize: 13, fontWeight: 650 }}>{tx("blocked")}</b>
-                  <small style={{ fontSize: 11.5, color: "#737870", lineHeight: 1.4 }}>{tx("blockedSub")}</small>
+                  <small style={{ fontSize: 11.5, color: "#686c65", lineHeight: 1.4 }}>{tx("blockedSub")}</small>
                 </span>
               </button>
             ) : null}

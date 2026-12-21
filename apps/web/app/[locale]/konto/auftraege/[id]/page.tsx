@@ -192,7 +192,7 @@ export default function AccountOrderPage() {
     order.scheduledDate
       ? {
           name: tx(service.name),
-          when: `${longDay(order.scheduledDate, locale)}${slot ? ` · ${slot}` : ""}${order.status === "cancelled" ? ` · ${tx("stCancelled")}` : ""}`,
+          when: `${longDay(order.scheduledDate, locale)}${slot ? ` · \u2066${slot}\u2069` : ""}${order.status === "cancelled" ? ` · ${tx("stCancelled")}` : ""}`,
           icon: service.icon,
         }
       : null,
@@ -406,7 +406,7 @@ export default function AccountOrderPage() {
                 </span>
                 {i < steps.length - 1 ? <span className="ac-line" style={{ background: step.lineOn ? RED : "#e3e5de" }} /> : null}
                 <span>
-                  <b style={{ color: lit ? "#1d2220" : "#92958e" }}>{tx(step.label)}</b>
+                  <b style={{ color: lit ? "#1d2220" : "#686c65" }}>{tx(step.label)}</b>
                   <small>{step.sub}</small>
                 </span>
               </li>

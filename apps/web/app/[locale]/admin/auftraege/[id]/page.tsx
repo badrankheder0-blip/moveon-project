@@ -565,13 +565,13 @@ function Detail({ id, detail }: { id: string; detail: UseQueryResult<OrderDetail
 
       <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
         <div style={{ minWidth: 0, display: "flex", flexDirection: "column", gap: 9 }}>
-          <span style={{ fontSize: 10.5, fontWeight: 650, letterSpacing: rtl ? 0 : "1.5px", color: "#737870" }}>
+          <span style={{ fontSize: 10.5, fontWeight: 650, letterSpacing: rtl ? 0 : "1.5px", color: "#686c65" }}>
             {tx("order")} · <bdi dir="ltr">{order.reference}</bdi> · <bdi>{created}</bdi>
           </span>
           <h1 style={{ fontSize: 32, fontWeight: 600, letterSpacing: rtl ? 0 : "-0.9px", lineHeight: 1.15 }}>{order.contactName || "—"}</h1>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
             <span style={{ ...chip, fontWeight: 600 }}>
-              <i style={{ display: "block", width: 7, height: 7, borderRadius: 2, background: SERVICE_COLOURS[order.serviceType] ?? "#92958e" }} />
+              <i style={{ display: "block", width: 7, height: 7, borderRadius: 2, background: SERVICE_COLOURS[order.serviceType] ?? "#686c65" }} />
               {serviceName(order.serviceType)}
             </span>
             <span style={{ padding: "5px 10px", borderRadius: 999, background: "#f1f1ea", fontSize: 11.5, fontWeight: 550, whiteSpace: "nowrap" }}>
@@ -675,7 +675,7 @@ function Detail({ id, detail }: { id: string; detail: UseQueryResult<OrderDetail
         <div className={styles.detailAside}>
           <div style={{ ...card, padding: "18px 20px", display: "flex", flexDirection: "column", gap: 12 }}>
             <h3 style={{ fontSize: 13.5, fontWeight: 650 }}>{tx("assign")}</h3>
-            <label style={{ display: "flex", flexDirection: "column", gap: 5, fontSize: 11.5, color: "#737870" }}>
+            <label style={{ display: "flex", flexDirection: "column", gap: 5, fontSize: 11.5, color: "#686c65" }}>
               {tx("team")}
               <select value={order.teamId ?? ""} disabled={!canAssign} onChange={(e) => patch.mutate({ teamId: e.target.value || null })} style={selectStyle}>
                 <option value="">{tx("unassigned")}</option>
@@ -686,7 +686,7 @@ function Detail({ id, detail }: { id: string; detail: UseQueryResult<OrderDetail
                 ))}
               </select>
             </label>
-            <label style={{ display: "flex", flexDirection: "column", gap: 5, fontSize: 11.5, color: "#737870" }}>
+            <label style={{ display: "flex", flexDirection: "column", gap: 5, fontSize: 11.5, color: "#686c65" }}>
               {tx("vehicle")}
               <select value={order.vehicleId ?? ""} disabled={!canAssign} onChange={(e) => patch.mutate({ vehicleId: e.target.value || null })} style={selectStyle}>
                 <option value="">{tx("unassigned")}</option>
@@ -708,7 +708,7 @@ function Detail({ id, detail }: { id: string; detail: UseQueryResult<OrderDetail
                   ...(order.destinationAddress ? [{ label: tx("aTo"), area: order.routing.destinationArea }] : []),
                 ].map((row) => (
                   <div key={row.label} style={{ display: "flex", justifyContent: "space-between", gap: 10 }}>
-                    <dt style={{ color: "#737870" }}>{row.label}</dt>
+                    <dt style={{ color: "#686c65" }}>{row.label}</dt>
                     <dd style={{ margin: 0, display: "inline-flex", alignItems: "center", gap: 6, fontWeight: 600 }}>
                       {row.area ? <i style={{ display: "block", width: 8, height: 8, borderRadius: "50%", background: row.area.colour }} /> : null}
                       <bdi>{row.area ? row.area.name : tx("noArea")}</bdi>
@@ -716,14 +716,14 @@ function Detail({ id, detail }: { id: string; detail: UseQueryResult<OrderDetail
                   </div>
                 ))}
               </dl>
-              <span style={{ fontSize: 11, fontWeight: 650, color: "#737870", marginTop: 4 }}>{tx("history")}</span>
+              <span style={{ fontSize: 11, fontWeight: 650, color: "#686c65", marginTop: 4 }}>{tx("history")}</span>
               {order.routing.assignments.length === 0 ? (
-                <small style={{ fontSize: 12, color: "#92958e" }}>{tx("noHistory")}</small>
+                <small style={{ fontSize: 12, color: "#686c65" }}>{tx("noHistory")}</small>
               ) : (
                 <ol style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 6 }}>
                   {order.routing.assignments.map((step, index) => (
                     <li key={`${step.at}-${index}`} style={{ display: "flex", gap: 8, fontSize: 12, lineHeight: 1.45 }}>
-                      <i style={{ display: "block", width: 7, height: 7, marginTop: 5, borderRadius: "50%", background: step.to ? "#3f705a" : "#92958e", flex: "none" }} />
+                      <i style={{ display: "block", width: 7, height: 7, marginTop: 5, borderRadius: "50%", background: step.to ? "#3f705a" : "#686c65", flex: "none" }} />
                       <span>
                         <bdi>
                           {step.automatic
@@ -734,7 +734,7 @@ function Detail({ id, detail }: { id: string; detail: UseQueryResult<OrderDetail
                               ? tx("byTo", { who: step.by ?? "—", team: step.to })
                               : tx("byNone", { who: step.by ?? "—" })}
                         </bdi>
-                        <small style={{ display: "block", color: "#92958e" }}>
+                        <small style={{ display: "block", color: "#686c65" }}>
                           {new Date(step.at).toLocaleString(loc, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}
                         </small>
                       </span>
@@ -742,17 +742,17 @@ function Detail({ id, detail }: { id: string; detail: UseQueryResult<OrderDetail
                   ))}
                 </ol>
               )}
-              <span style={{ fontSize: 11, fontWeight: 650, color: "#737870" }}>{tx("offerHistory")}</span>
+              <span style={{ fontSize: 11, fontWeight: 650, color: "#686c65" }}>{tx("offerHistory")}</span>
               {order.routing.offers?.length ? (
                 <ul style={{ listStyle: "none", margin: 0, padding: 0, fontSize: 12.5 }}>
                   {order.routing.offers.map((offer) => (
                     <li key={offer.createdAt + offer.teamName} style={{ marginBottom: 6 }}>
                       <bdi>{[offer.teamName, tx(`offer_${offer.status}`), offer.areaName, offer.decidedByName].filter(Boolean).join(" · ")}</bdi>
-                      <small style={{ display: "block", color: "#737870" }}>{new Date(offer.decidedAt ?? offer.createdAt).toLocaleString(loc)}</small>
+                      <small style={{ display: "block", color: "#686c65" }}>{new Date(offer.decidedAt ?? offer.createdAt).toLocaleString(loc)}</small>
                     </li>
                   ))}
                 </ul>
-              ) : <small style={{ fontSize: 12, color: "#92958e" }}>{tx("noHistory")}</small>}
+              ) : <small style={{ fontSize: 12, color: "#686c65" }}>{tx("noHistory")}</small>}
             </div>
           ) : null}
 
@@ -813,7 +813,7 @@ function Detail({ id, detail }: { id: string; detail: UseQueryResult<OrderDetail
                   <b style={{ font: "600 13px ui-monospace,Menlo,monospace" }}>
                     <bdi dir="ltr">{invoice.number}</bdi>
                   </b>
-                  <span style={{ fontSize: 12, color: "#737870" }}>
+                  <span style={{ fontSize: 12, color: "#686c65" }}>
                     {invoice.totalGross ? <span dir="ltr">{money(invoice.totalGross)}</span> : null}
                     {invoice.dueDate && invoice.status !== "paid" && invoice.status !== "cancelled" ? ` · ${tx("invoiceDue", { d: new Date(`${invoice.dueDate}T12:00:00`).toLocaleDateString(loc, { day: "numeric", month: "short" }) })}` : ""}
                   </span>
@@ -824,7 +824,7 @@ function Detail({ id, detail }: { id: string; detail: UseQueryResult<OrderDetail
               </>
             ) : (
               <>
-                <p style={{ fontSize: 12, color: "#737870" }}>{tx("noInvoice")}</p>
+                <p style={{ fontSize: 12, color: "#686c65" }}>{tx("noInvoice")}</p>
                 {!invoiceable && order.status !== "cancelled" ? <p style={{ fontSize: 11.5, color: "#7a5a00" }}>{tx("invoiceNotYet")}</p> : null}
                 {(canWrite || can("payments.write")) && order.status !== "cancelled" ? (
                   <button

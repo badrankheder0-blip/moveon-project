@@ -70,7 +70,7 @@ const TEXT = defineText({
   notes: { de: "Bemerkungen auf der Rechnung", en: "Remarks on the invoice", ar: "ملاحظات تظهر على الفاتورة", tr: "Faturadaki notlar" },
   secFiles: { de: "Dateien", en: "Files", ar: "الملفات", tr: "Dosyalar" },
   filesHint: { de: "PDF- oder Excel-Dateien, die nach dem Erstellen an die Rechnung gehängt werden.", en: "PDF or Excel files that are added to the invoice once it is created.", ar: "ملفات PDF أو Excel تُضاف إلى الفاتورة بعد إنشائها.", tr: "Fatura oluşturulduktan sonra eklenecek PDF veya Excel dosyaları." },
-  skipped: { de: "Nur PDF- oder Excel-Dateien bis 10 MB. Übersprungen: {names}", en: "Only PDF or Excel files up to 10 MB. Skipped: {names}", ar: "يُقبل فقط ملف PDF أو Excel حتى ١٠ ميغابايت. تم تجاهل: {names}", tr: "Yalnızca 10 MB'a kadar PDF veya Excel dosyaları. Atlananlar: {names}" },
+  skipped: { de: "Nur PDF- oder Excel-Dateien bis 10 MB. Übersprungen: {names}", en: "Only PDF or Excel files up to 10 MB. Skipped: {names}", ar: "يُقبل فقط ملف PDF أو Excel حتى 10 ميغابايت. تم تجاهل: {names}", tr: "Yalnızca 10 MB'a kadar PDF veya Excel dosyaları. Atlananlar: {names}" },
   pick: { de: "Dateien wählen", en: "Choose files", ar: "اختيار ملفات", tr: "Dosya seç" },
   quoteFiles: { de: "Die Dateien aus Angebot {n} werden beim Senden zum Mitschicken angeboten:", en: "The files of quote {n} are offered as attachments when sending:", ar: "ملفات عرض السعر {n} ستُعرض للإرفاق عند الإرسال:", tr: "{n} teklifinin dosyaları gönderirken ek olarak sunulur:" },
   summary: { de: "Übersicht", en: "Summary", ar: "الملخص", tr: "Özet" },
@@ -276,14 +276,14 @@ function NewInvoice() {
   return (
     <section data-screen-label="New invoice" style={{ display: "flex", flexDirection: "column", gap: 18 }}>
       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-        <button type="button" onClick={() => router.push(`/${locale}${ADMIN_PATHS.invoices}`)} style={{ alignSelf: "flex-start", display: "inline-flex", alignItems: "center", gap: 6, padding: 0, border: 0, background: "transparent", color: "#737870", fontSize: 12.5, fontWeight: 600 }}>
+        <button type="button" onClick={() => router.push(`/${locale}${ADMIN_PATHS.invoices}`)} style={{ alignSelf: "flex-start", display: "inline-flex", alignItems: "center", gap: 6, padding: 0, border: 0, background: "transparent", color: "#686c65", fontSize: 12.5, fontWeight: 600 }}>
           <span style={{ display: "grid", transform: rtl ? "scaleX(-1)" : undefined }}>
             <Icon d={ICONS.back} size={14} width={2.2} />
           </span>
           {tx("back")}
         </button>
         <h1 style={{ fontSize: 30, fontWeight: 600, letterSpacing: "var(--a-ls-h1)", lineHeight: 1.2 }}>{tx("title")}</h1>
-        <p style={{ color: "#737870", fontSize: 13, maxWidth: 720 }}>{tx("sub")}</p>
+        <p style={{ color: "#686c65", fontSize: 13, maxWidth: 720 }}>{tx("sub")}</p>
       </div>
 
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) min(340px,100%)", gap: 20, alignItems: "start" }} className="inv-grid">
@@ -302,7 +302,7 @@ function NewInvoice() {
                 {orderId && !orders.some((order) => order.id === orderId) && form ? <option value={orderId}>{form.prefill.orderReference}</option> : null}
               </select>
             </label>
-            {loading ? <p style={{ color: "#737870", fontSize: 12.5 }}>{tx("loading")}</p> : null}
+            {loading ? <p style={{ color: "#686c65", fontSize: 12.5 }}>{tx("loading")}</p> : null}
             {form ? (
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                 <span style={{ padding: "4px 10px", borderRadius: 999, background: "#f5f5f0", fontSize: 12, fontWeight: 600 }}>
@@ -332,7 +332,7 @@ function NewInvoice() {
                   {field(tx("phone"), form.customer.phone, (value) => setCustomer("phone", value), { type: "tel" })}
                   {form.details.customerType === "business" ? field(tx("vatId"), form.customer.vatId, (value) => setCustomer("vatId", value), { placeholder: "DE123456789" }) : null}
                   {field(tx("address"), form.customer.address, (value) => setCustomer("address", value), { full: true, placeholder: "Musterstraße 1, 40212 Düsseldorf" })}
-                  <p style={{ gridColumn: "1 / -1", margin: "-4px 0 0", fontSize: 11.5, color: form.customer.address.trim() ? "#737870" : "#b7122b" }}>
+                  <p style={{ gridColumn: "1 / -1", margin: "-4px 0 0", fontSize: 11.5, color: form.customer.address.trim() ? "#686c65" : "#b7122b" }}>
                     {form.customer.address.trim() ? tx("addressHint") : tx("needAddress")}
                   </p>
                 </div>
@@ -340,12 +340,12 @@ function NewInvoice() {
 
               <Section id="i-service" icon={ICONS.services} title={tx("secService")}>
                 <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                  <span style={{ fontSize: 11.5, color: "#737870" }}>{tx("services")}</span>
+                  <span style={{ fontSize: 11.5, color: "#686c65" }}>{tx("services")}</span>
                   <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
                     {form.details.services.map((name, i) => (
                       <span key={`${name}-${i}`} style={{ display: "inline-flex", alignItems: "center", gap: 4, padding: "4px 6px 4px 10px", borderRadius: 999, background: "#f5f5f0", fontSize: 12, fontWeight: 600 }}>
                         <bdi>{name}</bdi>
-                        <button type="button" aria-label={tx("removeService")} onClick={() => setDetails("services", form.details.services.filter((_, j) => j !== i))} style={{ width: 20, height: 20, display: "grid", placeItems: "center", border: 0, borderRadius: "50%", background: "transparent", color: "#737870", padding: 0 }}>
+                        <button type="button" aria-label={tx("removeService")} onClick={() => setDetails("services", form.details.services.filter((_, j) => j !== i))} style={{ width: 20, height: 20, display: "grid", placeItems: "center", border: 0, borderRadius: "50%", background: "transparent", color: "#686c65", padding: 0 }}>
                           <Icon d={ICONS.close} size={11} width={2.4} />
                         </button>
                       </span>
@@ -392,7 +392,7 @@ function NewInvoice() {
                 </datalist>
                 <div style={{ overflowX: "auto" }}>
                   <div style={{ minWidth: 570, display: "flex", flexDirection: "column", gap: 8 }}>
-                    <div style={{ display: "grid", gridTemplateColumns: "minmax(150px,1fr) 64px 84px 104px 100px 28px", gap: 8, fontSize: 11, color: "#92958e" }}>
+                    <div style={{ display: "grid", gridTemplateColumns: "minmax(150px,1fr) 64px 84px 104px 100px 28px", gap: 8, fontSize: 11, color: "#686c65" }}>
                       <span>{tx("lLabel")}</span>
                       <span>{tx("lQty")}</span>
                       <span>{tx("lUnit")}</span>
@@ -412,7 +412,7 @@ function NewInvoice() {
                         <b style={{ height: 36, display: "flex", alignItems: "center", justifyContent: "flex-end", fontSize: 13, fontWeight: 650, fontVariantNumeric: "tabular-nums" }}>
                           <bdi>{money(lineNet(line))}</bdi>
                         </b>
-                        <button type="button" aria-label={tx("removeLine")} onClick={() => setForm((current) => (current ? { ...current, lines: current.lines.filter((_, j) => j !== i) } : current))} style={{ width: 28, height: 36, display: "grid", placeItems: "center", border: 0, borderRadius: 6, background: "transparent", color: "#92958e", padding: 0 }}>
+                        <button type="button" aria-label={tx("removeLine")} onClick={() => setForm((current) => (current ? { ...current, lines: current.lines.filter((_, j) => j !== i) } : current))} style={{ width: 28, height: 36, display: "grid", placeItems: "center", border: 0, borderRadius: 6, background: "transparent", color: "#686c65", padding: 0 }}>
                           <Icon d={ICONS.close} size={14} width={2.2} />
                         </button>
                       </div>
@@ -446,7 +446,7 @@ function NewInvoice() {
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,200px),1fr))", gap: 12 }}>
                   <label style={fieldLabel}>
                     {tx("issueDate")}
-                    <input value={tx("issueToday")} readOnly style={{ ...input, background: "#fafaf7", color: "#737870" }} />
+                    <input value={tx("issueToday")} readOnly style={{ ...input, background: "#fafaf7", color: "#686c65" }} />
                   </label>
                   {field(tx("dueDate"), form.dueDate, (value) => setForm((current) => (current ? { ...current, dueDate: value } : current)), { type: "date" })}
                 </div>
@@ -457,7 +457,7 @@ function NewInvoice() {
               </Section>
 
               <Section id="i-files" icon={ICONS.files} title={tx("secFiles")}>
-                <p style={{ fontSize: 12.5, color: "#737870" }}>{tx("filesHint")}</p>
+                <p style={{ fontSize: 12.5, color: "#686c65" }}>{tx("filesHint")}</p>
                 <input
                   ref={fileInput}
                   type="file"
@@ -510,7 +510,7 @@ function NewInvoice() {
                       <bdi>{form.customer.address}</bdi>
                     </span>
                   ) : null}
-                  <span style={{ color: "#737870" }}>
+                  <span style={{ color: "#686c65" }}>
                     <bdi>{form.prefill.orderReference}</bdi>
                   </span>
                 </div>
@@ -521,12 +521,12 @@ function NewInvoice() {
                 </div>
               </>
             ) : (
-              <p style={{ fontSize: 12.5, color: "#737870" }}>{tx("needOrder")}</p>
+              <p style={{ fontSize: 12.5, color: "#686c65" }}>{tx("needOrder")}</p>
             )}
             <button type="button" disabled={!form || saving} onClick={() => void submit()} style={{ ...button, justifyContent: "center", border: "1px solid #d71635", background: "#d71635", color: "#ffffff", opacity: !form ? 0.5 : 1 }}>
               {saving ? tx("creating") : tx("create")}
             </button>
-            <small style={{ fontSize: 11.5, color: "#737870" }}>{tx("draftNote")}</small>
+            <small style={{ fontSize: 11.5, color: "#686c65" }}>{tx("draftNote")}</small>
           </div>
         </aside>
       </div>

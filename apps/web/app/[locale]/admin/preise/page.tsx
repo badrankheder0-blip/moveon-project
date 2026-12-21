@@ -146,7 +146,7 @@ const TEXT = defineText({
   u_zone: { de: "pro Zone", en: "per zone", ar: "لكل منطقة", tr: "alan başına" },
   u_percent: { de: "des Preises", en: "of the price", ar: "من السعر", tr: "fiyatın" },
   pg_workers_sub: { de: "Lohn pro Person, Stunde oder Tag.", en: "Pay per person, hour or day.", ar: "أجر العامل بالساعة أو باليوم.", tr: "Kişi, saat veya gün başı ücret." },
-  pg_vehicles_sub: { de: "Nach Größe: Transporter, 7,5 t, 12 t …", en: "By size: van, 7.5 t, 12 t …", ar: "حسب الحجم: فان، ٧٫٥ طن، ١٢ طن…", tr: "Boyuta göre: kamyonet, 7,5 t, 12 t …" },
+  pg_vehicles_sub: { de: "Nach Größe: Transporter, 7,5 t, 12 t …", en: "By size: van, 7.5 t, 12 t …", ar: "حسب الحجم: فان، 7.5 طن، 12 طن…", tr: "Boyuta göre: kamyonet, 7,5 t, 12 t …" },
   pg_assembly_sub: { de: "Küchen, Schränke, Lampen, Geräte …", en: "Kitchens, wardrobes, lamps, appliances …", ar: "المطابخ والخزائن والإنارة والأجهزة…", tr: "Mutfaklar, dolaplar, lambalar, cihazlar …" },
   pg_fees_sub: { de: "Halteverbot, lange Wege, Entsorgung, Wochenende …", en: "No-parking zones, long carries, disposal, weekends …", ar: "منع الوقوف، المسافات الطويلة، التخلص، العطل…", tr: "Park yasağı, uzun taşıma, atık, hafta sonu …" },
   pg_other_sub: { de: "Alles, was sonst zur Leistung gehört.", en: "Anything else that belongs to the service.", ar: "أي سعر آخر يخص الخدمة.", tr: "Hizmete ait diğer her şey." },
@@ -337,7 +337,7 @@ export default function PricingPage() {
       <section style={{ display: "flex", flexDirection: "column", gap: 18 }}>
         <div>
           <h1 style={{ fontSize: 30, fontWeight: 600, letterSpacing: "var(--a-ls-h1)", lineHeight: 1.2 }}>{tx("priceTitle")}</h1>
-          <p style={{ color: "#737870", fontSize: 13, marginTop: 6, maxWidth: 760 }}>
+          <p style={{ color: "#686c65", fontSize: 13, marginTop: 6, maxWidth: 760 }}>
             {tx("priceSub")} {tx("vatInSettings")}
           </p>
         </div>
@@ -355,7 +355,7 @@ export default function PricingPage() {
                 style={{ display: "inline-flex", alignItems: "center", gap: 7, minHeight: 36, padding: "0 16px", border: 0, borderRadius: 7, fontSize: 13, fontWeight: 600, background: on ? "#ffffff" : "transparent", color: on ? "#1d2220" : "#5d635f", boxShadow: on ? "0 1px 3px #202a2318" : "none" }}
               >
                 {entry.label}
-                {count ? <span style={{ fontSize: 11, color: "#92958e" }}>{count}</span> : null}
+                {count ? <span style={{ fontSize: 11, color: "#686c65" }}>{count}</span> : null}
               </button>
             );
           })}
@@ -367,7 +367,7 @@ export default function PricingPage() {
         {isService ? (
           <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
             <h2 style={{ fontSize: 19, fontWeight: 650 }}>{tx("siteRates")}</h2>
-            <p style={{ fontSize: 12.5, color: "#737870" }}>{tx("siteRatesSub")}</p>
+            <p style={{ fontSize: 12.5, color: "#686c65" }}>{tx("siteRatesSub")}</p>
           </div>
         ) : null}
 
@@ -386,7 +386,7 @@ export default function PricingPage() {
           <div key={group.title} style={card}>
             <div style={{ display: "flex", flexDirection: "column", gap: 3, marginBottom: 16 }}>
               <h3 style={{ fontSize: 16, fontWeight: 600 }}>{tx(group.title)}</h3>
-              <p style={{ fontSize: 12.5, color: "#737870" }}>{tx(group.sub)}</p>
+              <p style={{ fontSize: 12.5, color: "#686c65" }}>{tx(group.sub)}</p>
             </div>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(240px,1fr))", gap: "14px 16px" }}>
               {group.rows.map(([key, unit]) => {
@@ -406,7 +406,7 @@ export default function PricingPage() {
                         direction: "ltr",
                       }}
                     >
-                      <span style={{ paddingLeft: 12, color: "#737870", fontSize: 13 }}>{group.percent ? "%" : "€"}</span>
+                      <span style={{ paddingLeft: 12, color: "#686c65", fontSize: 13 }}>{group.percent ? "%" : "€"}</span>
                       <input
                         value={data.isLoading ? "" : fieldValue(key)}
                         inputMode="decimal"
@@ -420,7 +420,7 @@ export default function PricingPage() {
                         }}
                         style={{ flex: 1, minWidth: 0, height: "100%", border: 0, padding: "0 8px", background: "transparent", fontSize: 14, fontWeight: 600, fontVariantNumeric: "tabular-nums", boxShadow: "none" }}
                       />
-                      <span style={{ height: "100%", display: "flex", alignItems: "center", padding: "0 12px", borderLeft: "1px solid #e3e5de", background: "#fafaf7", color: "#737870", fontSize: 12, whiteSpace: "nowrap" }}>
+                      <span style={{ height: "100%", display: "flex", alignItems: "center", padding: "0 12px", borderLeft: "1px solid #e3e5de", background: "#fafaf7", color: "#686c65", fontSize: 12, whiteSpace: "nowrap" }}>
                         {tx(unit)}
                       </span>
                     </span>
@@ -443,7 +443,7 @@ export default function PricingPage() {
                           aria-label={tx("remove")}
                           onClick={() => void setHolidays(holidays.filter((d) => d !== day))}
                           className="a-holiday-x"
-                          style={{ width: 22, height: 22, display: "grid", placeItems: "center", border: 0, borderRadius: 4, background: "transparent", color: "#92958e", padding: 0 }}
+                          style={{ width: 22, height: 22, display: "grid", placeItems: "center", border: 0, borderRadius: 4, background: "transparent", color: "#686c65", padding: 0 }}
                         >
                           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
                             <path d="M18 6 6 18M6 6l12 12" />
@@ -481,7 +481,7 @@ export default function PricingPage() {
           <>
             <div style={{ display: "flex", flexDirection: "column", gap: 4, marginTop: 8 }}>
               <h2 style={{ fontSize: 19, fontWeight: 650 }}>{tx("teamList")}</h2>
-              <p style={{ fontSize: 12.5, color: "#737870", maxWidth: 760 }}>{tx("teamListSub")}</p>
+              <p style={{ fontSize: 12.5, color: "#686c65", maxWidth: 760 }}>{tx("teamListSub")}</p>
             </div>
             {PRICE_GROUPS.map((group) => (
               <PriceGroupCard
@@ -562,11 +562,11 @@ function PriceGroupCard({
     <div style={{ ...card, padding: 0, overflow: "hidden" }}>
       <div style={{ padding: "18px 22px 12px", display: "flex", flexDirection: "column", gap: 3 }}>
         <h3 style={{ fontSize: 15.5, fontWeight: 600 }}>{px(`pg_${group}`)}</h3>
-        <p style={{ fontSize: 12.5, color: "#737870" }}>{tx(`pg_${group}_sub`)}</p>
+        <p style={{ fontSize: 12.5, color: "#686c65" }}>{tx(`pg_${group}_sub`)}</p>
       </div>
       <div style={{ overflowX: "auto" }}>
         <div style={{ minWidth: 720 }}>
-          <div style={{ display: "grid", gridTemplateColumns: ROW_COLUMNS, gap: 10, padding: "8px 22px", background: "#fafaf7", borderBlock: "1px solid #eef0ea", fontSize: 11, fontWeight: 650, color: "#737870" }}>
+          <div style={{ display: "grid", gridTemplateColumns: ROW_COLUMNS, gap: 10, padding: "8px 22px", background: "#fafaf7", borderBlock: "1px solid #eef0ea", fontSize: 11, fontWeight: 650, color: "#686c65" }}>
             <span>{tx("colName")}</span>
             <span>{tx("colAmount")}</span>
             <span>{tx("colUnit")}</span>
@@ -579,7 +579,7 @@ function PriceGroupCard({
               <div className="a-skel" style={{ height: 30, borderRadius: 6 }} />
             </div>
           ) : items.length === 0 ? (
-            <p style={{ padding: "14px 22px", fontSize: 12.5, color: "#92958e" }}>{tx("emptyGroup")}</p>
+            <p style={{ padding: "14px 22px", fontSize: 12.5, color: "#686c65" }}>{tx("emptyGroup")}</p>
           ) : (
             items.map((item) => (
               <div
@@ -599,7 +599,7 @@ function PriceGroupCard({
                   style={{ ...input, width: "100%", fontWeight: 600 }}
                 />
                 <span style={{ display: "flex", alignItems: "center", border: "1px solid #cfd3cb", borderRadius: 6, height: 38, overflow: "hidden", direction: "ltr" }}>
-                  <span style={{ paddingLeft: 10, color: "#737870", fontSize: 12.5 }}>{item.unit === "percent" ? "%" : "€"}</span>
+                  <span style={{ paddingLeft: 10, color: "#686c65", fontSize: 12.5 }}>{item.unit === "percent" ? "%" : "€"}</span>
                   <input
                     defaultValue={show(item.amount)}
                     inputMode="decimal"
@@ -628,7 +628,7 @@ function PriceGroupCard({
                 />
                 <button type="button" role="switch" aria-checked={item.isActive} aria-label={tx("colActive")} disabled={!mayWrite} className="a-switch is-green" onClick={() => void onSave(item, { isActive: !item.isActive })} />
                 {mayWrite ? (
-                  <button type="button" aria-label={tx("remove")} onClick={() => void onRemove(item)} style={{ width: 34, height: 34, display: "grid", placeItems: "center", border: "1px solid #e3e5de", borderRadius: 6, background: "#ffffff", color: "#92958e" }}>
+                  <button type="button" aria-label={tx("remove")} onClick={() => void onRemove(item)} style={{ width: 34, height: 34, display: "grid", placeItems: "center", border: "1px solid #e3e5de", borderRadius: 6, background: "#ffffff", color: "#686c65" }}>
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
                       <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" />
                     </svg>

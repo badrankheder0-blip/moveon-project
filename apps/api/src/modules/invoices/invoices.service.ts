@@ -549,7 +549,10 @@ export function keepOrderAmounts(
     const mine = totals.lines[index]!;
     // Net-to-gross rounding moves a line by a cent or two; the line that took the
     // whole difference (netLinesMatching) by a few more. An edited price moves more.
-    return mine.label === line.label && (mine.qty ?? 1) === 1 && Math.abs(Math.round(mine.amount * 100) - Math.round(line.amount * 100)) <= 5;
+    // A renamed line still bills the same amount: the label is not compared,
+    // or a reworded line made the invoice a cent off its order (1,062.42 € for
+    // a 1,062.41 € order).
+    return (mine.qty ?? 1) === 1 && Math.abs(Math.round(mine.amount * 100) - Math.round(line.amount * 100)) <= 5;
   });
   if (!same) return totals;
   const grossC = cents(order.totalGross);
@@ -947,7 +950,7 @@ export interface InvoiceStatusChange {
  */
 export async function prepareFirstIssue(
   runner: Pick<Tx, "select">,
-  invoice: Pick<InvoiceRow, "sentAt" | "dueDate">,
+  invoice: Pick<InvoiceRow, "sentAt" | "dueDate"> & Partial<Pick<InvoiceRow, "orderId" | "totalGross">>,
   /** false when money already arrived (a payment booked or imported): that is never refused, the data is only brought up to date. */
   strict = true,
 ): Promise<Pick<InvoiceRow, "seller" | "dueDate"> | null> {
@@ -955,14 +958,53 @@ export async function prepareFirstIssue(
   const company = await loadCompany(runner as Tx);
   const seller = company.seller;
   if (!strict) return { seller, dueDate: invoice.dueDate };
+  if (invoice.orderId) await assertOrderStillBillable(runner, invoice.orderId, invoice.totalGross);
   if (!seller.vatId?.trim() && !seller.taxNumber?.trim()) {
     throw AppError.unprocessable("The company's VAT ID or tax number is missing. Add it under Settings → Company details, then send the invoice.", { reason: "COMPANY_TAX_ID_MISSING" });
   }
   if (!seller.address?.trim()) {
     throw AppError.unprocessable("The company address is missing. Add it under Settings → Company details, then send the invoice.", { reason: "COMPANY_ADDRESS_MISSING" });
   }
+  // The invoice asks for a bank transfer: without an IBAN there is nowhere to pay.
+  if (!seller.iban?.trim()) {
+    throw AppError.unprocessable("The company's IBAN is missing. Add it under Settings → Company details, then send the invoice.", { reason: "COMPANY_IBAN_MISSING" });
+  }
   const due = addDays(businessToday(), company.paymentTermDays);
   return { seller, dueDate: invoice.dueDate < due ? due : invoice.dueDate };
+}
+
+/**
+ * A draft is checked against its order again when it is first issued. The
+ * report found RE-2026-0001 sent in full for an order cancelled after the
+ * draft was made, while the customer's withdrawal sat unanswered.
+ */
+async function assertOrderStillBillable(runner: Pick<Tx, "select">, orderId: string, invoiceTotal: string | undefined): Promise<void> {
+  const [order] = await runner
+    .select({ status: orders.status, fee: orders.cancellationFee, reference: orders.reference })
+    .from(orders)
+    .where(eq(orders.id, orderId))
+    .limit(1);
+  if (!order) return;
+  if (order.status === "cancelled") {
+    const feeC = cents(order.fee ?? "0");
+    if (invoiceTotal === undefined || cents(invoiceTotal) !== feeC) {
+      throw AppError.unprocessable(
+        "The order was cancelled after this invoice was drafted. Cancel this draft; a cancellation fee is invoiced on its own.",
+        { reason: "ORDER_CANCELLED_SINCE_DRAFT" },
+      );
+    }
+  }
+  const [withdrawal] = await runner
+    .select({ id: schema.leads.id })
+    .from(schema.leads)
+    .where(and(eq(schema.leads.kind, "withdrawal"), eq(schema.leads.status, "new"), sql`${schema.leads.data}->>'orderId' = ${orderId}`))
+    .limit(1);
+  if (withdrawal) {
+    throw AppError.unprocessable(
+      "The customer has withdrawn from this order and the withdrawal is still open in the website inbox. Deal with it there before sending an invoice.",
+      { reason: "ORDER_WITHDRAWAL_OPEN" },
+    );
+  }
 }
 
 export async function changeInvoiceStatus(

@@ -51,7 +51,7 @@ export function OrderPicker({ tx, value, onPick, disabled }: { tx: Tx; value: Or
           <bdi>{value.reference}</bdi> · {value.contactName}
         </span>
         {!disabled ? (
-          <button type="button" aria-label={tx("remove")} onClick={() => onPick(null)} style={{ width: 28, height: 28, border: 0, borderRadius: 6, background: "transparent", color: "#92958e", fontSize: 16, lineHeight: 1 }}>
+          <button type="button" aria-label={tx("remove")} onClick={() => onPick(null)} style={{ width: 28, height: 28, border: 0, borderRadius: 6, background: "transparent", color: "#686c65", fontSize: 16, lineHeight: 1 }}>
             ×
           </button>
         ) : null}
@@ -91,7 +91,7 @@ export function OrderPicker({ tx, value, onPick, disabled }: { tx: Tx; value: Or
               · {o.contactName}
             </button>
           ))}
-          {hits.data && hits.data.orders.length === 0 ? <p style={{ padding: 14, fontSize: 12.5, color: "#92958e", textAlign: "center" }}>{tx("noOrders")}</p> : null}
+          {hits.data && hits.data.orders.length === 0 ? <p style={{ padding: 14, fontSize: 12.5, color: "#686c65", textAlign: "center" }}>{tx("noOrders")}</p> : null}
         </div>
       ) : null}
     </div>

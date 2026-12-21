@@ -95,7 +95,7 @@ export async function renderQuote(order: Order, issuedAt: Date, tx?: Tx) {
     [
       { title: "Leistung", width: 0 },
       { title: "Menge", width: 130, align: "right" },
-      { title: "Betrag", width: 78, align: "right" },
+      { title: "Betrag brutto", width: 78, align: "right" },
     ],
     [
       ...price.lines.map((line) => {

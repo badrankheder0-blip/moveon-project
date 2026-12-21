@@ -39,7 +39,7 @@ const TEXT = defineText({
   fStatus: { de: "Status", en: "Status", ar: "الحالة", tr: "Durum" },
   fRating: { de: "Sterne", en: "Stars", ar: "النجوم", tr: "Yıldız" },
   fAllRatings: { de: "Alle Sterne", en: "All stars", ar: "كل التقييمات", tr: "Tüm yıldızlar" },
-  fStars: { de: "{n} Sterne", en: "{n} stars", ar: "{n} نجوم", tr: "{n} yıldız" },
+  fStars: { de: "{n} Sterne", en: "{n} stars", ar: "{n, plural, zero {0 نجوم} one {نجمة واحدة} two {نجمتان} few {# نجوم} many {# نجمة} other {# نجمة}}", tr: "{n} yıldız" },
   fOneStar: { de: "1 Stern", en: "1 star", ar: "نجمة واحدة", tr: "1 yıldız" },
   fService: { de: "Leistung", en: "Service", ar: "الخدمة", tr: "Hizmet" },
   fAllServices: { de: "Alle Leistungen", en: "All services", ar: "كل الخدمات", tr: "Tüm hizmetler" },
@@ -173,7 +173,7 @@ export default function ReviewsPage() {
         <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
           <div style={{ maxWidth: 640 }}>
             <h1 style={{ fontSize: 30, fontWeight: 600, letterSpacing: rtl ? 0 : "-0.9px", lineHeight: 1.2 }}>{tx("title")}</h1>
-            <p style={{ color: "#737870", fontSize: 13, marginTop: 6, textWrap: "pretty" } as CSSProperties}>{tx("sub")}</p>
+            <p style={{ color: "#686c65", fontSize: 13, marginTop: 6, textWrap: "pretty" } as CSSProperties}>{tx("sub")}</p>
           </div>
           <ExportButton dataset="reviews" filters={filter === "all" ? {} : { state: filter }} title={tx("title")} fileName="reviews" />
         </div>
@@ -183,7 +183,7 @@ export default function ReviewsPage() {
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12 }}>
           {view.kpis.map((k) => (
             <div key={k.label} style={{ ...card, padding: "16px 18px", display: "flex", flexDirection: "column", gap: 6 }}>
-              <small style={{ fontSize: 11.5, color: "#737870" }}>{k.label}</small>
+              <small style={{ fontSize: 11.5, color: "#686c65" }}>{k.label}</small>
               <b style={{ fontSize: 24, fontWeight: 650, letterSpacing: rtl ? 0 : "-0.5px", fontVariantNumeric: "tabular-nums" }}>{reviews.isLoading ? "—" : k.value}</b>
             </div>
           ))}
@@ -217,7 +217,7 @@ export default function ReviewsPage() {
             <SearchField value={query} onChange={setQuery} placeholder={tx("fSearch")} />
             <DateRangePicker value={range} onChange={setRange} />
           </FilterBar>
-          <small style={{ fontSize: 12, color: "#737870" }}>{tx("note")}</small>
+          <small style={{ fontSize: 12, color: "#686c65" }}>{tx("note")}</small>
         </div>
 
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 330px), 1fr))", gap: 14, alignItems: "start" }}>
@@ -239,7 +239,7 @@ export default function ReviewsPage() {
               ))}
         </div>
         {!reviews.isLoading && view.cards.length === 0 ? (
-          <p style={{ padding: "40px 20px", textAlign: "center", color: "#737870", fontSize: 13, background: "#ffffff", border: "1px solid #e3e5de", borderRadius: 10 }}>{tx("none")}</p>
+          <p style={{ padding: "40px 20px", textAlign: "center", color: "#686c65", fontSize: 13, background: "#ffffff", border: "1px solid #e3e5de", borderRadius: 10 }}>{tx("none")}</p>
         ) : null}
       </section>
     </AdminShell>
@@ -280,22 +280,22 @@ function ReviewCard({
         </span>
         <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>
           <b style={{ fontSize: 13.5, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{review.customerName || "—"}</b>
-          <small style={{ fontSize: 11.5, color: "#737870" }}>
+          <small style={{ fontSize: 11.5, color: "#686c65" }}>
             {service} · {date}
           </small>
         </span>
         {edited ? <i title={tx("edited")} aria-label={tx("edited")} style={{ display: "block", width: 7, height: 7, borderRadius: "50%", background: "#ffcb08", flex: "none" }} /> : null}
         <span style={{ padding: "3px 9px", borderRadius: 999, background: bg, color: fg, fontSize: 10.5, fontWeight: 650, whiteSpace: "nowrap" }}>{tx(`st_${status}`)}</span>
       </div>
-      <div style={{ display: "flex", gap: 2 }} aria-label={`${stars}/5`}>
+      <div role="img" style={{ display: "flex", gap: 2 }} aria-label={`${stars}/5`}>
         {[1, 2, 3, 4, 5].map((i) => (
           <svg key={i} width="15" height="15" viewBox="0 0 24 24" fill={i <= stars ? "#ffcb08" : "#e3e5de"} aria-hidden="true">
             <path d={STAR} />
           </svg>
         ))}
       </div>
-      <p dir="auto" style={{ textAlign: "start", fontSize: 13, lineHeight: 1.55, color: review.comment ? "#252b28" : "#92958e", textWrap: "pretty", whiteSpace: "pre-wrap", overflowWrap: "anywhere" } as CSSProperties}>{review.comment || tx("noText")}</p>
-      <label style={{ display: "flex", flexDirection: "column", gap: 5, fontSize: 11.5, color: "#737870" }}>
+      <p dir="auto" style={{ textAlign: "start", fontSize: 13, lineHeight: 1.55, color: review.comment ? "#252b28" : "#686c65", textWrap: "pretty", whiteSpace: "pre-wrap", overflowWrap: "anywhere" } as CSSProperties}>{review.comment || tx("noText")}</p>
+      <label style={{ display: "flex", flexDirection: "column", gap: 5, fontSize: 11.5, color: "#686c65" }}>
         {tx("reply")}
         <textarea
           dir="auto"

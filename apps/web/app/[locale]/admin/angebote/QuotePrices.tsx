@@ -75,7 +75,7 @@ export function QuotePrices({
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-      {services.length === 0 ? <p style={{ padding: 14, border: "1px dashed #cfd3cb", borderRadius: 8, color: "#737870", fontSize: 12.5, textAlign: "center" }}>{tx("noServices")}</p> : null}
+      {services.length === 0 ? <p style={{ padding: 14, border: "1px dashed #cfd3cb", borderRadius: 8, color: "#686c65", fontSize: 12.5, textAlign: "center" }}>{tx("noServices")}</p> : null}
 
       {groups.map((group) => {
         const rows = lines.map((line, index) => ({ line, index })).filter(({ line }) => groupOf(line) === group);
@@ -87,7 +87,7 @@ export function QuotePrices({
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, padding: "12px 16px", background: "#fafaf7", borderBottom: "1px solid #eef0ea" }}>
               <span style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
                 <b style={{ fontSize: 14, fontWeight: 650 }}>{key ? serviceName(key) : tx("other")}</b>
-                {key ? null : <small style={{ fontSize: 11.5, color: "#737870" }}>{tx("otherHint")}</small>}
+                {key ? null : <small style={{ fontSize: 11.5, color: "#686c65" }}>{tx("otherHint")}</small>}
               </span>
               <b style={{ fontSize: 14, fontWeight: 650, fontVariantNumeric: "tabular-nums", flex: "none" }}>
                 <bdi>{money(subtotal)}</bdi>
@@ -95,10 +95,10 @@ export function QuotePrices({
             </div>
             <div style={{ padding: "12px 16px", display: "flex", flexDirection: "column", gap: 8 }}>
               {rows.length === 0 ? (
-                key ? <p style={{ color: "#92958e", fontSize: 12.5 }}>{tx("empty")}</p> : null
+                key ? <p style={{ color: "#686c65", fontSize: 12.5 }}>{tx("empty")}</p> : null
               ) : (
                 <>
-                  <div className={css.lineRow} style={{ fontSize: 11, color: "#92958e" }}>
+                  <div className={css.lineRow} style={{ fontSize: 11, color: "#686c65" }}>
                     <span>{tx("lD")}</span>
                     <span>{tx("lP")}</span>
                     <span />
@@ -119,7 +119,7 @@ export function QuotePrices({
                               onLines(next);
                               onCommit(next);
                             }}
-                            style={{ width: 28, height: 28, display: "grid", placeItems: "center", border: 0, borderRadius: 6, background: "transparent", color: "#92958e", padding: 0 }}
+                            style={{ width: 28, height: 28, display: "grid", placeItems: "center", border: 0, borderRadius: 6, background: "transparent", color: "#686c65", padding: 0 }}
                           >
                             <Icon d={ICONS.close} size={14} width={2.2} />
                           </button>

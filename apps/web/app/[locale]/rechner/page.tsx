@@ -6,7 +6,7 @@ import { Footer } from "@/app/components/site/Footer";
 import { isLocale, type Locale } from "@/lib/i18n/config";
 import type { BookingConfig } from "@/app/components/booking/Planner";
 import { markSrc } from "@/lib/site/defaults";
-import { alternatesFor } from "@/lib/site/seo";
+import { alternatesFor, descriptionFor } from "@/lib/site/seo";
 import { fetchSiteContent, fetchSiteTheme } from "@/lib/site/theme";
 
 /**
@@ -46,7 +46,7 @@ const TITLE: Record<Locale, string> = { de: "Buchungsplaner", en: "Booking plann
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
   const { locale: raw } = await params;
   const locale: Locale = isLocale(raw) ? raw : "de";
-  return { title: TITLE[locale], alternates: alternatesFor(locale, "/rechner") };
+  return { title: TITLE[locale], description: descriptionFor(locale, "/rechner"), alternates: alternatesFor(locale, "/rechner") };
 }
 
 export default async function PlannerPage({ params }: { params: Promise<{ locale: string }> }) {
@@ -63,7 +63,14 @@ export default async function PlannerPage({ params }: { params: Promise<{ locale
   return (
     // useSearchParams needs a boundary, and the frame is worth showing while
     // the URL resolves.
-    <Suspense fallback={<div className="min-h-screen bg-surface-page" aria-busy="true" />}>
+    // The fallback is what the server sends, so it carries the page's h1.
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-surface-page" aria-busy="true">
+          <h1 className="sr-only">{TITLE[locale]}</h1>
+        </div>
+      }
+    >
       <Planner
         images={sections.planner ?? {}}
         services={services}

@@ -118,7 +118,7 @@ export function CaseDocuments({
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-      <p style={{ fontSize: 12, color: "#737870", lineHeight: 1.5 }}>{tx("docsHint")}</p>
+      <p style={{ fontSize: 12, color: "#686c65", lineHeight: 1.5 }}>{tx("docsHint")}</p>
       <input
         ref={picker}
         type="file"
@@ -142,12 +142,12 @@ export function CaseDocuments({
         return (
           <div key={key} data-doc={key} style={{ border: `1px solid ${need && !has && !paper ? "#f3c9d0" : "#e8eae4"}`, borderRadius: 10, padding: "12px 14px", display: "flex", flexDirection: "column", gap: 10, background: need && !has && !paper ? "#fffafa" : "#ffffff" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-              <span style={{ width: 28, height: 28, borderRadius: 7, display: "grid", placeItems: "center", flex: "none", background: has || paper ? "#edf5ed" : need ? "#fff1f3" : "#f3f4f1", color: has || paper ? "#2f7a4f" : need ? "#d71635" : "#92958e" }}>
+              <span style={{ width: 28, height: 28, borderRadius: 7, display: "grid", placeItems: "center", flex: "none", background: has || paper ? "#edf5ed" : need ? "#fff1f3" : "#f3f4f1", color: has || paper ? "#2f7a4f" : need ? "#d71635" : "#686c65" }}>
                 <Svg d={key === "photos" ? CAMERA : has || paper ? "M20 6L9 17l-5-5" : key === "inventory" || key === "purchase_receipts" ? SHEET_ICON : DOC_ICON} size={14} />
               </span>
               <b style={{ fontSize: 13, fontWeight: 650, flex: "1 1 160px", minWidth: 0 }}>{tx(`doc_${key}`)}</b>
               {need ? <span style={pill("#fff1f3", "#b7122b")}>{tx("required")}</span> : null}
-              <span style={has || paper ? pill("#edf5ed", "#2f7a4f") : pill("#f3f4f1", "#737870")}>{has || paper ? tx("present") : tx("missing")}</span>
+              <span style={has || paper ? pill("#edf5ed", "#2f7a4f") : pill("#f3f4f1", "#686c65")}>{has || paper ? tx("present") : tx("missing")}</span>
               {canWrite ? (
                 <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 11.5, color: "#4a514d", cursor: "pointer" }}>
                   <input type="checkbox" checked={paper} onChange={(event) => onToggle(key, event.target.checked)} />
@@ -164,7 +164,7 @@ export function CaseDocuments({
                   }}
                   style={{ display: "inline-flex", alignItems: "center", gap: 6, minHeight: 32, padding: "0 11px", border: "1px solid #cfd3cb", borderRadius: 6, background: "#ffffff", color: "#252b28", fontSize: 11.5, fontWeight: 600 }}
                 >
-                  {busy === key ? <span className="a-spin" style={{ borderColor: "#cfd3cb", borderTopColor: "#737870" }} /> : <Svg d={UPLOAD} size={13} />}
+                  {busy === key ? <span className="a-spin" style={{ borderColor: "#cfd3cb", borderTopColor: "#686c65" }} /> : <Svg d={UPLOAD} size={13} />}
                   {busy === key ? tx("uploading") : tx("upload")}
                 </button>
               ) : null}

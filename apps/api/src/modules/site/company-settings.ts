@@ -20,7 +20,7 @@ const { siteSettings } = schema;
 export interface SettingDefinition {
   key: string;
   group: string;
-  kind: "text" | "textarea" | "email" | "number" | "boolean" | "image";
+  kind: "text" | "textarea" | "email" | "number" | "boolean" | "image" | "url";
   label: string;
   description?: string;
   sortOrder: number;
@@ -37,7 +37,31 @@ export const BRAND_ORIGINALS: Record<string, string> = {
 
 const blank = () => "";
 
+/**
+ * Social media addresses for the footer icons (Settings → Social media).
+ * Group "contact", so the public theme carries them; empty hides the icon.
+ */
+export const SOCIAL_SETTINGS = ["instagram", "tiktok", "twitter", "facebook"] as const;
+
+const SOCIAL_LABELS: Record<(typeof SOCIAL_SETTINGS)[number], string> = {
+  instagram: "Instagram",
+  tiktok: "TikTok",
+  twitter: "X (Twitter)",
+  facebook: "Facebook",
+};
+
 export const DASHBOARD_SETTINGS: SettingDefinition[] = [
+  ...SOCIAL_SETTINGS.map(
+    (name, index): SettingDefinition => ({
+      key: `contact.${name}`,
+      group: "contact",
+      kind: "url",
+      label: `${SOCIAL_LABELS[name]} address`,
+      description: "Shown as an icon in the website footer. Empty hides the icon.",
+      sortOrder: 20 + index,
+      initial: blank,
+    }),
+  ),
   { key: "company.name", group: "company", kind: "text", label: "Company name", sortOrder: 1, initial: (s) => s.get("brand.name") ?? "m.on" },
   { key: "company.legalForm", group: "company", kind: "text", label: "Legal form", sortOrder: 2, initial: () => "GmbH" },
   { key: "company.register", group: "company", kind: "text", label: "Commercial register (court & number)", sortOrder: 3, initial: blank },
@@ -204,6 +228,22 @@ export function settingProblem(key: string, kind: string, value: string): string
   const optional = DASHBOARD_SETTINGS.some((definition) => definition.key === key);
   if (value === "" && (optional || kind === "text" || kind === "textarea")) return null;
 
+  // Invoice data (§ 14 UStG): a wrong number here goes out on every
+  // invoice. "8686386" passed as a VAT ID before.
+  const compact = value.replace(/[\s.-]/g, "").toUpperCase();
+  if (key === "company.vatId" && !/^DE\d{9}$/.test(compact)) return "Expected a German VAT ID: DE followed by 9 digits, e.g. DE123456789.";
+  if (key === "company.taxNumber" && !/^\d{2,3}\/?\d{3,4}\/?\d{4,5}$/.test(value.replace(/\s/g, "")) && !/^\d{10,13}$/.test(value.replace(/[\s/]/g, ""))) {
+    return "Expected a tax number such as 133/8150/8159 (10 to 13 digits).";
+  }
+  if (key === "company.iban" && !validIban(compact)) return "Expected a valid IBAN, e.g. DE89 3704 0044 0532 0130 00.";
+  if (key === "company.bic" && !/^[A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?$/.test(compact)) return "Expected a BIC of 8 or 11 characters, e.g. COBADEFFXXX.";
+
+  // A footer link opens in the visitor's browser: web addresses only, never
+  // "javascript:" or "data:", which a URL check alone lets through.
+  if (SOCIAL_SETTINGS.some((name) => key === `contact.${name}`) && !/^https?:\/\/[^\s/$.?#][^\s]*$/i.test(value)) {
+    return "Expected a web address starting with https://, e.g. https://instagram.com/moveongo.";
+  }
+
   switch (kind) {
     case "color":
       return HEX.test(value) ? null : "Expected a hex colour such as #E62039.";
@@ -243,4 +283,14 @@ export async function settingKinds(keys: string[], executor: typeof db | Tx = db
 export async function settingExists(key: string, executor: typeof db | Tx = db): Promise<boolean> {
   const [row] = await executor.select({ key: siteSettings.key }).from(siteSettings).where(eq(siteSettings.key, key)).limit(1);
   return Boolean(row);
+}
+
+/** ISO 13616 check: country, check digits, and the mod-97 remainder of 1. */
+function validIban(iban: string): boolean {
+  if (!/^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(iban)) return false;
+  if (iban.startsWith("DE") && iban.length !== 22) return false;
+  const digits = (iban.slice(4) + iban.slice(0, 4)).replace(/[A-Z]/g, (ch) => String(ch.charCodeAt(0) - 55));
+  let rest = 0;
+  for (const digit of digits) rest = (rest * 10 + Number(digit)) % 97;
+  return rest === 1;
 }

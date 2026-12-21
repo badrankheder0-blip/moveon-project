@@ -33,7 +33,7 @@ const TEXT = defineText({
   place: { de: "Adresse", en: "Address", ar: "العنوان", tr: "Adres" },
   team: { de: "Team", en: "Team", ar: "الفريق", tr: "Ekip" },
   noTeam: { de: "Noch kein Team", en: "No team yet", ar: "لم يُحدد فريق بعد", tr: "Henüz ekip yok" },
-  crew: { de: "{n} Personen", en: "{n} people", ar: "{n} أشخاص", tr: "{n} kişi" },
+  crew: { de: "{n} Personen", en: "{n} people", ar: "{n, plural, zero {0 أشخاص} one {شخص واحد} two {شخصان} few {# أشخاص} many {# شخصاً} other {# شخص}}", tr: "{n} kişi" },
   total: { de: "Betrag", en: "Amount", ar: "المبلغ", tr: "Tutar" },
   customerNote: { de: "Hinweis des Kunden", en: "Customer's note", ar: "ملاحظة الزبون", tr: "Müşterinin notu" },
   officeNote: { de: "Interne Notiz", en: "Office note", ar: "ملاحظة المكتب", tr: "Ofis notu" },
@@ -118,7 +118,7 @@ function Info({ icon, label, children }: { icon: string; label: string; children
         <Icon d={icon} size={14} />
       </span>
       <span style={{ display: "flex", flexDirection: "column", gap: 1, minWidth: 0 }}>
-        <small style={{ fontSize: 10.5, color: "#92958e", fontWeight: 600 }}>{label}</small>
+        <small style={{ fontSize: 10.5, color: "#686c65", fontWeight: 600 }}>{label}</small>
         <span style={{ fontSize: 12.5, color: "#252b28", overflowWrap: "anywhere", minWidth: 0 }}>{children}</span>
       </span>
     </div>
@@ -199,7 +199,7 @@ export function DayPanel({ date, canEditDay, onDay, onClose }: { date: string; c
           </button>
           <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}>
             <h2 style={{ fontSize: 17, fontWeight: 650 }}>{title}</h2>
-            <small style={{ fontSize: 12, color: "#737870" }}>{day.data ? tx("counts", { n: orders.length, m: visits.length }) : " "}</small>
+            <small style={{ fontSize: 12, color: "#686c65" }}>{day.data ? tx("counts", { n: orders.length, m: visits.length }) : " "}</small>
           </span>
           <button type="button" aria-label={tx("close")} onClick={onClose} style={{ ...navBtn, border: 0, background: "#f1f2ee" }}>
             <Icon d="M6 6l12 12M18 6 6 18" size={14} />
@@ -223,7 +223,7 @@ export function DayPanel({ date, canEditDay, onDay, onClose }: { date: string; c
           {day.data ? (
             <section style={{ display: "flex", flexDirection: "column", gap: 10 }}>
               <SectionTitle title={tx("secOrders")} count={orders.length} />
-              {orders.length === 0 ? <p style={{ ...card, padding: "26px 18px", textAlign: "center", color: "#737870", fontSize: 13 }}>{tx("noOrders")}</p> : null}
+              {orders.length === 0 ? <p style={{ ...card, padding: "26px 18px", textAlign: "center", color: "#686c65", fontSize: 13 }}>{tx("noOrders")}</p> : null}
               {orders.map((order) => {
                 const pill = PILL[order.status];
                 const time = order.secondDay ? tx("secondDay") : order.scheduledTime ? order.scheduledTime.slice(0, 5) : tx("noTime");
@@ -239,7 +239,7 @@ export function DayPanel({ date, canEditDay, onDay, onClose }: { date: string; c
                         <b style={{ fontSize: 14.5, fontWeight: 650, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                           <bdi>{who}</bdi>
                         </b>
-                        <small style={{ fontSize: 12, color: "#737870" }}>
+                        <small style={{ fontSize: 12, color: "#686c65" }}>
                           {order.company ? (
                             <>
                               <bdi>{order.contactName}</bdi> ·{" "}
@@ -275,7 +275,7 @@ export function DayPanel({ date, canEditDay, onDay, onClose }: { date: string; c
                           </Info>
                         ) : null}
                         <Info icon={TEAM} label={tx("team")}>
-                          {order.teamName ? <bdi>{order.teamName}</bdi> : <span style={{ color: "#92958e" }}>{tx("noTeam")}</span>} · {tx("crew", { n: order.crewSize })}
+                          {order.teamName ? <bdi>{order.teamName}</bdi> : <span style={{ color: "#686c65" }}>{tx("noTeam")}</span>} · {tx("crew", { n: order.crewSize })}
                         </Info>
                         <Info icon={EURO} label={tx("total")}>
                           <b dir="ltr" style={{ fontVariantNumeric: "tabular-nums" }}>
@@ -339,7 +339,7 @@ export function DayPanel({ date, canEditDay, onDay, onClose }: { date: string; c
                       <b style={{ fontSize: 14, fontWeight: 650 }}>
                         <bdi>{visit.company || visit.customerName}</bdi>
                       </b>
-                      <small style={{ fontSize: 12, color: "#737870" }}>
+                      <small style={{ fontSize: 12, color: "#686c65" }}>
                         {visit.company ? (
                           <>
                             <bdi>{visit.customerName}</bdi> ·{" "}

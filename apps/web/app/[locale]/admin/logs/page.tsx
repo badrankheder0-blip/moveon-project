@@ -318,7 +318,7 @@ export default function AuditLogPage() {
       <section style={{ display: "flex", flexDirection: "column", gap: 16 }}>
         <div>
           <h1 style={{ fontSize: 30, fontWeight: 600, lineHeight: 1.2 }}>{tx("title")}</h1>
-          <p style={{ color: "#737870", fontSize: 13, marginTop: 6, maxWidth: 720 }}>{tx("lead")}</p>
+          <p style={{ color: "#686c65", fontSize: 13, marginTop: 6, maxWidth: 720 }}>{tx("lead")}</p>
         </div>
 
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
@@ -367,7 +367,7 @@ export default function AuditLogPage() {
             : null}
 
           {!list.isLoading && items.length === 0 && !list.isError ? (
-            <p style={{ padding: "40px 18px", textAlign: "center", color: "#737870", fontSize: 13 }}>{tx("empty")}</p>
+            <p style={{ padding: "40px 18px", textAlign: "center", color: "#686c65", fontSize: 13 }}>{tx("empty")}</p>
           ) : null}
 
           <ol style={{ listStyle: "none", margin: 0, padding: 0 }}>
@@ -385,8 +385,8 @@ export default function AuditLogPage() {
                     <i aria-hidden="true" style={{ display: "block", width: 9, height: 9, marginTop: 5, borderRadius: "50%", background: KIND_COLOUR[kind], flex: "none" }} />
                     <span style={{ flex: 1, minWidth: 0, fontSize: 13.5, lineHeight: 1.5 }}>
                       <bdi>{describe(item, tx, locale)}</bdi>
-                      <span style={{ color: "#737870" }}> – </span>
-                      <time dateTime={item.createdAt} style={{ color: "#737870", fontSize: 12.5, whiteSpace: "nowrap" }}>
+                      <span style={{ color: "#686c65" }}> – </span>
+                      <time dateTime={item.createdAt} style={{ color: "#686c65", fontSize: 12.5, whiteSpace: "nowrap" }}>
                         {timeFormat.format(new Date(item.createdAt))}
                       </time>
                     </span>
@@ -399,7 +399,7 @@ export default function AuditLogPage() {
           </ol>
 
           {items.length > 0 ? (
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, padding: "12px 18px", fontSize: 12, color: "#737870" }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, padding: "12px 18px", fontSize: 12, color: "#686c65" }}>
               <span>{tx("shown", { n: items.length })}</span>
               {list.hasNextPage ? (
                 <button type="button" disabled={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()} style={{ ...control, fontWeight: 600, cursor: "pointer" }}>
@@ -621,7 +621,7 @@ function Details({ item, tx, locale, timeFormat }: { item: AuditItem; tx: Tx; lo
       <dl style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(min(100%,220px),1fr))", gap: "6px 16px", margin: 0 }}>
         {facts.map(([label, value]) => (
           <div key={label} style={{ minWidth: 0 }}>
-            <dt style={{ fontSize: 10.5, fontWeight: 650, color: "#737870" }}>{label}</dt>
+            <dt style={{ fontSize: 10.5, fontWeight: 650, color: "#686c65" }}>{label}</dt>
             <dd style={{ margin: 0, fontSize: 12.5, overflowWrap: "anywhere" }}>
               <bdi>{value}</bdi>
             </dd>
@@ -634,7 +634,7 @@ function Details({ item, tx, locale, timeFormat }: { item: AuditItem; tx: Tx; lo
         </Link>
       ) : null}
       {rows.length === 0 ? (
-        <p style={{ margin: 0, fontSize: 12.5, color: "#737870" }}>{tx("noChanges")}</p>
+        <p style={{ margin: 0, fontSize: 12.5, color: "#686c65" }}>{tx("noChanges")}</p>
       ) : (
         <div style={{ overflowX: "auto" }}>
           <table style={{ width: "100%", borderCollapse: "collapse", background: "#ffffff", border: "1px solid #e3e5de", borderRadius: 8 }}>
@@ -651,7 +651,7 @@ function Details({ item, tx, locale, timeFormat }: { item: AuditItem; tx: Tx; lo
                   <td style={{ ...cell, fontWeight: 600 }}>
                     <bdi>{row.field}</bdi>
                   </td>
-                  <td style={{ ...cell, color: "#737870" }}>
+                  <td style={{ ...cell, color: "#686c65" }}>
                     <bdi>{row.from ?? "—"}</bdi>
                   </td>
                   <td style={cell}>

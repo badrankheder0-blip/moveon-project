@@ -34,7 +34,8 @@ const TEXT = defineText({
     ar: "مكان كل سيارة الآن، وما تحمله، والطلب الذي تعمل عليه.",
     tr: "Her aracın şu an nerede olduğu, ne taşıdığı ve hangi sipariş üzerinde çalıştığı.",
   },
-  live: { de: "Live", en: "Live", ar: "مباشر", tr: "Canlı" },
+  // Not "Live": positions are simulated until vehicles report GPS.
+  live: { de: "Simuliert", en: "Simulated", ar: "محاكاة", tr: "Simülasyon" },
   sim: {
     de: "Die Positionen werden aus Ihren anstehenden Aufträgen simuliert. Verbinden Sie GPS-Tracker mit Ihren Fahrzeugen, um ihren echten Standort zu sehen.",
     en: "Positions are simulated from your upcoming orders. Connect GPS trackers to your vehicles to show their real location.",
@@ -136,10 +137,10 @@ const PHASE: Record<Phase, [string, string, string]> = {
   load: ["#fbf4e4", "#5c4a00", "#ffcb08"],
   toB: ["#fff1f3", "#d71635", "#d71635"],
   unload: ["#fbf4e4", "#5c4a00", "#ffcb08"],
-  back: ["#f1f1ea", "#4a514d", "#737870"],
+  back: ["#f1f1ea", "#4a514d", "#686c65"],
   idle: ["#f1f1ea", "#4a514d", "#bfc4bc"],
 };
-const PALETTE: [string, string][] = [["#d71635", "#ffffff"], ["#252b28", "#ffffff"], ["#ffcb08", "#17191a"], ["#b7122b", "#ffffff"], ["#737870", "#ffffff"]];
+const PALETTE: [string, string][] = [["#d71635", "#ffffff"], ["#252b28", "#ffffff"], ["#ffcb08", "#17191a"], ["#b7122b", "#ffffff"], ["#686c65", "#ffffff"]];
 const ORDER_PILL: Record<OrderStatus, [string, string]> = {
   quoted: ["#fbf4e4", "#5c4a00"],
   confirmed: ["#edf5ed", "#3f705a"],
@@ -280,13 +281,15 @@ export default function LiveMapPage() {
   const fleet = useMemo(() => {
     const today = dayKey(new Date());
     const dateOf = (job: DispatchJob) => job.scheduledDate ?? "9999";
+    // Only today's moves: a van shown "unloading" for a job four days away
+    // misled whoever watched the map. Without one it stays at the depot.
     const active = (dispatch.data?.jobs ?? [])
-      .filter((job) => job.serviceType === "moving" && job.originAddress && job.destinationAddress)
-      .sort((a, b) => Number(dateOf(a) < today) - Number(dateOf(b) < today) || dateOf(a).localeCompare(dateOf(b)));
+      .filter((job) => job.serviceType === "moving" && job.originAddress && job.destinationAddress && dateOf(job) === today)
+      .sort((a, b) => (a.scheduledTime ?? "").localeCompare(b.scheduledTime ?? ""));
     const used = new Set<string>();
     return vehicles.map((vehicle, index) => {
-      const job =
-        active.find((j) => j.vehicleId === vehicle.id && !used.has(j.id)) ?? active.find((j) => !j.vehicleId && !used.has(j.id)) ?? active.find((j) => !used.has(j.id));
+      // Its own job today, else one nobody has; never another van's.
+      const job = active.find((j) => j.vehicleId === vehicle.id && !used.has(j.id)) ?? active.find((j) => !j.vehicleId && !used.has(j.id));
       if (job) used.add(job.id);
       const [color, fg] = PALETTE[index % PALETTE.length]!;
       return { vehicle, index, color, fg, job: job ?? null, a: job ? geoOf(job.originAddress) : null, b: job ? geoOf(job.destinationAddress) : null };
@@ -462,7 +465,7 @@ export default function LiveMapPage() {
     });
 
     const cargoState = phase === "toB" || phase === "unload" ? "onboard" : phase === "load" ? "loading" : phase === "toA" ? "planned" : "empty";
-    const cargoPill = { onboard: ["#edf5ed", "#3f705a"], loading: ["#fbf4e4", "#5c4a00"], planned: ["#f1f1ea", "#4a514d"], empty: ["#f1f1ea", "#737870"] }[cargoState]!;
+    const cargoPill = { onboard: ["#edf5ed", "#3f705a"], loading: ["#fbf4e4", "#5c4a00"], planned: ["#f1f1ea", "#4a514d"], empty: ["#f1f1ea", "#686c65"] }[cargoState]!;
     const items = job.items.length
       ? job.items.map((item) => ({ label: item.name, count: item.count }))
       : demoCargo(job).map((item) => ({ label: tx(`i_${item.key}` as "i_sofa"), count: item.count }));
@@ -475,7 +478,7 @@ export default function LiveMapPage() {
     return { job, stops, cargoState, cargoPill, items, volume, capacity, loaded, stBg, stFg, when };
   })();
 
-  const eyebrow = { fontSize: 9.5, fontWeight: 650, letterSpacing: rtl ? 0 : "1.5px", color: "#92958e" } as const;
+  const eyebrow = { fontSize: 9.5, fontWeight: 650, letterSpacing: rtl ? 0 : "1.5px", color: "#686c65" } as const;
   const cardBox = { background: "#ffffff", border: "1px solid #e3e5de", borderRadius: 12, boxShadow: "0 12px 36px #202a2308" } as const;
   const truck = (size: number) => (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -489,14 +492,14 @@ export default function LiveMapPage() {
         <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
           <div>
             <h1 style={{ fontSize: 30, fontWeight: 600, letterSpacing: rtl ? 0 : "-0.9px", lineHeight: 1.2 }}>{tx("title")}</h1>
-            <p style={{ color: "#737870", fontSize: 13, marginTop: 6, maxWidth: 620 }}>{tx("sub")}</p>
+            <p style={{ color: "#686c65", fontSize: 13, marginTop: 6, maxWidth: 620 }}>{tx("sub")}</p>
           </div>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             {([[counts.road, tx("road"), "#d71635"], [counts.work, tx("work"), "#ffcb08"], [counts.depot, tx("depot"), "#bfc4bc"]] as const).map(([n, label, dot]) => (
               <div key={label} style={{ ...cardBox, display: "flex", alignItems: "center", gap: 10, flex: "none", minHeight: 46, padding: "0 16px" }}>
                 <i style={{ display: "block", width: 9, height: 9, borderRadius: "50%", background: dot }} />
                 <b style={{ fontSize: 19, fontWeight: 650 }}>{n}</b>
-                <span style={{ fontSize: 12, color: "#737870", whiteSpace: "nowrap" }}>{label}</span>
+                <span style={{ fontSize: 12, color: "#686c65", whiteSpace: "nowrap" }}>{label}</span>
               </div>
             ))}
           </div>
@@ -509,7 +512,7 @@ export default function LiveMapPage() {
               <i className={styles.liveDot} style={{ display: "block", width: 8, height: 8, borderRadius: "50%", background: "#3f9e63", boxShadow: "0 0 0 3px #3f9e6333" }} />
               {tx("live")}
               {/* The server renders its own clock and time zone; the browser's replaces it. */}
-              <span style={{ color: "#92958e", fontWeight: 500 }} suppressHydrationWarning>{time(now)}</span>
+              <span style={{ color: "#686c65", fontWeight: 500 }} suppressHydrationWarning>{time(now)}</span>
             </div>
             <div style={{ position: "absolute", bottom: 26, insetInlineStart: 12, zIndex: 800, maxWidth: "min(400px, calc(100% - 24px))", padding: "8px 12px", borderRadius: 10, background: "#ffffffeb", boxShadow: "0 4px 14px #00000014", fontSize: 11, color: "#4a514d", lineHeight: 1.5, pointerEvents: "none" }}>
               {tx("sim")}
@@ -529,7 +532,7 @@ export default function LiveMapPage() {
                     style={{ display: "inline-flex", alignItems: "center", gap: 7, minHeight: 32, padding: "0 12px", border: `1px solid ${on ? "#252b28" : "#e3e5de"}`, borderRadius: 999, background: on ? "#252b28" : "#ffffff", color: on ? "#ffffff" : "#4a514d", fontSize: 12, fontWeight: 600, whiteSpace: "nowrap" }}
                   >
                     {label}
-                    <span style={{ opacity: 0.7 }}>{n}</span>
+                    <span>{n}</span>
                   </button>
                 );
               })}
@@ -541,10 +544,10 @@ export default function LiveMapPage() {
                   <span style={{ width: 40, height: 40, borderRadius: "50%", background: current.color, color: current.fg, display: "grid", placeItems: "center", flex: "none", boxShadow: "0 0 0 4px #f1f1ea" }}>{truck(17)}</span>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <b style={{ display: "block", fontSize: 15, fontWeight: 650 }}>{current.vehicle.name}</b>
-                    {current.vehicle.plate ? <span style={{ font: "11px ui-monospace,Menlo,monospace", color: "#737870" }}>{current.vehicle.plate}</span> : null}
+                    {current.vehicle.plate ? <span style={{ font: "11px ui-monospace,Menlo,monospace", color: "#686c65" }}>{current.vehicle.plate}</span> : null}
                   </div>
                   <span style={{ padding: "4px 10px", borderRadius: 999, background: current.phBg, color: current.phFg, fontSize: 11, fontWeight: 650, whiteSpace: "nowrap" }}>{tx(`ph_${current.sim.phase}`)}</span>
-                  <button type="button" className={styles.ghostIcon} onClick={() => setSelected(null)} aria-label={tx("close")} title={tx("close")} style={{ width: 30, height: 30, display: "grid", placeItems: "center", border: 0, borderRadius: 8, background: "transparent", color: "#737870", padding: 0 }}>
+                  <button type="button" className={styles.ghostIcon} onClick={() => setSelected(null)} aria-label={tx("close")} title={tx("close")} style={{ width: 30, height: 30, display: "grid", placeItems: "center", border: 0, borderRadius: 8, background: "transparent", color: "#686c65", padding: 0 }}>
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
                       <path d="M6 6l12 12M18 6 6 18" />
                     </svg>
@@ -566,7 +569,7 @@ export default function LiveMapPage() {
                           <b style={{ fontSize: 12.5, fontWeight: 650 }}>{stop.label}</b>
                           {stop.note ? <span style={{ padding: "1px 7px", borderRadius: 999, background: "#fff1f3", color: "#d71635", fontSize: 10, fontWeight: 650 }}>{stop.note}</span> : null}
                         </div>
-                        <span style={{ display: "block", fontSize: 12, color: "#737870", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{stop.addr}</span>
+                        <span style={{ display: "block", fontSize: 12, color: "#686c65", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{stop.addr}</span>
                       </div>
                     </div>
                   ))}
@@ -581,15 +584,15 @@ export default function LiveMapPage() {
                     <bdi dir="ltr">{panel.job.reference}</bdi>
                   </b>
                   <div style={{ display: "grid", gridTemplateColumns: "auto minmax(0,1fr)", gap: "4px 14px", fontSize: 12.5 }}>
-                    <span style={{ color: "#92958e" }}>{tx("services")}</span>
+                    <span style={{ color: "#686c65" }}>{tx("services")}</span>
                     <span>{panel.job.serviceType in SERVICE_TEXT ? sx(panel.job.serviceType as keyof typeof SERVICE_TEXT) : panel.job.serviceType}</span>
-                    <span style={{ color: "#92958e" }}>{tx("calendar")}</span>
+                    <span style={{ color: "#686c65" }}>{tx("calendar")}</span>
                     <span>{panel.when || "—"}</span>
-                    <span style={{ color: "#92958e" }}>{tx("customers")}</span>
+                    <span style={{ color: "#686c65" }}>{tx("customers")}</span>
                     <span>
-                      {panel.job.contactName} {panel.job.company ? <span style={{ color: "#737870" }}>{panel.job.company}</span> : null}
+                      {panel.job.contactName} {panel.job.company ? <span style={{ color: "#686c65" }}>{panel.job.company}</span> : null}
                     </span>
-                    <span style={{ color: "#92958e" }}>{tx("crew")}</span>
+                    <span style={{ color: "#686c65" }}>{tx("crew")}</span>
                     <span>{teamLabel(panel.job.teamName ? { name: panel.job.teamName, area: panel.job.teamArea } : null) || "—"}</span>
                   </div>
                 </div>
@@ -649,7 +652,7 @@ export default function LiveMapPage() {
                     <span style={{ width: 36, height: 36, borderRadius: "50%", background: c.color, color: c.fg, display: "grid", placeItems: "center", flex: "none" }}>{truck(17)}</span>
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <b style={{ display: "block", fontSize: 13.5, fontWeight: 650 }}>{c.vehicle.name}</b>
-                      {c.meta ? <span style={{ font: "11px ui-monospace,Menlo,monospace", color: "#737870" }}>{c.meta}</span> : null}
+                      {c.meta ? <span style={{ font: "11px ui-monospace,Menlo,monospace", color: "#686c65" }}>{c.meta}</span> : null}
                     </div>
                     <span style={{ padding: "4px 9px", borderRadius: 999, background: c.phBg, color: c.phFg, fontSize: 10.5, fontWeight: 650, whiteSpace: "nowrap" }}>{tx(`ph_${c.sim.phase}`)}</span>
                   </div>
@@ -658,14 +661,14 @@ export default function LiveMapPage() {
                       <b style={{ fontWeight: 650, color: "#252b28" }}>{c.job ? <bdi dir="ltr">{c.job.reference}</bdi> : tx("noJob")}</b>
                       {c.job ? ` · ${c.job.contactName}` : ""}
                     </span>
-                    {c.job ? <span style={{ color: "#737870" }}>{`${cityOf(c.job.originAddress) || c.job.originAddress} → ${cityOf(c.job.destinationAddress) || c.job.destinationAddress}`}</span> : null}
+                    {c.job ? <span style={{ color: "#686c65" }}>{`${cityOf(c.job.originAddress) || c.job.originAddress} → ${cityOf(c.job.destinationAddress) || c.job.destinationAddress}`}</span> : null}
                   </div>
                 </button>
               );
             })}
 
-            {cards.length > 0 && visible.length === 0 ? <p style={{ ...cardBox, padding: 18, fontSize: 12.5, color: "#737870", textAlign: "center" }}>{tx("none")}</p> : null}
-            {!fleetQuery.isLoading && cards.length === 0 ? <p style={{ ...cardBox, padding: 18, fontSize: 12.5, color: "#737870", textAlign: "center" }}>{tx("noVeh")}</p> : null}
+            {cards.length > 0 && visible.length === 0 ? <p style={{ ...cardBox, padding: 18, fontSize: 12.5, color: "#686c65", textAlign: "center" }}>{tx("none")}</p> : null}
+            {!fleetQuery.isLoading && cards.length === 0 ? <p style={{ ...cardBox, padding: 18, fontSize: 12.5, color: "#686c65", textAlign: "center" }}>{tx("noVeh")}</p> : null}
           </aside>
         </div>
       </section>

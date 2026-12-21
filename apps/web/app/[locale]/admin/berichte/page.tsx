@@ -65,16 +65,17 @@ const TEXT = defineText({
   k_cancel: { de: "Stornoquote", en: "Cancellation rate", ar: "نسبة الإلغاء", tr: "İptal oranı" },
   vsPrev: { de: "ggü. dem Vorzeitraum", en: "vs the previous period", ar: "مقارنة بالفترة السابقة", tr: "önceki döneme göre" },
   dNew: { de: "Neu", en: "New", ar: "جديد", tr: "Yeni" },
-  cancelledN: { de: "{n} storniert", en: "{n} cancelled", ar: "{n} ملغاة", tr: "{n} iptal" },
-  pricedN: { de: "Aus {n} bepreisten Aufträgen", en: "Across {n} priced orders", ar: "من {n} طلبات مسعّرة", tr: "{n} fiyatlı siparişten" },
-  convSub: { de: "Bestätigt oder erledigt", en: "Confirmed or completed", ar: "مؤكدة أو مكتملة", tr: "Onaylı veya tamamlanmış" },
+  cancelledN: { de: "{n} storniert", en: "{n} cancelled", ar: "{n, plural, zero {0 ملغاة} one {واحد ملغى} two {اثنان ملغيان} few {# ملغاة} many {# ملغى} other {# ملغى}}", tr: "{n} iptal" },
+  pricedN: { de: "Aus {n} bepreisten Aufträgen (ohne stornierte)", en: "Across {n} priced orders (not cancelled)", ar: "من {n, plural, zero {0 طلبات مسعّرة} one {طلب واحد مسعّر} two {طلبين مسعّرين} few {# طلبات مسعّرة} many {# طلباً مسعّراً} other {# طلب مسعّر}} (دون الملغاة)", tr: "{n} fiyatlı siparişten (iptaller hariç)" },
+  convSub: { de: "Bestätigt oder erledigt, von allen Aufträgen", en: "Confirmed or completed, out of all orders", ar: "المؤكدة أو المكتملة من بين كل الطلبات", tr: "Tüm siparişler içinde onaylı veya tamamlanmış" },
+  pp: { de: " Pp.", en: " pp", ar: " نقطة", tr: " puan" },
   doneSub: { de: "Abgeschlossen von allen Aufträgen", en: "Completed out of all orders", ar: "المكتملة من بين كل الطلبات", tr: "Tüm siparişler içinde tamamlananlar" },
   cancelSub: { de: "Storniert von allen Aufträgen", en: "Cancelled out of all orders", ar: "الملغاة من بين كل الطلبات", tr: "Tüm siparişler içinde iptal edilenler" },
 
   // Attention
-  attnNew: { de: "{n} neue Aufträge zu prüfen", en: "{n} new orders to review", ar: "{n} طلبات جديدة بانتظار المراجعة", tr: "İncelenecek {n} yeni sipariş" },
-  attnTeam: { de: "{n} Einsätze diese Woche ohne Team", en: "{n} jobs this week without a team", ar: "{n} مهام هذا الأسبوع بدون فريق", tr: "Bu hafta ekipsiz {n} iş" },
-  attnRq: { de: "{n} Terminänderungen warten", en: "{n} date change requests waiting", ar: "{n} طلبات تغيير موعد بانتظار الرد", tr: "Bekleyen {n} tarih değişikliği talebi" },
+  attnNew: { de: "{n} neue Aufträge zu prüfen", en: "{n} new orders to review", ar: "{n, plural, zero {0 طلبات جديدة} one {طلب جديد واحد} two {طلبان جديدان} few {# طلبات جديدة} many {# طلباً جديداً} other {# طلب جديد}} بانتظار المراجعة", tr: "İncelenecek {n} yeni sipariş" },
+  attnTeam: { de: "{n} Einsätze diese Woche ohne Team", en: "{n} jobs this week without a team", ar: "{n, plural, zero {0 مهام} one {مهمة واحدة} two {مهمتان} few {# مهام} many {# مهمة} other {# مهمة}} هذا الأسبوع بدون فريق", tr: "Bu hafta ekipsiz {n} iş" },
+  attnRq: { de: "{n} Terminänderungen warten", en: "{n} date change requests waiting", ar: "{n, plural, zero {0 طلبات} one {طلب واحد} two {طلبان} few {# طلبات} many {# طلباً} other {# طلب}} لتغيير الموعد بانتظار الرد", tr: "Bekleyen {n} tarih değişikliği talebi" },
 
   // Performance
   perfTitle: { de: "Aufträge und Umsatz im Verlauf", en: "Orders and revenue over time", ar: "الطلبات والإيرادات عبر الوقت", tr: "Zaman içinde siparişler ve ciro" },
@@ -99,9 +100,9 @@ const TEXT = defineText({
   viewAll: { de: "Alle ansehen", en: "View all", ar: "عرض الكل", tr: "Tümünü gör" },
   toQuote: { de: "Zu bepreisen", en: "To quote", ar: "بانتظار التسعير", tr: "Fiyatlanacak" },
   justNow: { de: "Gerade eben", en: "Just now", ar: "الآن", tr: "Az önce" },
-  ago_m: { de: "vor {n} Min.", en: "{n} min ago", ar: "قبل {n} دقيقة", tr: "{n} dk önce" },
-  ago_h: { de: "vor {n} Std.", en: "{n} h ago", ar: "قبل {n} ساعة", tr: "{n} sa önce" },
-  ago_d: { de: "vor {n} T.", en: "{n} d ago", ar: "قبل {n} يوم", tr: "{n} gün önce" },
+  ago_m: { de: "vor {n} Min.", en: "{n} min ago", ar: "قبل {n, plural, zero {لحظات} one {دقيقة} two {دقيقتين} few {# دقائق} many {# دقيقة} other {# دقيقة}}", tr: "{n} dk önce" },
+  ago_h: { de: "vor {n} Std.", en: "{n} h ago", ar: "قبل {n, plural, zero {لحظات} one {ساعة} two {ساعتين} few {# ساعات} many {# ساعة} other {# ساعة}}", tr: "{n} sa önce" },
+  ago_d: { de: "vor {n} T.", en: "{n} d ago", ar: "قبل {n, plural, zero {اليوم} one {يوم} two {يومين} few {# أيام} many {# يوماً} other {# يوم}}", tr: "{n} gün önce" },
   noData: { de: "Noch keine Buchungen in diesem Zeitraum.", en: "No bookings in this period yet.", ar: "لا توجد حجوزات في هذه الفترة بعد.", tr: "Bu dönemde henüz rezervasyon yok." },
 
   // Section headings
@@ -135,7 +136,7 @@ const TEXT = defineText({
   avgOrder: { de: "Ø Auftrag", en: "Avg order", ar: "متوسط الطلب", tr: "Ort. sipariş" },
   topCustTitle: { de: "Top-Kunden nach Umsatz", en: "Top customers by revenue", ar: "أهم الزبائن حسب الإيرادات", tr: "Ciroya göre en iyi müşteriler" },
   topCustSub: { de: "Nicht stornierte Aufträge des Zeitraums", en: "This period’s orders that weren’t cancelled", ar: "طلبات هذه الفترة غير الملغاة", tr: "Bu dönemin iptal edilmemiş siparişleri" },
-  ordersN: { de: "{n} Aufträge", en: "{n} orders", ar: "{n} طلبات", tr: "{n} sipariş" },
+  ordersN: { de: "{n} Aufträge", en: "{n} orders", ar: "{n, plural, zero {0 طلبات} one {طلب واحد} two {طلبان} few {# طلبات} many {# طلباً} other {# طلب}}", tr: "{n} sipariş" },
   sizeTitle: { de: "Auftragsgrößen", en: "Order sizes", ar: "أحجام الطلبات", tr: "Sipariş büyüklükleri" },
   sizeSub: { de: "Bepreiste Aufträge je Preisspanne", en: "Priced orders per price range", ar: "عدد الطلبات المسعّرة في كل شريحة سعرية", tr: "Fiyat aralığına göre fiyatlı siparişler" },
 
@@ -160,7 +161,7 @@ const TEXT = defineText({
   // Teams and vehicles
   teamsTitle: { de: "Team-Auslastung", en: "Team workload", ar: "عبء عمل الفرق", tr: "Ekip iş yükü" },
   teamsSub: { de: "Nächste 14 Tage · Einsätze, Stunden und Anteil an 80 h je Team", en: "Next 14 days · jobs, hours and share of 80 h per crew", ar: "الأيام الـ14 القادمة · المهام والساعات ونسبتها من 80 ساعة لكل فريق", tr: "Önümüzdeki 14 gün · iş, saat ve ekip başına 80 saatteki pay" },
-  jobsN: { de: "{n} Einsätze", en: "{n} jobs", ar: "{n} مهام", tr: "{n} iş" },
+  jobsN: { de: "{n} Einsätze", en: "{n} jobs", ar: "{n, plural, zero {0 مهام} one {مهمة واحدة} two {مهمتان} few {# مهام} many {# مهمة} other {# مهمة}}", tr: "{n} iş" },
   unassigned: { de: "Nicht zugewiesen", en: "Not assigned", ar: "غير معيّن", tr: "Atanmadı" },
   noTeams: { de: "Keine aktiven Teams.", en: "No active teams.", ar: "لا توجد فرق نشطة.", tr: "Aktif ekip yok." },
   vehTitle: { de: "Fahrzeug-Auslastung", en: "Vehicle use", ar: "إشغال السيارات", tr: "Araç kullanımı" },
@@ -294,7 +295,7 @@ const DEFAULT_HOURS: Record<string, number> = { moving: 6, cleaning: 4, disposal
  */
 const SERVICE_ORDER = ["moving", "cleaning", "renovation", "disposal"] as const;
 const SERVICE_CHART: Record<string, string> = { moving: "#d71635", cleaning: "#d19a00", renovation: "#2f8a5b", disposal: "#3a6fb0" };
-const OTHER_COLOUR = "#92958e";
+const OTHER_COLOUR = "#686c65";
 const CUSTOMER_COLOURS = { private: "#d71635", business: "#3a6fb0" } as const;
 /** The lead-time bins, in days before the job. */
 const LEAD_BINS: { label: string; from: number; to: number }[] = [
@@ -460,40 +461,43 @@ function Statistics() {
     const rev = (list: O[]) => live(list).reduce((sum, o) => sum + o.total, 0);
     const priced = (list: O[]) => live(list).filter((o) => o.total > 0);
     const aov = (list: O[]) => (priced(list).length ? rev(list) / priced(list).length : 0);
-    const conv = (list: O[]) => {
-      const decided = list.filter((o) => o.status !== "quoted");
-      return decided.length ? list.filter((o) => o.status === "confirmed" || o.status === "completed").length / decided.length : 0;
-    };
+    // Out of all orders, like the completed and cancelled rates and the
+    // funnel: it used to leave new orders out (60 % here, 46 % in the funnel).
+    const conv = (list: O[]) => (list.length ? list.filter((o) => o.status === "confirmed" || o.status === "completed").length / list.length : 0);
     const share = (list: O[], status: OrderStatus) => (list.length ? list.filter((o) => o.status === status).length / list.length : 0);
     const delta = (c: number, p: number) => (p ? ((c - p) / p) * 100 : null);
+    // A rate's change is told in percentage points: 26 % → 8 % is "−18 pp",
+    // not "−69 %".
+    const points = (c: number, p: number, hadPrevious: boolean) => (hadPrevious ? (c - p) * 100 : null);
     const series = (f: (list: O[]) => number) => perBucket.map(f);
     const spark = (values: number[]) => {
       const max = Math.max(...values, 0) || 1;
       return values.map((v, i) => `${(values.length === 1 ? 50 : (i / (values.length - 1)) * 100).toFixed(2)},${(27 - (v / max) * 22).toFixed(2)}`).join(" ");
     };
-    const pct = (d: number | null) => (d == null ? "" : `${d >= 0 ? "+" : "−"}${Math.abs(Math.round(d))}%`);
+    const pct = (d: number | null, unit = "%") => (d == null ? "" : `${d >= 0 ? "+" : "−"}${Math.abs(Math.round(d))}${unit}`);
 
     // ── KPI cards: one revenue card, the change against the previous period.
-    const kpi = (label: string, value: string, d: number | null, sub: string, values: number[], hero: boolean, current: number, upIsGood = true) => ({
+    const kpi = (label: string, value: string, d: number | null, sub: string, values: number[], hero: boolean, current: number, upIsGood = true, unit = "%") => ({
       fresh: d == null && current > 0,
       label,
       value,
       sub,
       hero,
       d,
-      delta: pct(d),
+      delta: pct(d, unit),
       up: d == null || d >= 0,
       // Green when the change goes the good way: up for revenue, down for cancellations.
       good: d == null || (d >= 0) === upIsGood,
       spark: spark(values),
     });
+    const ppUnit = tx("pp");
     const kpis = [
       kpi(tx("k_rev"), money(rev(cur)), delta(rev(cur), rev(prev)), tx("vsPrev"), series(rev), true, rev(cur)),
       kpi(tx("k_orders"), String(cur.length), delta(cur.length, prev.length), tx("cancelledN", { n: cur.filter((o) => o.status === "cancelled").length }), series((l) => l.length), false, cur.length),
       kpi(tx("k_aov"), money(aov(cur)), delta(aov(cur), aov(prev)), tx("pricedN", { n: priced(cur).length }), series(aov), false, aov(cur)),
-      kpi(tx("k_conv"), pctText(conv(cur)), delta(conv(cur), conv(prev)), tx("convSub"), series(conv), false, conv(cur)),
-      kpi(tx("k_done"), pctText(share(cur, "completed")), delta(share(cur, "completed"), share(prev, "completed")), tx("doneSub"), series((l) => share(l, "completed")), false, share(cur, "completed")),
-      kpi(tx("k_cancel"), pctText(share(cur, "cancelled")), delta(share(cur, "cancelled"), share(prev, "cancelled")), tx("cancelSub"), series((l) => share(l, "cancelled")), false, share(cur, "cancelled"), false),
+      kpi(tx("k_conv"), pctText(conv(cur)), points(conv(cur), conv(prev), prev.length > 0), tx("convSub"), series(conv), false, conv(cur), true, ppUnit),
+      kpi(tx("k_done"), pctText(share(cur, "completed")), points(share(cur, "completed"), share(prev, "completed"), prev.length > 0), tx("doneSub"), series((l) => share(l, "completed")), false, share(cur, "completed"), true, ppUnit),
+      kpi(tx("k_cancel"), pctText(share(cur, "cancelled")), points(share(cur, "cancelled"), share(prev, "cancelled"), prev.length > 0), tx("cancelSub"), series((l) => share(l, "cancelled")), false, share(cur, "cancelled"), false, ppUnit),
     ];
 
     // ── Performance: orders or revenue per bucket.
@@ -579,7 +583,9 @@ function Statistics() {
     const typed = cur.filter((o) => o.customerType);
     const custTypes = (["private", "business"] as const).map((key) => {
       const list = typed.filter((o) => o.customerType === key);
-      return { key, name: tx(key), colour: CUSTOMER_COLOURS[key], n: list.length, revenue: rev(list), aov: aov(list) };
+      // Counted as the average is: priced orders that were not cancelled
+      // ("13 orders · 8,381.56 €" beside an average of 931.28 € did not add up).
+      return { key, name: tx(key), colour: CUSTOMER_COLOURS[key], n: priced(list).length, revenue: rev(list), aov: aov(list) };
     });
 
     // ── Top customers by revenue: the company, or the contact's name.
@@ -968,7 +974,7 @@ function Statistics() {
               return (
                 <button key={`${job.o.id}-${job.date}-${i}`} type="button" className="a-row-btn" style={{ gap: 14, padding: "11px 2px" }} onClick={() => openOrder(job.o.id)}>
                   <span style={{ width: 46, height: 50, borderRadius: 8, background: today ? "#d71635" : "#f5f5f0", color: today ? "#ffffff" : "#252b28", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", flex: "none" }}>
-                    <small style={{ fontSize: 10, fontWeight: 600, opacity: 0.85 }}>{day.toLocaleDateString(loc, { weekday: "short" })}</small>
+                    <small style={{ fontSize: 10, fontWeight: 600 }}>{day.toLocaleDateString(loc, { weekday: "short" })}</small>
                     <b style={{ fontSize: 18, fontWeight: 700, lineHeight: 1.1 }}>{day.getDate()}</b>
                   </span>
                   <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}>
@@ -978,13 +984,13 @@ function Statistics() {
                         {job.o.serviceType in SERVICE_TEXT ? sx(job.o.serviceType as keyof typeof SERVICE_TEXT) : job.o.serviceType} · {job.o.contactName}
                       </b>
                     </span>
-                    <small style={{ fontSize: 11.5, color: "#737870" }}>{job.time || day.toLocaleDateString(loc, { weekday: "long", day: "numeric", month: "long" })}</small>
+                    <small style={{ fontSize: 11.5, color: "#686c65" }}>{job.time || day.toLocaleDateString(loc, { weekday: "long", day: "numeric", month: "long" })}</small>
                   </span>
-                  <span style={{ fontSize: 11.5, fontWeight: 600, color: team ? "#737870" : "#b7122b", whiteSpace: "nowrap" }}>{team || tx("unassigned")}</span>
+                  <span style={{ fontSize: 11.5, fontWeight: 600, color: team ? "#686c65" : "#b7122b", whiteSpace: "nowrap" }}>{team || tx("unassigned")}</span>
                 </button>
               );
             })}
-            {view.week.length > 6 ? <p style={{ padding: "10px 2px 6px", borderTop: "1px solid #eef0ea", fontSize: 12, color: "#737870" }}>{tx("moreJobs", { n: view.week.length - 6 })}</p> : null}
+            {view.week.length > 6 ? <p style={{ padding: "10px 2px 6px", borderTop: "1px solid #eef0ea", fontSize: 12, color: "#686c65" }}>{tx("moreJobs", { n: view.week.length - 6 })}</p> : null}
             {view.week.length === 0 ? <p className="a-empty">{tx("upEmpty")}</p> : null}
           </div>
 
@@ -1004,7 +1010,7 @@ function Statistics() {
                 </span>
                 <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>
                   <b style={{ fontSize: 13, fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{o.contactName}</b>
-                  <small style={{ fontSize: 11.5, color: "#737870", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                  <small style={{ fontSize: 11.5, color: "#686c65", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                     {o.serviceType in SERVICE_TEXT ? sx(o.serviceType as keyof typeof SERVICE_TEXT) : o.serviceType} · {ago(o.createdAt)}
                   </small>
                 </span>
@@ -1065,14 +1071,14 @@ function Statistics() {
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
                   {view.custTypes.map((c) => (
                     <div key={c.key} style={{ display: "flex", flexDirection: "column", gap: 2, padding: "10px 12px", borderRadius: 8, background: "#fafaf7" }}>
-                      <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 11.5, color: "#737870" }}>
+                      <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 11.5, color: "#686c65" }}>
                         <i style={{ display: "block", width: 8, height: 8, borderRadius: 2, background: c.colour }} />
                         {c.name} · {tx("avgOrder")}
                       </span>
                       <b style={{ fontSize: 16, fontWeight: 650 }}>
                         <span dir="ltr">{money(c.aov)}</span>
                       </b>
-                      <small style={{ fontSize: 11, color: "#92958e" }}>
+                      <small style={{ fontSize: 11, color: "#686c65" }}>
                         {tx("ordersN", { n: c.n })} · <span dir="ltr">{money(c.revenue)}</span>
                       </small>
                     </div>

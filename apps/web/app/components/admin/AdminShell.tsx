@@ -132,6 +132,8 @@ export function AdminShell({
   const pathname = usePathname();
 
   const [collapsed, setCollapsed] = useState(false);
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
   const [drawer, setDrawer] = useState(false);
   const [langOpen, setLangOpen] = useState(false);
   const [usersOpen, setUsersOpen] = useState<boolean | null>(null);
@@ -444,7 +446,7 @@ export function AdminShell({
               </div>
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                 <label className="a-search a-wide-only">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#737870" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#686c65" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
                     <path d="M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.35-4.35" />
                   </svg>
                   <input
@@ -506,7 +508,11 @@ export function AdminShell({
                     <Link className="a-btn" href={`/${locale}${ADMIN_PATHS.settings}`}>{tx("samplesFix")}</Link>
                   </div>
                 ) : null}
-                {children}
+                {/* The page itself only in the browser: its amounts are written in
+                    the dashboard's language (lib/admin/format.ts reads <html lang>),
+                    which the server does not know, so a server copy said
+                    "0,00 €" where the browser said "€0.00" (React error #418). */}
+                {mounted ? children : <div aria-busy="true" style={{ minHeight: "60vh" }} />}
                 {drafts?.count && onSettingsPage ? (
                   <div className="a-publish" role="region" aria-label={tx("unsaved")}>
                     <span>
@@ -589,7 +595,7 @@ function Svg({ d, size = 18, width = 1.8 }: { d: string; size?: number; width?: 
   );
 }
 
-function ExternalIcon({ colour = "#737870" }: { colour?: string }) {
+function ExternalIcon({ colour = "#686c65" }: { colour?: string }) {
   return (
     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke={colour} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />

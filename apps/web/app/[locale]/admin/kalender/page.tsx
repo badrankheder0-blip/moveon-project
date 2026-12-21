@@ -60,7 +60,7 @@ const TEXT = defineText({
   rejected: { de: "Abgelehnt", en: "Rejected", ar: "مرفوض", tr: "Reddedildi" },
   allAreas: { de: "Alle Gebiete", en: "All areas", ar: "كل المناطق", tr: "Tüm bölgeler" },
   visit: { de: "Besichtigung", en: "Visit", ar: "معاينة", tr: "Keşif" },
-  dayCount: { de: "{n} Kunden", en: "{n} customers", ar: "{n} زبائن", tr: "{n} müşteri" },
+  dayCount: { de: "{n} Kunden", en: "{n} customers", ar: "{n, plural, zero {0 زبائن} one {زبون واحد} two {زبونان} few {# زبائن} many {# زبوناً} other {# زبون}}", tr: "{n} müşteri" },
   view: { de: "Ansicht", en: "View", ar: "طريقة العرض", tr: "Görünüm" },
   viewMonth: { de: "Monat", en: "Month", ar: "شهر", tr: "Ay" },
   viewWeek: { de: "Woche", en: "Week", ar: "أسبوع", tr: "Hafta" },
@@ -267,7 +267,7 @@ export default function CalendarPage() {
       <section data-screen-label="Calendar" style={{ display: "flex", flexDirection: "column", gap: 18 }}>
         <div>
           <h1 style={{ fontSize: 30, fontWeight: 600, letterSpacing: rtl ? 0 : "-0.9px", lineHeight: 1.2 }}>{tx("title")}</h1>
-          <p style={{ color: "#737870", fontSize: 13, marginTop: 6 }}>{tx("sub")}</p>
+          <p style={{ color: "#686c65", fontSize: 13, marginTop: 6 }}>{tx("sub")}</p>
         </div>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
@@ -338,7 +338,7 @@ export default function CalendarPage() {
         <div className={styles.wideOnly} style={{ flexDirection: "column", background: "#ffffff", border: "1px solid #e3e5de", borderRadius: 10, overflow: "hidden", boxShadow: "0 12px 36px #202a2308" }}>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(7,minmax(0,1fr))", background: "#fafaf7" }}>
             {weekdays.map((label) => (
-              <span key={label} style={{ padding: "10px 12px", fontSize: 11, fontWeight: 650, color: "#737870" }}>
+              <span key={label} style={{ padding: "10px 12px", fontSize: 11, fontWeight: 650, color: "#686c65" }}>
                 {label}
               </span>
             ))}
@@ -359,24 +359,27 @@ export default function CalendarPage() {
               return (
                 <div
                   key={key}
-                  role="button"
-                  tabIndex={0}
-                  aria-label={tx("openDay", { d: dateLabel })}
+                  // A group, not a button: it holds the job chips, which are
+                  // buttons themselves (no buttons inside a button). The day
+                  // number is the keyboard way in; a click anywhere still opens.
+                  role="group"
+                  aria-label={dateLabel}
                   onClick={() => setOpenDay(key)}
-                  onKeyDown={(event) => {
-                    if (event.target !== event.currentTarget) return;
-                    if (event.key === "Enter" || event.key === " ") {
-                      event.preventDefault();
-                      setOpenDay(key);
-                    }
-                  }}
                   className={styles.dayCell}
-                  style={{ minHeight: 116, padding: 8, borderTop: "1px solid #eef0ea", borderInlineEnd: "1px solid #eef0ea", background: shut ? SHUT_BG : month ? "#ffffff" : "#fafaf7", opacity: month ? 1 : 0.75, display: "flex", flexDirection: "column", gap: 4, minWidth: 0, cursor: "pointer" }}
+                  style={{ minHeight: 116, padding: 8, borderTop: "1px solid #eef0ea", borderInlineEnd: "1px solid #eef0ea", background: shut ? SHUT_BG : month ? "#ffffff" : "#fafaf7", display: "flex", flexDirection: "column", gap: 4, minWidth: 0, cursor: "pointer" }}
                 >
                   <span style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 4 }}>
-                    <span style={{ width: 24, height: 24, display: "grid", placeItems: "center", borderRadius: "50%", background: today ? "#d71635" : "transparent", color: today ? "#ffffff" : month ? "#252b28" : "#c4c7bf", fontSize: 12, fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>
+                    <button
+                      type="button"
+                      aria-label={tx("openDay", { d: dateLabel })}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        setOpenDay(key);
+                      }}
+                      style={{ width: 24, height: 24, display: "grid", placeItems: "center", padding: 0, border: 0, borderRadius: "50%", background: today ? "#d71635" : "transparent", color: today ? "#ffffff" : month ? "#252b28" : "#686c65", fontSize: 12, fontWeight: 600, fontVariantNumeric: "tabular-nums", cursor: "pointer" }}
+                    >
                       {day.getDate()}
-                    </span>
+                    </button>
                     {customers ? (
                       <small title={tx("dayCount", { n: customers })} style={{ minWidth: 20, height: 18, padding: "0 6px", borderRadius: 999, background: "#f1f2ee", color: "#4a514d", fontSize: 10.5, fontWeight: 700, display: "grid", placeItems: "center", fontVariantNumeric: "tabular-nums" }}>
                         {customers}
@@ -384,7 +387,7 @@ export default function CalendarPage() {
                     ) : null}
                   </span>
                   {shut ? (
-                    <small style={{ fontSize: 10.5, fontWeight: 650, color: info?.blocked && !info.holiday && !info.closed ? "#b7122b" : "#737870", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={shut}>
+                    <small style={{ fontSize: 10.5, fontWeight: 650, color: info?.blocked && !info.holiday && !info.closed ? "#b7122b" : "#686c65", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={shut}>
                       {shut}
                     </small>
                   ) : null}
@@ -447,7 +450,7 @@ export default function CalendarPage() {
                         event.stopPropagation();
                         showDay(day);
                       }}
-                      style={{ alignSelf: "flex-start", padding: "1px 6px", border: 0, borderRadius: 4, background: "transparent", color: "#d71635", fontSize: 10.5, fontWeight: 650 }}
+                      style={{ alignSelf: "flex-start", minHeight: 24, padding: "1px 6px", border: 0, borderRadius: 4, background: "transparent", color: "#d71635", fontSize: 10.5, fontWeight: 650 }}
                     >
                       {tx("more", { n: hidden })}
                     </button>
@@ -473,7 +476,7 @@ export default function CalendarPage() {
           <div style={{ background: "#ffffff", border: "1px solid #e3e5de", borderRadius: 10, overflow: "hidden" }}>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(7,minmax(0,1fr))", background: "#fafaf7" }}>
               {weekdays.map((label) => (
-                <span key={label} style={{ padding: "8px 0", fontSize: 10.5, fontWeight: 650, color: "#737870", textAlign: "center" }}>
+                <span key={label} style={{ padding: "8px 0", fontSize: 10.5, fontWeight: 650, color: "#686c65", textAlign: "center" }}>
                   {label}
                 </span>
               ))}
@@ -490,7 +493,7 @@ export default function CalendarPage() {
                     type="button"
                     aria-label={tx("showDay", { d: day.toLocaleDateString(loc, { weekday: "long", day: "numeric", month: "long" }) })}
                     onClick={() => showDay(day)}
-                    style={{ minHeight: 50, display: "flex", flexDirection: "column", alignItems: "center", gap: 3, padding: "6px 0", border: 0, borderTop: "1px solid #eef0ea", background: shut ? SHUT_BG : "#ffffff", opacity: inMonth(day) ? 1 : 0.45 }}
+                    style={{ minHeight: 50, display: "flex", flexDirection: "column", alignItems: "center", gap: 3, padding: "6px 0", border: 0, borderTop: "1px solid #eef0ea", background: shut ? SHUT_BG : "#ffffff", color: inMonth(day) ? undefined : "#686c65" }}
                   >
                     <span style={{ width: 24, height: 24, display: "grid", placeItems: "center", borderRadius: "50%", background: today ? "#d71635" : "transparent", color: today ? "#ffffff" : "#252b28", fontSize: 12, fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>{day.getDate()}</span>
                     {count ? <small style={{ minWidth: 18, padding: "0 5px", borderRadius: 999, background: "#252b28", color: "#ffffff", fontSize: 10, fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>{count}</small> : null}
@@ -507,7 +510,7 @@ export default function CalendarPage() {
                 style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, padding: 0, border: 0, background: "transparent", color: "#252b28", textAlign: "start" }}
               >
                 <b style={{ fontSize: 13, fontWeight: 650 }}>{day.toLocaleDateString(loc, { weekday: "long", day: "numeric", month: "long" })}</b>
-                <small style={{ fontSize: 11.5, fontWeight: 650, color: "#737870" }}>{shutLabel(dayInfo.get(dayKey(day))) ?? ""}</small>
+                <small style={{ fontSize: 11.5, fontWeight: 650, color: "#686c65" }}>{shutLabel(dayInfo.get(dayKey(day))) ?? ""}</small>
               </button>
               {(visitsByDate[dayKey(day)] ?? []).map((visit) => (
                 <button
@@ -540,7 +543,7 @@ export default function CalendarPage() {
               })}
             </div>
           ))}
-          {agenda.length === 0 && !jobs.isLoading ? <p style={{ padding: "30px 10px", textAlign: "center", color: "#737870", fontSize: 13 }}>{tx("noJobs")}</p> : null}
+          {agenda.length === 0 && !jobs.isLoading ? <p style={{ padding: "30px 10px", textAlign: "center", color: "#686c65", fontSize: 13 }}>{tx("noJobs")}</p> : null}
         </div>
         </>
         ) : null}
@@ -635,25 +638,18 @@ function WeekView({ days, todayKey, onDayView, ...props }: ViewProps & { days: D
                   onClick={() => onDayView(day)}
                   style={{ display: "flex", alignItems: "center", gap: 8, padding: "10px 12px", border: 0, borderBottom: "1px solid #eef0ea", background: "#fafaf7", textAlign: "start", color: "#252b28" }}
                 >
-                  <span style={{ fontSize: 11, fontWeight: 650, color: "#737870" }}>{day.toLocaleDateString(loc, { weekday: "short" })}</span>
+                  <span style={{ fontSize: 11, fontWeight: 650, color: "#686c65" }}>{day.toLocaleDateString(loc, { weekday: "short" })}</span>
                   <span style={{ width: 28, height: 28, display: "grid", placeItems: "center", borderRadius: "50%", background: today ? "#d71635" : "transparent", color: today ? "#ffffff" : "#252b28", fontSize: 14, fontWeight: 650, fontVariantNumeric: "tabular-nums" }}>{day.getDate()}</span>
                 </button>
                 <div
-                  role="button"
-                  tabIndex={0}
-                  aria-label={tx("openDay", { d: dateLabel })}
+                  // A group holding the chips; the day header above opens the day by keyboard.
+                  role="group"
+                  aria-label={dateLabel}
                   onClick={() => onDayPanel(key)}
-                  onKeyDown={(event) => {
-                    if (event.target !== event.currentTarget) return;
-                    if (event.key === "Enter" || event.key === " ") {
-                      event.preventDefault();
-                      onDayPanel(key);
-                    }
-                  }}
                   className={styles.dayCell}
                   style={{ flex: 1, minHeight: 440, display: "flex", flexDirection: "column", gap: 6, padding: 8, cursor: "pointer" }}
                 >
-                  {shut ? <small style={{ fontSize: 10.5, fontWeight: 650, color: info?.blocked && !info.holiday && !info.closed ? "#b7122b" : "#737870" }}>{shut}</small> : null}
+                  {shut ? <small style={{ fontSize: 10.5, fontWeight: 650, color: info?.blocked && !info.holiday && !info.closed ? "#b7122b" : "#686c65" }}>{shut}</small> : null}
                   {items.map((item, i) => chipButton(item, i, false))}
                 </div>
               </div>
@@ -670,7 +666,7 @@ function WeekView({ days, todayKey, onDayView, ...props }: ViewProps & { days: D
             <div key={key} style={{ background: info?.blocked || info?.holiday ? SHUT_BG : "#ffffff", border: `1px solid ${key === todayKey ? "#d71635" : "#e3e5de"}`, borderRadius: 10, padding: "12px 14px", display: "flex", flexDirection: "column", gap: 8 }}>
               <button type="button" onClick={() => onDayView(day)} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, padding: 0, border: 0, background: "transparent", color: "#252b28", textAlign: "start" }}>
                 <b style={{ fontSize: 13, fontWeight: 650 }}>{day.toLocaleDateString(loc, { weekday: "long", day: "numeric", month: "long" })}</b>
-                <small style={{ fontSize: 11.5, fontWeight: 650, color: "#737870" }}>{shutLabel(info) ?? ""}</small>
+                <small style={{ fontSize: 11.5, fontWeight: 650, color: "#686c65" }}>{shutLabel(info) ?? ""}</small>
               </button>
               {items.length ? items.map((item, i) => chipButton(item, i, true)) : <small style={{ fontSize: 12, color: "#aeb3a9" }}>—</small>}
             </div>
@@ -693,13 +689,13 @@ function DayView({ day, serviceName, ...props }: ViewProps & { day: Date; servic
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap", padding: "12px 16px", borderBottom: "1px solid #e3e5de", background: "#fafaf7" }}>
         <span style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
           <b style={{ fontSize: 14, fontWeight: 650 }}>{tx("dayCount", { n: new Set((byDate[key] ?? []).map((entry) => entry.job.id)).size + (visitsByDate[key] ?? []).length })}</b>
-          {shut ? <small style={{ fontSize: 11.5, fontWeight: 650, color: info?.blocked && !info.holiday && !info.closed ? "#b7122b" : "#737870" }}>{shut}</small> : null}
+          {shut ? <small style={{ fontSize: 11.5, fontWeight: 650, color: info?.blocked && !info.holiday && !info.closed ? "#b7122b" : "#686c65" }}>{shut}</small> : null}
         </span>
         <button type="button" className={styles.navBtn} onClick={() => onDayPanel(key)} style={{ minHeight: 36, padding: "0 14px", border: "1px solid #e3e5de", borderRadius: 6, background: "#ffffff", color: "#252b28", fontSize: 12, fontWeight: 600 }}>
           {tx("dayNotes")}
         </button>
       </div>
-      {items.length === 0 ? <p style={{ padding: "40px 16px", textAlign: "center", color: "#737870", fontSize: 13 }}>{tx("noJobsDay")}</p> : null}
+      {items.length === 0 ? <p style={{ padding: "40px 16px", textAlign: "center", color: "#686c65", fontSize: 13 }}>{tx("noJobsDay")}</p> : null}
       {items.map((item, i) => {
         if (item.kind === "visit") {
           const visit = item.visit;
@@ -710,7 +706,7 @@ function DayView({ day, serviceName, ...props }: ViewProps & { day: Date; servic
                 <b style={{ fontSize: 13.5, fontWeight: 650 }}>
                   {tx("visit")} · {visit.company || visit.customerName}
                 </b>
-                <small style={{ fontSize: 12, color: "#737870" }}>
+                <small style={{ fontSize: 12, color: "#686c65" }}>
                   <bdi>{visit.number}</bdi>
                   {visit.visitBy ? ` · ${visit.visitBy}` : ""}
                 </small>
@@ -727,7 +723,7 @@ function DayView({ day, serviceName, ...props }: ViewProps & { day: Date; servic
               <b style={{ fontSize: 13.5, fontWeight: 650 }}>
                 {serviceName(job.serviceType)} · {job.contactName}
               </b>
-              <small style={{ fontSize: 12, color: "#737870" }}>
+              <small style={{ fontSize: 12, color: "#686c65" }}>
                 <bdi>{job.reference}</bdi> · {[job.teamName, job.teamArea].filter(Boolean).join(" · ") || tx("noTeam")} · {job.areaName ?? tx("noArea")}
               </small>
               {job.offerStatus ? (

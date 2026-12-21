@@ -1,5 +1,6 @@
 import { formatCurrency } from "@mon/core";
 
+import { pdfPlainText } from "../../lib/pdf-brand.js";
 import { createKitDocument, type GridColumn } from "../../lib/pdf-kit.js";
 import { companyDetails } from "../sales-quotes/sales-quotes.service.js";
 import type { ColumnType, Lang, Row } from "./datasets.js";
@@ -35,7 +36,8 @@ export function formatCell(value: Row[string], type: ColumnType | undefined, lan
   switch (type) {
     case "money":
       // Written as the dashboard and the website write it in that language.
-      return formatCurrency(Number(value), lang);
+      // Without the Arabic LTR isolate: the PDF font has no glyph for it.
+      return pdfPlainText(formatCurrency(Number(value), lang));
     case "number":
       return new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(Number(value));
     case "date": {

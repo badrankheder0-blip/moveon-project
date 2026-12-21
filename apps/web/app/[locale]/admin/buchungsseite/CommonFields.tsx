@@ -208,7 +208,7 @@ export function CommonStepFields({ step, lang, editor }: { step: CommonStepId; l
 
   return (
     <div style={{ padding: "4px 20px 16px", display: "flex", flexDirection: "column", borderTop: "1px solid #eef0ea" }}>
-      {step === "address" ? <p style={{ padding: "12px 0 4px", fontSize: 12, color: "#737870", lineHeight: 1.5 }}>{tx("addressNote")}</p> : null}
+      {step === "address" ? <p style={{ padding: "12px 0 4px", fontSize: 12, color: "#686c65", lineHeight: 1.5 }}>{tx("addressNote")}</p> : null}
 
       {fields.map((field) => (
         <BuiltinRow key={field.id} field={field} settings={value.fields?.[field.id] ?? {}} lang={lang} dir={dir} tx={tx} onChange={(change) => setField(field.id, change)} />
@@ -251,7 +251,7 @@ export function CommonStepFields({ step, lang, editor }: { step: CommonStepId; l
       ))}
 
       <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", paddingTop: 12 }}>
-        <small style={{ fontSize: 11.5, color: "#737870", marginInlineEnd: 4 }}>{tx("addQuestion")}</small>
+        <small style={{ fontSize: 11.5, color: "#686c65", marginInlineEnd: 4 }}>{tx("addQuestion")}</small>
         {COMMON_QUESTION_TYPES.map((type) => (
           <button
             key={type}
@@ -314,7 +314,7 @@ function BuiltinRow({
 
 const ROW: CSSProperties = { display: "flex", flexDirection: "column", gap: 8, padding: "10px 0", borderBottom: "1px solid #f1f1ea" };
 const ROW_LINE: CSSProperties = { display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" };
-const TYPE: CSSProperties = { fontSize: 11, color: "#92958e", whiteSpace: "nowrap" };
+const TYPE: CSSProperties = { fontSize: 11, color: "#686c65", whiteSpace: "nowrap" };
 const INPUT: CSSProperties = { width: "100%", height: 36, padding: "0 10px", border: "1px solid #cfd3cb", borderRadius: 6, background: "#ffffff", fontSize: 12.5, color: "#252b28" };
 
 function Svg({ d, size, stroke = "currentColor", width = 1.9 }: { d: string; size: number; stroke?: string; width?: number }) {
@@ -361,7 +361,7 @@ function IconButton({ label, d, onClick, disabled, danger }: { label: string; d:
       title={label}
       disabled={disabled}
       onClick={onClick}
-      style={{ width: 28, height: 28, display: "grid", placeItems: "center", border: 0, borderRadius: 5, background: "transparent", color: danger ? "#92958e" : "#737870", padding: 0, ...(disabled ? { opacity: 0.4 } : null) }}
+      style={{ width: 28, height: 28, display: "grid", placeItems: "center", border: 0, borderRadius: 5, background: "transparent", color: danger ? "#686c65" : "#686c65", padding: 0, ...(disabled ? { opacity: 0.4 } : null) }}
     >
       <Svg d={d} size={13} width={2.1} />
     </button>
@@ -405,7 +405,7 @@ function CommitInput({
       onKeyDown={(event) => {
         if (event.key === "Enter") (event.target as HTMLInputElement).blur();
       }}
-      style={{ ...INPUT, ...(rest.disabled ? { background: "#fafaf7", color: "#92958e" } : null), ...style }}
+      style={{ ...INPUT, ...(rest.disabled ? { background: "#fafaf7", color: "#686c65" } : null), ...style }}
     />
   );
 }

@@ -58,7 +58,7 @@ function ProductTag({ products, active }: { products: readonly insurance.Insuran
   const w = useWizard();
   const names = products.map((product) => insurance.PRODUCT_OPTIONS.find((option) => option.key === product)?.label[w.locale] ?? product).join(" · ");
   return (
-    <span style={{ padding: "2px 8px", borderRadius: 999, background: active ? "#fff4d6" : "#f1f2ee", color: active ? "#7a5a00" : "#737870", fontSize: 10.5, fontWeight: 650 }}>
+    <span style={{ padding: "2px 8px", borderRadius: 999, background: active ? "#fff4d6" : "#f1f2ee", color: active ? "#7a5a00" : "#686c65", fontSize: 10.5, fontWeight: 650 }}>
       {tx("onlyFor", { products: names })}
     </span>
   );
@@ -261,7 +261,7 @@ function SplitField({ field, value, set, scope, partError }: { field: Field; val
   const options = insurance.splitOptions(field, ctx);
   const group = insurance.isGroup(value as insurance.FieldValue) ? (value as insurance.GroupValue) : {};
   const unit = field.unit ?? "percent";
-  if (!options.length) return <span style={{ fontSize: 12.5, color: "#737870" }}>{tx("servicesFirst")}</span>;
+  if (!options.length) return <span style={{ fontSize: 12.5, color: "#686c65" }}>{tx("servicesFirst")}</span>;
   const total = options.reduce((sum, option) => sum + (Number.parseFloat(insurance.textOf(group[option.key])) || 0), 0);
   const rounded = Math.round(total * 100) / 100;
   const diff = Math.round((100 - rounded) * 100) / 100;
@@ -329,7 +329,7 @@ function ClaimsSummary() {
   const w = useWizard();
   const tx = useText(TEXT);
   const years = insurance.claimsSummary(w.draft.lists.claims);
-  if (!years.length) return <span style={{ fontSize: 12.5, color: "#737870" }}>{tx("summaryEmpty")}</span>;
+  if (!years.length) return <span style={{ fontSize: 12.5, color: "#686c65" }}>{tx("summaryEmpty")}</span>;
   const cell: CSSProperties = { padding: "8px 12px", fontSize: 12.5, borderBottom: "1px solid #eef0ea", textAlign: "start", fontVariantNumeric: "tabular-nums" };
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
@@ -337,7 +337,7 @@ function ClaimsSummary() {
         <thead>
           <tr style={{ background: "#fafbf8" }}>
             {(["summaryYear", "summaryCount", "summaryPaid", "summaryReserve"] as const).map((key) => (
-              <th key={key} style={{ ...cell, fontSize: 11, color: "#737870", fontWeight: 650 }}>
+              <th key={key} style={{ ...cell, fontSize: 11, color: "#686c65", fontWeight: 650 }}>
                 {tx(key)}
               </th>
             ))}
@@ -354,7 +354,7 @@ function ClaimsSummary() {
           ))}
         </tbody>
       </table>
-      <small style={{ fontSize: 11.5, color: "#737870" }}>{tx("summaryAuto")}</small>
+      <small style={{ fontSize: 11.5, color: "#686c65" }}>{tx("summaryAuto")}</small>
     </div>
   );
 }
@@ -366,7 +366,7 @@ function VehicleListDownload() {
   const { sdk } = useApi();
   const [busy, setBusy] = useState(false);
   const count = w.draft.lists.vehicles.length;
-  if (!count) return <span style={{ fontSize: 12.5, color: "#737870" }}>{tx("vehicleListEmpty")}</span>;
+  if (!count) return <span style={{ fontSize: 12.5, color: "#686c65" }}>{tx("vehicleListEmpty")}</span>;
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
       <button
@@ -390,7 +390,7 @@ function VehicleListDownload() {
         </svg>
         {tx("vehicleList")}
       </button>
-      <small style={{ fontSize: 12, color: "#737870" }}>{tx("vehicleCount", { n: count })}</small>
+      <small style={{ fontSize: 12, color: "#686c65" }}>{tx("vehicleCount", { n: count })}</small>
     </div>
   );
 }
@@ -438,7 +438,7 @@ function RepeatableTable({ field }: { field: Field }) {
     w.setRows(key, next);
   };
 
-  const th: CSSProperties = { padding: "9px 12px", fontSize: 11, fontWeight: 650, color: "#737870", textAlign: "start", whiteSpace: "nowrap", borderBottom: "1px solid #e3e5de", background: "#fafbf8" };
+  const th: CSSProperties = { padding: "9px 12px", fontSize: 11, fontWeight: 650, color: "#686c65", textAlign: "start", whiteSpace: "nowrap", borderBottom: "1px solid #e3e5de", background: "#fafbf8" };
   const td: CSSProperties = { padding: def.drawer ? "10px 12px" : "8px 10px", fontSize: 12.5, color: "#252b28", borderBottom: "1px solid #f0f1ec", verticalAlign: def.drawer ? "middle" : "top", minWidth: def.drawer ? undefined : 150 };
   const openRow = rows.find((row) => row.id === open);
 
@@ -461,7 +461,7 @@ function RepeatableTable({ field }: { field: Field }) {
             <tbody>
               {rows.length === 0 ? (
                 <tr>
-                  <td colSpan={columns.length + 2} style={{ ...td, color: "#737870", textAlign: "center", padding: 20 }}>
+                  <td colSpan={columns.length + 2} style={{ ...td, color: "#686c65", textAlign: "center", padding: 20 }}>
                     {tx("noRows")}
                   </td>
                 </tr>
@@ -470,7 +470,7 @@ function RepeatableTable({ field }: { field: Field }) {
                 const bad = rowHasIssue(row.id);
                 return (
                   <tr key={row.id} style={{ background: bad ? "#fff6f7" : undefined, cursor: def.drawer ? "pointer" : undefined }} onClick={def.drawer ? () => setOpen(row.id) : undefined}>
-                    <td style={{ ...td, color: "#737870", fontVariantNumeric: "tabular-nums" }}>
+                    <td style={{ ...td, color: "#686c65", fontVariantNumeric: "tabular-nums" }}>
                       {index + 1}
                       {bad ? <span title={tx("rowIncomplete")} style={{ display: "block", width: 7, height: 7, borderRadius: "50%", background: "#d71635", marginTop: 4 }} /> : null}
                     </td>

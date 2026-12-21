@@ -95,7 +95,7 @@ export default function InvoicePrintPage() {
       <div style={{ width: "min(440px, 100%)", background: "#ffffff", borderRadius: 12, boxShadow: "0 12px 36px #202a2314", padding: 28, display: "flex", flexDirection: "column", gap: 14, fontFamily: "var(--font-sans, Arial, sans-serif)", color: "#252b28" }}>
         <div style={{ height: 4, width: 36, background: "#d71635", borderRadius: 2 }} />
         <strong style={{ fontSize: 18 }}>{invoice ? `Rechnung ${invoice.number}` : query.isError ? tx("missing") : tx("loading")}</strong>
-        {busy ? <span style={{ fontSize: 13, color: "#737870" }}>{tx("opening")}</span> : null}
+        {busy ? <span style={{ fontSize: 13, color: "#686c65" }}>{tx("opening")}</span> : null}
         {message ? <p role="status" style={{ margin: 0, padding: "10px 12px", borderRadius: 8, background: "#fff1f3", border: "1px solid #f3c9cf", color: "#b7122b", fontSize: 12.5 }}>{message}</p> : null}
         {isStaff && seller && !seller.vatId && !seller.taxNumber ? (
           <p style={{ margin: 0, padding: "10px 12px", borderRadius: 8, background: "#fff8e6", border: "1px solid #f0dca4", color: "#5c4a00", fontSize: 12.5 }}>{tx("noTax")}</p>

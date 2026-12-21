@@ -306,7 +306,31 @@ function Quotes() {
       return { quotes: exists ? current.quotes.map((row) => (row.id === quote.id ? quote : row)) : [quote, ...current.quotes] };
     });
 
+  // A quote made with "New quote" and left without a name, contact, address,
+  // lines or visit is removed when the office moves on: each click used to
+  // leave a "New customer · no service chosen" row behind.
+  const madeHere = useRef(new Set<string>());
+  const dropIfBlank = (id: string | null) => {
+    if (!id || !madeHere.current.has(id)) return;
+    const q = quotes.find((row) => row.id === id);
+    if (!q || q.status !== "request") return;
+    const blank =
+      !q.customerName.trim() && !q.customerFirstName?.trim() && !q.customerLastName?.trim() && !q.customerEmail?.trim() && !q.customerPhone?.trim() &&
+      !q.company?.trim() && !q.address?.trim() && !q.needs?.trim() && !q.visitDate && q.lines.length === 0 && q.files.length === 0;
+    if (!blank) return;
+    madeHere.current.delete(id);
+    void sdk.http
+      .delete(`/api/sales-quotes/${id}`)
+      .then(() =>
+        queryClient.setQueryData<{ quotes: Quote[] }>(["admin", "sales-quotes"], (current) =>
+          current ? { quotes: current.quotes.filter((row) => row.id !== id) } : current,
+        ),
+      )
+      .catch(() => undefined);
+  };
+
   const select = (id: string | null) => {
+    if (selId && selId !== id) dropIfBlank(selId);
     setSelId(id);
     window.history.pushState(null, "", id ? `?id=${id}` : window.location.pathname);
     window.scrollTo({ top: 0 });
@@ -338,6 +362,7 @@ function Quotes() {
     setCreating(true);
     try {
       const { quote } = await sdk.http.post<{ quote: Quote }>("/api/sales-quotes", { source: "team", customerType, service: null });
+      madeHere.current.add(quote.id);
       setQuote(quote);
       setTab("all");
       select(quote.id);
@@ -353,7 +378,9 @@ function Quotes() {
   const decided = quotes.filter((q) => q.status === "accepted" || q.status === "declined");
   const kpis = [
     { label: tx("kOpen"), value: money(quotes.filter((q) => q.status === "sent").reduce((sum, q) => sum + grossOf(q.lines, vatOf(q)), 0)) },
-    { label: tx("kVisits"), value: String(quotes.filter((q) => q.status === "visit" && q.visitDate && q.visitDate >= today && q.visitDate <= inWeek).length) },
+    // Every visit booked in the week, whatever stage the quote is at: an
+    // inquiry with a visit on the 23rd counted as none before.
+    { label: tx("kVisits"), value: String(quotes.filter((q) => q.status !== "declined" && q.visitDate && q.visitDate >= today && q.visitDate <= inWeek).length) },
     { label: tx("kRate"), value: decided.length ? `${Math.round((100 * decided.filter((q) => q.status === "accepted").length) / decided.length)}%` : "—" },
   ];
 
@@ -400,7 +427,7 @@ function Quotes() {
       <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
         <div style={{ maxWidth: 640 }}>
           <h1 style={{ fontSize: 30, fontWeight: 600, letterSpacing: "var(--a-ls-h1)", lineHeight: 1.2 }}>{tx("title")}</h1>
-          <p style={{ color: "#737870", fontSize: 13, marginTop: 6, textWrap: "pretty" }}>{tx("sub")}</p>
+          <p style={{ color: "#686c65", fontSize: 13, marginTop: 6, textWrap: "pretty" }}>{tx("sub")}</p>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
           <ExportButton dataset="quotes" filters={tab !== "all" ? { status: tab } : { open: true }} title={tab !== "all" ? `${tx("title")} · ${tx(`s_${tab}`)}` : tx("title")} fileName="quotes" />
@@ -434,7 +461,7 @@ function Quotes() {
                       </span>
                       <span style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
                         <b style={{ fontSize: 13, fontWeight: 600 }}>{tx(type === "private" ? "newPrivate" : "newBusiness")}</b>
-                        <small style={{ fontSize: 11.5, color: "#737870" }}>{tx(type === "private" ? "newPrivateHint" : "newBusinessHint")}</small>
+                        <small style={{ fontSize: 11.5, color: "#686c65" }}>{tx(type === "private" ? "newPrivateHint" : "newBusinessHint")}</small>
                       </span>
                     </button>
                   ))}
@@ -450,7 +477,7 @@ function Quotes() {
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))", gap: 12 }}>
         {kpis.map((k) => (
           <div key={k.label} style={{ ...card, padding: "16px 18px", display: "flex", flexDirection: "column", gap: 6 }}>
-            <small style={{ fontSize: 11.5, color: "#737870" }}>{k.label}</small>
+            <small style={{ fontSize: 11.5, color: "#686c65" }}>{k.label}</small>
             <b style={{ fontSize: 24, fontWeight: 650, letterSpacing: "var(--a-ls-h2)", fontVariantNumeric: "tabular-nums" }}>
               <bdi>{list.isLoading ? "—" : k.value}</bdi>
             </b>
@@ -494,7 +521,7 @@ function Quotes() {
                     <b style={{ fontSize: 12.5, fontWeight: 650, fontVariantNumeric: "tabular-nums" }}>
                       <bdi>{q.number}</bdi>
                     </b>
-                    <small style={{ fontSize: 11, color: "#92958e" }}>{new Date(q.createdAt).toLocaleDateString(loc, { day: "numeric", month: "short", year: "numeric" })}</small>
+                    <small style={{ fontSize: 11, color: "#686c65" }}>{new Date(q.createdAt).toLocaleDateString(loc, { day: "numeric", month: "short", year: "numeric" })}</small>
                   </span>
                   <span style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
                     <span style={{ width: 34, height: 34, borderRadius: 8, background: "#f1f3f5", color: "#4a514d", display: "grid", placeItems: "center", flex: "none" }}>
@@ -502,7 +529,7 @@ function Quotes() {
                     </span>
                     <span style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
                       <b style={{ fontSize: 13, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{q.company || q.customerName || tx("unnamed")}</b>
-                      <small style={{ fontSize: 11.5, color: "#737870", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      <small style={{ fontSize: 11.5, color: "#686c65", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                         <bdi>{q.number}</bdi>
                         {q.requestReference ? (
                           <>
@@ -521,8 +548,8 @@ function Quotes() {
                       </small>
                     </span>
                   </span>
-                  <span className={css.qHide} style={{ fontSize: 12.5, color: names ? "#4a514d" : "#92958e", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{names || tx("noService")}</span>
-                  <span className={css.qHide} style={{ fontSize: 12.5, color: q.visitDate ? "#4a514d" : "#92958e" }}>{q.visitDate ? `${fd(q.visitDate)} · ${q.visitTime ?? ""}` : "—"}</span>
+                  <span className={css.qHide} style={{ fontSize: 12.5, color: names ? "#4a514d" : "#686c65", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{names || tx("noService")}</span>
+                  <span className={css.qHide} style={{ fontSize: 12.5, color: q.visitDate ? "#4a514d" : "#686c65" }}>{q.visitDate ? `${fd(q.visitDate)} · ${q.visitTime ?? ""}` : "—"}</span>
                   <b className={css.qHide} style={{ fontSize: 13, fontWeight: 650, fontVariantNumeric: "tabular-nums", textAlign: "end" }}>
                     <bdi>{q.lines.length ? money(grossOf(q.lines, vatOf(q))) : "—"}</bdi>
                   </b>
@@ -531,7 +558,7 @@ function Quotes() {
               );
             })}
         <ShowMoreButton list={page} />
-        {!list.isLoading && rows.length === 0 ? <p style={{ padding: "30px 12px", textAlign: "center", color: "#737870", fontSize: 13 }}>{tx(quotes.length > 0 ? "fNone" : "none")}</p> : null}
+        {!list.isLoading && rows.length === 0 ? <p style={{ padding: "30px 12px", textAlign: "center", color: "#686c65", fontSize: 13 }}>{tx(quotes.length > 0 ? "fNone" : "none")}</p> : null}
       </div>
     </section>
   );
@@ -753,7 +780,7 @@ function Detail({
   return (
     <section data-screen-label="Quote" style={{ display: "flex", flexDirection: "column", gap: 18 }}>
       <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-        <button type="button" onClick={onBack} style={{ alignSelf: "flex-start", display: "inline-flex", alignItems: "center", gap: 6, padding: 0, border: 0, background: "transparent", color: "#737870", fontSize: 12.5, fontWeight: 600 }}>
+        <button type="button" onClick={onBack} style={{ alignSelf: "flex-start", display: "inline-flex", alignItems: "center", gap: 6, padding: 0, border: 0, background: "transparent", color: "#686c65", fontSize: 12.5, fontWeight: 600 }}>
           <span style={{ display: "grid", transform: rtl ? "scaleX(-1)" : undefined }}>
             <Icon d={ICONS.back} size={14} width={2.2} />
           </span>
@@ -765,7 +792,7 @@ function Detail({
               <h1 style={{ fontSize: 28, fontWeight: 600, letterSpacing: "var(--a-ls-h1)", lineHeight: 1.2 }}>{who}</h1>
               <span style={{ padding: "4px 12px", borderRadius: 999, background: quote.withdrawnAt ? "#fff1f3" : c[0], color: quote.withdrawnAt ? "#b7122b" : c[1], fontSize: 12, fontWeight: 650 }}>{tx(quote.withdrawnAt ? "s_withdrawn" : `s_${quote.status}`)}</span>
             </div>
-            <small style={{ fontSize: 12, color: "#737870" }}>
+            <small style={{ fontSize: 12, color: "#686c65" }}>
               <bdi style={{ fontWeight: 650, color: "#252b28", fontVariantNumeric: "tabular-nums" }}>{quote.number}</bdi> · {tx("createdOn")} {new Date(quote.createdAt).toLocaleDateString(loc, { day: "numeric", month: "short", year: "numeric" })} ·{" "}
               {canEdit && quote.source !== "website" ? (
                 <select className={css.src} value={quote.source} aria-label={tx("src_team")} onChange={(event) => void save({ source: event.target.value })}>
@@ -823,10 +850,10 @@ function Detail({
             return (
               <div key={stage} style={{ flex: 1, display: "flex", flexDirection: "column", gap: 6, minWidth: 0 }}>
                 <div style={{ display: "flex", alignItems: "center" }}>
-                  <span style={{ width: 26, height: 26, borderRadius: "50%", border: `1.5px solid ${done ? "#d71635" : "#cfd3cb"}`, background: done ? "#d71635" : "#ffffff", color: done ? "#ffffff" : "#92958e", display: "grid", placeItems: "center", fontSize: 11.5, fontWeight: 700, flex: "none" }}>{i + 1}</span>
+                  <span style={{ width: 26, height: 26, borderRadius: "50%", border: `1.5px solid ${done ? "#d71635" : "#cfd3cb"}`, background: done ? "#d71635" : "#ffffff", color: done ? "#ffffff" : "#686c65", display: "grid", placeItems: "center", fontSize: 11.5, fontWeight: 700, flex: "none" }}>{i + 1}</span>
                   {i < STAGES.length - 1 ? <span style={{ flex: 1, height: 2, margin: "0 8px", borderRadius: 2, background: i < si ? "#d71635" : "#e3e5de" }} /> : null}
                 </div>
-                <small style={{ fontSize: 11.5, fontWeight: 600, color: done ? "#252b28" : "#92958e", paddingInlineEnd: 6 }}>{tx(`s_${stage}`)}</small>
+                <small style={{ fontSize: 11.5, fontWeight: 600, color: done ? "#252b28" : "#686c65", paddingInlineEnd: 6 }}>{tx(`s_${stage}`)}</small>
               </div>
             );
           })}
@@ -872,7 +899,7 @@ function Detail({
             icon={ICONS.price}
             title={sectionTitle["q-prices"]}
             aside={
-              <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, color: "#737870" }}>
+              <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, color: "#686c65" }}>
                 {tx("valid")}
                 <input dir="auto" type="date" value={draft.validUntil} disabled={!canEdit} onChange={(event) => setDraft((d) => ({ ...d, validUntil: event.target.value }))} onBlur={() => saveText("validUntil")} style={{ ...input, height: 34 }} />
               </label>
@@ -967,7 +994,7 @@ function Detail({
                   </span>
                 ))
               ) : (
-                <small style={{ color: "#92958e", fontSize: 12 }}>{tx("noService")}</small>
+                <small style={{ color: "#686c65", fontSize: 12 }}>{tx("noService")}</small>
               )}
             </div>
             <div style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 12.5 }}>
@@ -982,14 +1009,14 @@ function Detail({
                     <bdi>{value}</bdi>
                   </span>
                 ))}
-              {!from && !to ? <small style={{ color: "#92958e", fontSize: 12 }}>{tx("noAddress")}</small> : null}
+              {!from && !to ? <small style={{ color: "#686c65", fontSize: 12 }}>{tx("noAddress")}</small> : null}
             </div>
             <div style={{ display: "flex", flexDirection: "column", gap: 6, paddingTop: 12, borderTop: "1px solid #eceee9", fontSize: 12.5 }}>
               <Sum label={tx("net")} value={money(net)} />
               <Sum label={tx("vat", { n: String(vat) })} value={money(gross - net)} />
               <Sum label={tx("gross")} value={money(gross)} strong />
               {quote.validUntil ? (
-                <small style={{ color: "#737870", fontSize: 11.5 }}>
+                <small style={{ color: "#686c65", fontSize: 11.5 }}>
                   {tx("valid")} {new Date(`${quote.validUntil}T12:00:00`).toLocaleDateString(loc, { day: "numeric", month: "short", year: "numeric" })}
                 </small>
               ) : null}
@@ -999,7 +1026,7 @@ function Detail({
           <div style={{ ...card, padding: "16px 18px", display: "flex", flexDirection: "column", gap: 8 }}>
             <b style={{ fontSize: 14, fontWeight: 650, marginBottom: 2 }}>{tx("actions")}</b>
             {quote.sentAt ? (
-              <small style={{ fontSize: 11.5, color: "#737870" }}>
+              <small style={{ fontSize: 11.5, color: "#686c65" }}>
                 {tx("sentOn")} {new Date(quote.sentAt).toLocaleDateString(loc, { day: "numeric", month: "short", year: "numeric" })}
                 {quote.customerEmail ? (
                   <>
@@ -1019,12 +1046,12 @@ function Detail({
               <>
                 {!quote.orderId ? (
                   <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
-                    <span style={{ fontSize: 11.5, color: "#737870" }}>{tx("jobDate")}</span>
+                    <span style={{ fontSize: 11.5, color: "#686c65" }}>{tx("jobDate")}</span>
                     <div style={{ display: "flex", gap: 6 }}>
                       <input type="date" value={jobDate} onChange={(event) => setJobDate(event.target.value)} aria-label={tx("jobDate")} style={{ flex: 1, height: 38, padding: "0 10px", border: "1px solid #cfd3cb", borderRadius: 6, fontSize: 13 }} />
                       <input type="time" value={jobTime} onChange={(event) => setJobTime(event.target.value)} aria-label={tx("jobDate")} step={900} style={{ width: 110, height: 38, padding: "0 10px", border: "1px solid #cfd3cb", borderRadius: 6, fontSize: 13 }} />
                     </div>
-                    <small style={{ fontSize: 11, color: "#92958e" }}>{tx("jobDateHint")}</small>
+                    <small style={{ fontSize: 11, color: "#686c65" }}>{tx("jobDateHint")}</small>
                   </div>
                 ) : null}
                 <button
@@ -1191,7 +1218,7 @@ function QuoteFiles({ quote, canEdit, onChange }: { quote: Quote; canEdit: boole
           ) : null}
         </div>
         {files.length === 0 ? (
-          <p style={{ padding: 14, border: "1px dashed #cfd3cb", borderRadius: 8, textAlign: "center", color: "#92958e", fontSize: 12 }}>{tx("noFile")}</p>
+          <p style={{ padding: 14, border: "1px dashed #cfd3cb", borderRadius: 8, textAlign: "center", color: "#686c65", fontSize: 12 }}>{tx("noFile")}</p>
         ) : (
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(min(100%,260px),1fr))", gap: 8 }}>
             {files.map((file) => {
@@ -1210,7 +1237,7 @@ function QuoteFiles({ quote, canEdit, onChange }: { quote: Quote; canEdit: boole
                     >
                       <bdi>{file.name}</bdi>
                     </button>
-                    <small style={{ color: "#92958e", fontSize: 11 }}>
+                    <small style={{ color: "#686c65", fontSize: 11 }}>
                       <bdi>{sizeOf(file.bytes)}</bdi> · {pdf ? tx("openFile") : tx("download")}
                     </small>
                   </span>
@@ -1220,7 +1247,7 @@ function QuoteFiles({ quote, canEdit, onChange }: { quote: Quote; canEdit: boole
                       className={css.del}
                       aria-label={tx("removeFile")}
                       onClick={() => void remove(file)}
-                      style={{ width: 28, height: 28, display: "grid", placeItems: "center", border: 0, borderRadius: 6, background: "transparent", color: "#92958e", padding: 0, flex: "none" }}
+                      style={{ width: 28, height: 28, display: "grid", placeItems: "center", border: 0, borderRadius: 6, background: "transparent", color: "#686c65", padding: 0, flex: "none" }}
                     >
                       <Icon d={ICONS.close} size={14} width={2.2} />
                     </button>

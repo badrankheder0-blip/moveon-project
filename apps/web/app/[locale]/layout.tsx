@@ -11,6 +11,7 @@ import { logoSrc, markSrc } from "@/lib/site/defaults";
 import { siteServices } from "@/lib/site/services";
 import { fetchCatalogServices, fetchSiteContent, fetchSiteTheme, fontHref, themeToCss } from "@/lib/site/theme";
 import { SiteFooter } from "@/app/components/mon/SiteFooter";
+import { fetchPublishedReviews } from "@/app/components/mon/blocks/reviewFeed";
 import { ContentLoadBanner } from "@/app/components/site/ContentLoadBanner";
 import { LiveEditBridge } from "@/app/components/site/LiveEditBridge";
 import { readPreview } from "@/lib/site/preview";
@@ -144,7 +145,13 @@ export default async function LocaleLayout({
    * dashboard restyles the site without a deploy. A failed fetch falls back to
    * the brand defaults rather than rendering unstyled.
    */
-  const [site, sections, catalog, preview] = await Promise.all([fetchSiteTheme(), fetchSiteContent(locale), fetchCatalogServices(), readPreview(locale)]);
+  const [site, sections, catalog, preview, reviews] = await Promise.all([
+    fetchSiteTheme(),
+    fetchSiteContent(locale),
+    fetchCatalogServices(),
+    readPreview(locale),
+    fetchPublishedReviews(),
+  ]);
 
   // The header, footer, cookie card and basket share one CMS section.
   const chrome = sections.chrome ?? {};
@@ -195,7 +202,8 @@ export default async function LocaleLayout({
                 }}
                 chrome={chrome}
                 services={services}
-                footer={<SiteFooter copy={chrome} locale={locale} logo={logoSrc(site.brand["brand.logo"])} />}
+                hasReviews={reviews.some((review) => review.comment?.trim())}
+                footer={<SiteFooter copy={chrome} locale={locale} logo={logoSrc(site.brand["brand.logo"])} social={site.contact} />}
               >
                 {children}
               </SiteChrome>

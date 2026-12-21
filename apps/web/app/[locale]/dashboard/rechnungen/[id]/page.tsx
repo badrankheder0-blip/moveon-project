@@ -36,7 +36,7 @@ export default function CustomerInvoicePage() {
   }, [loading, user, id, sdk, locale]);
 
   return (
-    <div style={{ minHeight: "60vh", display: "grid", placeItems: "center", padding: 24, fontFamily: "var(--font-sans, Arial, sans-serif)", color: failed ? "#b7122b" : "#737870" }}>
+    <div style={{ minHeight: "60vh", display: "grid", placeItems: "center", padding: 24, fontFamily: "var(--font-sans, Arial, sans-serif)", color: failed ? "#b7122b" : "#686c65" }}>
       {failed ? tx("invoiceDownloadFailed") : "…"}
     </div>
   );

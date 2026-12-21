@@ -53,8 +53,8 @@ const TEXT = defineText({
   },
   goServices: { de: "Leistungen öffnen", en: "Open services", ar: "فتح الخدمات", tr: "Hizmetleri aç" },
   shared: { de: "Von allen Leistungen geteilt", en: "Shared by all services", ar: "مشتركة بين كل الخدمات", tr: "Tüm hizmetlerde ortak" },
-  texts: { de: "{n} Texte", en: "{n} texts", ar: "{n} نصوص", tr: "{n} metin" },
-  fieldsN: { de: "{n} Felder", en: "{n} fields", ar: "{n} حقول", tr: "{n} alan" },
+  texts: { de: "{n} Texte", en: "{n} texts", ar: "{n, plural, zero {0 نصوص} one {نص واحد} two {نصّان} few {# نصوص} many {# نصاً} other {# نص}}", tr: "{n} metin" },
+  fieldsN: { de: "{n} Felder", en: "{n} fields", ar: "{n, plural, zero {0 حقول} one {حقل واحد} two {حقلان} few {# حقول} many {# حقلاً} other {# حقل}}", tr: "{n} alan" },
   edited: { de: "Geändert", en: "Edited", ar: "معدّل", tr: "Düzenlendi" },
   line1: { de: "Überschrift · Zeile 1", en: "Headline · line 1", ar: "العنوان · السطر الأول", tr: "Başlık · satır 1" },
   line2: { de: "Überschrift · Zeile 2", en: "Headline · line 2", ar: "العنوان · السطر الثاني", tr: "Başlık · satır 2" },
@@ -101,7 +101,7 @@ const EXTRAS = [
 const DECIMAL = /^\d+(\.\d{1,2})?$/;
 
 const CARD: CSSProperties = { background: "#ffffff", border: "1px solid #e3e5de", borderRadius: 12, boxShadow: "0 12px 36px #202a2308" };
-const LABEL: CSSProperties = { display: "flex", flexDirection: "column", gap: 5, fontSize: 11.5, color: "#737870" };
+const LABEL: CSSProperties = { display: "flex", flexDirection: "column", gap: 5, fontSize: 11.5, color: "#686c65" };
 const INPUT: CSSProperties = { width: "100%", height: 38, padding: "0 10px", border: "1px solid #cfd3cb", borderRadius: 6, background: "#ffffff", fontSize: 12.5, color: "#252b28" };
 const H2: CSSProperties = { fontSize: 17, fontWeight: 600, letterSpacing: "var(--a-ls-h2)" };
 
@@ -149,7 +149,7 @@ function BookingSite() {
       <div style={{ ...CARD, padding: "22px 24px", display: "flex", flexDirection: "column", gap: 16 }}>
         <div>
           <h2 style={H2}>{tx("startPage")}</h2>
-          <p style={{ fontSize: 12.5, color: "#737870", marginTop: 3 }}>{tx("startSub")}</p>
+          <p style={{ fontSize: 12.5, color: "#686c65", marginTop: 3 }}>{tx("startSub")}</p>
         </div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,320px),1fr))", gap: 14 }}>
           {(["private", "business"] as const).map((type) => {
@@ -179,7 +179,7 @@ function BookingSite() {
                         onClick={() =>
                           (edited ? c.revert([contentRef(P, image, "*")]) : c.save([{ section: P, slot: image, locale: "*", value: original! }])).catch((error) => toast(errorText(error, kx("saveFailed"))))
                         }
-                        style={{ minHeight: 36, padding: "0 10px", border: 0, borderRadius: 8, background: "transparent", color: "#737870", fontSize: 12, fontWeight: 550, whiteSpace: "nowrap" }}
+                        style={{ minHeight: 36, padding: "0 10px", border: 0, borderRadius: 8, background: "transparent", color: "#686c65", fontSize: 12, fontWeight: 550, whiteSpace: "nowrap" }}
                       >
                         {edited ? kx("reset") : kx("useOriginal")}
                       </button>
@@ -209,7 +209,7 @@ function BookingSite() {
       <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 12, flexWrap: "wrap", paddingTop: 6 }}>
         <div>
           <h2 style={{ ...H2, fontSize: 19 }}>{tx("commonSteps")}</h2>
-          <p style={{ fontSize: 12.5, color: "#737870", marginTop: 3 }}>{tx("commonSub")}</p>
+          <p style={{ fontSize: 12.5, color: "#686c65", marginTop: 3 }}>{tx("commonSub")}</p>
         </div>
         <button
           type="button"
@@ -227,7 +227,7 @@ function BookingSite() {
             <b style={{ flex: 1, minWidth: 0, fontSize: 14, fontWeight: 650 }}>{tx(`step_${step}`)}</b>
             {flow.edited(step) ? <EditedChip label={tx("edited")} /> : null}
             <span style={{ padding: "3px 8px", borderRadius: 999, background: "#f1f1ea", color: "#4a514d", fontSize: 10.5, fontWeight: 650 }}>{tx("shared")}</span>
-            <small style={{ fontSize: 11.5, color: "#92958e", whiteSpace: "nowrap" }}>{tx("fieldsN", { n: fieldCount(flow, step) })}</small>
+            <small style={{ fontSize: 11.5, color: "#686c65", whiteSpace: "nowrap" }}>{tx("fieldsN", { n: fieldCount(flow, step) })}</small>
           </div>
           <div style={{ padding: "16px 20px", display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,200px),1fr))", gap: "10px 12px" }}>
             <label style={LABEL}>
@@ -249,7 +249,7 @@ function BookingSite() {
 
       <div style={{ ...CARD, padding: "22px 24px", display: "flex", flexDirection: "column", gap: 4 }}>
         <h2 style={H2}>{tx("extras")}</h2>
-        <p style={{ fontSize: 12.5, color: "#737870", marginBottom: 8 }}>{tx("extrasSub")}</p>
+        <p style={{ fontSize: 12.5, color: "#686c65", marginBottom: 8 }}>{tx("extrasSub")}</p>
         {EXTRAS.map((extra) => {
           const shownSlot = `extras.${extra.id}.shown`;
           const shown = c.value(P, shownSlot, "de") !== "0";
@@ -300,7 +300,7 @@ function BookingSite() {
 
       <div style={{ ...CARD, padding: "22px 24px", display: "flex", flexDirection: "column", gap: 4 }}>
         <h2 style={H2}>{tx("vehOpts")}</h2>
-        <p style={{ fontSize: 12.5, color: "#737870", marginBottom: 8 }}>{tx("vehOptsSub")}</p>
+        <p style={{ fontSize: 12.5, color: "#686c65", marginBottom: 8 }}>{tx("vehOptsSub")}</p>
         {[1, 2, 3].map((n) => (
           <div key={n} style={{ display: "flex", gap: 10, alignItems: "flex-end", flexWrap: "wrap", padding: "12px 0", borderTop: "1px solid #f1f1ea" }}>
             <label style={{ ...LABEL, flex: "1 1 200px" }}>
@@ -401,9 +401,9 @@ function Override({
   if (unit || euro) {
     return (
       <span style={{ display: "flex", alignItems: "center", height: 38, border: `1px solid ${border}`, borderRadius: 6, background: "#ffffff", overflow: "hidden", direction: "ltr" }}>
-        {euro ? <span style={{ paddingLeft: 10, color: "#737870", fontSize: 12.5 }}>€</span> : null}
+        {euro ? <span style={{ paddingLeft: 10, color: "#686c65", fontSize: 12.5 }}>€</span> : null}
         <input {...props} inputMode="decimal" style={{ flex: 1, minWidth: 0, height: "100%", border: 0, padding: "0 8px", background: "transparent", fontSize: 13, fontWeight: 600, color: "#252b28", boxShadow: "none" }} />
-        {unit ? <span style={{ padding: "0 8px", color: "#737870", fontSize: 11.5 }}>{unit}</span> : null}
+        {unit ? <span style={{ padding: "0 8px", color: "#686c65", fontSize: 11.5 }}>{unit}</span> : null}
       </span>
     );
   }
@@ -430,7 +430,7 @@ function RateInput({ value, placeholder, edited, percent, onCommit }: { value: s
   };
   return (
     <span style={{ display: "flex", alignItems: "center", height: 38, border: `1px solid ${edited ? "#ffcb08" : "#cfd3cb"}`, borderRadius: 6, background: "#ffffff", overflow: "hidden", direction: "ltr" }}>
-      {percent ? null : <span style={{ paddingLeft: 10, color: "#737870", fontSize: 12.5 }}>€</span>}
+      {percent ? null : <span style={{ paddingLeft: 10, color: "#686c65", fontSize: 12.5 }}>€</span>}
       <input
         value={typing ?? value}
         placeholder={placeholder}
@@ -439,7 +439,7 @@ function RateInput({ value, placeholder, edited, percent, onCommit }: { value: s
         onBlur={() => void commit()}
         style={{ flex: 1, minWidth: 0, height: "100%", border: 0, padding: "0 8px", background: "transparent", fontSize: 13, fontWeight: 600, color: "#252b28", boxShadow: "none" }}
       />
-      {percent ? <span style={{ padding: "0 8px", color: "#737870", fontSize: 11.5 }}>%</span> : null}
+      {percent ? <span style={{ padding: "0 8px", color: "#686c65", fontSize: 11.5 }}>%</span> : null}
     </span>
   );
 }

@@ -51,7 +51,8 @@ const TEXT = defineText({
   kUnpaid: { de: "Offen", en: "Unpaid", ar: "غير مدفوع", tr: "Ödenmemiş" },
   stillOpen: { de: "offen {v}", en: "{v} open", ar: "المتبقي {v}", tr: "{v} açık" },
   kOverdue: { de: "Überfällig", en: "Overdue", ar: "متأخر", tr: "Gecikmiş" },
-  kPaidMonth: { de: "Bezahlt diesen Monat", en: "Paid this month", ar: "مدفوع هذا الشهر", tr: "Bu ay ödenen" },
+  // Invoices paid in full; deposits on orders are not invoices.
+  kPaidMonth: { de: "Rechnungen bezahlt (dieser Monat)", en: "Invoices paid this month", ar: "فواتير مدفوعة هذا الشهر", tr: "Bu ay ödenen faturalar" },
   kReady: { de: "Bereit zur Abrechnung", en: "Ready to invoice", ar: "جاهزة للفوترة", tr: "Faturalanmaya hazır" },
   all: { de: "Alle", en: "All", ar: "الكل", tr: "Tümü" },
   fStatus: { de: "Status", en: "Status", ar: "الحالة", tr: "Durum" },
@@ -88,11 +89,13 @@ const TEXT = defineText({
   reminders: { de: "{n} Erinnerung(en)", en: "{n} reminder(s)", ar: "التذكيرات: {n}", tr: "{n} hatırlatma" },
   none: { de: "Keine Rechnungen in dieser Ansicht.", en: "No invoices in this view.", ar: "لا توجد فواتير هنا.", tr: "Bu görünümde fatura yok." },
   readyTitle: { de: "BEREIT ZUR ABRECHNUNG", en: "READY TO INVOICE", ar: "جاهزة للفوترة", tr: "FATURALANMAYA HAZIR" },
+  // Said as the rule is (assertInvoiceable): a confirmed order without any
+  // payment is not ready yet, which "or confirmed" suggested it was.
   readySub: {
-    de: "Erledigte oder bestätigte Aufträge ohne Rechnung.",
-    en: "Completed or confirmed orders without an invoice.",
-    ar: "طلبات منجزة أو مؤكدة لم تصدر لها فاتورة بعد.",
-    tr: "Faturası olmayan tamamlanmış veya onaylanmış siparişler.",
+    de: "Erledigte Aufträge und Aufträge mit einer erfassten Zahlung, noch ohne Rechnung.",
+    en: "Completed orders, and orders with a payment recorded, that have no invoice yet.",
+    ar: "الطلبات المنجزة والطلبات التي سُجّلت لها دفعة، ولم تصدر لها فاتورة بعد.",
+    tr: "Tamamlanmış ve ödemesi kaydedilmiş, henüz faturası olmayan siparişler.",
   },
   create: { de: "Rechnung erstellen", en: "Create invoice", ar: "إنشاء فاتورة", tr: "Fatura oluştur" },
   refundTitle: { de: "ERSTATTUNGEN OFFEN", en: "REFUNDS DUE", ar: "مبالغ مستحقة الإرجاع", tr: "BEKLEYEN İADELER" },
@@ -198,7 +201,7 @@ function PendingChip({ label }: { label: string }) {
 }
 
 const card: CSSProperties = { background: "#ffffff", border: "1px solid #e3e5de", borderRadius: 10, boxShadow: "0 12px 36px #202a2308" };
-const eyebrow: CSSProperties = { fontSize: 10.5, fontWeight: 650, letterSpacing: "var(--a-ls-eye)", color: "#737870" };
+const eyebrow: CSSProperties = { fontSize: 10.5, fontWeight: 650, letterSpacing: "var(--a-ls-eye)", color: "#686c65" };
 const rowBtn: CSSProperties = { minHeight: 32, padding: "0 11px", border: "1px solid #cfd3cb", borderRadius: 6, background: "#ffffff", color: "#252b28", fontSize: 11.5, fontWeight: 600 };
 const outlineBtn: CSSProperties = { display: "inline-flex", alignItems: "center", gap: 8, flex: "none", whiteSpace: "nowrap", minHeight: 40, padding: "0 14px", border: "1px solid #cfd3cb", borderRadius: 6, background: "#ffffff", color: "#252b28", fontSize: 12, fontWeight: 600 };
 
@@ -489,7 +492,7 @@ function Invoices() {
       <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
         <div style={{ maxWidth: 640 }}>
           <h1 style={{ fontSize: 30, fontWeight: 600, letterSpacing: "var(--a-ls-h1)", lineHeight: 1.2 }}>{tx("title")}</h1>
-          <p style={{ color: "#737870", fontSize: 13, marginTop: 6 }}>{tx("sub")}</p>
+          <p style={{ color: "#686c65", fontSize: 13, marginTop: 6 }}>{tx("sub")}</p>
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
           {canWrite ? <InvoiceImport onImported={() => void refresh()} /> : null}
@@ -527,7 +530,7 @@ function Invoices() {
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))", gap: 12 }}>
         {view.kpis.map((k) => (
           <div key={k.label} style={{ ...card, padding: "16px 18px", display: "flex", flexDirection: "column", gap: 6 }}>
-            <small style={{ fontSize: 11.5, color: "#737870" }}>{k.label}</small>
+            <small style={{ fontSize: 11.5, color: "#686c65" }}>{k.label}</small>
             <b style={{ fontSize: 24, fontWeight: 650, letterSpacing: "var(--a-ls-h2)", color: k.fg, fontVariantNumeric: "tabular-nums" }}>
               <span dir="ltr">{list.isLoading ? "—" : k.value}</span>
             </b>
@@ -586,7 +589,7 @@ function Invoices() {
                   style={{ flex: "1 1 180px", minWidth: 0, display: "flex", flexDirection: "column", alignItems: "flex-start", border: 0, background: "transparent", padding: 0, textAlign: "start" }}
                 >
                   <span style={{ fontSize: 13, fontWeight: 600, color: "#252b28" }}>{inv.customer.company || inv.customer.name || "—"}</span>
-                  <small dir="ltr" style={{ fontSize: 11.5, color: "#737870" }}>
+                  <small dir="ltr" style={{ fontSize: 11.5, color: "#686c65" }}>
                     {inv.orderReference ?? ""}
                   </small>
                 </button>
@@ -639,20 +642,20 @@ function Invoices() {
           })}
           <ShowMoreButton list={page} />
 
-          {!list.isLoading && view.rows.length === 0 ? <p style={{ padding: "40px 20px", textAlign: "center", color: "#737870", fontSize: 13 }}>{tx((list.data?.invoices.length ?? 0) > 0 ? "fNone" : "none")}</p> : null}
+          {!list.isLoading && view.rows.length === 0 ? <p style={{ padding: "40px 20px", textAlign: "center", color: "#686c65", fontSize: 13 }}>{tx((list.data?.invoices.length ?? 0) > 0 ? "fNone" : "none")}</p> : null}
         </div>
 
         {view.ready.length > 0 ? (
           <div style={{ ...card, overflow: "hidden" }}>
             <div style={{ padding: "14px 18px", borderBottom: "1px solid #eef0ea" }}>
               <b style={eyebrow}>{tx("readyTitle")}</b>
-              <p style={{ fontSize: 12, color: "#737870", marginTop: 3 }}>{tx("readySub")}</p>
+              <p style={{ fontSize: 12, color: "#686c65", marginTop: 3 }}>{tx("readySub")}</p>
             </div>
             {view.ready.map((order) => (
               <div key={order.id} style={{ display: "flex", alignItems: "center", gap: 12, padding: "11px 18px", borderBottom: "1px solid #eef0ea" }}>
                 <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>
                   <span style={{ fontSize: 13, fontWeight: 600 }}>{order.company || order.contactName || "—"}</span>
-                  <small style={{ fontSize: 11.5, color: "#737870" }}>
+                  <small style={{ fontSize: 11.5, color: "#686c65" }}>
                     <bdi dir="ltr">{order.reference}</bdi> · {st(order.status)}
                   </small>
                 </span>
@@ -680,13 +683,13 @@ function Invoices() {
           <div style={{ ...card, overflow: "hidden" }} data-testid="refunds-due">
             <div style={{ padding: "14px 18px", borderBottom: "1px solid #eef0ea" }}>
               <b style={{ ...eyebrow, color: "#b7122b" }}>{tx("refundTitle")}</b>
-              <p style={{ fontSize: 12, color: "#737870", marginTop: 3, lineHeight: 1.45 }}>{tx("refundSub")}</p>
+              <p style={{ fontSize: 12, color: "#686c65", marginTop: 3, lineHeight: 1.45 }}>{tx("refundSub")}</p>
             </div>
             {refunds.data.orders.slice(0, 8).map((order) => (
               <div key={order.id} style={{ display: "flex", alignItems: "center", gap: 12, padding: "11px 18px", borderBottom: "1px solid #eef0ea" }}>
                 <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>
                   <span style={{ fontSize: 13, fontWeight: 600 }}>{order.company || order.contactName || "—"}</span>
-                  <small style={{ fontSize: 11.5, color: "#737870" }}>
+                  <small style={{ fontSize: 11.5, color: "#686c65" }}>
                     <bdi dir="ltr">{order.reference}</bdi> · {st(order.status)}
                   </small>
                 </span>
@@ -709,7 +712,7 @@ function Invoices() {
           <b style={eyebrow}>{tx("details")}</b>
           {settings.isLoading ? <div className="a-skel" style={{ height: 40 }} /> : null}
           {fields.map((field) => (
-            <label key={field.key} style={{ display: "flex", flexDirection: "column", gap: 5, fontSize: 11.5, color: "#737870" }}>
+            <label key={field.key} style={{ display: "flex", flexDirection: "column", gap: 5, fontSize: 11.5, color: "#686c65" }}>
               {field.label}
               <input
                 key={`${field.key}:${field.value}`}
@@ -728,7 +731,7 @@ function Invoices() {
             </label>
           ))}
           {data && !data.vatId && !data.taxNumber ? <p style={{ fontSize: 11.5, color: "#b7122b" }}>{tx("needTax")}</p> : null}
-          {missingSome ? <p style={{ fontSize: 11.5, color: "#92958e", lineHeight: 1.45 }}>{tx("fromSettings")}</p> : null}
+          {missingSome ? <p style={{ fontSize: 11.5, color: "#686c65", lineHeight: 1.45 }}>{tx("fromSettings")}</p> : null}
         </div>
       </div>
 

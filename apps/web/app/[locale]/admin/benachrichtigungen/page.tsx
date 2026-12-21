@@ -176,8 +176,8 @@ const CHANNELS: Channel[] = ["inapp", "email", "sms", "whatsapp"];
 const LANGS: [Locale, string][] = [["de", "DE"], ["en", "EN"], ["tr", "TR"], ["ar", "ع"]];
 
 const card: CSSProperties = { background: "#ffffff", border: "1px solid #e3e5de", borderRadius: 10, boxShadow: "0 12px 36px #202a2308" };
-const eyebrow: CSSProperties = { fontSize: 10.5, fontWeight: 650, letterSpacing: "var(--a-ls-eye)", color: "#737870" };
-const label: CSSProperties = { display: "flex", flexDirection: "column", gap: 5, fontSize: 11.5, color: "#737870", minWidth: 0 };
+const eyebrow: CSSProperties = { fontSize: 10.5, fontWeight: 650, letterSpacing: "var(--a-ls-eye)", color: "#686c65" };
+const label: CSSProperties = { display: "flex", flexDirection: "column", gap: 5, fontSize: 11.5, color: "#686c65", minWidth: 0 };
 const input: CSSProperties = { height: 40, padding: "0 12px", border: "1px solid #cfd3cb", borderRadius: 6, background: "#ffffff", fontSize: 13, color: "#252b28", minWidth: 0 };
 
 const nz = (v: string | undefined) => (v ?? "").trim();
@@ -330,7 +330,7 @@ export default function NotificationsPage() {
       <section style={{ display: "flex", flexDirection: "column", gap: 18 }}>
         <div style={{ maxWidth: 640 }}>
           <h1 style={{ fontSize: 30, fontWeight: 600, letterSpacing: rtl ? 0 : "-0.9px", lineHeight: 1.2 }}>{tx("title")}</h1>
-          <p style={{ color: "#737870", fontSize: 13, marginTop: 6, textWrap: "pretty" } as CSSProperties}>{tx("sub")}</p>
+          <p style={{ color: "#686c65", fontSize: 13, marginTop: 6, textWrap: "pretty" } as CSSProperties}>{tx("sub")}</p>
         </div>
 
         {list.isError ? <div role="alert" className="a-note is-error">{tx("loadFailed")}</div> : null}
@@ -338,7 +338,7 @@ export default function NotificationsPage() {
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 180px), 1fr))", gap: 12 }}>
           {history.kpis.map((k) => (
             <div key={k.l} style={{ ...card, padding: "14px 16px", display: "flex", flexDirection: "column", gap: 4 }}>
-              <small style={{ fontSize: 11.5, color: "#737870" }}>{k.l}</small>
+              <small style={{ fontSize: 11.5, color: "#686c65" }}>{k.l}</small>
               <b style={{ fontSize: 24, fontWeight: 650, fontVariantNumeric: "tabular-nums" }}>{list.isLoading ? "—" : k.v}</b>
             </div>
           ))}
@@ -374,7 +374,7 @@ export default function NotificationsPage() {
                         <Icon d={AUD_ICON[a]} />
                       </span>
                       <b style={{ fontSize: 13, fontWeight: 600 }}>{tx(`aud_${a}`)}</b>
-                      <small style={{ fontSize: 11.5, color: "#737870" }}>
+                      <small style={{ fontSize: 11.5, color: "#686c65" }}>
                         {audN(a)} {tx("people")}
                       </small>
                     </button>
@@ -411,7 +411,7 @@ export default function NotificationsPage() {
                         <span style={{ width: 30, height: 30, borderRadius: "50%", background: cust ? "#fff1f3" : "#eef3fb", color: cust ? "#b7122b" : "#2d5a8c", display: "grid", placeItems: "center", fontSize: 11, fontWeight: 700, flex: "none" }}>{initials(p.name)}</span>
                         <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>
                           <b style={{ fontSize: 13, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.name}</b>
-                          <small style={{ fontSize: 11.5, color: "#737870", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                          <small style={{ fontSize: 11.5, color: "#686c65", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                             <bdi>{p.sub}</bdi>
                           </small>
                         </span>
@@ -424,7 +424,7 @@ export default function NotificationsPage() {
                       </button>
                     );
                   })}
-                  {people.data && !res.length ? <p style={{ padding: 18, textAlign: "center", fontSize: 12.5, color: "#92958e" }}>{tx("noMatch")}</p> : null}
+                  {people.data && !res.length ? <p style={{ padding: 18, textAlign: "center", fontSize: 12.5, color: "#686c65" }}>{tx("noMatch")}</p> : null}
                 </div>
               </div>
             )}
@@ -461,7 +461,7 @@ export default function NotificationsPage() {
                       lang={k}
                       aria-pressed={C.L === k}
                       onClick={() => set({ L: k })}
-                      style={{ minWidth: 36, minHeight: 28, padding: "0 8px", border: 0, borderRadius: 6, background: C.L === k ? "#252b28" : "transparent", color: C.L === k ? "#ffffff" : nz(C.title[k]) || nz(C.body[k]) ? "#252b28" : "#92958e", fontSize: 12, fontWeight: 600 }}
+                      style={{ minWidth: 36, minHeight: 28, padding: "0 8px", border: 0, borderRadius: 6, background: C.L === k ? "#252b28" : "transparent", color: C.L === k ? "#ffffff" : nz(C.title[k]) || nz(C.body[k]) ? "#252b28" : "#686c65", fontSize: 12, fontWeight: 600 }}
                     >
                       {l}
                     </button>
@@ -492,7 +492,7 @@ export default function NotificationsPage() {
                   <input dir="ltr" value={C.href} placeholder="/de/konto" onChange={(event) => set({ href: event.target.value })} style={input} />
                 </label>
               </div>
-              <small style={{ fontSize: 11.5, color: "#92958e" }}>{tx("langHint")}</small>
+              <small style={{ fontSize: 11.5, color: "#686c65" }}>{tx("langHint")}</small>
             </div>
 
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
@@ -513,7 +513,7 @@ export default function NotificationsPage() {
                   );
                 })}
               </div>
-              <small style={{ display: "flex", gap: 6, alignItems: "flex-start", fontSize: 11.5, color: "#737870", lineHeight: 1.5 }}>
+              <small style={{ display: "flex", gap: 6, alignItems: "flex-start", fontSize: 11.5, color: "#686c65", lineHeight: 1.5 }}>
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" style={{ flex: "none", marginTop: 2 }} aria-hidden="true">
                   <circle cx="12" cy="12" r="9" />
                   <path d="M12 8h.01M11 12h1v5h1" />
@@ -557,7 +557,7 @@ export default function NotificationsPage() {
             <div style={{ ...card, padding: "16px 18px", display: "flex", flexDirection: "column", gap: 12 }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
                 <b style={eyebrow}>{tx("preview")}</b>
-                <small style={{ fontSize: 11.5, color: "#737870" }}>
+                <small style={{ fontSize: 11.5, color: "#686c65" }}>
                   {rtl ? "←" : "→"} {peopleN}
                 </small>
               </div>
@@ -568,11 +568,11 @@ export default function NotificationsPage() {
                   </span>
                   <span dir={dirF} style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 3, textAlign: "start" }}>
                     <span style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
-                      <small style={{ fontSize: 11, color: "#737870", fontWeight: 600 }}>m.on · {tx(`ty_${C.type}`)}</small>
-                      <small style={{ fontSize: 11, color: "#92958e" }}>{tx("nowShort")}</small>
+                      <small style={{ fontSize: 11, color: "#686c65", fontWeight: 600 }}>m.on · {tx(`ty_${C.type}`)}</small>
+                      <small style={{ fontSize: 11, color: "#686c65" }}>{tx("nowShort")}</small>
                     </span>
-                    <b style={{ fontSize: 14, fontWeight: 650, lineHeight: 1.3, color: pvTitle ? "#252b28" : "#b4b8b0", overflowWrap: "anywhere" }}>{pvTitle || tx("titleF")}</b>
-                    <span style={{ fontSize: 13, color: pvBody ? "#4a514d" : "#b4b8b0", lineHeight: 1.5, whiteSpace: "pre-line", overflowWrap: "anywhere" }}>{pvBody || tx("bodyF")}</span>
+                    <b style={{ fontSize: 14, fontWeight: 650, lineHeight: 1.3, color: pvTitle ? "#252b28" : "#686c65", overflowWrap: "anywhere" }}>{pvTitle || tx("titleF")}</b>
+                    <span style={{ fontSize: 13, color: pvBody ? "#4a514d" : "#686c65", lineHeight: 1.5, whiteSpace: "pre-line", overflowWrap: "anywhere" }}>{pvBody || tx("bodyF")}</span>
                     {pvCta ? <span style={{ alignSelf: "flex-start", marginTop: 6, padding: "6px 12px", borderRadius: 8, background: "#d71635", color: "#ffffff", fontSize: 12, fontWeight: 600 }}>{pvCta}</span> : null}
                   </span>
                 </div>
@@ -611,7 +611,7 @@ export default function NotificationsPage() {
                     <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 5 }}>
                       <span style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "baseline" }}>
                         <b dir="auto" style={{ fontSize: 13, fontWeight: 600, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", textAlign: "start" }}>{firstText(n.title, locale)}</b>
-                        <small style={{ fontSize: 11, color: "#92958e", whiteSpace: "nowrap" }}>{fdt(n.at)}</small>
+                        <small style={{ fontSize: 11, color: "#686c65", whiteSpace: "nowrap" }}>{fdt(n.at)}</small>
                       </span>
                       <small dir="auto" style={{ fontSize: 12, color: "#4a514d", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", textAlign: "start" }}>{firstText(n.body, locale)}</small>
                       <span style={{ display: "flex", gap: 4, flexWrap: "wrap", alignItems: "center" }}>
@@ -628,7 +628,7 @@ export default function NotificationsPage() {
                           <span dir={rtl ? "rtl" : "ltr"} style={{ flex: 1, height: 4, borderRadius: 4, background: "#eef0ea", overflow: "hidden" }}>
                             <span style={{ display: "block", height: "100%", width: `${n.total ? Math.min(100, Math.round((read / n.total) * 100)) : 0}%`, background: "#3f705a" }} />
                           </span>
-                          <small style={{ fontSize: 11, color: "#737870", whiteSpace: "nowrap" }}>
+                          <small style={{ fontSize: 11, color: "#686c65", whiteSpace: "nowrap" }}>
                             <bdi>
                               {read} / {n.total}
                             </bdi>{" "}
@@ -654,7 +654,7 @@ export default function NotificationsPage() {
                         aria-label={tx("del")}
                         title={tx("del")}
                         onClick={() => window.confirm(tx("delQ")) && remove.mutate(n.id)}
-                        style={{ width: 28, height: 28, borderRadius: 6, color: "#92958e" }}
+                        style={{ width: 28, height: 28, borderRadius: 6, color: "#686c65" }}
                       >
                         <Icon d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" size={13} />
                       </button>
@@ -662,7 +662,7 @@ export default function NotificationsPage() {
                   </div>
                 );
               })}
-              {!list.isLoading && !history.rows.length ? <p style={{ padding: "24px 8px", textAlign: "center", fontSize: 12.5, color: "#92958e", borderTop: "1px solid #eef0ea" }}>{tx("none")}</p> : null}
+              {!list.isLoading && !history.rows.length ? <p style={{ padding: "24px 8px", textAlign: "center", fontSize: 12.5, color: "#686c65", borderTop: "1px solid #eef0ea" }}>{tx("none")}</p> : null}
             </div>
           </div>
         </div>

@@ -107,7 +107,7 @@ export function AuField({ label, icon, className, ...input }: { label: string; i
     <label className="au-field">
       {label}
       <span>
-        <Icon d={icon} size={17} color="#92958e" />
+        <Icon d={icon} size={17} color="#686c65" />
         <input {...input} className={`au-input${className ? ` ${className}` : ""}`} />
       </span>
     </label>

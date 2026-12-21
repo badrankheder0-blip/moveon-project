@@ -71,7 +71,7 @@ export function FieldShell({
         </div>
       )}
       {children}
-      {hint ? <small style={{ fontSize: 11.5, color: "#737870", lineHeight: 1.45 }}>{hint}</small> : null}
+      {hint ? <small style={{ fontSize: 11.5, color: "#686c65", lineHeight: 1.45 }}>{hint}</small> : null}
       {error ? (
         <small role="alert" style={{ fontSize: 11.5, color: "#b7122b", fontWeight: 600 }}>
           {error}
@@ -135,7 +135,7 @@ function Affix({ suffix, children }: { suffix?: string | undefined; children: Re
   return (
     <span dir="ltr" style={{ position: "relative", display: "block" }}>
       {children}
-      <span aria-hidden="true" style={{ position: "absolute", right: 11, top: "50%", transform: "translateY(-50%)", fontSize: 12.5, color: "#737870", pointerEvents: "none" }}>
+      <span aria-hidden="true" style={{ position: "absolute", right: 11, top: "50%", transform: "translateY(-50%)", fontSize: 12.5, color: "#686c65", pointerEvents: "none" }}>
         {suffix}
       </span>
     </span>
@@ -249,7 +249,7 @@ export function DateControl({ id, value, onChange, disabled, invalid, locale }: 
           if (typeof input.showPicker === "function") input.showPicker();
           else input.click();
         }}
-        style={{ position: "absolute", right: 4, top: 4, width: 32, height: 32, display: "grid", placeItems: "center", border: 0, borderRadius: 6, background: "transparent", color: "#737870", padding: 0 }}
+        style={{ position: "absolute", right: 4, top: 4, width: 32, height: 32, display: "grid", placeItems: "center", border: 0, borderRadius: 6, background: "transparent", color: "#686c65", padding: 0 }}
       >
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
           <path d="M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z" />

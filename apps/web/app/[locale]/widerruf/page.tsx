@@ -48,6 +48,27 @@ const TEXT = defineText({
   errFill: { de: "Bitte füllen Sie alle Felder aus.", en: "Please fill in every field.", ar: "يرجى تعبئة كل الحقول.", tr: "Lütfen tüm alanları doldurun." },
   errEmail: { de: "Bitte geben Sie eine gültige E-Mail-Adresse ein.", en: "Please enter a valid email address.", ar: "يرجى إدخال بريد إلكتروني صحيح.", tr: "Lütfen geçerli bir e-posta adresi girin." },
   errRate: { de: "Zu viele Versuche. Bitte warten Sie kurz.", en: "Too many attempts. Please wait a moment.", ar: "محاولات كثيرة. يرجى الانتظار قليلاً.", tr: "Çok fazla deneme. Lütfen biraz bekleyin." },
+  // The statutory model information (Anlage 1 zu Art. 246a § 1 Abs. 2 EGBGB),
+  // adapted to a service contract. ⚠︎ To be checked by the owner's lawyer.
+  infoTitle: { de: "Widerrufsbelehrung", en: "Cancellation policy", ar: "سياسة الإلغاء", tr: "Cayma bildirimi" },
+  infoRight: {
+    de: "Sie haben das Recht, binnen vierzehn Tagen ohne Angabe von Gründen diesen Vertrag zu widerrufen. Die Widerrufsfrist beträgt vierzehn Tage ab dem Tag des Vertragsabschlusses.",
+    en: "You have the right to withdraw from this contract within fourteen days without giving any reason. The withdrawal period is fourteen days from the day the contract is concluded.",
+    ar: "يحق لك إلغاء هذا العقد خلال أربعة عشر يوماً دون ذكر أي سبب. تبدأ مهلة الإلغاء البالغة أربعة عشر يوماً من يوم إبرام العقد.",
+    tr: "Bu sözleşmeden on dört gün içinde gerekçe göstermeksizin cayma hakkınız vardır. Cayma süresi, sözleşmenin kurulduğu günden itibaren on dört gündür.",
+  },
+  infoHow: {
+    de: "Um Ihr Widerrufsrecht auszuüben, müssen Sie uns mittels einer eindeutigen Erklärung über Ihren Entschluss informieren, diesen Vertrag zu widerrufen — zum Beispiel mit dem Formular auf dieser Seite, per E-Mail oder per Brief. Zur Wahrung der Frist reicht es aus, dass Sie die Mitteilung vor Ablauf der Widerrufsfrist absenden.",
+    en: "To exercise your right of withdrawal, you must inform us of your decision to withdraw from this contract by an unequivocal statement — for example with the form on this page, by email or by letter. To meet the deadline, it is enough to send your notice before the withdrawal period ends.",
+    ar: "لممارسة حقك في الإلغاء، يجب أن تبلغنا بقرارك بإلغاء هذا العقد بإعلان واضح، مثلاً عبر النموذج في هذه الصفحة أو بالبريد الإلكتروني أو برسالة. ويكفي للالتزام بالمهلة أن ترسل إعلانك قبل انتهائها.",
+    tr: "Cayma hakkınızı kullanmak için sözleşmeden cayma kararınızı bize açık bir beyanla bildirmeniz gerekir; örneğin bu sayfadaki formla, e-postayla veya mektupla. Süreye uymak için bildiriminizi süre dolmadan göndermeniz yeterlidir.",
+  },
+  infoEffects: {
+    de: "Wenn Sie diesen Vertrag widerrufen, zahlen wir Ihnen alle Zahlungen, die wir von Ihnen erhalten haben, unverzüglich und spätestens binnen vierzehn Tagen ab dem Tag zurück, an dem Ihr Widerruf bei uns eingegangen ist, mit demselben Zahlungsmittel, das Sie verwendet haben. Haben Sie verlangt, dass die Dienstleistung während der Widerrufsfrist beginnt, zahlen Sie uns einen angemessenen Betrag für den Teil, der bis zu Ihrem Widerruf bereits erbracht wurde.",
+    en: "If you withdraw from this contract, we will refund all payments received from you without undue delay and at the latest within fourteen days from the day we receive your withdrawal, using the same means of payment you used. If you asked for the service to begin during the withdrawal period, you pay us a reasonable amount for the part already provided by the time you withdraw.",
+    ar: "إذا ألغيت هذا العقد، نعيد إليك كل المبالغ التي استلمناها منك دون تأخير، وخلال أربعة عشر يوماً على الأكثر من يوم وصول إعلان الإلغاء إلينا، وبنفس وسيلة الدفع التي استخدمتها. وإذا طلبت أن تبدأ الخدمة خلال مهلة الإلغاء، تدفع لنا مبلغاً مناسباً عن الجزء الذي نُفّذ قبل الإلغاء.",
+    tr: "Bu sözleşmeden caydığınızda, sizden aldığımız tüm ödemeleri gecikmeksizin ve en geç cayma beyanınızın bize ulaştığı günden itibaren on dört gün içinde, kullandığınız ödeme yöntemiyle iade ederiz. Hizmetin cayma süresi içinde başlamasını talep ettiyseniz, caymanıza kadar verilen kısım için makul bir bedel ödersiniz.",
+  },
   errSend: { de: "Der Widerruf konnte nicht gesendet werden. Bitte versuchen Sie es erneut oder schreiben Sie uns eine E-Mail.", en: "The withdrawal could not be sent. Please try again or email us.", ar: "تعذّر الإرسال. حاول مرة أخرى أو راسلنا بالبريد الإلكتروني.", tr: "Gönderilemedi. Lütfen tekrar deneyin veya bize e-posta gönderin." },
 });
 
@@ -158,6 +179,17 @@ export default function WithdrawalPage() {
               </p>
             </div>
           ) : null}
+        </div>
+      </div>
+      {/* The law's information comes with the function, on every step. */}
+      <div className="au-card" style={{ minHeight: 0, marginTop: 20 }}>
+        <div className="au-side">
+          <div className="au-form" style={{ gap: 10 }}>
+            <h2 style={{ margin: 0, fontSize: 20 }}>{tx("infoTitle")}</h2>
+            <p className="au-note">{tx("infoRight")}</p>
+            <p className="au-note">{tx("infoHow")}</p>
+            <p className="au-note">{tx("infoEffects")}</p>
+          </div>
         </div>
       </div>
     </section>

@@ -78,6 +78,13 @@ const TEXT = defineText({
     tr: "Künyede, tekliflerde ve faturalarda görünür. Telefon, e-posta ve adres sitenin iletişim bilgileridir.",
   },
   invoiceTexts: { de: "Rechnungstexte", en: "Invoice wording", ar: "نصوص الفاتورة", tr: "Fatura metinleri" },
+  social: { de: "Social Media", en: "Social media", ar: "وسائل التواصل الاجتماعي", tr: "Sosyal medya" },
+  socialSub: {
+    de: "Die Adressen Ihrer Profile. Jede ausgefüllte erscheint als Symbol unten auf jeder Seite der Website; ein leeres Feld blendet das Symbol aus.",
+    en: "Your profiles' addresses. Each one filled in shows as an icon at the bottom of every website page; an empty field hides the icon.",
+    ar: "روابط صفحاتك. كل رابط تكتبه يظهر كأيقونة أسفل كل صفحة في الموقع، والحقل الفارغ يُخفي الأيقونة.",
+    tr: "Profillerinizin adresleri. Doldurulan her biri sitenin her sayfasının altında simge olarak görünür; boş alan simgeyi gizler.",
+  },
   invoiceTextsSub: {
     de: "Diese Texte stehen auf jeder neuen Rechnung. {datum} wird durch das Fälligkeitsdatum ersetzt, {nummer} durch die Rechnungsnummer. Ein leeres Feld lässt den Text weg. Bereits erstellte Rechnungen bleiben unverändert.",
     en: "These texts appear on every new invoice. {datum} becomes the due date, {nummer} the invoice number. An empty field leaves the text out. Invoices already issued stay as they are.",
@@ -154,10 +161,10 @@ interface Vehicle {
 
 const CARD: CSSProperties = { background: "#ffffff", border: "1px solid #e3e5de", borderRadius: 10, padding: "22px 24px", display: "flex", flexDirection: "column", boxShadow: "0 12px 36px #202a2308" };
 const H2: CSSProperties = { fontSize: 17, fontWeight: 600, letterSpacing: "var(--a-ls-h2)" };
-const LABEL: CSSProperties = { display: "flex", flexDirection: "column", gap: 5, fontSize: 11.5, color: "#737870" };
+const LABEL: CSSProperties = { display: "flex", flexDirection: "column", gap: 5, fontSize: 11.5, color: "#686c65" };
 const INPUT: CSSProperties = { width: "100%", height: 41, padding: "0 12px", border: "1px solid #cfd3cb", borderRadius: 6, background: "#ffffff", fontSize: 13, color: "#252b28" };
 const DASHED: CSSProperties = { ...INPUT, border: "1px dashed #c4c7bf", background: "#fafaf7" };
-const X_BTN: CSSProperties = { width: 32, height: 32, display: "grid", placeItems: "center", border: 0, borderRadius: 5, background: "transparent", color: "#92958e", padding: 0, flex: "none" };
+const X_BTN: CSSProperties = { width: 32, height: 32, display: "grid", placeItems: "center", border: 0, borderRadius: 5, background: "transparent", color: "#686c65", padding: 0, flex: "none" };
 
 const COMPANY_FIELDS: { key: string; label: keyof typeof TEXT; ph?: string; ltr?: boolean; type?: string }[] = [
   { key: "company.name", label: "companyName" },
@@ -182,6 +189,14 @@ const COMPANY_FIELDS: { key: string; label: keyof typeof TEXT; ph?: string; ltr?
   { key: "company.dunning3Days", label: "dun3Days", ph: "14", ltr: true },
   { key: "company.dunning3Fee", label: "dun3Fee", ph: "0.00", ltr: true },
 ];
+
+/** The footer's social icons (stored as `contact.<name>`, public through the theme). */
+const SOCIAL_FIELDS = [
+  { key: "contact.instagram", label: "Instagram", ph: "https://instagram.com/…" },
+  { key: "contact.facebook", label: "Facebook", ph: "https://facebook.com/…" },
+  { key: "contact.tiktok", label: "TikTok", ph: "https://tiktok.com/@…" },
+  { key: "contact.twitter", label: "X (Twitter)", ph: "https://x.com/…" },
+] as const;
 
 export default function SettingsPage() {
   return (
@@ -230,7 +245,7 @@ function Settings() {
           <h2 style={H2}>{tx("logo")}</h2>
           <LogoRow settingKey="brand.logo" title={tx("logoFull")} sub={tx("logoFullSub")} settings={settings} openMedia={openMedia} />
           <LogoRow settingKey="brand.mark" title={tx("logoMark")} sub={tx("logoMarkSub")} settings={settings} openMedia={openMedia} fill="#fafaf7" empty={tx("none")} />
-          <small style={{ fontSize: 11, color: "#92958e" }}>{tx("imgHint")}</small>
+          <small style={{ fontSize: 11, color: "#686c65" }}>{tx("imgHint")}</small>
         </div>
 
         <div style={{ ...CARD, gap: 14 }}>
@@ -250,15 +265,33 @@ function Settings() {
               </label>
             ))}
           </div>
-          <small style={{ fontSize: 11.5, color: "#92958e" }}>{tx("invoiceHint")}</small>
-          <small style={{ fontSize: 11.5, color: "#92958e" }}>{tx("dunHint")}</small>
-          <small style={{ fontSize: 11.5, color: "#92958e" }}>{tx("cancelHint")}</small>
-          <small style={{ fontSize: 11.5, color: "#92958e" }}>{tx("confirmHint")}</small>
+          <small style={{ fontSize: 11.5, color: "#686c65" }}>{tx("invoiceHint")}</small>
+          <small style={{ fontSize: 11.5, color: "#686c65" }}>{tx("dunHint")}</small>
+          <small style={{ fontSize: 11.5, color: "#686c65" }}>{tx("cancelHint")}</small>
+          <small style={{ fontSize: 11.5, color: "#686c65" }}>{tx("confirmHint")}</small>
+        </div>
+
+        <div style={{ ...CARD, gap: 12 }}>
+          <h2 style={H2}>{tx("social")}</h2>
+          <small style={{ fontSize: 11.5, color: "#686c65", marginTop: -6 }}>{tx("socialSub")}</small>
+          {SOCIAL_FIELDS.map((field) => (
+            <label key={field.key} style={LABEL}>
+              {field.label}
+              <DraftInput
+                value={settings.value(field.key)}
+                edited={settings.edited(field.key)}
+                dir="ltr"
+                type="url"
+                placeholder={field.ph}
+                onCommit={(value) => saveSetting(field.key, value.trim())}
+              />
+            </label>
+          ))}
         </div>
 
         <div style={{ ...CARD, gap: 12 }}>
           <h2 style={H2}>{tx("invoiceTexts")}</h2>
-          <small style={{ fontSize: 11.5, color: "#737870", marginTop: -6 }}>{tx("invoiceTextsSub")}</small>
+          <small style={{ fontSize: 11.5, color: "#686c65", marginTop: -6 }}>{tx("invoiceTextsSub")}</small>
           {(["invoicePaymentText", "invoiceClosingText"] as const).map((name) => (
             <label key={name} style={LABEL}>
               {tx(name)}
@@ -279,13 +312,13 @@ function Settings() {
               return pricing.set("vat_percent", next);
             }}
           />
-          <p style={{ fontSize: 12, color: "#737870" }}>{tx("vatHint")}</p>
+          <p style={{ fontSize: 12, color: "#686c65" }}>{tx("vatHint")}</p>
         </div>
 
         <div style={{ ...CARD, gap: 14 }}>
           <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
             <h2 style={H2}>{tx("zones")}</h2>
-            <p style={{ fontSize: 12.5, color: "#737870" }}>{tx("zonesSub")}</p>
+            <p style={{ fontSize: 12.5, color: "#686c65" }}>{tx("zonesSub")}</p>
           </div>
           {/* The zones themselves, drawn on the Service zones page: one list, the
               one the planner checks addresses against and shows customers. */}
@@ -302,7 +335,7 @@ function Settings() {
           {/* No longer a switch: addresses outside every service zone are always refused. */}
           <p style={{ padding: "12px 14px", border: "1px solid #e3e5de", borderRadius: 8, background: "#fafaf7", color: "#252b28" }}>
             <b style={{ display: "block", fontSize: 12.5, fontWeight: 600 }}>{tx("onlyZones")}</b>
-            <small style={{ fontSize: 11.5, color: "#737870" }}>{tx("onlyZonesAlways")}</small>
+            <small style={{ fontSize: 11.5, color: "#686c65" }}>{tx("onlyZonesAlways")}</small>
           </p>
         </div>
 
@@ -342,11 +375,11 @@ function LogoRow({
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
       <span style={{ width: 132, height: 64, border: `1px solid ${edited ? "#ffcb08" : "#e3e5de"}`, borderRadius: 8, background: fill, display: "grid", placeItems: "center", padding: 10, flex: "none", overflow: "hidden" }}>
-        {src ? <img src={src} alt="" style={{ width: 110, height: 42, objectFit: "contain", display: "block" }} /> : <small style={{ fontSize: 11.5, color: "#92958e" }}>{empty}</small>}
+        {src ? <img src={src} alt="" style={{ width: 110, height: 42, objectFit: "contain", display: "block" }} /> : <small style={{ fontSize: 11.5, color: "#686c65" }}>{empty}</small>}
       </span>
       <div style={{ flex: "1 1 140px", minWidth: 0 }}>
         <b style={{ display: "block", fontSize: 13.5, fontWeight: 600 }}>{title}</b>
-        <small style={{ fontSize: 12, color: "#737870" }}>{sub}</small>
+        <small style={{ fontSize: 12, color: "#686c65" }}>{sub}</small>
       </div>
       <div style={{ display: "flex", gap: 6 }}>
         <button
@@ -363,7 +396,7 @@ function LogoRow({
             type="button"
             className={kit.soft}
             onClick={() => (edited ? settings.revert(settingKey) : settings.save([{ key: settingKey, value: original! }])).catch((error) => toast(errorText(error, kx("saveFailed"))))}
-            style={{ minHeight: 38, padding: "0 10px", border: 0, borderRadius: 6, background: "transparent", color: "#737870", fontSize: 12, fontWeight: 550 }}
+            style={{ minHeight: 38, padding: "0 10px", border: 0, borderRadius: 6, background: "transparent", color: "#686c65", fontSize: 12, fontWeight: 550 }}
           >
             {edited ? kx("reset") : kx("useOriginal")}
           </button>
@@ -451,7 +484,7 @@ function VatField({ label, value, edited, onCommit }: { label: string; value: st
           }}
           style={{ flex: 1, minWidth: 0, height: "100%", border: 0, padding: "0 12px", background: "transparent", fontSize: 14, fontWeight: 600, boxShadow: "none" }}
         />
-        <span style={{ height: "100%", display: "flex", alignItems: "center", padding: "0 12px", borderLeft: "1px solid #e3e5de", background: "#fafaf7", color: "#737870", fontSize: 13 }}>%</span>
+        <span style={{ height: "100%", display: "flex", alignItems: "center", padding: "0 12px", borderLeft: "1px solid #e3e5de", background: "#fafaf7", color: "#686c65", fontSize: 13 }}>%</span>
       </span>
     </label>
   );
@@ -491,7 +524,7 @@ function Vehicles() {
               onSave={(value) => void fleet.update(vehicle.id, { capacityM3: capacity(value) })}
               style={{ flex: 1, minWidth: 0, height: "100%", border: 0, padding: "0 8px", background: "transparent", fontWeight: 600, boxShadow: "none" }}
             />
-            <span style={{ padding: "0 8px", fontSize: 11.5, color: "#737870" }}>m³</span>
+            <span style={{ padding: "0 8px", fontSize: 11.5, color: "#686c65" }}>m³</span>
           </span>
           <button type="button" aria-label={`${tx("remove")} ${vehicle.name}`} className={kit.rowX} onClick={() => void fleet.remove(vehicle.id)} style={X_BTN}>
             <X />

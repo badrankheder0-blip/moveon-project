@@ -248,7 +248,7 @@ function AddressCard({
       </div>
 
       <div ref={host} style={{ position: "relative" }}>
-        <span style={{ position: "absolute", insetInlineStart: 11, top: 11, color: "#92958e", display: "grid" }}>
+        <span style={{ position: "absolute", insetInlineStart: 11, top: 11, color: "#686c65", display: "grid" }}>
           <Icon d={ICONS.search} size={16} width={2} />
         </span>
         <input
@@ -278,13 +278,13 @@ function AddressCard({
               setQuery("");
               onAddress(null);
             }}
-            style={{ position: "absolute", insetInlineEnd: 6, top: 7, width: 28, height: 28, display: "grid", placeItems: "center", border: 0, borderRadius: 6, background: "transparent", color: "#92958e", padding: 0 }}
+            style={{ position: "absolute", insetInlineEnd: 6, top: 7, width: 28, height: 28, display: "grid", placeItems: "center", border: 0, borderRadius: 6, background: "transparent", color: "#686c65", padding: 0 }}
           >
             <Icon d={ICONS.close} size={14} width={2.2} />
           </button>
         ) : null}
-        {busy ? <small style={{ display: "block", marginTop: 6, fontSize: 11.5, color: "#737870" }}>{tx("searching")}</small> : null}
-        {note ? <small style={{ display: "block", marginTop: 6, fontSize: 11.5, color: "#737870" }}>{note}</small> : null}
+        {busy ? <small style={{ display: "block", marginTop: 6, fontSize: 11.5, color: "#686c65" }}>{tx("searching")}</small> : null}
+        {note ? <small style={{ display: "block", marginTop: 6, fontSize: 11.5, color: "#686c65" }}>{note}</small> : null}
         {open && results.length > 0 ? (
           <ul role="listbox" style={{ position: "absolute", insetInline: 0, top: 46, zIndex: 30, margin: 0, padding: 4, listStyle: "none", background: "#ffffff", border: "1px solid #e3e5de", borderRadius: 8, boxShadow: "0 16px 40px #202a231f", maxHeight: 280, overflow: "auto" }}>
             {results.map((candidate, i) => (
@@ -304,7 +304,7 @@ function AddressCard({
                     <b style={{ fontSize: 13, fontWeight: 600 }}>
                       <bdi>{candidate.line1}</bdi>
                     </b>
-                    <small style={{ fontSize: 11.5, color: "#737870" }}>
+                    <small style={{ fontSize: 11.5, color: "#686c65" }}>
                       <bdi>{candidate.line2}</bdi>
                     </small>
                   </span>

@@ -185,11 +185,11 @@ export default function CustomersPage() {
         <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
           <div>
             <h1 style={{ fontSize: 30, fontWeight: 600, letterSpacing: "var(--a-ls-h1)", lineHeight: 1.2 }}>{tx("title")}</h1>
-            <p style={{ color: "#737870", fontSize: 13, marginTop: 6 }}>{tx("sub")}</p>
+            <p style={{ color: "#686c65", fontSize: 13, marginTop: 6 }}>{tx("sub")}</p>
           </div>
           <div style={{ flex: "0 1 720px", display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", justifyContent: "flex-end" }}>
             <label style={{ flex: "1 1 220px", display: "flex", alignItems: "center", gap: 8, height: 38, padding: "0 12px", border: "1px solid #cfd3cb", borderRadius: 6, background: "#ffffff" }}>
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#737870" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#686c65" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
                 <path d="M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.35-4.35" />
               </svg>
               <input
@@ -231,7 +231,7 @@ export default function CustomersPage() {
         <div style={{ background: "#ffffff", border: "1px solid #e3e5de", borderRadius: 10, overflow: "hidden", boxShadow: "0 12px 36px #202a2308" }}>
           <div
             className={styles.head}
-            style={{ gap: 18, padding: "11px 20px", background: "#fafaf7", borderBottom: "1px solid #e3e5de", fontSize: 10.5, fontWeight: 650, letterSpacing: "var(--a-ls-eye)", color: "#737870" }}
+            style={{ gap: 18, padding: "11px 20px", background: "#fafaf7", borderBottom: "1px solid #e3e5de", fontSize: 10.5, fontWeight: 650, letterSpacing: "var(--a-ls-eye)", color: "#686c65" }}
           >
             <span style={COLS.who}>{tx("firstName")}</span>
             <span style={COLS.last2}>{tx("lastName")}</span>
@@ -277,10 +277,10 @@ export default function CustomersPage() {
                             {tx(c.type === "business" ? "pillBusiness" : "pillPrivate")}
                           </span>
                           {c.userId ? null : (
-                            <span style={{ padding: "1px 7px", borderRadius: 999, background: "#f5f5f0", color: "#737870", fontSize: 10, fontWeight: 650 }}>{tx("noAccount")}</span>
+                            <span style={{ padding: "1px 7px", borderRadius: 999, background: "#f5f5f0", color: "#686c65", fontSize: 10, fontWeight: 650 }}>{tx("noAccount")}</span>
                           )}
                         </b>
-                        <small style={{ fontSize: 11.5, color: "#737870", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                        <small style={{ fontSize: 11.5, color: "#686c65", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                           <bdi>{sub}</bdi>
                         </small>
                       </span>
@@ -297,7 +297,7 @@ export default function CustomersPage() {
                       <span className={styles.phoneLabel}>{tx("spent")}: </span>
                       <bdi>{money(c.bookedValue)}</bdi>
                     </span>
-                    <span className={styles.phoneCell} style={{ ...COLS.last, fontSize: 12.5, color: "#737870" }}>
+                    <span className={styles.phoneCell} style={{ ...COLS.last, fontSize: 12.5, color: "#686c65" }}>
                       <span className={styles.phoneLabel}>{tx("last")}: </span>
                       {c.lastOrderAt ? formatDate(c.lastOrderAt, locale, { day: "numeric", month: "short", year: "numeric" }) : "—"}
                     </span>
@@ -328,7 +328,7 @@ export default function CustomersPage() {
           <ShowMoreButton list={page} />
 
           {!data.isPending && customers.length === 0 ? (
-            <p style={{ padding: "44px 20px", textAlign: "center", color: "#737870", fontSize: 13 }}>{tx("none")}</p>
+            <p style={{ padding: "44px 20px", textAlign: "center", color: "#686c65", fontSize: 13 }}>{tx("none")}</p>
           ) : null}
         </div>
       </section>

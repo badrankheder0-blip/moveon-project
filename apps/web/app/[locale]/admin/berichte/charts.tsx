@@ -17,8 +17,8 @@ import { useState, type CSSProperties, type ReactNode } from "react";
 export const ACCENT = "#d71635";
 export const INK = "#252b28";
 const TEXT2 = "#4a514d";
-const MUTED = "#737870";
-const MUTED2 = "#92958e";
+const MUTED = "#686c65";
+const MUTED2 = "#686c65";
 const GRID = "#eef0ea";
 const AXIS = "#cfd3cb";
 const EMPTY_CELL = "#f5f5f0";
@@ -249,6 +249,7 @@ export function ColumnChart({
             return (
               <div
                 key={i}
+                role="img"
                 tabIndex={0}
                 aria-label={`${p.full}: ${format(p.value)}`}
                 onMouseEnter={() => setHover(i)}
@@ -355,7 +356,8 @@ export function StackedColumns({
               return (
                 <div
                   key={i}
-                  tabIndex={0}
+                  role="img"
+                tabIndex={0}
                   aria-label={`${b.full}: ${format(total)}`}
                   onMouseEnter={() => setHover(i)}
                   onMouseLeave={() => setHover(null)}
@@ -510,6 +512,7 @@ export function LineChart({
             {buckets.map((b, i) => (
               <div
                 key={i}
+                role="img"
                 tabIndex={0}
                 aria-label={`${b.full}: ${series.map((s) => `${s.name} ${s.values[i] == null ? "—" : format(s.values[i]!)}`).join(", ")}`}
                 onMouseEnter={() => setHover(i)}
@@ -589,7 +592,8 @@ export function Heatmap({
               return (
                 <span
                   key={c}
-                  tabIndex={0}
+                  role="img"
+                tabIndex={0}
                   aria-label={describe(r, c, v)}
                   onMouseEnter={() => setHover({ r, c })}
                   onMouseLeave={() => setHover(null)}
@@ -706,6 +710,7 @@ export function SegBar({ parts, caption }: { parts: Part[]; caption?: string }) 
             return (
               <div
                 key={p.key}
+                role="img"
                 tabIndex={0}
                 title={`${p.name}: ${p.display} (${text})`}
                 aria-label={`${p.name}: ${p.display} (${text})`}

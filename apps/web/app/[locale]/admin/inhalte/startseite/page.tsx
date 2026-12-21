@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createContext, useContext, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 
@@ -49,6 +50,9 @@ const TEXT = defineText({
   hide: { de: "Bereich ausblenden", en: "Hide section", ar: "إخفاء القسم", tr: "Bölümü gizle" },
   hidden: { de: "Auf der Startseite ausgeblendet", en: "Hidden on the homepage", ar: "مخفي من الصفحة الرئيسية", tr: "Ana sayfada gizli" },
   remove: { de: "Entfernen", en: "Remove", ar: "حذف", tr: "Kaldır" },
+  dateField: { de: "Datum", en: "Date", ar: "التاريخ", tr: "Tarih" },
+  linkField: { de: "Link", en: "Link", ar: "الرابط", tr: "Bağlantı" },
+  addStat: { de: "Kennzahl hinzufügen", en: "Add a figure", ar: "إضافة رقم", tr: "Rakam ekle" },
   addLink: { de: "Link", en: "Link", ar: "رابط", tr: "Bağlantı" },
   addPanel: { de: "Feld hinzufügen", en: "Add panel", ar: "إضافة لوحة", tr: "Panel ekle" },
   addCard: { de: "Karte hinzufügen", en: "Add card", ar: "إضافة بطاقة", tr: "Kart ekle" },
@@ -77,6 +81,12 @@ const TEXT = defineText({
     en: "The logo comes from Settings, the phone number from the company details. The menu links also appear in the footer.",
     ar: "الشعار يأتي من الإعدادات، ورقم الهاتف من بيانات الشركة. روابط القائمة تظهر في التذييل أيضاً.",
     tr: "Logo Ayarlar'dan, telefon numarası şirket bilgilerinden gelir. Menü bağlantıları alt bilgide de görünür.",
+  },
+  socialInSettings: {
+    de: "Social-Media-Adressen: Einstellungen → Social Media",
+    en: "Social media addresses: Settings → Social media",
+    ar: "روابط التواصل الاجتماعي: الإعدادات ← وسائل التواصل الاجتماعي",
+    tr: "Sosyal medya adresleri: Ayarlar → Sosyal medya",
   },
   footerNote: {
     de: "Menülinks und die Buchen-Schaltfläche kommen aus dem Bereich „Obere Leiste & Menü“.",
@@ -133,9 +143,9 @@ const SOCIAL: Record<string, string> = {
 };
 
 const OUTFIT = "'Outfit','IBM Plex Sans Arabic',sans-serif";
-const URL_STYLE: CSSProperties = { width: "100%", minWidth: 0, height: 22, padding: "0 6px", border: "1px solid #e3e5de", borderRadius: 5, background: "#fafaf7", color: "#737870", font: "10px ui-monospace,Menlo,monospace" };
+const URL_STYLE: CSSProperties = { width: "100%", minWidth: 0, height: 24, padding: "0 6px", border: "1px solid #e3e5de", borderRadius: 5, background: "#fafaf7", color: "#686c65", font: "10px ui-monospace,Menlo,monospace" };
 const ADD_STYLE: CSSProperties = { display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 6, border: "1px dashed #d71635", background: "#fff6f6", color: "#d71635", fontSize: 12, fontWeight: 600 };
-const PILL_BTN: CSSProperties = { minHeight: 24, padding: "0 8px", border: 0, borderRadius: 999, background: "#ffffffeb", color: "#737870", fontSize: 10.5, fontWeight: 600 };
+const PILL_BTN: CSSProperties = { minHeight: 24, padding: "0 8px", border: 0, borderRadius: 999, background: "#ffffffeb", color: "#686c65", fontSize: 10.5, fontWeight: 600 };
 const CHANGE_BTN: CSSProperties = { display: "inline-flex", alignItems: "center", gap: 5, minHeight: 24, padding: "0 9px", border: 0, borderRadius: 999, background: "#ffffffeb", color: "#252b28", fontSize: 10.5, fontWeight: 600, boxShadow: "0 1px 4px #0000002e", whiteSpace: "nowrap" };
 
 export default function HomepageEditorPage() {
@@ -216,12 +226,12 @@ function HomepageEditor() {
 
         <div style={{ display: "grid", gridTemplateColumns: stack ? "minmax(0,1fr)" : "232px minmax(0,1fr)", gap: 18, alignItems: "start" }}>
           <aside style={{ position: stack ? "static" : "sticky", top: 84, display: "flex", flexDirection: "column", gap: 1, padding: 10, background: "#ffffff", border: "1px solid #e3e5de", borderRadius: 12, boxShadow: "0 12px 36px #202a2308" }}>
-            <span style={{ padding: "4px 8px 8px", fontSize: 9.5, fontWeight: 650, letterSpacing: "var(--a-ls-eye)", color: "#92958e" }}>{tx("sections")}</span>
+            <span style={{ padding: "4px 8px 8px", fontSize: 9.5, fontWeight: 650, letterSpacing: "var(--a-ls-eye)", color: "#686c65" }}>{tx("sections")}</span>
             {rail.map((row, i) => {
               const isHidden = row.movable && hidden.has(row.id);
               const k = order.indexOf(row.id as SectionId);
               return (
-                <div key={row.id} className={kit.railRow} style={{ display: "flex", alignItems: "center", gap: 2, padding: "2px 4px", borderRadius: 8, opacity: isHidden ? 0.55 : 1 }}>
+                <div key={row.id} className={kit.railRow} style={{ display: "flex", alignItems: "center", gap: 2, padding: "2px 4px", borderRadius: 8, background: isHidden ? "#f5f5f0" : undefined }}>
                   <button type="button" onClick={() => scrollToId(`hm-${row.id}`)} style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 9, padding: "6px 2px", border: 0, background: "transparent", textAlign: "start", color: "#252b28", fontSize: 12.5, fontWeight: 550 }}>
                     <NumBadge n={pad2(i + 1)} />
                     <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{row.name}</span>
@@ -230,7 +240,7 @@ function HomepageEditor() {
                     <>
                       <RailIcon label={tx("up")} d="M6 15l6-6 6 6" disabled={k <= 0} onClick={() => move(row.id as SectionId, -1)} />
                       <RailIcon label={tx("down")} d="M6 9l6 6 6-6" disabled={k === order.length - 1} onClick={() => move(row.id as SectionId, 1)} />
-                      <RailIcon label={isHidden ? tx("show") : tx("hide")} d={isHidden ? EYE_OFF : EYE_ON} color={isHidden ? "#b7122b" : "#737870"} size={15} width={1.9} box={26} onClick={() => toggle(row.id as SectionId)} />
+                      <RailIcon label={isHidden ? tx("show") : tx("hide")} d={isHidden ? EYE_OFF : EYE_ON} color={isHidden ? "#b7122b" : "#686c65"} size={15} width={1.9} box={26} onClick={() => toggle(row.id as SectionId)} />
                     </>
                   ) : null}
                 </div>
@@ -260,7 +270,7 @@ function HomepageEditor() {
   );
 }
 
-function RailIcon({ label, d, onClick, disabled, color = "#737870", size = 13, width = 2.2, box = 24 }: { label: string; d: string; onClick: () => void; disabled?: boolean; color?: string; size?: number; width?: number; box?: number }) {
+function RailIcon({ label, d, onClick, disabled, color = "#686c65", size = 13, width = 2.2, box = 24 }: { label: string; d: string; onClick: () => void; disabled?: boolean; color?: string; size?: number; width?: number; box?: number }) {
   return (
     <button type="button" aria-label={label} title={label} disabled={disabled} onClick={onClick} className={kit.eye} style={{ width: box, height: box === 24 ? 26 : box, display: "grid", placeItems: "center", border: 0, borderRadius: 6, background: "transparent", color, padding: 0 }}>
       <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={width} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -277,9 +287,11 @@ function Frame({ id, n, name, hidden, children }: { id: string; n: string; name:
       <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 16px", background: "#fafaf7", borderBottom: "1px solid #eef0ea", fontFamily: "'Geist','IBM Plex Sans Arabic',sans-serif" }}>
         <NumBadge n={n} />
         <b style={{ fontSize: 12.5, fontWeight: 650 }}>{name}</b>
-        {hidden ? <span style={{ padding: "3px 8px", borderRadius: 999, background: "#f1f1ea", color: "#737870", fontSize: 10.5, fontWeight: 650 }}>{tx("hidden")}</span> : null}
+        {hidden ? <span style={{ padding: "3px 8px", borderRadius: 999, background: "#f1f1ea", color: "#686c65", fontSize: 10.5, fontWeight: 650 }}>{tx("hidden")}</span> : null}
       </div>
-      <div style={{ opacity: hidden ? 0.45 : 1 }}>{children}</div>
+      {/* Hidden from the site: marked by the badge above and a hatched edge,
+          not faded, so the texts stay readable while being edited. */}
+      <div style={hidden ? { boxShadow: "inset 4px 0 0 #c9ccc4", background: "repeating-linear-gradient(135deg, #ffffff 0 14px, #fafaf7 14px 28px)" } : undefined}>{children}</div>
     </div>
   );
 }
@@ -316,7 +328,7 @@ function T({ s = H, slot, area, rows = 2, style, light, ph }: { s?: string; slot
 
 /** A link, a date or another value every language shares: a small grey box. */
 function U({ s = H, slot, style, ph = "https://", type }: { s?: string; slot: string; style?: CSSProperties; ph?: string; type?: "date" }) {
-  const { c, run } = useEditor();
+  const { c, run, tx } = useEditor();
   const [typing, setTyping] = useState<string | null>(null);
   const current = c.value(s, slot, "de");
   const edited = c.edited(s, slot, "de");
@@ -331,6 +343,7 @@ function U({ s = H, slot, style, ph = "https://", type }: { s?: string; slot: st
       className={`${kit.url}${edited ? ` ${kit.is}` : ""}`}
       value={typing ?? current}
       placeholder={ph}
+      aria-label={type === "date" ? tx("dateField") : tx("linkField")}
       onChange={(event) => (type === "date" ? run([{ section: s, slot, locale: "*", value: event.target.value }]) : setTyping(event.target.value))}
       onBlur={commit}
       style={{ ...URL_STYLE, ...style }}
@@ -369,10 +382,10 @@ function MediaTools({ s = H, slot, kind = "image", label, style, plain }: { s?: 
   );
 }
 
-function RemoveDot({ onClick, size = 18, style }: { onClick: () => void; size?: number; style?: CSSProperties }) {
+function RemoveDot({ onClick, size = 24, style }: { onClick: () => void; size?: number; style?: CSSProperties }) {
   const { tx } = useEditor();
   return (
-    <button type="button" aria-label={tx("remove")} title={tx("remove")} onClick={onClick} className={kit.dot} style={{ display: "grid", placeItems: "center", width: size, height: size, border: 0, borderRadius: "50%", background: "#ffffff", color: "#737870", boxShadow: "0 1px 4px #0000001f", padding: 0, ...style }}>
+    <button type="button" aria-label={tx("remove")} title={tx("remove")} onClick={onClick} className={kit.dot} style={{ display: "grid", placeItems: "center", width: size, height: size, border: 0, borderRadius: "50%", background: "#ffffff", color: "#686c65", boxShadow: "0 1px 4px #0000001f", padding: 0, ...style }}>
       <XIcon size={size > 20 ? 10 : 9} />
     </button>
   );
@@ -449,7 +462,7 @@ function HeaderSection() {
           <span dir="ltr" style={{ padding: "3px 6px", color: "#4a514d", fontSize: 11.5, textAlign: "end", fontWeight: 600 }}>
             {site.phone}
           </span>
-          <T s={C} slot="topbar.phone" style={{ color: "#737870", fontSize: 10.5, textAlign: "end" }} ph={tx("phoneNote")} />
+          <T s={C} slot="topbar.phone" style={{ color: "#686c65", fontSize: 10.5, textAlign: "end" }} ph={tx("phoneNote")} />
         </div>
       </div>
       <div style={{ padding: "14px 16px", display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
@@ -478,7 +491,7 @@ function HeaderSection() {
           </div>
         </div>
       </div>
-      <p dir="auto" style={{ padding: "0 16px 12px", fontSize: 11, color: "#92958e", fontFamily: "'Geist','IBM Plex Sans Arabic',sans-serif" }}>
+      <p dir="auto" style={{ padding: "0 16px 12px", fontSize: 11, color: "#686c65", fontFamily: "'Geist','IBM Plex Sans Arabic',sans-serif" }}>
         {tx("logoNote")}
       </p>
     </>
@@ -515,7 +528,7 @@ function HeroSection() {
                   <T slot={`hero.${i}.label`} light style={{ padding: "1px 4px", borderRadius: 999, color: "#ffffff", fontFamily: OUTFIT, fontSize: 12.5, fontWeight: 600 }} />
                 </span>
                 <T slot={`hero.${i}.title`} light area style={{ color: "#ffffff", fontFamily: OUTFIT, fontSize: 13, fontWeight: 600, lineHeight: 1.25 }} />
-                <T slot={`hero.${i}.short`} light area style={{ color: "#ffffffd9", fontSize: 11, lineHeight: 1.4 }} />
+                <T slot={`hero.${i}.short`} light area style={{ color: "#ffffff", fontSize: 11, lineHeight: 1.4 }} />
                 <U slot={`hero.${i}.href`} style={{ border: 0, background: "#ffffffe0" }} />
                 <U slot={`hero.${i}.video`} ph={tx("videoUrl")} style={{ border: 0, background: "#ffffffe0" }} />
               </div>
@@ -530,7 +543,7 @@ function HeroSection() {
       </div>
       <div style={{ display: "flex", justifyContent: "center", gap: 10, flexWrap: "wrap", paddingBottom: 6 }}>
         <div style={{ width: 200 }}>
-          <T slot="hero.sloganAlt" style={{ color: "#737870", fontSize: 11.5, textAlign: "center" }} />
+          <T slot="hero.sloganAlt" style={{ color: "#686c65", fontSize: 11.5, textAlign: "center" }} />
         </div>
         <div style={{ width: 160 }}>
           <T slot="hero.cta" style={{ height: 30, borderRadius: 999, background: "#ffffff", border: "1px solid #e3e5de", fontSize: 12, fontWeight: 600, textAlign: "center" }} />
@@ -563,8 +576,8 @@ function ServicesSection() {
               </div>
               <div style={{ position: "absolute", top: 70, insetInline: 10, display: "flex", justifyContent: "space-between", gap: 4 }}>
                 <span style={{ display: "flex", gap: 3 }}>
-                  <RemoveDot onClick={() => cards.remove(i)} size={22} style={{ boxShadow: "none" }} />
-                  <button type="button" aria-label={tx("earlier")} title={tx("earlier")} disabled={i === 1} onClick={() => cards.earlier(i)} style={{ display: "grid", placeItems: "center", width: 22, height: 22, border: 0, borderRadius: "50%", background: "#ffffff", color: "#737870", padding: 0 }}>
+                  <RemoveDot onClick={() => cards.remove(i)} size={24} style={{ boxShadow: "none" }} />
+                  <button type="button" aria-label={tx("earlier")} title={tx("earlier")} disabled={i === 1} onClick={() => cards.earlier(i)} style={{ display: "grid", placeItems: "center", width: 22, height: 22, border: 0, borderRadius: "50%", background: "#ffffff", color: "#686c65", padding: 0 }}>
                     <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" style={{ transform: `scaleX(${lang === "ar" ? -1 : 1})` }} aria-hidden="true">
                       <path d="M15 6l-6 6 6 6" />
                     </svg>
@@ -654,7 +667,7 @@ function AudiencesSection() {
                     setPicked(1);
                   }
                 }}
-                style={{ display: "grid", placeItems: "center", width: 18, height: 18, border: 0, borderRadius: "50%", background: "transparent", color: "#a0a49c", padding: 0, flex: "none" }}
+                style={{ display: "grid", placeItems: "center", width: 24, height: 24, border: 0, borderRadius: "50%", background: "transparent", color: "#686c65", padding: 0, flex: "none" }}
               >
                 <XIcon />
               </button>
@@ -703,6 +716,7 @@ function AudiencesSection() {
 }
 
 function StatsSection() {
+  const { tx } = useEditor();
   const stats = useList(H, "stats", ["value", "label"]);
   return (
     <div style={{ padding: "24px 16px", display: "flex", justifyContent: "center", alignItems: "flex-start", gap: "clamp(18px,5vw,60px)", flexWrap: "wrap" }}>
@@ -713,14 +727,14 @@ function StatsSection() {
               <T slot={`stats.${i}.value`} style={{ padding: "3px 4px", fontFamily: OUTFIT, fontSize: 19, fontWeight: 600, textAlign: "center" }} />
             </div>
           </span>
-          <T slot={`stats.${i}.label`} style={{ color: "#8a8f8c", fontFamily: OUTFIT, fontSize: 14, textAlign: "center" }} />
+          <T slot={`stats.${i}.label`} style={{ color: "#686c65", fontFamily: OUTFIT, fontSize: 14, textAlign: "center" }} />
           <span style={{ position: "absolute", top: 0, insetInlineEnd: 2 }}>
-            <RemoveDot onClick={() => stats.remove(i)} size={20} />
+            <RemoveDot onClick={() => stats.remove(i)} size={24} />
           </span>
         </div>
       ))}
       {stats.count < 4 ? (
-        <button type="button" onClick={stats.add} style={{ width: 96, height: 96, display: "grid", placeItems: "center", border: "1px dashed #d71635", borderRadius: "50%", background: "#fff6f6", color: "#d71635", padding: 0 }}>
+        <button type="button" aria-label={tx("addStat")} title={tx("addStat")} onClick={stats.add} style={{ width: 96, height: 96, display: "grid", placeItems: "center", border: "1px dashed #d71635", borderRadius: "50%", background: "#fff6f6", color: "#d71635", padding: 0 }}>
           <PlusIcon size={16} width={2.4} />
         </button>
       ) : null}
@@ -737,7 +751,7 @@ function MythsSection() {
       <div style={{ display: "flex", justifyContent: "center", gap: 8, flexWrap: "wrap", padding: "0 16px 8px" }}>
         {(["frontLabel", "backLabel", "hint"] as const).map((slot) => (
           <div key={slot} style={{ width: 170 }}>
-            <T slot={`myths.${slot}`} style={{ color: "#737870", fontSize: 10.5, fontWeight: 700, letterSpacing: "var(--a-ls-eye)", textAlign: "center", background: "#f5f5f0" }} />
+            <T slot={`myths.${slot}`} style={{ color: "#686c65", fontSize: 10.5, fontWeight: 700, letterSpacing: "var(--a-ls-eye)", textAlign: "center", background: "#f5f5f0" }} />
           </div>
         ))}
       </div>
@@ -745,15 +759,15 @@ function MythsSection() {
         {cards.items.map((i) => (
           <div key={i} style={{ position: "relative", display: "flex", flexDirection: "column", borderRadius: 12, overflow: "hidden", border: "1px solid #eceeea", boxShadow: "0 10px 28px #1d22200d" }}>
             <div style={{ padding: "14px 12px 10px", display: "flex", flexDirection: "column", gap: 4 }}>
-              <small style={{ fontSize: 9.5, fontWeight: 700, color: "#92958e", letterSpacing: "var(--a-ls-eye)" }}>{tx("front")}</small>
+              <small style={{ fontSize: 9.5, fontWeight: 700, color: "#686c65", letterSpacing: "var(--a-ls-eye)" }}>{tx("front")}</small>
               <T slot={`myths.${i}.front`} area rows={3} style={{ fontFamily: OUTFIT, fontSize: 14, fontWeight: 600, lineHeight: 1.35 }} />
             </div>
             <div style={{ padding: "10px 12px 14px", background: "#d71635", display: "flex", flexDirection: "column", gap: 4 }}>
-              <small style={{ fontSize: 9.5, fontWeight: 700, color: "#ffffffcc", letterSpacing: "var(--a-ls-eye)" }}>{tx("backSide")}</small>
+              <small style={{ fontSize: 9.5, fontWeight: 700, color: "#ffffff", letterSpacing: "var(--a-ls-eye)" }}>{tx("backSide")}</small>
               <T slot={`myths.${i}.back`} area rows={3} light style={{ color: "#ffffff", fontSize: 12.5, lineHeight: 1.5 }} />
             </div>
             <span style={{ position: "absolute", top: 8, insetInlineEnd: 8 }}>
-              <RemoveDot onClick={() => cards.remove(i)} size={20} />
+              <RemoveDot onClick={() => cards.remove(i)} size={24} />
             </span>
           </div>
         ))}
@@ -776,7 +790,7 @@ function GallerySection() {
               {c.value(H, `marquee.${i}.img`, "de") ? <img src={c.value(H, `marquee.${i}.img`, "de")} alt="" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} /> : null}
               <span style={{ position: "absolute", inset: 0, background: "linear-gradient(to bottom,#0000 50%,#000000b3 100%)" }} />
               <span style={{ position: "absolute", top: 6, insetInlineStart: 6 }}>
-                <RemoveDot onClick={() => items.remove(i)} size={20} />
+                <RemoveDot onClick={() => items.remove(i)} size={24} />
               </span>
               <MediaTools slot={`marquee.${i}.img`} style={{ position: "absolute", top: 6, insetInlineEnd: 6, transform: "scale(.9)", transformOrigin: "top right" }} />
               <div style={{ position: "absolute", bottom: 6, insetInline: 6 }}>
@@ -815,7 +829,7 @@ function WhySection() {
             <T slot={`why.${i}.title`} style={{ fontSize: 14, fontWeight: 700, marginTop: 4 }} />
             <T slot={`why.${i}.text`} area rows={4} style={{ ...BODY(), fontSize: 12.5 }} />
             <span style={{ position: "absolute", top: 4, insetInlineEnd: 0 }}>
-              <RemoveDot onClick={() => items.remove(i)} size={20} />
+              <RemoveDot onClick={() => items.remove(i)} size={24} />
             </span>
           </div>
         ))}
@@ -850,7 +864,7 @@ function StorySection() {
             </div>
             <T slot={`story.${i}.text`} area rows={3} style={{ ...BODY(), fontSize: 12.5 }} />
             <span style={{ position: "absolute", top: -6, insetInlineEnd: -6 }}>
-              <RemoveDot onClick={() => steps.remove(i)} size={20} />
+              <RemoveDot onClick={() => steps.remove(i)} size={24} />
             </span>
           </div>
         ))}
@@ -891,7 +905,7 @@ function ReviewsSection() {
               </div>
             </div>
             <span style={{ position: "absolute", top: 8, insetInlineEnd: 8 }}>
-              <RemoveDot onClick={() => items.remove(i)} size={20} />
+              <RemoveDot onClick={() => items.remove(i)} size={24} />
             </span>
           </div>
         ))}
@@ -902,7 +916,7 @@ function ReviewsSection() {
           <T slot="reviews.more" style={{ height: 38, padding: "0 14px", border: "1.5px solid #d71635", borderRadius: 8, background: "#ffffff", color: "#d71635", fontSize: 12.5, fontWeight: 700, textAlign: "center" }} />
         </div>
         <U slot="reviews.moreHref" style={{ width: 220, maxWidth: "100%" }} />
-        <small dir="auto" style={{ fontSize: 10.5, color: "#92958e", fontFamily: "'Geist','IBM Plex Sans Arabic',sans-serif", textAlign: "center" }}>
+        <small dir="auto" style={{ fontSize: 10.5, color: "#686c65", fontFamily: "'Geist','IBM Plex Sans Arabic',sans-serif", textAlign: "center" }}>
           {tx("moreNote")}
         </small>
       </div>
@@ -953,7 +967,7 @@ function GuidesSection() {
             <T slot="guides.more" style={{ color: "#d71635", fontSize: 12.5, fontWeight: 700 }} />
           </div>
           <div style={{ width: 110 }}>
-            <T slot="guides.readMin" style={{ color: "#737870", fontSize: 12 }} />
+            <T slot="guides.readMin" style={{ color: "#686c65", fontSize: 12 }} />
           </div>
         </div>
       </div>
@@ -963,7 +977,7 @@ function GuidesSection() {
             <div style={{ position: "relative", aspectRatio: "16/10", background: "#e9ecef" }}>
               {c.value(H, `guides.${i}.img`, "de") ? <img src={c.value(H, `guides.${i}.img`, "de")} alt="" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} /> : null}
               <span style={{ position: "absolute", top: 6, insetInlineStart: 6 }}>
-                <RemoveDot onClick={() => items.remove(i)} size={20} />
+                <RemoveDot onClick={() => items.remove(i)} size={24} />
               </span>
               <MediaTools slot={`guides.${i}.img`} style={{ position: "absolute", top: 6, insetInlineEnd: 6, transform: "scale(.9)", transformOrigin: "top right" }} />
             </div>
@@ -974,7 +988,7 @@ function GuidesSection() {
                 <div style={{ width: 54 }}>
                   <T slot={`guides.${i}.minutes`} style={{ fontSize: 12, textAlign: "center", background: "#f5f5f0" }} />
                 </div>
-                <small style={{ fontSize: 11.5, color: "#737870" }}>{tx("minutes")}</small>
+                <small style={{ fontSize: 11.5, color: "#686c65" }}>{tx("minutes")}</small>
               </div>
               <U slot={`guides.${i}.href`} />
             </div>
@@ -1010,7 +1024,7 @@ function CtaSection() {
           <div style={{ width: 200, maxWidth: "100%", marginTop: 4 }}>
             <T slot="cta.btn" style={{ height: 36, padding: "0 12px", border: 0, borderRadius: 8, background: "#ffffff", color: "#1d2220", fontSize: 12, fontWeight: 700 }} />
           </div>
-          <U slot="cta.href" style={{ width: 200, maxWidth: "100%", border: 0, background: "#ffffff33", color: "#ffffff" }} />
+          <U slot="cta.href" style={{ width: 200, maxWidth: "100%", border: 0, background: "#8f0e22", color: "#ffffff" }} />
         </div>
         <div style={{ position: "relative", justifySelf: "end", width: "100%", maxWidth: 150 }}>
           {c.value(H, "cta.img", "de") ? <img src={c.value(H, "cta.img", "de")} alt="" style={{ display: "block", width: "100%", aspectRatio: "2/3", objectFit: "cover", borderRadius: 10 }} /> : null}
@@ -1023,6 +1037,7 @@ function CtaSection() {
 
 function FooterSection() {
   const { c, tx, lang } = useEditor();
+  const { locale } = useI18n();
   const site = useSiteSettings();
   const legal = useList(C, "footer.links", ["label", "href"]);
   const nav = listEdits(c, C, "nav.links", ["label", "href"]);
@@ -1038,7 +1053,7 @@ function FooterSection() {
         </div>
         <span style={{ display: "inline-flex", alignItems: "center", minHeight: 30, padding: "0 14px", borderRadius: 999, background: "#d71635", color: "#ffffff", fontSize: 12, fontWeight: 600 }}>{c.value(C, "nav.book", lang)}</span>
       </div>
-      <p dir="auto" style={{ paddingTop: 8, fontSize: 10.5, color: "#737870", fontFamily: "'Geist','IBM Plex Sans Arabic',sans-serif" }}>
+      <p dir="auto" style={{ paddingTop: 8, fontSize: 10.5, color: "#686c65", fontFamily: "'Geist','IBM Plex Sans Arabic',sans-serif" }}>
         {tx("footerNote")}
       </p>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,220px),1fr))", gap: 14, paddingTop: 12, alignItems: "start" }}>
@@ -1047,16 +1062,20 @@ function FooterSection() {
           <T s={C} slot="footer.home" style={{ color: "#4a514d", fontSize: 11.5 }} />
         </div>
         <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-          {Object.entries(SOCIAL).map(([key, d]) => (
-            <label key={key} style={{ display: "flex", alignItems: "center", gap: 6 }}>
-              <span style={{ width: 24, height: 24, display: "grid", placeItems: "center", borderRadius: "50%", background: "#252b28", color: "#ffffff", flex: "none" }}>
+          {/* The social addresses live in Settings → Social media now, with
+              labels and a check; here only where to find them. */}
+          <div style={{ display: "flex", gap: 6 }}>
+            {Object.values(SOCIAL).map((d, index) => (
+              <span key={index} style={{ width: 24, height: 24, display: "grid", placeItems: "center", borderRadius: "50%", background: "#252b28", color: "#ffffff", flex: "none" }}>
                 <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <path d={d} />
                 </svg>
               </span>
-              <U s={C} slot={`footer.${key}`} ph={key} style={{ flex: 1, height: 24, border: "1px solid #d3d7db", background: "#f6f7f8" }} />
-            </label>
-          ))}
+            ))}
+          </div>
+          <Link href={`/${locale}${ADMIN_PATHS.settings}`} style={{ fontSize: 11.5, color: "#a80f28", fontWeight: 600 }}>
+            {tx("socialInSettings")}
+          </Link>
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "flex-start", justifyContent: "flex-end" }}>
           {legal.items.map((i) => (

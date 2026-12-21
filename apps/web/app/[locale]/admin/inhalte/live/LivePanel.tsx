@@ -41,7 +41,7 @@ interface GroupRef {
 
 const CARD: CSSProperties = { display: "flex", flexDirection: "column", gap: 10, padding: "12px 12px 14px", border: "1px solid #eef0ea", borderRadius: 10, background: "#fcfcfa" };
 const SMALL_BTN: CSSProperties = { display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6, minHeight: 30, padding: "0 10px", border: "1px solid #e3e5de", borderRadius: 8, background: "#ffffff", color: "#4a514d", fontSize: 12, fontWeight: 600 };
-const HEAD: CSSProperties = { fontSize: 10, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "#92958e" };
+const HEAD: CSSProperties = { fontSize: 10, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: "#686c65" };
 
 function listOf(c: Content, section: string, slot: string): ListInfo | null {
   const match = /^(.+?)\.(\d+)\.(.+)$/.exec(slot);
@@ -145,7 +145,7 @@ function Overview({ c, route, onGroup }: { c: Content; route: string; onGroup: (
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
         <span style={HEAD}>{tx("partsHere")}</span>
-        {here.length ? list(here) : <span style={{ fontSize: 12, color: "#737870", lineHeight: 1.5 }}>{tx("noParts")}</span>}
+        {here.length ? list(here) : <span style={{ fontSize: 12, color: "#686c65", lineHeight: 1.5 }}>{tx("noParts")}</span>}
       </div>
       {shared.length ? (
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
@@ -169,7 +169,7 @@ function Legend({ style, label }: { style: CSSProperties; label: string }) {
 function Chevron() {
   const { locale } = useI18n();
   return (
-    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#92958e" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flex: "none", transform: `scaleX(${locale === "ar" ? -1 : 1})` }}>
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#686c65" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flex: "none", transform: `scaleX(${locale === "ar" ? -1 : 1})` }}>
       <path d="M9 18l6-6-6-6" />
     </svg>
   );
@@ -181,7 +181,7 @@ function Crumbs({ section, slot }: { section: string; slot: string }) {
   const key = parts.slice(1, -1).join(".");
   const trail = [pageName(section, locale), groupName(parts[0] ?? slot, locale), ...(key ? [itemName(key, locale)] : [])];
   return (
-    <span style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6, fontSize: 11.5, color: "#737870" }}>
+    <span style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6, fontSize: 11.5, color: "#686c65" }}>
       {trail.map((part, i) => (
         <span key={`${part}-${i}`} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
           {i ? <span aria-hidden="true">›</span> : null}
@@ -301,14 +301,14 @@ function GroupView({ c, lang, at, onBack, send, openMedia }: { c: Content; lang:
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       <BackLink label={tx("back")} rtl={locale === "ar"} onClick={onBack} />
       <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-        <span style={{ fontSize: 11.5, color: "#737870" }}>{pageName(at.section, locale)}</span>
+        <span style={{ fontSize: 11.5, color: "#686c65" }}>{pageName(at.section, locale)}</span>
         <b style={{ fontSize: 16, fontWeight: 650, color: "#1d2220" }}>{groupName(at.group, locale)}</b>
-        <span style={{ fontSize: 11.5, color: "#737870", lineHeight: 1.5 }}>{tx("emptyHint")}</span>
+        <span style={{ fontSize: 11.5, color: "#686c65", lineHeight: 1.5 }}>{tx("emptyHint")}</span>
       </div>
       {entry?.fields.map((meta) => field(meta.slot))}
       {blocks.plain.map((item) => (
         <div key={item.n} style={CARD}>
-          <b style={{ fontSize: 11.5, fontWeight: 650, color: "#737870" }}>
+          <b style={{ fontSize: 11.5, fontWeight: 650, color: "#686c65" }}>
             <bdi>{itemName(item.n, locale)}</bdi>
           </b>
           {item.slots.map((slot) => field(slot))}
@@ -454,7 +454,7 @@ function TextField({
           resize: "vertical",
         }}
       />
-      {saving ? <small style={{ fontSize: 11, color: "#92958e" }}>{tx("saving")}</small> : edited && autoFocus ? <small style={{ fontSize: 11, color: "#7a5d00", lineHeight: 1.45 }}>{tx("draftNote")}</small> : null}
+      {saving ? <small style={{ fontSize: 11, color: "#686c65" }}>{tx("saving")}</small> : edited && autoFocus ? <small style={{ fontSize: 11, color: "#7a5d00", lineHeight: 1.45 }}>{tx("draftNote")}</small> : null}
     </div>
   );
 }
@@ -561,7 +561,7 @@ function ItemTools({
 
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", ...(compact ? {} : { padding: 10, border: "1px solid #eef0ea", borderRadius: 10, background: "#fcfcfa" }) }}>
-      <b style={{ fontSize: 11.5, fontWeight: 650, color: "#737870", marginInlineEnd: "auto" }}>{tx("itemOf", { n, count })}</b>
+      <b style={{ fontSize: 11.5, fontWeight: 650, color: "#686c65", marginInlineEnd: "auto" }}>{tx("itemOf", { n, count })}</b>
       <button type="button" className={kit.outline} disabled={busy || n === 1} aria-label={tx("moveUp")} title={tx("moveUp")} onClick={() => void run(edits.swap(n, n - 1), () => onMoved(n - 1))} style={{ ...SMALL_BTN, padding: "0 8px" }}>
         {icon("M12 19V5M5 12l7-7 7 7")}
       </button>

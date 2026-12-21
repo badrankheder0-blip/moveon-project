@@ -77,5 +77,5 @@ export const INVOICE_COLOURS: Record<InvoiceStatus, [bg: string, fg: string]> = 
   sent: ["#eef3fb", "#2d5a8c"],
   overdue: ["#fff1f3", "#b7122b"],
   paid: ["#edf5ed", "#3f705a"],
-  cancelled: ["#f5f5f0", "#92958e"],
+  cancelled: ["#f5f5f0", "#686c65"],
 };

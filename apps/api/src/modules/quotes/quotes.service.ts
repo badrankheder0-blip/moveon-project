@@ -165,25 +165,25 @@ async function loadDiscount(code: string | undefined, email: string | undefined)
     .limit(1);
 
   if (!row || !row.isActive) {
-    throw AppError.unprocessable("This discount code is not valid.");
+    throw AppError.unprocessable("This discount code is not valid.", { reason: "DISCOUNT_INVALID" });
   }
 
   if (row.validFrom && row.validFrom > now) {
-    throw AppError.unprocessable("This discount code is not active yet.");
+    throw AppError.unprocessable("This discount code is not active yet.", { reason: "DISCOUNT_NOT_YET" });
   }
 
   if (row.validUntil && row.validUntil < now) {
-    throw AppError.unprocessable("This discount code has expired.");
+    throw AppError.unprocessable("This discount code has expired.", { reason: "DISCOUNT_EXPIRED" });
   }
 
   if (row.maxUses !== null && row.usedCount >= row.maxUses) {
-    throw AppError.unprocessable("This discount code has reached its usage limit.");
+    throw AppError.unprocessable("This discount code has reached its usage limit.", { reason: "DISCOUNT_USED_UP" });
   }
 
   // A code for specific customers. Without an email (a visitor not signed in)
   // the estimate still shows it; the booking enforces it with the contact email.
   if (email && !audienceAllows(row.audience, email)) {
-    throw AppError.unprocessable("This discount code is not valid for this email address.");
+    throw AppError.unprocessable("This discount code is not valid for this email address.", { reason: "DISCOUNT_EMAIL" });
   }
 
   return {
@@ -272,8 +272,23 @@ export async function estimateJobDays(input: QuoteInput, distanceKm: number): Pr
  */
 export const PRICE_EXAMPLE = { areaSqm: 60, distanceKm: 15, crewSize: 3 } as const;
 
+/**
+ * The moving rates as a customer meets them on a quote (VAT included), for
+ * the pricing page's table: it used to be fixed text ("from €129", "€1.80/km
+ * above 20 km", "−€25 with a lift") that the calculator never charged. A rate
+ * of 0 is left out, since nothing is charged for it.
+ */
+export type PublicMovingRates = Partial<
+  Record<"perKm" | "perFloor" | "perM3" | "perHour" | "movingMinimum" | "saturdayMoving" | "holiday" | "packingPerM3" | "parkingZone" | "transportInsurance", string>
+>;
+
+function publicMovingRates(rates: RateCard): PublicMovingRates {
+  const keys = ["perKm", "perFloor", "perM3", "perHour", "movingMinimum", "saturdayMoving", "holiday", "packingPerM3", "parkingZone", "transportInsurance"] as const;
+  return Object.fromEntries(keys.filter((key) => rates[key] > 0).map((key) => [key, formatMoney(rates[key])]));
+}
+
 export async function priceExample(): Promise<
-  typeof PRICE_EXAMPLE & { lines: PriceBreakdown["lines"]; totalGross: string }
+  typeof PRICE_EXAMPLE & { lines: PriceBreakdown["lines"]; totalGross: string; rates: PublicMovingRates }
 > {
   const [rates, catalog, holidayDates] = await Promise.all([loadRateCard(), loadCatalog("moving"), loadHolidayDates()]);
   const input: QuoteInput = {
@@ -292,7 +307,7 @@ export async function priceExample(): Promise<
     secondVan: false,
   };
   const breakdown = calculatePrice(input, { rates, catalog, distanceKm: PRICE_EXAMPLE.distanceKm, holidayDates });
-  return { ...PRICE_EXAMPLE, lines: breakdown.lines, totalGross: breakdown.totalGross };
+  return { ...PRICE_EXAMPLE, lines: breakdown.lines, totalGross: breakdown.totalGross, rates: publicMovingRates(rates) };
 }
 
 /**

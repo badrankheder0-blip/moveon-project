@@ -222,7 +222,7 @@ export default function MyBookingsPage() {
                 ) : null}
                 {answerable && asked?.id !== request.id ? (
                   <span className="ac-btns" style={{ flexBasis: "100%", justifyContent: "flex-end", alignItems: "center" }}>
-                    {request.validUntil ? <small style={{ color: "#737870", marginInlineEnd: "auto" }}>{tx("quoteValid", { d: day(request.validUntil, locale) })}</small> : null}
+                    {request.validUntil ? <small style={{ color: "#686c65", marginInlineEnd: "auto" }}>{tx("quoteValid", { d: day(request.validUntil, locale) })}</small> : null}
                     {/* The positions, readable before a binding yes. */}
                     <button type="button" className="ac-btn-line" style={{ minHeight: 40 }} onClick={() => void offerPdf(request)}>
                       <Icon d={IC.download} size={16} sw={1.9} />

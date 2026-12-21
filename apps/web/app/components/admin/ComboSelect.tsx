@@ -95,7 +95,7 @@ export function ComboSelect({
           display: "flex",
           alignItems: "center",
           gap: 6,
-          color: value ? "#252b28" : "#92958e",
+          color: value ? "#252b28" : "#686c65",
           textAlign: "start",
           cursor: "pointer",
           ...(open ? { borderColor: "#d71635", background: "#ffffff" } : {}),
@@ -178,7 +178,7 @@ export function ComboSelect({
                 </li>
               );
             })}
-            {choices.length === 0 ? <li style={{ padding: "10px", fontSize: 12.5, color: "#92958e" }}>{tx("none")}</li> : null}
+            {choices.length === 0 ? <li style={{ padding: "10px", fontSize: 12.5, color: "#686c65" }}>{tx("none")}</li> : null}
           </ul>
         </div>
       ) : null}

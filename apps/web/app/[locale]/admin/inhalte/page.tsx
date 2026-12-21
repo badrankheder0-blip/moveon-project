@@ -214,10 +214,10 @@ function PageIndex({ c }: { c: Content }) {
                   {tile.edits > 0 ? <EditedChip label={changes(tile.edits)} style={{ padding: "3px 9px", gap: 6 }} /> : null}
                 </span>
                 <b style={{ fontSize: 15, fontWeight: 650, lineHeight: 1.3 }}>{tile.name}</b>
-                <span dir="ltr" style={{ font: "11px ui-monospace,Menlo,monospace", color: "#92958e", textAlign: "start" }}>
+                <span dir="ltr" style={{ font: "11px ui-monospace,Menlo,monospace", color: "#686c65", textAlign: "start" }}>
                   {tile.route}
                 </span>
-                <span style={{ fontSize: 12, color: "#737870", lineHeight: 1.45 }}>{tile.meta}</span>
+                <span style={{ fontSize: 12, color: "#686c65", lineHeight: 1.45 }}>{tile.meta}</span>
               </button>
             ))}
       </div>
@@ -315,7 +315,7 @@ function PageEditor({ c, section }: { c: Content; section: string }) {
             boxShadow: "0 12px 36px #202a2308",
           }}
         >
-          <span style={{ padding: "4px 8px 8px", fontSize: 9.5, fontWeight: 650, letterSpacing: "var(--a-ls-eye)", color: "#92958e" }}>{tx("sections")}</span>
+          <span style={{ padding: "4px 8px 8px", fontSize: 9.5, fontWeight: 650, letterSpacing: "var(--a-ls-eye)", color: "#686c65" }}>{tx("sections")}</span>
           {sections.map((entry, i) => (
             <button
               key={entry.group}
@@ -371,7 +371,7 @@ function PageEditor({ c, section }: { c: Content; section: string }) {
                             background: "#f1f1ea",
                             fontSize: /^\d+$/.test(item.n) ? 9 : 10,
                             fontWeight: 650,
-                            color: "#737870",
+                            color: "#686c65",
                             fontFamily: "'Geist','IBM Plex Sans Arabic',sans-serif",
                           }}
                         >
@@ -450,7 +450,7 @@ function PageField({ c, section, slot, lang, small }: { c: Content; section: str
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 8, minHeight: 22, fontFamily: "'Geist','IBM Plex Sans Arabic',sans-serif" }}>
-        <span style={{ fontSize: 10, fontWeight: 650, letterSpacing: lang === "ar" ? 0 : ".08em", textTransform: "uppercase", color: "#92958e" }}>{rx(role)}</span>
+        <span style={{ fontSize: 10, fontWeight: 650, letterSpacing: lang === "ar" ? 0 : ".08em", textTransform: "uppercase", color: "#686c65" }}>{rx(role)}</span>
         {edited ? (
           <>
             <span style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 10.5, fontWeight: 650, color: "#7a5d00" }}>
@@ -512,7 +512,7 @@ function PageMedia({ c, section, slot, openMedia }: { c: Content; section: strin
             <img src={src} alt="" loading="lazy" style={{ display: "block", width: "100%", height: "100%", objectFit: "cover" }} />
           )
         ) : (
-          <span style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", fontSize: 11.5, color: "#92958e" }}>{tx("noImage")}</span>
+          <span style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", fontSize: 11.5, color: "#686c65" }}>{tx("noImage")}</span>
         )}
         {edited ? (
           <span style={{ position: "absolute", top: 8, insetInlineStart: 8, padding: "3px 9px", borderRadius: 999, background: "#ffcb08", color: "#17191a", fontSize: 10.5, fontWeight: 700 }}>{tx("newImg")}</span>

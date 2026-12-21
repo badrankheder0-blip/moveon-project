@@ -1,5 +1,5 @@
 import { db, schema } from "@mon/db";
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, max } from "drizzle-orm";
 import { Router } from "express";
 import { z } from "zod";
 
@@ -20,18 +20,26 @@ export const pricingRouter: Router = Router();
 /**
  * Public: the three add-on prices the booking planner prints on its
  * "Crew & extras" cards — the same amounts any quote with the add-on shows
- * as its own line, VAT included. Nothing else of the rate card leaves the
- * server; this is registered before the auth guard below on purpose.
+ * as its own line, VAT included, and the largest van's load volume. Nothing
+ * else of the rate card leaves the server; this is registered before the auth guard below on purpose.
  */
 pricingRouter.get(
   "/addons",
   asyncHandler(async (_req, res) => {
     const rates = await loadRateCard();
+    // The biggest active vehicle's load volume, for the planner's "second
+    // van" advice: it used to assume 19 m³ whatever the fleet held.
+    const [fleet] = await db
+      .select({ largest: max(schema.vehicles.capacityM3) })
+      .from(schema.vehicles)
+      .where(eq(schema.vehicles.isActive, true));
+    const largest = fleet?.largest ? Number.parseFloat(fleet.largest) : Number.NaN;
     res.set("Cache-Control", "public, max-age=60");
     res.json({
       transportInsurance: formatMoney(rates.transportInsurance),
       parkingZone: formatMoney(rates.parkingZone),
       packingPerM3: formatMoney(rates.packingPerM3),
+      largestVanM3: Number.isFinite(largest) && largest > 0 ? largest : null,
     });
   }),
 );

@@ -75,7 +75,7 @@ const TEXT = defineText({
   },
   rooms: { de: "Räume im Planer", en: "Rooms in the planner", ar: "الغرف في أداة التخطيط", tr: "Planlayıcıdaki odalar" },
   roomsNone: { de: "nach Kategorie", en: "by category", ar: "حسب الفئة", tr: "kategoriye göre" },
-  roomsCount: { de: "{n} Räume", en: "{n} rooms", ar: "{n} غرف", tr: "{n} oda" },
+  roomsCount: { de: "{n} Räume", en: "{n} rooms", ar: "{n, plural, zero {0 غرف} one {غرفة واحدة} two {غرفتان} few {# غرف} many {# غرفة} other {# غرفة}}", tr: "{n} oda" },
   roomsHint: {
     de: "In diesen Räumen bietet der Planer das Teil fertig zum Auswählen an. Ohne Auswahl erscheint es in den Räumen seiner Kategorie.",
     en: "The planner offers the item ready to pick in these rooms. With none chosen, it appears in the rooms of its category.",
@@ -148,6 +148,9 @@ interface Item {
 /** Money and volume as the API wants them: a plain decimal, no thousands marks. */
 const DECIMAL = /^\d{1,6}(\.\d{1,2})?$/;
 const clean = (raw: string) => raw.trim().replace(",", ".");
+
+/** The column each price field sits under, for its screen-reader name. */
+const FIELD_TEXT = { price: "price", disposalPrice: "disposal", assemblyPrice: "assembly", disassemblyPrice: "disassembly" } as const;
 
 export default function CatalogPage() {
   const { sdk, user, loading } = useApi();
@@ -295,7 +298,7 @@ export default function CatalogPage() {
         <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
           <div>
             <h1 style={{ fontSize: 30, fontWeight: 600, letterSpacing: "var(--a-ls-h1)", lineHeight: 1.2 }}>{tx("title")}</h1>
-            {view === "items" ? <p style={{ color: "#737870", fontSize: 13, marginTop: 6 }}>{kind === "special" ? tx("specialSub") : tx("sub")}</p> : null}
+            {view === "items" ? <p style={{ color: "#686c65", fontSize: 13, marginTop: 6 }}>{kind === "special" ? tx("specialSub") : tx("sub")}</p> : null}
           </div>
           {view === "items" ? <ExportButton dataset="catalog" filters={{ kind }} title={tx("title")} fileName={`catalogue-${kind}`} /> : null}
         </div>
@@ -314,7 +317,7 @@ export default function CatalogPage() {
                 borderBottom: view === entry ? "2px solid #d71635" : "2px solid transparent",
                 marginBottom: -1,
                 background: "transparent",
-                color: view === entry ? "#252b28" : "#737870",
+                color: view === entry ? "#252b28" : "#686c65",
                 fontSize: 13.5,
                 fontWeight: view === entry ? 650 : 500,
               }}
@@ -357,7 +360,7 @@ export default function CatalogPage() {
             ]}
           />
           <SearchField value={query} onChange={setQuery} placeholder={tx("searchPh")} />
-          <span style={{ marginInlineStart: "auto", fontSize: 12.5, color: "#737870" }}>{tx("count", { n: shown.length })}</span>
+          <span style={{ marginInlineStart: "auto", fontSize: 12.5, color: "#686c65" }}>{tx("count", { n: shown.length })}</span>
         </FilterBar>
 
         {kind !== "special" ? (
@@ -462,7 +465,7 @@ export default function CatalogPage() {
                         fontSize: 11,
                         fontWeight: 600,
                         letterSpacing: 0.4,
-                        color: "#737870",
+                        color: "#686c65",
                         textTransform: "uppercase",
                         whiteSpace: "nowrap",
                       }}
@@ -476,7 +479,7 @@ export default function CatalogPage() {
             <tbody>
               {shown.length === 0 ? (
                 <tr>
-                  <td colSpan={11} style={{ padding: "22px 14px", color: "#737870" }}>
+                  <td colSpan={11} style={{ padding: "22px 14px", color: "#686c65" }}>
                     {tx("empty")}
                   </td>
                 </tr>
@@ -484,7 +487,7 @@ export default function CatalogPage() {
               {shown.map((item) => (
                 <tr key={item.id} style={{ opacity: item.isActive ? 1 : 0.55 }}>
                   <td style={cell}>
-                    <input defaultValue={item.name} maxLength={80} onBlur={(event) => edit(item, "name", event.target.value)} style={{ ...rowInput, fontWeight: 600, minWidth: 150 }} />
+                    <input aria-label={`${tx("name")}: ${item.name}`} defaultValue={item.name} maxLength={80} onBlur={(event) => edit(item, "name", event.target.value)} style={{ ...rowInput, fontWeight: 600, minWidth: 150 }} />
                   </td>
                   <td style={cell}>
                     <NamesEditor
@@ -496,7 +499,7 @@ export default function CatalogPage() {
                   {kind === "special" ? (
                     // Not editable: a quote already taken records this word, and
                     // changing it would orphan that line. Rename the item instead.
-                    <td style={{ ...cell, color: "#737870", fontFamily: "ui-monospace, monospace", fontSize: 12.5 }} dir="ltr">
+                    <td style={{ ...cell, color: "#686c65", fontFamily: "ui-monospace, monospace", fontSize: 12.5 }} dir="ltr">
                       {item.code}
                     </td>
                   ) : (
@@ -515,7 +518,7 @@ export default function CatalogPage() {
                   ) : null}
                   {(kind === "special" ? (["price"] as const) : (["price", "disposalPrice", "assemblyPrice", "disassemblyPrice"] as const)).map((field) => (
                     <td key={field} style={{ ...cell, textAlign: "end" }}>
-                      <input dir="ltr" inputMode="decimal" defaultValue={item[field]} onBlur={(event) => edit(item, field, event.target.value)} style={{ ...rowInput, width: 86, textAlign: "end" }} />
+                      <input aria-label={`${tx(FIELD_TEXT[field])}: ${item.name}`} dir="ltr" inputMode="decimal" defaultValue={item[field]} onBlur={(event) => edit(item, field, event.target.value)} style={{ ...rowInput, width: 86, textAlign: "end" }} />
                     </td>
                   ))}
                   {kind === "furniture" ? (
@@ -523,6 +526,7 @@ export default function CatalogPage() {
                       <input
                         dir="ltr"
                         inputMode="decimal"
+                        aria-label={`${tx("volume")}: ${item.name}`}
                         defaultValue={item.volumeM3 ?? ""}
                         onBlur={(event) => edit(item, "volumeM3", event.target.value)}
                         style={{ ...rowInput, width: 76, textAlign: "end" }}
@@ -557,7 +561,7 @@ export default function CatalogPage() {
 }
 
 const card: CSSProperties = { background: "#ffffff", border: "1px solid #e3e5de", borderRadius: 10, boxShadow: "0 12px 36px #202a2308" };
-const label: CSSProperties = { display: "flex", flexDirection: "column", gap: 5, fontSize: 11.5, color: "#737870", minWidth: 0 };
+const label: CSSProperties = { display: "flex", flexDirection: "column", gap: 5, fontSize: 11.5, color: "#686c65", minWidth: 0 };
 const input: CSSProperties = { width: "100%", height: 41, padding: "0 12px", border: "1px solid #cfd3cb", borderRadius: 6, background: "#ffffff", fontSize: 13, color: "#252b28" };
 const rowInput: CSSProperties = { height: 32, padding: "0 8px", border: "1px solid transparent", borderRadius: 5, background: "transparent", fontSize: 13, color: "#252b28" };
 const cell: CSSProperties = { padding: "6px 14px", borderBottom: "1px solid #eceee9", verticalAlign: "middle" };
@@ -578,7 +582,7 @@ const ghost: CSSProperties = {
   border: "1px solid #cfd3cb",
   borderRadius: 5,
   background: "#ffffff",
-  color: "#737870",
+  color: "#686c65",
   fontSize: 12,
   whiteSpace: "nowrap",
 };
@@ -636,13 +640,13 @@ function NamesEditor({
             {key.toUpperCase()}
           </span>
         ))}
-        <span aria-hidden style={{ fontSize: 10, color: "#737870" }}>{done}/3 ▾</span>
+        <span aria-hidden style={{ fontSize: 10, color: "#686c65" }}>{done}/3 ▾</span>
       </button>
       {open ? (
         <div style={{ position: "absolute", zIndex: 30, insetInlineStart: 0, top: "calc(100% + 4px)", width: 280, background: "#ffffff", border: "1px solid #e3e5de", borderRadius: 8, boxShadow: "0 12px 32px #202a2320", padding: 12, display: "flex", flexDirection: "column", gap: 8 }}>
-          <span style={{ fontSize: 11.5, color: "#737870", lineHeight: 1.4 }}>{labels.hint}</span>
+          <span style={{ fontSize: 11.5, color: "#686c65", lineHeight: 1.4 }}>{labels.hint}</span>
           {NAME_LANGS.map(({ key, label: name, dir }) => (
-            <label key={key} style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: 11, color: "#737870" }}>
+            <label key={key} style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: 11, color: "#686c65" }}>
               {name}
               <input
                 dir={dir}
@@ -704,14 +708,14 @@ function RoomsPicker({
           if (open && chosen.join() !== value.join()) onChange(chosen);
           setOpen(!open);
         }}
-        style={{ ...rowInput, display: "flex", alignItems: "center", gap: 6, minWidth: 130, maxWidth: 190, border: "1px solid #e3e5de", background: "#ffffff", cursor: "pointer", color: value.length ? "#252b28" : "#92958e" }}
+        style={{ ...rowInput, display: "flex", alignItems: "center", gap: 6, minWidth: 130, maxWidth: 190, border: "1px solid #e3e5de", background: "#ffffff", cursor: "pointer", color: value.length ? "#252b28" : "#686c65" }}
       >
         <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, textAlign: "start" }}>{summary}</span>
-        <span aria-hidden style={{ fontSize: 10, color: "#737870" }}>▾</span>
+        <span aria-hidden style={{ fontSize: 10, color: "#686c65" }}>▾</span>
       </button>
       {open ? (
         <div style={{ position: "absolute", zIndex: 30, insetInlineStart: 0, top: "calc(100% + 4px)", width: 250, background: "#ffffff", border: "1px solid #e3e5de", borderRadius: 8, boxShadow: "0 12px 32px #202a2320", padding: 10, display: "flex", flexDirection: "column", gap: 8 }}>
-          <span style={{ fontSize: 11.5, color: "#737870", lineHeight: 1.4 }}>{labels.hint}</span>
+          <span style={{ fontSize: 11.5, color: "#686c65", lineHeight: 1.4 }}>{labels.hint}</span>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 4 }}>
             {ROOM_KEYS.map((room) => (
               <label key={room} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12.5, color: "#252b28", padding: "3px 2px", cursor: "pointer" }}>
@@ -777,11 +781,11 @@ function CategoryManager({
       >
         <span style={{ display: "flex", flexDirection: "column", gap: 2 }}>
           <b style={{ fontSize: 14, fontWeight: 600, color: "#252b28" }}>
-            {tx("manageCats")} <span style={{ color: "#92958e", fontWeight: 500 }}>({categories.length})</span>
+            {tx("manageCats")} <span style={{ color: "#686c65", fontWeight: 500 }}>({categories.length})</span>
           </b>
-          <small style={{ fontSize: 12, color: "#737870" }}>{tx("manageCatsSub")}</small>
+          <small style={{ fontSize: 12, color: "#686c65" }}>{tx("manageCatsSub")}</small>
         </span>
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#737870" strokeWidth="2" strokeLinecap="round" aria-hidden="true" style={{ transform: open ? "rotate(180deg)" : "none", flex: "none" }}>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#686c65" strokeWidth="2" strokeLinecap="round" aria-hidden="true" style={{ transform: open ? "rotate(180deg)" : "none", flex: "none" }}>
           <path d="M6 9l6 6 6-6" />
         </svg>
       </button>
@@ -804,7 +808,7 @@ function CategoryManager({
                     }}
                     style={{ ...input, flex: "1 1 220px", maxWidth: 340, fontWeight: 600 }}
                   />
-                  <span style={{ fontSize: 12, color: "#737870" }}>{tx("catItems", { a: active, r: retired })}</span>
+                  <span style={{ fontSize: 12, color: "#686c65" }}>{tx("catItems", { a: active, r: retired })}</span>
                   <button
                     type="button"
                     disabled={busy}

@@ -192,7 +192,7 @@ export function JobDay({ api, jobId, token }: { api: string; jobId: string; toke
             <span>
               {step.label}
               {step.done && step.at ? (
-                <small style={{ display: "block", color: "#737870" }}>
+                <small style={{ display: "block", color: "#686c65" }}>
                   {when(step.at)}
                   {step.by ? ` · ${step.by}` : ""}
                 </small>
@@ -210,7 +210,7 @@ export function JobDay({ api, jobId, token }: { api: string; jobId: string; toke
             {busy ? tx("uploading") : tx("takePhoto")}
           </button>
         </div>
-        {day && day.photos.length === 0 ? <small style={{ color: "#737870" }}>{tx("noPhotos")}</small> : null}
+        {day && day.photos.length === 0 ? <small style={{ color: "#686c65" }}>{tx("noPhotos")}</small> : null}
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(84px, 1fr))", gap: 8 }}>
           {(day?.photos ?? []).map((photo) => (
             <a key={photo.id} href={urls[photo.id]} target="_blank" rel="noopener noreferrer" title={`${photo.name} · ${photo.uploaderName}`} style={{ aspectRatio: "1", borderRadius: 8, overflow: "hidden", background: "#f1f3f0", display: "block" }}>

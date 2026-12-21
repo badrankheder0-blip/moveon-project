@@ -10,8 +10,8 @@ import { CHANNELS, LANG_ORDER, TRIGGERS, VARIABLES, allLanguages, pickText, prob
 import type { Tx } from "./text";
 
 export const card: CSSProperties = { background: "#ffffff", border: "1px solid #e3e5de", borderRadius: 10, boxShadow: "0 12px 36px #202a2308" };
-export const eyebrow: CSSProperties = { fontSize: 10.5, fontWeight: 650, letterSpacing: "var(--a-ls-eye)", color: "#737870" };
-const label: CSSProperties = { display: "flex", flexDirection: "column", gap: 5, fontSize: 11.5, color: "#737870" };
+export const eyebrow: CSSProperties = { fontSize: 10.5, fontWeight: 650, letterSpacing: "var(--a-ls-eye)", color: "#686c65" };
+const label: CSSProperties = { display: "flex", flexDirection: "column", gap: 5, fontSize: 11.5, color: "#686c65" };
 const input: CSSProperties = { height: 40, padding: "0 12px", border: "1px solid #cfd3cb", borderRadius: 6, background: "#ffffff", fontSize: 13, color: "#252b28" };
 const errorText: CSSProperties = { fontSize: 11.5, color: "#b7122b", fontWeight: 600 };
 const INTL: Record<Locale, string> = { de: "de-DE", en: "en-GB", tr: "tr-TR", ar: "ar-u-nu-latn" };
@@ -143,7 +143,7 @@ export function Editor({
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10, flexWrap: "wrap" }}>
         <div style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
           <b style={{ fontSize: 17, fontWeight: 650, overflowWrap: "anywhere" }}>{title}</b>
-          <small style={{ fontSize: 12, color: "#737870" }}>{tx(`w_${value.trigger}`)}</small>
+          <small style={{ fontSize: 12, color: "#686c65" }}>{tx(`w_${value.trigger}`)}</small>
         </div>
         <div role="group" aria-label={tx("lang")} style={{ display: "inline-flex", flexWrap: "wrap", padding: 3, border: "1px solid #cfd3cb", borderRadius: 8 }}>
           {LANG_ORDER.map((l) => (
@@ -161,7 +161,7 @@ export function Editor({
         </div>
       </div>
 
-      {isSystem ? <p style={{ fontSize: 12, color: "#737870", lineHeight: 1.5 }}>{tx("systemFixed")}</p> : null}
+      {isSystem ? <p style={{ fontSize: 12, color: "#686c65", lineHeight: 1.5 }}>{tx("systemFixed")}</p> : null}
       {!value.isEnabled && !isSystem ? (
         <p style={{ fontSize: 12, color: "#5c4a00", background: "#fbf4e4", borderRadius: 6, padding: "8px 10px", lineHeight: 1.5 }}>{tx("offHint")}</p>
       ) : null}
@@ -223,7 +223,7 @@ export function Editor({
       </div>
 
       <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-        <span style={{ fontSize: 11.5, color: "#737870" }}>{tx("channels")}</span>
+        <span style={{ fontSize: 11.5, color: "#686c65" }}>{tx("channels")}</span>
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
           {CHANNELS.map((c) => {
             const on = value.channels.includes(c);
@@ -236,13 +236,13 @@ export function Editor({
                 style={{ display: "inline-flex", alignItems: "center", gap: 6, minHeight: 32, padding: "0 12px", border: `1px solid ${on ? "#d71635" : "#cfd3cb"}`, borderRadius: 999, background: on ? "#fff6f6" : "#ffffff", color: on ? "#b7122b" : "#4a514d", fontSize: 12, fontWeight: 600 }}
               >
                 {tx(`ch_${c}`)}
-                {c !== "email" ? <span style={{ padding: "1px 6px", borderRadius: 999, background: on ? "#ffffff" : "#f1f3f5", color: "#737870", fontSize: 10, fontWeight: 600 }}>{tx("provider")}</span> : null}
+                {c !== "email" ? <span style={{ padding: "1px 6px", borderRadius: 999, background: on ? "#ffffff" : "#f1f3f5", color: "#686c65", fontSize: 10, fontWeight: 600 }}>{tx("provider")}</span> : null}
               </button>
             );
           })}
         </div>
         {errors.channels ? <span style={errorText}>{tx(errors.channels)}</span> : null}
-        <small style={{ fontSize: 11.5, color: "#737870", lineHeight: 1.5 }}>{tx("emailOnly")}</small>
+        <small style={{ fontSize: 11.5, color: "#686c65", lineHeight: 1.5 }}>{tx("emailOnly")}</small>
         {!emailOn ? <small style={{ fontSize: 11.5, color: "#5c4a00", fontWeight: 600 }}>{tx("noEmailWarn")}</small> : null}
       </div>
 
@@ -275,7 +275,7 @@ export function Editor({
         {errors.body ? <span style={errorText}>{tx(errors.body)}</span> : null}
       </label>
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-        <small style={{ fontSize: 11.5, color: "#737870" }}>{tx("insert")}</small>
+        <small style={{ fontSize: 11.5, color: "#686c65" }}>{tx("insert")}</small>
         {VARIABLES.map((v) => (
           <button
             key={v}
@@ -308,7 +308,7 @@ export function Editor({
           <span />
         )}
         <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", justifyContent: "flex-end" }}>
-          {isNew ? <small style={{ fontSize: 11.5, color: "#737870" }}>{tx("testAfterPublish")}</small> : null}
+          {isNew ? <small style={{ fontSize: 11.5, color: "#686c65" }}>{tx("testAfterPublish")}</small> : null}
           <button
             type="button"
             className="a-btn is-line"

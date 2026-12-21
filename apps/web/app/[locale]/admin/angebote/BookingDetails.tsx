@@ -139,7 +139,7 @@ export function BookingServices({
           ))}
         </div>
       ) : (
-        <p style={{ padding: 12, border: "1px dashed #cfd3cb", borderRadius: 8, textAlign: "center", color: "#92958e", fontSize: 12 }}>{tx("none")}</p>
+        <p style={{ padding: 12, border: "1px dashed #cfd3cb", borderRadius: 8, textAlign: "center", color: "#686c65", fontSize: 12 }}>{tx("none")}</p>
       )}
       <button type="button" className={css.line} onClick={onOpen} style={{ ...button, alignSelf: "flex-start" }}>
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -265,11 +265,11 @@ export function BookingEditor({
             <b style={{ fontSize: 16, fontWeight: 650 }}>
               {tx("title")} · <bdi>{number}</bdi>
             </b>
-            <small style={{ fontSize: 11.5, color: "#737870" }}>{tx("hint")}</small>
+            <small style={{ fontSize: 11.5, color: "#686c65" }}>{tx("hint")}</small>
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 12, flex: "none" }}>
             {saving !== "idle" ? (
-              <small role="status" style={{ fontSize: 11.5, color: saving === "saved" ? "#3f705a" : "#737870", fontWeight: 600 }}>
+              <small role="status" style={{ fontSize: 11.5, color: saving === "saved" ? "#3f705a" : "#686c65", fontWeight: 600 }}>
                 {saving === "saved" ? tx("saved") : tx("saving")}
               </small>
             ) : null}

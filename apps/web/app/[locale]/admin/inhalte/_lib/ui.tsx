@@ -79,7 +79,7 @@ export function LangSwitch({ value, onChange, langs = EDIT_LOCALES, pad = 12 }: 
   const tx = useText(KIT_TEXT);
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-      <span style={{ fontSize: 11.5, color: "#737870" }}>{tx("editLang")}</span>
+      <span style={{ fontSize: 11.5, color: "#686c65" }}>{tx("editLang")}</span>
       <div role="group" aria-label={tx("editLang")} style={{ display: "inline-flex", padding: 3, border: "1px solid #e3e5de", borderRadius: 9, background: "#ffffff" }}>
         {langs.map((loc) => (
           <button
@@ -121,7 +121,7 @@ export function NumBadge({ n, size = 22, font = 9 }: { n: string; size?: number;
         borderRadius: "50%",
         fontSize: font,
         fontWeight: 650,
-        color: "#737870",
+        color: "#686c65",
         flex: "none",
       }}
     >
@@ -232,7 +232,7 @@ function MediaDialog({ request, onClose }: { request: MediaRequest; onClose: () 
               </button>
             </>
           ) : (
-            <small style={{ fontSize: 11.5, color: "#92958e" }}>{tx("mediaNoUploads")}</small>
+            <small style={{ fontSize: 11.5, color: "#686c65" }}>{tx("mediaNoUploads")}</small>
           )}
         </div>
         <div className="a-modal-foot">
@@ -462,6 +462,6 @@ export const ROLE_STYLE: Record<Role, [string, number, string, string]> = {
   btn: ["13px", 650, "0", "#1d2220"],
   q: ["14px", 650, "0", "#1d2220"],
   a: ["13.5px", 400, "0", "#4a514d"],
-  link: ["12px", 400, "0", "#737870"],
+  link: ["12px", 400, "0", "#686c65"],
   label: ["13px", 600, "0", "#1d2220"],
 };

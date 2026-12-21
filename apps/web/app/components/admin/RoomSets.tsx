@@ -49,9 +49,9 @@ const TEXT = defineText({
   removed: { de: "Set gelöscht.", en: "Set deleted.", ar: "حُذفت المجموعة.", tr: "Set silindi." },
   failed: { de: "Nicht gespeichert.", en: "Not saved.", ar: "لم يُحفظ.", tr: "Kaydedilmedi." },
   empty: { de: "Für diesen Raum gibt es noch keine Sets.", en: "No sets for this room yet.", ar: "لا توجد مجموعات لهذه الغرفة بعد.", tr: "Bu oda için henüz set yok." },
-  pieces: { de: "{n} Stücke", en: "{n} pieces", ar: "{n} قطعة", tr: "{n} parça" },
+  pieces: { de: "{n} Stücke", en: "{n} pieces", ar: "{n, plural, zero {0 قطع} one {قطعة واحدة} two {قطعتان} few {# قطع} many {# قطعة} other {# قطعة}}", tr: "{n} parça" },
   hidden: { de: "Ausgeblendet", en: "Hidden", ar: "مخفية", tr: "Gizli" },
-  sets: { de: "{n} Sets", en: "{n} sets", ar: "{n} مجموعة", tr: "{n} set" },
+  sets: { de: "{n} Sets", en: "{n} sets", ar: "{n, plural, zero {0 مجموعات} one {مجموعة واحدة} two {مجموعتان} few {# مجموعات} many {# مجموعة} other {# مجموعة}}", tr: "{n} set" },
 });
 
 const ROOMS = ["living", "bedroom", "kids", "guest", "office", "kitchen", "dining", "bathroom", "wc", "hallway", "dressing", "storage", "utility", "cellar", "attic", "hobby", "balcony", "garden", "garage", "other"] as const;
@@ -144,7 +144,7 @@ export function RoomSets({ furniture }: { furniture: FurnitureItem[] }) {
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
-      <p style={{ color: "#737870", fontSize: 13, margin: 0 }}>{tx("sub")}</p>
+      <p style={{ color: "#686c65", fontSize: 13, margin: 0 }}>{tx("sub")}</p>
 
       <FilterBar>
         <FilterSelect
@@ -153,7 +153,7 @@ export function RoomSets({ furniture }: { furniture: FurnitureItem[] }) {
           onChange={setRoomFilter}
           options={[{ value: "all", label: tx("allRooms"), count: sets.length }, ...ROOMS.map((room) => ({ value: room, label: roomName(room), count: sets.filter((set) => set.room === room).length }))]}
         />
-        <span style={{ marginInlineStart: "auto", fontSize: 12.5, color: "#737870" }}>{tx("sets", { n: shown.length })}</span>
+        <span style={{ marginInlineStart: "auto", fontSize: 12.5, color: "#686c65" }}>{tx("sets", { n: shown.length })}</span>
       </FilterBar>
 
       <div style={{ ...card, padding: "18px 20px", display: "flex", flexDirection: "column", gap: 10 }}>
@@ -190,11 +190,11 @@ export function RoomSets({ furniture }: { furniture: FurnitureItem[] }) {
         {error ? <p style={{ color: "#b7122b", fontSize: 12.5, margin: 0 }}>{error}</p> : null}
       </div>
 
-      {rooms.length === 0 ? <p style={{ color: "#737870", fontSize: 13 }}>{tx("empty")}</p> : null}
+      {rooms.length === 0 ? <p style={{ color: "#686c65", fontSize: 13 }}>{tx("empty")}</p> : null}
       {rooms.map((room) => (
         <section key={room} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           <h2 style={{ fontSize: 15, fontWeight: 650, margin: 0 }}>{roomName(room)}</h2>
-          {shown.filter((set) => set.room === room).length === 0 ? <p style={{ color: "#737870", fontSize: 13, margin: 0 }}>{tx("empty")}</p> : null}
+          {shown.filter((set) => set.room === room).length === 0 ? <p style={{ color: "#686c65", fontSize: 13, margin: 0 }}>{tx("empty")}</p> : null}
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))", gap: 14 }}>
             {shown
               .filter((set) => set.room === room)
@@ -265,7 +265,7 @@ function SetCard({
             }}
             style={{ ...input, height: 36, fontWeight: 650, flex: 1 }}
           />
-          <span style={{ fontSize: 12, color: "#737870", whiteSpace: "nowrap" }}>{tx("pieces", { n: total })}</span>
+          <span style={{ fontSize: 12, color: "#686c65", whiteSpace: "nowrap" }}>{tx("pieces", { n: total })}</span>
         </div>
 
         <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 6 }}>
@@ -304,13 +304,13 @@ function SetCard({
                     fontSize: 10,
                     fontWeight: 700,
                     background: numberOf.get(piece.catalogId) ? "#d71635" : "transparent",
-                    color: numberOf.get(piece.catalogId) ? "#ffffff" : "#92958e",
+                    color: numberOf.get(piece.catalogId) ? "#ffffff" : "#686c65",
                     border: numberOf.get(piece.catalogId) ? 0 : "1px solid #cfd3cb",
                   }}
                 >
                   {numberOf.get(piece.catalogId) ?? "·"}
                 </span>
-                <span style={{ flex: 1, fontSize: 13, color: item?.isActive === false ? "#92958e" : "#252b28" }}>{item?.name ?? "—"}</span>
+                <span style={{ flex: 1, fontSize: 13, color: item?.isActive === false ? "#686c65" : "#252b28" }}>{item?.name ?? "—"}</span>
                 <input
                   key={`${piece.catalogId}-${piece.count}`}
                   type="number"
@@ -360,7 +360,7 @@ function SetCard({
             <input type="checkbox" checked={set.isActive} onChange={(event) => onPatch({ isActive: event.target.checked })} />
             {tx("active")}
           </label>
-          <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12.5, color: "#737870" }}>
+          <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12.5, color: "#686c65" }}>
             {tx("order")}
             <input
               key={`${set.id}-order-${set.sortOrder}`}
@@ -385,7 +385,7 @@ function SetCard({
 }
 
 const card: CSSProperties = { background: "#ffffff", border: "1px solid #e3e5de", borderRadius: 10, boxShadow: "0 12px 36px #202a2308" };
-const label: CSSProperties = { display: "flex", flexDirection: "column", gap: 5, fontSize: 11.5, color: "#737870", minWidth: 0 };
+const label: CSSProperties = { display: "flex", flexDirection: "column", gap: 5, fontSize: 11.5, color: "#686c65", minWidth: 0 };
 const input: CSSProperties = { width: "100%", height: 41, padding: "0 12px", border: "1px solid #cfd3cb", borderRadius: 6, background: "#ffffff", fontSize: 13, color: "#252b28" };
 const primary: CSSProperties = { minHeight: 41, padding: "0 18px", border: 0, borderRadius: 6, background: "#d71635", color: "#ffffff", fontSize: 13, fontWeight: 600, whiteSpace: "nowrap" };
-const ghost: CSSProperties = { minHeight: 30, padding: "0 10px", border: "1px solid #cfd3cb", borderRadius: 5, background: "#ffffff", color: "#737870", fontSize: 12, whiteSpace: "nowrap" };
+const ghost: CSSProperties = { minHeight: 30, padding: "0 10px", border: "1px solid #cfd3cb", borderRadius: 5, background: "#ffffff", color: "#686c65", fontSize: 12, whiteSpace: "nowrap" };

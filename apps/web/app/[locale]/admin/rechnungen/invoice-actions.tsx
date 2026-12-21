@@ -326,7 +326,7 @@ export function FilesDialog({ invoice, canWrite, onClose, onChanged }: { invoice
         </button>
       }
     >
-      <p style={{ fontSize: 12.5, color: "#737870" }}>{tx("filesHint")}</p>
+      <p style={{ fontSize: 12.5, color: "#686c65" }}>{tx("filesHint")}</p>
       {canWrite ? (
         <>
           <input ref={input} type="file" accept={OFFICE_ACCEPT} multiple hidden onChange={(event) => {
@@ -342,7 +342,7 @@ export function FilesDialog({ invoice, canWrite, onClose, onChanged }: { invoice
         </>
       ) : null}
       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-        {list.length === 0 ? <p style={{ padding: 14, border: "1px dashed #cfd3cb", borderRadius: 8, textAlign: "center", color: "#92958e", fontSize: 12.5 }}>{tx("noFiles")}</p> : null}
+        {list.length === 0 ? <p style={{ padding: 14, border: "1px dashed #cfd3cb", borderRadius: 8, textAlign: "center", color: "#686c65", fontSize: 12.5 }}>{tx("noFiles")}</p> : null}
         {list.map((file) => (
           <FileRow key={file.id} file={file} onOpen={() => void files.open(invoice.id, file)} {...(canWrite ? { onRemove: () => void remove(file) } : {})} />
         ))}
@@ -415,17 +415,17 @@ export function SendDialog({ invoice, busy, onClose, onSend }: { invoice: Invoic
       }
     >
       <div style={{ display: "flex", gap: 8, fontSize: 13 }}>
-        <span style={{ color: "#737870" }}>{tx("sendTo")}</span>
+        <span style={{ color: "#686c65" }}>{tx("sendTo")}</span>
         <b>
           <bdi>{invoice.customer.email}</bdi>
         </b>
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
         <b style={{ fontSize: 13.5 }}>{tx("attachments")}</b>
-        <small style={{ fontSize: 12, color: "#737870" }}>{tx("attachHint")}</small>
+        <small style={{ fontSize: 12, color: "#686c65" }}>{tx("attachHint")}</small>
       </div>
       {!data ? (
-        <p style={{ color: "#737870", fontSize: 12.5 }}>{list.isError ? tx("failed") : tx("loading")}</p>
+        <p style={{ color: "#686c65", fontSize: 12.5 }}>{list.isError ? tx("failed") : tx("loading")}</p>
       ) : (
         <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
           <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
@@ -444,7 +444,7 @@ export function SendDialog({ invoice, busy, onClose, onSend }: { invoice: Invoic
               {data.quote.files.map((file) => check(`quote:${file.id}`, !off.has(`quote:${file.id}`), () => toggle(`quote:${file.id}`), file))}
             </div>
           ) : null}
-          <small style={{ fontSize: 12, color: size > ATTACH_MAX_BYTES ? "#b7122b" : "#737870" }}>
+          <small style={{ fontSize: 12, color: size > ATTACH_MAX_BYTES ? "#b7122b" : "#686c65" }}>
             {!pdf && chosen.length === 0 ? tx("noAttachments") : size > ATTACH_MAX_BYTES ? tx("tooLarge") : tx("totalSize", { size: sizeOf(size) })}
           </small>
         </div>

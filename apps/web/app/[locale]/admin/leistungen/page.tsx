@@ -56,7 +56,7 @@ const TEXT = defineText({
   newService: { de: "Neue Leistung", en: "New service", ar: "خدمة جديدة", tr: "Yeni hizmet" },
   builtin: { de: "Standard", en: "Built-in", ar: "أساسية", tr: "Yerleşik" },
   custom: { de: "Eigene", en: "Custom", ar: "مخصصة", tr: "Özel" },
-  questionsN: { de: "{n} Fragen", en: "{n} questions", ar: "{n} أسئلة", tr: "{n} soru" },
+  questionsN: { de: "{n} Fragen", en: "{n} questions", ar: "{n, plural, zero {بلا أسئلة} one {سؤال واحد} two {سؤالان} few {# أسئلة} many {# سؤالاً} other {# سؤال}}", tr: "{n} soru" },
   shown: { de: "Auf der Website sichtbar", en: "Shown on site", ar: "ظاهرة في الموقع", tr: "Sitede görünür" },
   hidden: { de: "Ausgeblendet", en: "Hidden", ar: "مخفية", tr: "Gizli" },
   edit: { de: "Bearbeiten", en: "Edit", ar: "تعديل", tr: "Düzenle" },
@@ -543,7 +543,7 @@ export default function ServicesPage() {
             <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
               <div>
                 <h1 style={{ fontSize: 30, fontWeight: 600, letterSpacing: "var(--a-ls-h1)", lineHeight: 1.2 }}>{tx("svcTitle")}</h1>
-                <p style={{ color: "#737870", fontSize: 13, marginTop: 6 }}>{tx("svcSub")}</p>
+                <p style={{ color: "#686c65", fontSize: 13, marginTop: 6 }}>{tx("svcSub")}</p>
               </div>
               <button type="button" className={styles.redBtn} onClick={addService} style={redButton}>
                 <Svg d={PLUS} size={14} width={2.4} />
@@ -620,9 +620,9 @@ function ServiceCard({
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 4, opacity }}>
         <h3 style={{ fontSize: 16, fontWeight: 600 }}>{anyText(service.name, locale) || tx("untitled")}</h3>
-        <p style={{ fontSize: 12.5, color: "#737870", lineHeight: 1.55 }}>{anyText(service.description, locale)}</p>
+        <p style={{ fontSize: 12.5, color: "#686c65", lineHeight: 1.55 }}>{anyText(service.description, locale)}</p>
         {!service.isBuiltin ? (
-          <small style={{ fontSize: 11.5, color: "#92958e" }}>
+          <small style={{ fontSize: 11.5, color: "#686c65" }}>
             {tx("stepsN", { n: Math.max(1, service.flow.length) })} · {tx("questionsN", { n: questions })}
           </small>
         ) : null}
@@ -779,13 +779,13 @@ function PhotoRow({ service, tx, uploads, onUpdate, upload }: EditorProps) {
       {src ? (
         <img src={src} alt="" style={{ width: 188, height: 100, objectFit: "cover", borderRadius: 8, border: "1px solid #e3e5de", display: "block" }} />
       ) : (
-        <span style={{ width: 188, height: 100, display: "grid", placeItems: "center", borderRadius: 8, border: "1px dashed #c4c7bf", background: "#fafaf7", color: "#92958e" }}>
+        <span style={{ width: 188, height: 100, display: "grid", placeItems: "center", borderRadius: 8, border: "1px dashed #c4c7bf", background: "#fafaf7", color: "#686c65" }}>
           <Svg d={SVC_ICON[(service.icon as ServiceIcon) ?? "box"] ?? SVC_ICON.box} size={26} />
         </span>
       )}
       <div style={{ flex: "1 1 160px", minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}>
         <b style={{ display: "block", fontSize: 13, fontWeight: 600 }}>{tx("cardPhoto")}</b>
-        <small style={{ fontSize: 11.5, color: "#737870" }}>{uploads ? tx("imgHint", { mb }) : tx("imgUrlHint")}</small>
+        <small style={{ fontSize: 11.5, color: "#686c65" }}>{uploads ? tx("imgHint", { mb }) : tx("imgUrlHint")}</small>
         <CommitText
           dir="ltr"
           value={service.image ?? ""}
@@ -832,7 +832,7 @@ function PhotoRow({ service, tx, uploads, onUpdate, upload }: EditorProps) {
             type="button"
             className={styles.ghost}
             onClick={() => onUpdate((current) => ({ ...current, image: null }))}
-            style={{ minHeight: 36, padding: "0 10px", border: 0, borderRadius: 8, background: "transparent", color: "#737870", fontSize: 12, fontWeight: 550, whiteSpace: "nowrap" }}
+            style={{ minHeight: 36, padding: "0 10px", border: 0, borderRadius: 8, background: "transparent", color: "#686c65", fontSize: 12, fontWeight: 550, whiteSpace: "nowrap" }}
           >
             {service.defaultImage ? tx("reset") : tx("removePhoto")}
           </button>
@@ -883,7 +883,7 @@ function FlowEditor({ service, steps, tx, rtl, locale, previewLang, setPreviewLa
     <>
       <div style={{ display: "flex", flexDirection: "column", gap: 4, paddingTop: 6 }}>
         <h2 style={{ fontSize: 19, fontWeight: 600, letterSpacing: "var(--a-ls-h2)" }}>{tx("flowTitle")}</h2>
-        <p style={{ fontSize: 12.5, color: "#737870", lineHeight: 1.55 }}>{tx("flowSub")}</p>
+        <p style={{ fontSize: 12.5, color: "#686c65", lineHeight: 1.55 }}>{tx("flowSub")}</p>
         <button
           type="button"
           onClick={onCommon}
@@ -909,7 +909,7 @@ function FlowEditor({ service, steps, tx, rtl, locale, previewLang, setPreviewLa
                   {String(i + 1).padStart(2, "0")}
                 </span>
                 <b style={{ flex: 1, minWidth: 0, fontSize: 12.5, fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{entry.name[locale]}</b>
-                <small style={{ fontSize: 10.5, color: "#92958e" }}>{tx("fieldsN", { n: counts(entry) })}</small>
+                <small style={{ fontSize: 10.5, color: "#686c65" }}>{tx("fieldsN", { n: counts(entry) })}</small>
               </button>
             );
           })}
@@ -918,7 +918,7 @@ function FlowEditor({ service, steps, tx, rtl, locale, previewLang, setPreviewLa
         <div style={{ flex: "1 1 460px", minWidth: 0, background: "#ffffff", border: "1px solid #e3e5de", borderRadius: 14, boxShadow: "0 18px 50px #202a2312", overflow: "hidden" }}>
           <PreviewBar tx={tx} label={`m.on · ${tx("stepOf", { a: index + 1, b: steps.length })}`} lang={pl} setLang={setPreviewLang} />
           <div dir={pdir} lang={pl} style={{ padding: "28px 30px 22px", display: "flex", flexDirection: "column", gap: 18, textAlign: "start" }}>
-            <span style={{ fontSize: 10, fontWeight: 650, letterSpacing: pl === "ar" ? 0 : 1.5, color: "#737870" }}>
+            <span style={{ fontSize: 10, fontWeight: 650, letterSpacing: pl === "ar" ? 0 : 1.5, color: "#686c65" }}>
               {PREVIEW.step![pl]} {String(index + 1).padStart(2, "0")} · {step.name[pl]}
             </span>
             <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
@@ -938,7 +938,7 @@ function FlowEditor({ service, steps, tx, rtl, locale, previewLang, setPreviewLa
                 placeholder={step.hint[pl]}
                 aria-label={tx("siteSub")}
                 onCommit={(text) => updateStep(step.id, (current) => ({ ...current, hint: withLang(current.hint, pl, text) }))}
-                style={{ width: "100%", border: "1px dashed transparent", borderRadius: 6, background: "transparent", padding: "4px 6px", margin: "6px -6px 0", fontSize: 14, color: "#737870", boxShadow: "none" }}
+                style={{ width: "100%", border: "1px dashed transparent", borderRadius: 6, background: "transparent", padding: "4px 6px", margin: "6px -6px 0", fontSize: 14, color: "#686c65", boxShadow: "none" }}
               />
             </div>
 
@@ -949,7 +949,7 @@ function FlowEditor({ service, steps, tx, rtl, locale, previewLang, setPreviewLa
                 const on = required.includes(field.id);
                 return (
                   <div key={field.id} style={{ display: "contents" }}>
-                    {head ? <div style={{ paddingTop: 6, fontSize: 10.5, fontWeight: 650, letterSpacing: pl === "ar" ? 0 : 1.5, color: "#92958e", textTransform: "uppercase" }}>{head[pl]}</div> : null}
+                    {head ? <div style={{ paddingTop: 6, fontSize: 10.5, fontWeight: 650, letterSpacing: pl === "ar" ? 0 : 1.5, color: "#686c65", textTransform: "uppercase" }}>{head[pl]}</div> : null}
                     <div className={styles.row} style={rowStyle}>
                       <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                         <span style={{ flex: "1 1 200px", minWidth: 0, borderBottom: "1px dashed transparent", padding: "2px 0", fontSize: 13, fontWeight: 650, color: "#252b28" }}>{field.label[pl]}</span>
@@ -1013,7 +1013,7 @@ function FlowEditor({ service, steps, tx, rtl, locale, previewLang, setPreviewLa
             </div>
 
             <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", padding: 12, border: "1.5px dashed #e3e5de", borderRadius: 10 }}>
-              <small style={{ fontSize: 11.5, color: "#737870", marginInlineEnd: 4 }}>{tx("addQuestion")}</small>
+              <small style={{ fontSize: 11.5, color: "#686c65", marginInlineEnd: 4 }}>{tx("addQuestion")}</small>
               {QUESTION_TYPES.map((type) => (
                 <button
                   key={type}
@@ -1132,14 +1132,14 @@ function CustomEditor({ service, tx, locale, onUpdate, onDelete }: EditorProps) 
               );
             })}
           </div>
-          <small style={{ fontSize: 11.5, color: "#92958e" }}>{tx("pricingSoon")}</small>
+          <small style={{ fontSize: 11.5, color: "#686c65" }}>{tx("pricingSoon")}</small>
         </div>
       </div>
 
       <div style={{ ...card, borderRadius: 10, padding: "22px 24px", display: "flex", flexDirection: "column", gap: 14, boxShadow: "none" }}>
         <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
           <h2 style={{ fontSize: 17, fontWeight: 600, letterSpacing: "var(--a-ls-h2)" }}>{tx("stepsTitle")}</h2>
-          <p style={{ fontSize: 12.5, color: "#737870", lineHeight: 1.55 }}>{tx("stepsSub")}</p>
+          <p style={{ fontSize: 12.5, color: "#686c65", lineHeight: 1.55 }}>{tx("stepsSub")}</p>
         </div>
         {steps.map((step, index) => (
           <CustomStepCard
@@ -1233,7 +1233,7 @@ function CustomStepCard({
       {(["title", "hint"] as const).map((part) => (
         <div key={part} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 10 }}>
           {LANGS.map((lang) => (
-            <label key={lang} style={{ display: "flex", flexDirection: "column", gap: 5, fontSize: 11.5, color: "#737870" }}>
+            <label key={lang} style={{ display: "flex", flexDirection: "column", gap: 5, fontSize: 11.5, color: "#686c65" }}>
               {tx(part === "title" ? "stepTitleL" : "stepHintL", { lang: tx(`lang_${lang}`) })}
               <CommitText
                 dir={LOCALE_META[lang].dir}
@@ -1264,13 +1264,13 @@ function CustomStepCard({
                 <Track on={on} w={30} h={18} />
                 <span style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
                   <b style={{ fontSize: 12.5, fontWeight: 600 }}>{tx(block === "address" ? "blockAddress" : "blockAccess")}</b>
-                  <small style={{ fontSize: 11.5, color: "#737870" }}>{tx(block === "address" ? "blockAddressHint" : "blockAccessHint")}</small>
+                  <small style={{ fontSize: 11.5, color: "#686c65" }}>{tx(block === "address" ? "blockAddressHint" : "blockAccessHint")}</small>
                 </span>
               </button>
             );
           })}
         </div>
-        <small style={{ fontSize: 11.5, color: "#92958e" }}>{tx("blockOnce")}</small>
+        <small style={{ fontSize: 11.5, color: "#686c65" }}>{tx("blockOnce")}</small>
       </div>
 
       {accessFirst ? (
@@ -1281,7 +1281,7 @@ function CustomStepCard({
 
       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
         <b style={{ fontSize: 12, fontWeight: 600 }}>{tx("questions")}</b>
-        <small style={{ fontSize: 11.5, color: "#737870" }}>{tx("addQuestion")}</small>
+        <small style={{ fontSize: 11.5, color: "#686c65" }}>{tx("addQuestion")}</small>
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
           {QUESTION_TYPES.map((type) => (
             <button
@@ -1302,7 +1302,7 @@ function CustomStepCard({
         return (
           <div key={question.id} style={{ border: "1px solid #e3e5de", borderRadius: 8, padding: 14, display: "flex", flexDirection: "column", gap: 12, background: "#ffffff" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-              <span style={{ width: 24, height: 24, display: "grid", placeItems: "center", border: "1px solid #d71635", borderRadius: "50%", fontSize: 10, color: "#737870", flex: "none" }}>
+              <span style={{ width: 24, height: 24, display: "grid", placeItems: "center", border: "1px solid #d71635", borderRadius: "50%", fontSize: 10, color: "#686c65", flex: "none" }}>
                 {String(i + 1).padStart(2, "0")}
               </span>
               <span style={{ display: "inline-flex", alignItems: "center", gap: 7, fontSize: 12.5, fontWeight: 650 }}>
@@ -1331,7 +1331,7 @@ function CustomStepCard({
             </div>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 10 }}>
               {LANGS.map((lang) => (
-                <label key={lang} style={{ display: "flex", flexDirection: "column", gap: 5, fontSize: 11.5, color: "#737870" }}>
+                <label key={lang} style={{ display: "flex", flexDirection: "column", gap: 5, fontSize: 11.5, color: "#686c65" }}>
                   {tx("qL", { lang: tx(`lang_${lang}`) })}
                   <CommitText
                     dir={LOCALE_META[lang].dir}
@@ -1346,7 +1346,7 @@ function CustomStepCard({
             {question.type === "select" ? (
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 10 }}>
                 {LANGS.map((lang) => (
-                  <label key={lang} style={{ display: "flex", flexDirection: "column", gap: 5, fontSize: 11.5, color: "#737870" }}>
+                  <label key={lang} style={{ display: "flex", flexDirection: "column", gap: 5, fontSize: 11.5, color: "#686c65" }}>
                     {tx("optionsL", { lang: tx(`lang_${lang}`) })}
                     <CommitText
                       dir={LOCALE_META[lang].dir}
@@ -1382,8 +1382,8 @@ function CustomPreview({ service, tx, previewLang, setPreviewLang }: EditorProps
     <aside style={{ flex: "1 1 320px", maxWidth: 420, position: "sticky", top: 100, display: "flex", flexDirection: "column", gap: 10 }}>
       <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 10 }}>
         <div>
-          <span style={{ fontSize: 10, fontWeight: 650, letterSpacing: "var(--a-ls-eye)", color: "#737870" }}>{tx("preview")}</span>
-          <p style={{ fontSize: 12, color: "#737870", marginTop: 3 }}>{tx("previewSub")}</p>
+          <span style={{ fontSize: 10, fontWeight: 650, letterSpacing: "var(--a-ls-eye)", color: "#686c65" }}>{tx("preview")}</span>
+          <p style={{ fontSize: 12, color: "#686c65", marginTop: 3 }}>{tx("previewSub")}</p>
         </div>
         <LangSwitch tx={tx} lang={pl} setLang={setPreviewLang} />
       </div>
@@ -1394,7 +1394,7 @@ function CustomPreview({ service, tx, previewLang, setPreviewLang }: EditorProps
           </span>
           <span style={{ minWidth: 0 }}>
             <b style={{ display: "block", fontSize: 14, fontWeight: 650 }}>{anyText(service.name, pl) || tx("untitled")}</b>
-            <small style={{ display: "block", fontSize: 12, color: "#737870", lineHeight: 1.5, marginTop: 2 }}>{anyText(service.description, pl)}</small>
+            <small style={{ display: "block", fontSize: 12, color: "#686c65", lineHeight: 1.5, marginTop: 2 }}>{anyText(service.description, pl)}</small>
           </span>
         </div>
         {steps.map((step, index) => {
@@ -1403,7 +1403,7 @@ function CustomPreview({ service, tx, previewLang, setPreviewLang }: EditorProps
           const title = anyText(step.title, pl) || (steps.length > 1 ? `${name} (${index + 1}/${steps.length})` : name);
           return (
             <div key={step.id} style={{ display: "flex", flexDirection: "column", gap: 8, padding: 12, border: "1px solid #eef0ea", borderRadius: 8 }}>
-              <span style={{ fontSize: 10, fontWeight: 650, letterSpacing: pl === "ar" ? 0 : 1.5, color: "#737870" }}>
+              <span style={{ fontSize: 10, fontWeight: 650, letterSpacing: pl === "ar" ? 0 : 1.5, color: "#686c65" }}>
                 {PREVIEW.step![pl]} {String(index + 1).padStart(2, "0")} · {title}
               </span>
               {hasBlock(step, "address") ? (
@@ -1418,12 +1418,12 @@ function CustomPreview({ service, tx, previewLang, setPreviewLang }: EditorProps
                   {PREVIEW.accessBlock![pl]}
                 </span>
               ) : null}
-              {count > 0 ? <small style={{ fontSize: 12, color: "#737870" }}>{PREVIEW.questionsN![pl].replace("{n}", String(count))}</small> : null}
+              {count > 0 ? <small style={{ fontSize: 12, color: "#686c65" }}>{PREVIEW.questionsN![pl].replace("{n}", String(count))}</small> : null}
             </div>
           );
         })}
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, paddingTop: 14, borderTop: "1px solid #eef0ea" }}>
-          <small style={{ fontSize: 12, color: "#737870" }}>{PREVIEW.quote![pl]}</small>
+          <small style={{ fontSize: 12, color: "#686c65" }}>{PREVIEW.quote![pl]}</small>
           <span style={{ display: "inline-flex", alignItems: "center", minHeight: 38, padding: "0 15px", borderRadius: 6, background: "#d71635", color: "#ffffff", fontSize: 12, fontWeight: 600 }}>{PREVIEW.next![pl]}</span>
         </div>
       </div>
@@ -1439,9 +1439,9 @@ function PreviewBar({ tx, label, lang, setLang }: { tx: Tx; label: string; lang:
       <i style={{ display: "block", width: 9, height: 9, borderRadius: "50%", background: "#d71635" }} />
       <i style={{ display: "block", width: 9, height: 9, borderRadius: "50%", background: "#ffcb08" }} />
       <i style={{ display: "block", width: 9, height: 9, borderRadius: "50%", background: "#d6d9d1" }} />
-      <span style={{ flex: 1, textAlign: "center", fontSize: 11, color: "#737870" }}>{label}</span>
+      <span style={{ flex: 1, textAlign: "center", fontSize: 11, color: "#686c65" }}>{label}</span>
       <LangSwitch tx={tx} lang={lang} setLang={setLang} />
-      <small style={{ fontSize: 10.5, color: "#92958e" }}>{tx("previewFlow")}</small>
+      <small style={{ fontSize: 10.5, color: "#686c65" }}>{tx("previewFlow")}</small>
     </div>
   );
 }
@@ -1487,7 +1487,7 @@ function MoveButtons({
   removeTitle?: string;
   removeDisabled?: boolean;
 }) {
-  const base: CSSProperties = { width: size, height: size, display: "grid", placeItems: "center", border: 0, borderRadius: 5, background: "transparent", color: "#737870", padding: 0 };
+  const base: CSSProperties = { width: size, height: size, display: "grid", placeItems: "center", border: 0, borderRadius: 5, background: "transparent", color: "#686c65", padding: 0 };
   const icon = size > 26 ? 14 : 13;
   return (
     <span style={{ display: "flex", gap: size > 26 ? 2 : 1 }}>
@@ -1504,7 +1504,7 @@ function MoveButtons({
         title={removeTitle}
         disabled={removeDisabled}
         onClick={onRemove}
-        style={{ ...base, color: size > 26 ? "#92958e" : "#737870", ...(removeDisabled ? { opacity: 0.4, cursor: "not-allowed" } : null) }}
+        style={{ ...base, color: size > 26 ? "#686c65" : "#686c65", ...(removeDisabled ? { opacity: 0.4, cursor: "not-allowed" } : null) }}
       >
         <Svg d={TRASH} size={icon} width={2.1} />
       </button>
@@ -1557,7 +1557,7 @@ function Mock({ type, variant, lang, unit, options, placeholder }: { type: MockT
   const border = red ? "1px solid #d71635" : "1px solid #cfd3cb";
   const soft = red ? "1px solid #d71635" : "1px solid #e3e5de";
   const w = (key: keyof typeof PREVIEW) => PREVIEW[key]![lang];
-  const box: CSSProperties = { height: red ? 40 : 41, padding: "0 12px", display: "flex", alignItems: "center", border, borderRadius: 6, background: "#ffffff", fontSize: 13, color: "#92958e" };
+  const box: CSSProperties = { height: red ? 40 : 41, padding: "0 12px", display: "flex", alignItems: "center", border, borderRadius: 6, background: "#ffffff", fontSize: 13, color: "#686c65" };
 
   switch (type) {
     case "text":
@@ -1570,7 +1570,7 @@ function Mock({ type, variant, lang, unit, options, placeholder }: { type: MockT
       return (
         <span style={{ ...box, width: red ? 200 : type === "area" ? 180 : 140, padding: 0, overflow: "hidden" }}>
           <span style={{ flex: 1, padding: "0 12px" }}>{type === "area" && !red ? w("areaPh") : "0"}</span>
-          {suffix ? <span style={{ height: "100%", display: "flex", alignItems: "center", padding: "0 12px", background: "#fafaf7", borderInlineStart: "1px solid #e3e5de", color: "#737870", fontSize: red ? 13 : 12 }}>{suffix}</span> : null}
+          {suffix ? <span style={{ height: "100%", display: "flex", alignItems: "center", padding: "0 12px", background: "#fafaf7", borderInlineStart: "1px solid #e3e5de", color: "#686c65", fontSize: red ? 13 : 12 }}>{suffix}</span> : null}
         </span>
       );
     }
@@ -1590,7 +1590,7 @@ function Mock({ type, variant, lang, unit, options, placeholder }: { type: MockT
       return (
         <span style={{ ...box, justifyContent: "space-between" }}>
           {placeholder ?? options?.[0] ?? w("choose")}
-          <Svg d={DOWN} size={14} width={2} stroke="#737870" />
+          <Svg d={DOWN} size={14} width={2} stroke="#686c65" />
         </span>
       );
     case "multi":
@@ -1616,7 +1616,7 @@ function Mock({ type, variant, lang, unit, options, placeholder }: { type: MockT
     case "counter":
       return (
         <span style={{ display: "inline-flex", alignItems: "center", alignSelf: "flex-start", border, borderRadius: 6, overflow: "hidden" }}>
-          <span style={{ width: red ? 36 : 38, height: red ? 36 : 38, display: "grid", placeItems: "center", color: "#737870", fontSize: red ? 13 : 16 }}>−</span>
+          <span style={{ width: red ? 36 : 38, height: red ? 36 : 38, display: "grid", placeItems: "center", color: "#686c65", fontSize: red ? 13 : 16 }}>−</span>
           <b style={{ width: red ? 32 : 36, textAlign: "center", fontSize: 13 }}>0</b>
           <span style={{ width: red ? 36 : 38, height: red ? 36 : 38, display: "grid", placeItems: "center", color: "#d71635", background: red ? "#fbf4e4" : undefined, fontSize: red ? 13 : 16 }}>+</span>
         </span>
@@ -1644,7 +1644,7 @@ function Mock({ type, variant, lang, unit, options, placeholder }: { type: MockT
       );
     case "list":
       return (
-        <span style={{ minHeight: 58, padding: 12, display: "flex", alignItems: "center", justifyContent: "center", border: "1.5px dashed #c4c7bf", borderRadius: 8, background: "#fafaf7", fontSize: 12, color: "#737870" }}>
+        <span style={{ minHeight: 58, padding: 12, display: "flex", alignItems: "center", justifyContent: "center", border: "1.5px dashed #c4c7bf", borderRadius: 8, background: "#fafaf7", fontSize: 12, color: "#686c65" }}>
           {w("list")}
         </span>
       );

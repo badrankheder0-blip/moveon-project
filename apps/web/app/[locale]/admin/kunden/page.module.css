@@ -8,7 +8,7 @@
   .head { display: none; }
   .wideOnly { display: none; }
   .phoneOnly { display: inline; }
-  .phoneLabel { display: inline; font-weight: 500; color: #737870; }
+  .phoneLabel { display: inline; font-weight: 500; color: #686c65; }
   .phoneCell { flex: 0 1 auto !important; text-align: start !important; }
 }
 

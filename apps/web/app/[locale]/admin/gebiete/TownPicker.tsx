@@ -131,8 +131,8 @@ export function TownPicker({
         />
         {open && query.trim().length >= 2 ? (
           <ul role="listbox" style={{ position: "absolute", insetInline: 0, top: "calc(100% + 4px)", zIndex: 1100, maxHeight: 240, overflowY: "auto", margin: 0, padding: 4, listStyle: "none", background: "#ffffff", border: "1px solid #e3e5de", borderRadius: 8, boxShadow: "0 14px 34px #1d222024" }}>
-            {status === "busy" ? <li style={{ padding: 9, fontSize: 12, color: "#92958e" }}>{tx("searching")}</li> : null}
-            {status === "none" ? <li style={{ padding: 9, fontSize: 12, color: "#92958e" }}>{tx("none")}</li> : null}
+            {status === "busy" ? <li style={{ padding: 9, fontSize: 12, color: "#686c65" }}>{tx("searching")}</li> : null}
+            {status === "none" ? <li style={{ padding: 9, fontSize: 12, color: "#686c65" }}>{tx("none")}</li> : null}
             {status === "failed" ? <li style={{ padding: 9, fontSize: 12, color: "#b7122b" }}>{tx("failed")}</li> : null}
             {status === "idle"
               ? results.map((result) => {
@@ -150,12 +150,12 @@ export function TownPicker({
                         setQuery("");
                         setOpen(false);
                       }}
-                      style={{ display: "flex", justifyContent: "space-between", gap: 8, padding: "8px 9px", borderRadius: 5, fontSize: 12.5, cursor: already ? "default" : "pointer", color: already ? "#92958e" : "#252b28" }}
+                      style={{ display: "flex", justifyContent: "space-between", gap: 8, padding: "8px 9px", borderRadius: 5, fontSize: 12.5, cursor: already ? "default" : "pointer", color: already ? "#686c65" : "#252b28" }}
                       className="a-town-option"
                     >
                       <span>
                         <bdi style={{ fontWeight: 600 }}>{result.name}</bdi>
-                        {result.area ? <small style={{ color: "#92958e" }}> · <bdi>{result.area}</bdi></small> : null}
+                        {result.area ? <small style={{ color: "#686c65" }}> · <bdi>{result.area}</bdi></small> : null}
                       </span>
                       {already ? <small>{tx("added")}</small> : null}
                     </li>

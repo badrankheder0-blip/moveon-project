@@ -97,7 +97,7 @@ export const linesOf = (q: Quote): LineDraft[] => q.lines.map((l) => ({ descript
 export const parseLines = (lines: LineDraft[]): Line[] => lines.map((l) => ({ description: l.description.trim(), qty: 1, unitNet: parseNum(l.price), service: l.service }));
 
 export const card: CSSProperties = { background: "#ffffff", border: "1px solid #e3e5de", borderRadius: 10, boxShadow: "0 12px 36px #202a2308" };
-export const fieldLabel: CSSProperties = { display: "flex", flexDirection: "column", gap: 5, fontSize: 11.5, color: "#737870" };
+export const fieldLabel: CSSProperties = { display: "flex", flexDirection: "column", gap: 5, fontSize: 11.5, color: "#686c65" };
 export const input: CSSProperties = { height: 38, padding: "0 10px", border: "1px solid #cfd3cb", borderRadius: 6, background: "#ffffff", fontSize: 13, color: "#252b28", minWidth: 0 };
 export const selectStyle: CSSProperties = { height: 38, padding: "0 8px", border: "1px solid #cfd3cb", borderRadius: 6, background: "#ffffff", fontSize: 13, color: "#252b28", minWidth: 0 };
 export const button: CSSProperties = { display: "inline-flex", alignItems: "center", gap: 8, minHeight: 40, padding: "0 14px", whiteSpace: "nowrap", flex: "none", border: "1px solid #cfd3cb", borderRadius: 6, background: "#ffffff", color: "#252b28", fontSize: 12, fontWeight: 600 };

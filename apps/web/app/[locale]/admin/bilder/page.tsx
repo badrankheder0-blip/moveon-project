@@ -137,8 +137,8 @@ function BrandImage({
       </span>
       <div style={{ flex: "1 1 220px", minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}>
         <b style={{ fontSize: 13.5, fontWeight: 600 }}>{title}</b>
-        <p style={{ fontSize: 12.5, color: "#737870" }}>{sub}</p>
-        <small style={{ fontSize: 11, color: "#92958e" }}>{hint}</small>
+        <p style={{ fontSize: 12.5, color: "#686c65" }}>{sub}</p>
+        <small style={{ fontSize: 11, color: "#686c65" }}>{hint}</small>
       </div>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         <button
@@ -155,7 +155,7 @@ function BrandImage({
             type="button"
             className={kit.softDark}
             onClick={() => (edited ? settings.revert(settingKey) : settings.save([{ key: settingKey, value: original! }])).catch((error) => toast(errorText(error, kx("saveFailed"))))}
-            style={{ minHeight: 41, padding: "0 12px", border: "1px solid transparent", borderRadius: 6, background: "transparent", color: "#737870", fontSize: 12, fontWeight: 550 }}
+            style={{ minHeight: 41, padding: "0 12px", border: "1px solid transparent", borderRadius: 6, background: "transparent", color: "#686c65", fontSize: 12, fontWeight: 550 }}
           >
             {edited ? kx("reset") : kx("useOriginal")}
           </button>
@@ -217,10 +217,10 @@ function Texts({ c, lang }: { c: Content; lang: Loc }) {
               </span>
             ) : null}
           </h2>
-          <p style={{ fontSize: 12.5, color: "#737870" }}>{tx("textsSub")}</p>
+          <p style={{ fontSize: 12.5, color: "#686c65" }}>{tx("textsSub")}</p>
         </div>
         <label style={{ flex: "0 1 280px", minWidth: 220, display: "flex", alignItems: "center", gap: 8, height: 38, padding: "0 12px", border: "1px solid #cfd3cb", borderRadius: 6, background: "#ffffff" }}>
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#737870" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#686c65" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
               <path d="M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.35-4.35" />
             </svg>
             <input
@@ -236,7 +236,7 @@ function Texts({ c, lang }: { c: Content; lang: Loc }) {
         </label>
       </div>
       {wide ? (
-        <div style={{ display: "flex", gap: 12, padding: "0 2px", fontSize: 10.5, fontWeight: 650, letterSpacing: "var(--a-ls-eye)", color: "#737870" }}>
+        <div style={{ display: "flex", gap: 12, padding: "0 2px", fontSize: 10.5, fontWeight: 650, letterSpacing: "var(--a-ls-eye)", color: "#686c65" }}>
           <span style={{ flex: "1 1 0" }}>{tx("original")}</span>
           <span style={{ flex: "1 1 0" }}>{tx("replacement")}</span>
           <span style={{ width: 32 }} />
@@ -322,7 +322,7 @@ function TextLine({ c, row, lang, where }: { c: Content; row: TextRow; lang: Loc
         className={kit.rowX}
         disabled={!edited}
         onClick={() => c.revert([contentRef(row.section, row.slot, lang)]).catch((error) => toast(errorText(error, kx("saveFailed"))))}
-        style={{ width: 32, height: 32, display: "grid", placeItems: "center", border: 0, borderRadius: 5, background: "transparent", color: "#92958e", padding: 0, flex: "none" }}
+        style={{ width: 32, height: 32, display: "grid", placeItems: "center", border: 0, borderRadius: 5, background: "transparent", color: "#686c65", padding: 0, flex: "none" }}
       >
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
           <path d="M18 6 6 18M6 6l12 12" />
@@ -353,7 +353,7 @@ function CustomLine({ c, rows, lang, from, onFrom, onRemove }: { c: Content; row
         style={{ flex: "1 1 240px", minWidth: 0, height: 41, padding: "0 12px", border: "1px dashed #c4c7bf", borderRadius: 6, background: "#fafaf7", fontSize: 13 }}
       />
       <input disabled placeholder={from.trim() ? tx("notFound") : tx("keep")} style={{ flex: "1 1 240px", minWidth: 0, height: 41, padding: "0 12px", border: "1px solid #cfd3cb", borderRadius: 6, background: "#ffffff", fontSize: 13 }} />
-      <button type="button" aria-label={tx("remove")} className={kit.rowX} onClick={onRemove} style={{ width: 32, height: 32, display: "grid", placeItems: "center", border: 0, borderRadius: 5, background: "transparent", color: "#92958e", padding: 0, flex: "none" }}>
+      <button type="button" aria-label={tx("remove")} className={kit.rowX} onClick={onRemove} style={{ width: 32, height: 32, display: "grid", placeItems: "center", border: 0, borderRadius: 5, background: "transparent", color: "#686c65", padding: 0, flex: "none" }}>
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
           <path d="M18 6 6 18M6 6l12 12" />
         </svg>

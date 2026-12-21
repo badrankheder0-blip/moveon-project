@@ -18,7 +18,7 @@ import { applicationsKey, jobsKey, sizeText, STATUS_PILL, type Application, type
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
 
-const muted: CSSProperties = { color: "#737870", fontSize: 11.5, fontWeight: 600 };
+const muted: CSSProperties = { color: "#686c65", fontSize: 11.5, fontWeight: 600 };
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const localInput = (iso: string) => {
@@ -275,7 +275,7 @@ export function Applications({
           <div className="a-modal" role="dialog" aria-modal="true" aria-label={tx("delApp")}>
             <h2>{tx("delApp")}</h2>
             <p style={{ fontSize: 13.5, color: "#4a514d" }}>{tx("delAppAsk", { name: `${removing.firstName} ${removing.lastName}` })}</p>
-            <small style={{ fontSize: 12, color: "#737870" }}>{tx("delAppHint")}</small>
+            <small style={{ fontSize: 12, color: "#686c65" }}>{tx("delAppHint")}</small>
             <div className="a-modal-foot">
               <button type="button" className="a-btn is-ghost" onClick={() => setRemoving(null)}>
                 {tx("cancel")}
@@ -382,14 +382,14 @@ function Detail({
                 <span dir="auto" style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                   {file.name}
                 </span>
-                <small style={{ color: "#737870" }}>{sizeText(file.bytes)}</small>
+                <small style={{ color: "#686c65" }}>{sizeText(file.bytes)}</small>
                 <button type="button" className="a-link-btn" onClick={() => onDownload(file.index, file.name)}>
                   {tx("download")}
                 </button>
               </div>
             ))
           ) : (
-            <small style={{ color: "#737870" }}>{tx("noFiles")}</small>
+            <small style={{ color: "#686c65" }}>{tx("noFiles")}</small>
           )}
         </div>
       </div>
@@ -455,7 +455,7 @@ function Detail({
               ))}
             </ul>
           ) : (
-            <small style={{ color: "#737870" }}>{tx("noNotes")}</small>
+            <small style={{ color: "#686c65" }}>{tx("noNotes")}</small>
           )}
           <textarea style={{ ...textArea, minHeight: 70 }} dir="auto" value={note} placeholder={tx("notePh")} maxLength={2000} onChange={(e) => setNote(e.target.value)} />
           <button type="button" style={{ ...button, alignSelf: "flex-start" }} disabled={!note.trim() || saving} onClick={() => void addNote()}>

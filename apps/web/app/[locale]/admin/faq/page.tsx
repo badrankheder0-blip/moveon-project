@@ -212,7 +212,7 @@ function FaqEditor() {
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", gap: 14, flexWrap: "wrap" }}>
         <div style={{ maxWidth: 640 }}>
           <h1 style={{ fontSize: 30, fontWeight: 600, letterSpacing: "var(--a-ls-h1)", lineHeight: 1.2 }}>{tx("title")}</h1>
-          <p style={{ color: "#737870", fontSize: 13, marginTop: 6, textWrap: "pretty" }}>{tx("sub")}</p>
+          <p style={{ color: "#686c65", fontSize: 13, marginTop: 6, textWrap: "pretty" }}>{tx("sub")}</p>
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <a href={siteHref} target="_blank" rel="noreferrer" className="a-faq-ghost">
@@ -247,7 +247,7 @@ function FaqEditor() {
                       </span>
                       <span style={{ display: "flex", flexDirection: "column", gap: 3, minWidth: 0 }}>
                         <b style={{ fontSize: 13.5, fontWeight: 650, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{cat.name || tx("untitled")}</b>
-                        <small style={{ fontSize: 11.5, color: "#737870" }}>
+                        <small style={{ fontSize: 11.5, color: "#686c65" }}>
                           {n} {n === 1 ? tx("question1") : tx("questionN")}
                           {on ? "" : ` · ${tx("hidden")}`}
                         </small>
@@ -427,7 +427,7 @@ function CategoryPanel({
               <span style={{ fontSize: 12, color: "#5b625e", textWrap: "pretty" }}>{item.a}</span>
             </div>
           ))}
-          <small style={{ fontSize: 11.5, color: "#737870", textWrap: "pretty" }}>{tx("builtNote")}</small>
+          <small style={{ fontSize: 11.5, color: "#686c65", textWrap: "pretty" }}>{tx("builtNote")}</small>
         </div>
       )}
 
@@ -462,7 +462,7 @@ function CategoryPanel({
           <Path d="M12 5v14M5 12h14" size={14} />
           {tx("addQ")}
         </button>
-        <small style={{ fontSize: 11.5, color: "#737870", textWrap: "pretty" }}>{tx("langNote")}</small>
+        <small style={{ fontSize: 11.5, color: "#686c65", textWrap: "pretty" }}>{tx("langNote")}</small>
       </div>
 
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap", borderTop: "1px solid #eef0ea", paddingTop: 14 }}>

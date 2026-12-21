@@ -134,7 +134,7 @@ export async function renderPlanPdf(input: PlanPdfInput, userId: string | undefi
   };
 
   // The same cost lines as the planner's review: what each amount is for,
-  // how it adds up, then net, VAT, total and the deposit due on booking.
+  // how it adds up to the total, the net and VAT it contains, and the deposit.
   const costs = (quote: (typeof rows)[number]) => {
     const amountWidth = 90;
     const detailWidth = 170;
@@ -156,9 +156,11 @@ export async function renderPlanPdf(input: PlanPdfInput, userId: string | undefi
     }
     doc.moveTo(left + 11, doc.y + 1).lineTo(right, doc.y + 1).lineWidth(0.4).strokeColor(rule).stroke();
     doc.y += 5;
-    row("Nettopreis", "", money(Number.parseFloat(quote.netAmount)));
-    row(`${Number.parseFloat(quote.vatRate ?? "19").toLocaleString("de-DE")} % MwSt.`, "", money(Number.parseFloat(quote.vatAmount)));
-    row("Gesamt", "", money(Number.parseFloat(quote.totalGross)), { bold: true });
+    // The lines are gross and add up to the total; net and VAT are what
+    // the total contains, so they come after it, not before as a subtotal.
+    row("Gesamt (inkl. MwSt.)", "", money(Number.parseFloat(quote.totalGross)), { bold: true });
+    row("darin Nettobetrag", "", money(Number.parseFloat(quote.netAmount)), { color: muted });
+    row(`darin ${Number.parseFloat(quote.vatRate ?? "19").toLocaleString("de-DE")} % MwSt.`, "", money(Number.parseFloat(quote.vatAmount)), { color: muted });
     if (Number.parseFloat(quote.depositAmount) > 0) row("Anzahlung bei Buchung", "", money(Number.parseFloat(quote.depositAmount)), { color: muted });
     doc.y += 6;
   };

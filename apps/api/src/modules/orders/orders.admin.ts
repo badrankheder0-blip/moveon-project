@@ -8,7 +8,7 @@ import { AppError } from "../../lib/errors.js";
 import { recordAudit } from "../audit/audit.service.js";
 import { assertDaysOpen, assertNotPublicHoliday } from "../availability/availability.service.js";
 import { setTeamOffer, teamOfferHistory } from "../crew/team-offers.js";
-import { listZones, pickZone, postcodeIn, type ZoneRow } from "../zones/zones.service.js";
+import { listZones, pickZone, postcodeIn, zoneForAddress, type ZoneRow } from "../zones/zones.service.js";
 import type { RequestContext } from "./orders.service.js";
 import { followOrderPrice } from "../invoices/invoices.service.js";
 import { bankAccountFor } from "./payment-details.js";
@@ -19,7 +19,20 @@ const { orders, teams, vehicles, dateChangeRequests, catalogItems, discountCodes
 // ── Service areas and routing ─────────────────────────────────────────────
 
 /** The service area an address lies in, by its postcode, for display. */
-function areaOf(zones: readonly ZoneRow[], address: string | null | undefined) {
+/**
+ * The service area of an address: by its postcode, else by locating it, as
+ * booking does (zoneForAddress). By postcode alone an address without one
+ * ("Düsseldorf") read "outside the service zones" on an order that booking
+ * had accepted and given to a team.
+ */
+async function areaOf(zones: readonly ZoneRow[], address: string | null | undefined) {
+  if (!address) return null;
+  const zone = pickZone(zones, postcodeIn(address), undefined) ?? (await zoneForAddress(address).catch(() => null));
+  return zone ? { id: zone.id, name: zone.name, colour: zone.colour } : null;
+}
+
+/** By postcode only, for lists of many orders (the calendar), where locating each would be slow. */
+function areaByPostcode(zones: readonly ZoneRow[], address: string | null | undefined) {
   if (!address) return null;
   const zone = pickZone(zones, postcodeIn(address), undefined);
   return zone ? { id: zone.id, name: zone.name, colour: zone.colour } : null;
@@ -76,8 +89,8 @@ async function orderRouting(order: Order) {
   }
 
   return {
-    pickupArea: areaOf(zones, order.originAddress),
-    destinationArea: areaOf(zones, order.destinationAddress),
+    pickupArea: await areaOf(zones, order.originAddress),
+    destinationArea: await areaOf(zones, order.destinationAddress),
     assignments,
     offers,
   };
@@ -580,7 +593,7 @@ export async function calendarJobs(from: string, to: string) {
 
   return {
     jobs: rows.map(({ originAddress, ...row }) => {
-      const area = areaOf(zones, originAddress);
+      const area = areaByPostcode(zones, originAddress);
       return { ...row, areaId: area?.id ?? null, areaName: area?.name ?? null };
     }),
     areas: zones.filter((zone) => zone.isActive).map((zone) => ({ id: zone.id, name: zone.name, colour: zone.colour })),

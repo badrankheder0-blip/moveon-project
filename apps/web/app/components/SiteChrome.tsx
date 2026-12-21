@@ -63,6 +63,7 @@ export function SiteChrome({
   settings,
   chrome,
   services,
+  hasReviews = true,
 }: {
   children: ReactNode;
   /**
@@ -74,6 +75,8 @@ export function SiteChrome({
   /** The CMS section `chrome`: the header's, footer's and widgets' words. */
   chrome: Copy;
   services?: MenuService[];
+  /** False while no review is published: the menu then leaves out "Reviews". */
+  hasReviews?: boolean;
 }) {
   const pathname = usePathname();
   const { locale, t } = useI18n();
@@ -97,7 +100,7 @@ export function SiteChrome({
         {t("site.skip")}
       </a>
       <NetBackground symbol={settings.background || NET_SYMBOL} />
-      <SiteHeader copy={chrome} logo={settings.logo} more={services} />
+      <SiteHeader copy={chrome} logo={settings.logo} more={services} hideReviews={!hasReviews} />
       <main id="content" className="m-main" tabIndex={-1}>
         {children}
       </main>

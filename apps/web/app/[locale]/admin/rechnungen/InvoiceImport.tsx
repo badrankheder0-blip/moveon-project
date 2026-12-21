@@ -214,7 +214,7 @@ export function InvoiceImport({ onImported }: { onImported: () => void }) {
         </svg>
         {tx("import")}
       </button>
-      <button type="button" onClick={() => void downloadTemplate()} style={{ ...BTN, border: 0, background: "transparent", color: "#737870", padding: "0 6px" }}>
+      <button type="button" onClick={() => void downloadTemplate()} style={{ ...BTN, border: 0, background: "transparent", color: "#686c65", padding: "0 6px" }}>
         {tx("template")}
       </button>
       <input
@@ -239,7 +239,7 @@ export function InvoiceImport({ onImported }: { onImported: () => void }) {
           >
             <div style={{ padding: "16px 20px", borderBottom: "1px solid #eef0ea" }}>
               <h2 style={{ fontSize: 16, fontWeight: 650 }}>{tx("title")}</h2>
-              <small style={{ fontSize: 12, color: "#737870" }}>
+              <small style={{ fontSize: 12, color: "#686c65" }}>
                 <bdi>{file.name}</bdi>
               </small>
             </div>

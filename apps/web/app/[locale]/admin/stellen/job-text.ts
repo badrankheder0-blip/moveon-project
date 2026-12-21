@@ -166,7 +166,7 @@ export const TEXT = defineText({
   preview: { de: "So erscheint sie auf der Website", en: "How it shows on the website", ar: "كما تظهر على الموقع", tr: "Web sitesinde böyle görünür" },
   previewNeeds: { de: "Voraussetzungen", en: "Requirements", ar: "المتطلبات", tr: "Gereksinimler" },
   openOnSite: { de: "Auf der Website öffnen", en: "Open on the website", ar: "فتح على الموقع", tr: "Web sitesinde aç" },
-  appsOfJob: { de: "{n} Bewerbungen ansehen", en: "See {n} applications", ar: "عرض {n} طلبات", tr: "{n} başvuruyu gör" },
+  appsOfJob: { de: "{n} Bewerbungen ansehen", en: "See {n} applications", ar: "عرض {n, plural, zero {0 طلبات} one {طلب واحد} two {طلبين} few {# طلبات} many {# طلباً} other {# طلب}}", tr: "{n} başvuruyu gör" },
 
   p_title: { de: "Geben Sie einen Stellentitel ein (mindestens 2 Zeichen).", en: "Enter a job title (at least 2 characters).", ar: "أدخل عنوان الوظيفة (حرفان على الأقل).", tr: "Bir ilan başlığı girin (en az 2 karakter)." },
   p_salary: { de: "Die Vergütung muss eine Zahl sein.", en: "The pay must be a number.", ar: "يجب أن يكون الأجر رقماً.", tr: "Ücret bir sayı olmalı." },

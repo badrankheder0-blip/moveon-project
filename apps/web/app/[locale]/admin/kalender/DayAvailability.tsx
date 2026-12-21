@@ -135,7 +135,7 @@ export function DayAvailability({ date, canEdit }: { date: string; canEdit: bool
         </span>
         <span style={{ display: "flex", flexDirection: "column", gap: 2 }}>
           <b style={{ fontSize: 13, fontWeight: 650 }}>{tx("block")}</b>
-          <small style={{ fontSize: 11.5, color: "#737870", lineHeight: 1.4 }}>{tx("blockSub")}</small>
+          <small style={{ fontSize: 11.5, color: "#686c65", lineHeight: 1.4 }}>{tx("blockSub")}</small>
         </span>
       </button>
       {blocked ? (

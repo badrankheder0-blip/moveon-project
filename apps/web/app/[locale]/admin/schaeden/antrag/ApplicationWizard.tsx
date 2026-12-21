@@ -351,7 +351,7 @@ export function ApplicationWizard({ applicationId, onClose, onCreated }: { appli
               </b>
               <span style={{ padding: "3px 10px", borderRadius: 999, background: statusBg, color: statusFg, fontSize: 11, fontWeight: 650 }}>{tx(`st_${meta.status}`)}</span>
             </span>
-            <small style={{ fontSize: 12, color: "#737870", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+            <small style={{ fontSize: 12, color: "#686c65", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
               <bdi>{company || tx("noCompany")}</bdi>
               {saveState ? ` · ${saveState}` : ""}
             </small>
@@ -364,7 +364,7 @@ export function ApplicationWizard({ applicationId, onClose, onCreated }: { appli
         </header>
 
         {!ready ? (
-          <div style={{ flex: 1, display: "grid", placeItems: "center", color: "#737870", fontSize: 13 }}>{existing.isError ? tx("loadFailed") : <span className="a-skel" style={{ width: 240, height: 18 }} />}</div>
+          <div style={{ flex: 1, display: "grid", placeItems: "center", color: "#686c65", fontSize: 13 }}>{existing.isError ? tx("loadFailed") : <span className="a-skel" style={{ width: 240, height: 18 }} />}</div>
         ) : (
           <WizardContext.Provider value={api}>
             <div className="ins-body" style={{ flex: 1, minHeight: 0, display: "grid" }}>
@@ -392,7 +392,7 @@ export function ApplicationWizard({ applicationId, onClose, onCreated }: { appli
                           onClick={() => go(id)}
                           style={{ width: "100%", display: "flex", alignItems: "center", gap: 10, padding: "8px 8px", border: 0, borderRadius: 9, background: current ? "#252b28" : "transparent", color: current ? "#ffffff" : "#252b28", textAlign: "start", whiteSpace: "nowrap" }}
                         >
-                          <span style={{ width: 26, height: 26, display: "grid", placeItems: "center", borderRadius: "50%", border: `1px solid ${current ? "#ffffff66" : "#d71635"}`, fontSize: 10, fontWeight: 700, flex: "none", color: current ? "#ffffff" : "#737870" }}>{id === "review" ? "✓" : id}</span>
+                          <span style={{ width: 26, height: 26, display: "grid", placeItems: "center", borderRadius: "50%", border: `1px solid ${current ? "#ffffff66" : "#d71635"}`, fontSize: 10, fontWeight: 700, flex: "none", color: current ? "#ffffff" : "#686c65" }}>{id === "review" ? "✓" : id}</span>
                           <span className="ins-nav-title" style={{ flex: 1, minWidth: 0, fontSize: 12.5, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis" }}>
                             {item ? item.title[locale] : tx("review")}
                           </span>
@@ -438,14 +438,14 @@ export function ApplicationWizard({ applicationId, onClose, onCreated }: { appli
                   <div style={{ display: "flex", flexDirection: "column", gap: 14, maxWidth: 1180 }}>
                     <div>
                       <h2 style={{ margin: 0, fontSize: 24, fontWeight: 650 }}>{tx("review")}</h2>
-                      <p style={{ margin: "4px 0 0", fontSize: 13, color: "#737870" }}>{tx("reviewSub")}</p>
+                      <p style={{ margin: "4px 0 0", fontSize: 13, color: "#686c65" }}>{tx("reviewSub")}</p>
                     </div>
                     <ReviewStep sections={sections} assessment={assessment} />
                   </div>
                 ) : section ? (
                   <div style={{ display: "flex", flexDirection: "column", gap: 20, maxWidth: 1180 }}>
                     <div style={{ display: "flex", alignItems: "flex-start", gap: 14 }}>
-                      <span style={{ width: 42, height: 42, display: "grid", placeItems: "center", borderRadius: "50%", border: "1px solid #d71635", fontSize: 13, fontWeight: 700, color: "#737870", flex: "none", background: "#ffffff" }}>{section.id}</span>
+                      <span style={{ width: 42, height: 42, display: "grid", placeItems: "center", borderRadius: "50%", border: "1px solid #d71635", fontSize: 13, fontWeight: 700, color: "#686c65", flex: "none", background: "#ffffff" }}>{section.id}</span>
                       <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
                         <h2 style={{ margin: 0, fontSize: 24, fontWeight: 650, lineHeight: 1.25 }}>{section.title[locale]}</h2>
                         {locale === "de" && section.german === section.title.de ? null : (

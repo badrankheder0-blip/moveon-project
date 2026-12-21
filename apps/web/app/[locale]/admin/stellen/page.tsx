@@ -248,7 +248,7 @@ export default function JobsAdminPage() {
           <div className="a-skel" style={{ height: 320, borderRadius: 10 }} />
         ) : (
           <div style={{ ...card, padding: 32, display: "flex", flexDirection: "column", alignItems: "center", gap: 14 }}>
-            <p style={{ color: "#737870", fontSize: 13 }}>{tx("notFound")}</p>
+            <p style={{ color: "#686c65", fontSize: 13 }}>{tx("notFound")}</p>
             <button type="button" className="a-btn is-ghost" onClick={() => go({})}>
               {tx("back")}
             </button>
@@ -266,7 +266,7 @@ export default function JobsAdminPage() {
         <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
           <div style={{ maxWidth: 720 }}>
             <h1 style={{ fontSize: 30, fontWeight: 600, letterSpacing: rtl ? 0 : "-0.9px", lineHeight: 1.2 }}>{tx("title")}</h1>
-            <p style={{ color: "#737870", fontSize: 13, marginTop: 6 }}>{tx("sub")}</p>
+            <p style={{ color: "#686c65", fontSize: 13, marginTop: 6 }}>{tx("sub")}</p>
           </div>
           <button type="button" className="a-btn" style={{ flex: "none", borderRadius: 6, fontSize: 12 }} onClick={() => go({ edit: "new" })}>
             <Icon d={ICONS.plus} size={14} width={2.4} />
@@ -279,7 +279,7 @@ export default function JobsAdminPage() {
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 12 }}>
           {kpis.map((k) => (
             <div key={k.label} style={{ ...card, padding: "16px 18px", display: "flex", flexDirection: "column", gap: 6 }}>
-              <small style={{ fontSize: 11.5, color: "#737870" }}>{k.label}</small>
+              <small style={{ fontSize: 11.5, color: "#686c65" }}>{k.label}</small>
               <b style={{ fontSize: 24, fontWeight: 650, fontVariantNumeric: "tabular-nums" }}>{jobs.isLoading || apps.isLoading ? "—" : k.value}</b>
             </div>
           ))}
@@ -377,7 +377,7 @@ export default function JobsAdminPage() {
               onDelete={setDeleting}
               onSwitch={(job, on) => (on ? setPausing(job) : void resume(job))}
             />
-            {filtered && allJobs.length > 1 ? <small style={{ color: "#737870", fontSize: 11.5 }}>{tx("orderHint")}</small> : null}
+            {filtered && allJobs.length > 1 ? <small style={{ color: "#686c65", fontSize: 11.5 }}>{tx("orderHint")}</small> : null}
           </>
         )}
       </section>

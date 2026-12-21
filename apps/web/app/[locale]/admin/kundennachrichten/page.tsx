@@ -297,25 +297,24 @@ export default function CustomerMessagesPage() {
     const on = current?.ref === m.ref;
     const title = titleOf(m);
     return (
+      // The row opens the message, the switch turns it on or off: two
+      // separate controls side by side, not a switch inside a "button" row.
       <div
         key={m.ref}
-        role="button"
-        tabIndex={0}
-        onClick={() => setSelected(m.ref)}
-        onKeyDown={(event) => {
-          if (event.key !== "Enter" && event.key !== " ") return;
-          event.preventDefault();
-          setSelected(m.ref);
-        }}
-        style={{ display: "flex", alignItems: "center", gap: 12, padding: 12, border: `1px solid ${on ? "#d71635" : "#eef0ea"}`, borderRadius: 8, background: on ? "#fff6f6" : "#ffffff", cursor: "pointer" }}
+        style={{ display: "flex", alignItems: "center", gap: 12, padding: 12, border: `1px solid ${on ? "#d71635" : "#eef0ea"}`, borderRadius: 8, background: on ? "#fff6f6" : "#ffffff" }}
       >
-        <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 3, opacity: m.value.isEnabled ? 1 : 0.55 }}>
+        <button
+          type="button"
+          aria-pressed={on}
+          onClick={() => setSelected(m.ref)}
+          style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 3, padding: 0, border: 0, background: "transparent", textAlign: "start", color: m.value.isEnabled ? "#252b28" : "#686c65", cursor: "pointer" }}
+        >
           <b style={{ fontSize: 13, fontWeight: 600, display: "flex", alignItems: "center", gap: 7, minWidth: 0 }}>
             <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{title}</span>
             {!m.isSystem ? <span style={{ flex: "none", padding: "0 6px", borderRadius: 4, background: "#eef3ff", color: "#3a4d8f", fontSize: 10, fontWeight: 600 }}>{tx("custom")}</span> : null}
             {m.edited ? <i title={tx("edited")} style={{ display: "block", flex: "none", width: 7, height: 7, borderRadius: "50%", background: "#ffcb08" }} /> : null}
           </b>
-          <small style={{ fontSize: 11.5, color: "#737870" }}>{tx(`w_${m.value.trigger}`)}</small>
+          <small style={{ fontSize: 11.5, color: "#686c65" }}>{tx(`w_${m.value.trigger}`)}</small>
           <span style={{ display: "flex", gap: 4, flexWrap: "wrap", marginTop: 2 }}>
             {CHANNELS.filter((c) => m.value.channels.includes(c)).map((c) => (
               <span key={c} style={{ padding: "1px 7px", borderRadius: 4, background: "#f1f3f5", color: "#4a514d", fontSize: 10.5, fontWeight: 600 }}>
@@ -323,7 +322,7 @@ export default function CustomerMessagesPage() {
               </span>
             ))}
           </span>
-        </span>
+        </button>
         <button
           type="button"
           role="switch"
@@ -351,14 +350,14 @@ export default function CustomerMessagesPage() {
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", gap: 12, flexWrap: "wrap" }}>
           <div style={{ maxWidth: 640 }}>
             <h1 style={{ fontSize: 30, fontWeight: 600, letterSpacing: rtl ? 0 : "-0.9px", lineHeight: 1.2 }}>{tx("title")}</h1>
-            <p style={{ color: "#737870", fontSize: 13, marginTop: 6, textWrap: "pretty" } as CSSProperties}>{tx("sub")}</p>
+            <p style={{ color: "#686c65", fontSize: 13, marginTop: 6, textWrap: "pretty" } as CSSProperties}>{tx("sub")}</p>
           </div>
           <button type="button" className="a-btn is-line" disabled={loading} onClick={newCategory} style={{ minHeight: 38, borderRadius: 6, fontSize: 12.5 }}>
             {tx("newCategory")}
           </button>
         </div>
         <div style={{ display: "flex", gap: 10, alignItems: "flex-start", padding: "12px 14px", border: "1px solid #e3e5de", borderRadius: 10, background: "#ffffff", fontSize: 12.5, color: "#4a514d", lineHeight: 1.5 }}>
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#737870" strokeWidth="2" strokeLinecap="round" style={{ flex: "none", marginTop: 1 }} aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#686c65" strokeWidth="2" strokeLinecap="round" style={{ flex: "none", marginTop: 1 }} aria-hidden="true">
             <circle cx="12" cy="12" r="9" />
             <path d="M12 8h.01M11 12h1v5h1" />
           </svg>
@@ -391,7 +390,7 @@ export default function CustomerMessagesPage() {
                   onNewMessage={() => newMessage(category.id)}
                 />
                 {items.map(row)}
-                {!items.length ? <p style={{ fontSize: 12, color: "#92958e", padding: "4px 8px 8px" }}>{tx("emptyCategory")}</p> : null}
+                {!items.length ? <p style={{ fontSize: 12, color: "#686c65", padding: "4px 8px 8px" }}>{tx("emptyCategory")}</p> : null}
               </div>
             ))}
 
@@ -411,17 +410,17 @@ export default function CustomerMessagesPage() {
               <b style={eyebrow}>{tx("log")}</b>
               {(log.data?.log ?? []).map((entry) => (
                 <div key={entry.id} style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 12.5 }}>
-                  <span style={{ width: 7, height: 7, borderRadius: "50%", background: entry.status === "sent" ? "#3f705a" : entry.status === "test" ? "#92958e" : "#d71635", flex: "none" }} />
+                  <span style={{ width: 7, height: 7, borderRadius: "50%", background: entry.status === "sent" ? "#3f705a" : entry.status === "test" ? "#686c65" : "#d71635", flex: "none" }} />
                   <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                     <b style={{ fontWeight: 600 }}>{logTitle(entry.templateKey)}</b> · {entry.customerName ?? entry.recipient}
                   </span>
-                  <small style={{ color: "#92958e", fontSize: 11, whiteSpace: "nowrap" }}>
+                  <small style={{ color: "#686c65", fontSize: 11, whiteSpace: "nowrap" }}>
                     {`ch_${entry.channel}` in TEXT ? tx(`ch_${entry.channel}` as keyof typeof TEXT) : entry.channel}
                     {entry.status !== "sent" ? ` · ${tx(entry.status === "test" ? "st_test" : "st_failed")}` : ""} · {ago(entry.sentAt)}
                   </small>
                 </div>
               ))}
-              {log.data && log.data.log.length === 0 ? <p style={{ fontSize: 12.5, color: "#92958e" }}>{tx("logEmpty")}</p> : null}
+              {log.data && log.data.log.length === 0 ? <p style={{ fontSize: 12.5, color: "#686c65" }}>{tx("logEmpty")}</p> : null}
             </div>
           </div>
 
@@ -498,7 +497,7 @@ function CategoryHeader({
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
         <b style={{ ...eyebrow, display: "flex", alignItems: "center", gap: 7 }}>
           {pickText(category.value.name, locale).toUpperCase()}
-          <span style={{ fontWeight: 500, color: "#92958e" }}>· {count}</span>
+          <span style={{ fontWeight: 500, color: "#686c65" }}>· {count}</span>
           {category.edited ? <i title={tx("edited")} style={{ display: "block", width: 7, height: 7, borderRadius: "50%", background: "#ffcb08" }} /> : null}
         </b>
         <span style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
@@ -528,7 +527,7 @@ function CategoryHeader({
       {renaming ? (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 150px), 1fr))", gap: 8, padding: "4px 0 6px" }}>
           {LANG_ORDER.map((l) => (
-            <label key={l} style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 11, color: "#737870" }}>
+            <label key={l} style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 11, color: "#686c65" }}>
               {tx("categoryName")} · {LOCALE_META[l].label}
               <input
                 dir={LOCALE_META[l].dir}

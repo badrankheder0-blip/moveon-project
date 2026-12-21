@@ -85,7 +85,10 @@ export function money(value: string | number | null | undefined, locale: Locale)
   const v = Number.isFinite(n) ? n : 0;
   if (locale === "ar" || locale === "en") {
     const abs = Math.abs(v).toLocaleString(locale === "ar" ? "ar-u-nu-latn" : "en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    return `${v < 0 ? "−" : ""}€${abs}`;
+    const text = `${v < 0 ? "−" : ""}€${abs}`;
+    // In Arabic text the euro sign would jump behind the number ("411.02 €"
+    // next to "€411.02"): an LTR isolate keeps it in front wherever it lands.
+    return locale === "ar" ? `\u2066${text}\u2069` : text;
   }
   return new Intl.NumberFormat(locale === "tr" ? "tr-TR" : "de-DE", { style: "currency", currency: "EUR" }).format(v);
 }

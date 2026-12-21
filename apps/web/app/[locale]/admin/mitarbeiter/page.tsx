@@ -250,7 +250,7 @@ export default function EmployeesPage() {
         <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
           <div style={{ maxWidth: 640 }}>
             <h1 style={{ fontSize: 30, fontWeight: 600, letterSpacing: "var(--a-ls-h1)", lineHeight: 1.2 }}>{tx("title")}</h1>
-            <p style={{ color: "#737870", fontSize: 13, marginTop: 6, textWrap: "pretty" } as CSSProperties}>{tx("sub")}</p>
+            <p style={{ color: "#686c65", fontSize: 13, marginTop: 6, textWrap: "pretty" } as CSSProperties}>{tx("sub")}</p>
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
             <ExportButton dataset="staff" title={tx("title")} fileName="employees" />
@@ -277,12 +277,12 @@ export default function EmployeesPage() {
           <div style={{ ...card, padding: "16px 18px", display: "flex", gap: 16, flexWrap: "wrap", alignItems: "center" }}>
             <div style={{ display: "flex", flexDirection: "column", gap: 2, paddingInlineEnd: 16, borderInlineEnd: "1px solid #eef0ea" }}>
               <b style={{ fontSize: 26, fontWeight: 650 }}>{employees.length}</b>
-              <small style={{ fontSize: 11.5, color: "#737870" }}>{tx("total")}</small>
+              <small style={{ fontSize: 11.5, color: "#686c65" }}>{tx("total")}</small>
             </div>
             {counts.map((c) => (
               <div key={c.option.id} style={{ display: "flex", flexDirection: "column", gap: 2 }}>
                 <b style={{ fontSize: 17, fontWeight: 650 }}>{c.n}</b>
-                <small style={{ fontSize: 11.5, color: "#737870" }}>{optionLabel(c.option, locale)}</small>
+                <small style={{ fontSize: 11.5, color: "#686c65" }}>{optionLabel(c.option, locale)}</small>
               </div>
             ))}
           </div>
@@ -294,7 +294,7 @@ export default function EmployeesPage() {
               </svg>
             </span>
             <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}>
-              <b style={{ fontSize: 10.5, fontWeight: 650, letterSpacing: "var(--a-ls-eye)", color: "#737870" }}>{tx("app")}</b>
+              <b style={{ fontSize: 10.5, fontWeight: 650, letterSpacing: "var(--a-ls-eye)", color: "#686c65" }}>{tx("app")}</b>
               <small style={{ fontSize: 12, color: "#4a514d", lineHeight: 1.45, textWrap: "pretty" } as CSSProperties}>{tx("appSub")}</small>
             </div>
             <a
@@ -312,7 +312,7 @@ export default function EmployeesPage() {
         <div style={{ ...card, overflow: "hidden" }}>
           <div
             className={styles.head}
-            style={{ gap: 14, padding: "11px 20px", background: "#fafaf7", borderBottom: "1px solid #e3e5de", fontSize: 10.5, fontWeight: 650, letterSpacing: "var(--a-ls-eye)", color: "#737870" }}
+            style={{ gap: 14, padding: "11px 20px", background: "#fafaf7", borderBottom: "1px solid #e3e5de", fontSize: 10.5, fontWeight: 650, letterSpacing: "var(--a-ls-eye)", color: "#686c65" }}
           >
             <span style={{ flex: "1 1 220px" }}>{tx("name")}</span>
             <span style={{ flex: "0 0 160px" }}>{tx("team")}</span>
@@ -333,7 +333,7 @@ export default function EmployeesPage() {
             : employees.filter((employee) => employee.id !== editing).map(renderEmployee)}
 
           {!data.isPending && employees.length === 0 ? (
-            <p style={{ padding: "40px 20px", textAlign: "center", color: "#737870", fontSize: 13 }}>{tx("none")}</p>
+            <p style={{ padding: "40px 20px", textAlign: "center", color: "#686c65", fontSize: 13 }}>{tx("none")}</p>
           ) : null}
         </div>
       </section>
@@ -360,7 +360,7 @@ export default function EmployeesPage() {
                 {tx("done")}
               </button>
             </div>
-            {list === "teams" ? <p style={{ fontSize: 12, color: "#737870", marginTop: -6 }}>{tx("listHint")}</p> : null}
+            {list === "teams" ? <p style={{ fontSize: 12, color: "#686c65", marginTop: -6 }}>{tx("listHint")}</p> : null}
             {list === "teams" ? <TeamsEditor bare onChanged={listChanged} /> : <CrewOptionsEditor bare kind={list === "roles" ? "role" : "status"} onChanged={listChanged} />}
           </div>
         </div>
@@ -458,7 +458,7 @@ function EmployeeRow({
     setPinText("");
   };
 
-  const field: CSSProperties = { display: "flex", flexDirection: "column", gap: 5, fontSize: 11.5, color: "#737870" };
+  const field: CSSProperties = { display: "flex", flexDirection: "column", gap: 5, fontSize: 11.5, color: "#686c65" };
   const control: CSSProperties = { height: 38, padding: "0 10px", border: "1px solid #cfd3cb", borderRadius: 6, background: "#ffffff", fontSize: 13, color: "#252b28" };
   const select: CSSProperties = { ...control, padding: "0 8px" };
   // "25,5 h" in German, "25.5 h" in English: the decimal sign of the dashboard's language.
@@ -639,7 +639,7 @@ function EmployeeRow({
                     type="button"
                     aria-pressed={on}
                     onClick={() => onChange({ workDays: on ? employee.workDays.filter((d) => d !== day) : [...employee.workDays, day].sort((a, b) => a - b) })}
-                    style={{ minWidth: 32, height: 32, padding: "0 6px", border: `1px solid ${on ? "#252b28" : "#e3e5de"}`, borderRadius: 6, background: on ? "#252b28" : "#ffffff", color: on ? "#ffffff" : "#92958e", fontSize: 11, fontWeight: 650 }}
+                    style={{ minWidth: 32, height: 32, padding: "0 6px", border: `1px solid ${on ? "#252b28" : "#e3e5de"}`, borderRadius: 6, background: on ? "#252b28" : "#ffffff", color: on ? "#ffffff" : "#686c65", fontSize: 11, fontWeight: 650 }}
                   >
                     {dayLabels[i]}
                   </button>

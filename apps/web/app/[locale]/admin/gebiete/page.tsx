@@ -88,7 +88,7 @@ const TEXT = defineText({
     ar: "اضغط على الخريطة لتحديد زوايا المنطقة.",
     tr: "Bölgenin köşelerini yerleştirmek için haritaya tıklayın.",
   },
-  znPoints: { de: "{n} Punkte", en: "{n} points", ar: "{n} نقاط", tr: "{n} nokta" },
+  znPoints: { de: "{n} Punkte", en: "{n} points", ar: "{n, plural, zero {0 نقاط} one {نقطة واحدة} two {نقطتان} few {# نقاط} many {# نقطة} other {# نقطة}}", tr: "{n} nokta" },
   znUndo: { de: "Rückgängig", en: "Undo", ar: "تراجع", tr: "Geri al" },
   znCancel: { de: "Abbrechen", en: "Cancel", ar: "إلغاء", tr: "İptal" },
   znFinish: { de: "Gebiet speichern", en: "Save zone", ar: "حفظ المنطقة", tr: "Bölgeyi kaydet" },
@@ -520,7 +520,7 @@ export default function ZonesPage() {
         <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
           <div>
             <h1 style={{ fontSize: 30, fontWeight: 600, letterSpacing: "var(--a-ls-h1)", lineHeight: 1.2 }}>{tx("znTitle")}</h1>
-            <p style={{ color: "#737870", fontSize: 13, marginTop: 6, maxWidth: 620 }}>{tx("znSub")}</p>
+            <p style={{ color: "#686c65", fontSize: 13, marginTop: 6, maxWidth: 620 }}>{tx("znSub")}</p>
           </div>
           {!drawing ? (
             <div ref={menuBox} style={{ position: "relative" }}>
@@ -579,7 +579,7 @@ export default function ZonesPage() {
                     <span style={{ fontSize: 11.5, fontWeight: 650, color: "#4a514d" }}>{tx("znAddTowns")}</span>
                     <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
                       <label style={{ display: "flex", flexDirection: "column", gap: 3, minWidth: 0 }}>
-                        <small style={{ fontSize: 10.5, color: "#737870" }}>{tx("znCountry")}</small>
+                        <small style={{ fontSize: 10.5, color: "#686c65" }}>{tx("znCountry")}</small>
                         <select value={towns.country} onChange={(event) => setTowns({ country: event.target.value, state: "", places: [] })} style={{ ...field, height: 34 }}>
                           {[...SERVICE_COUNTRY_CODES]
                             .map((code) => ({ code, name: regionName("country", code, locale) }))
@@ -592,7 +592,7 @@ export default function ZonesPage() {
                         </select>
                       </label>
                       <label style={{ display: "flex", flexDirection: "column", gap: 3, minWidth: 0 }}>
-                        <small style={{ fontSize: 10.5, color: "#737870" }}>{tx("znState")}</small>
+                        <small style={{ fontSize: 10.5, color: "#686c65" }}>{tx("znState")}</small>
                         <select value={towns.state} disabled={towns.country !== "DE"} onChange={(event) => setTowns((current) => ({ ...current, state: event.target.value }))} style={{ ...field, height: 34 }}>
                           <option value="">{tx("znAnyState")}</option>
                           {GERMAN_STATES.map((state) => (
@@ -612,7 +612,7 @@ export default function ZonesPage() {
                       onAdd={(place) => setTowns((current) => ({ ...current, places: [...current.places, place] }))}
                       onRemove={(ref) => setTowns((current) => ({ ...current, places: current.places.filter((place) => place.ref !== ref) }))}
                     />
-                    <small style={{ fontSize: 11, color: "#92958e", lineHeight: 1.45 }}>{tx("znTownsHint")}</small>
+                    <small style={{ fontSize: 11, color: "#686c65", lineHeight: 1.45 }}>{tx("znTownsHint")}</small>
                     <button
                       type="button"
                       disabled={!towns.places.length || loadingRegion}
@@ -623,7 +623,7 @@ export default function ZonesPage() {
                       {loadingRegion ? tx("znTownsLoading") : towns.places.length === 1 ? tx("znCreateTown") : tx("znCreateTowns", { n: towns.places.length })}
                     </button>
                   </div>
-                  <small style={{ fontSize: 11, color: "#92958e", lineHeight: 1.45 }}>{tx("znRegionHint")}</small>
+                  <small style={{ fontSize: 11, color: "#686c65", lineHeight: 1.45 }}>{tx("znRegionHint")}</small>
                 </div>
               ) : null}
             </div>
@@ -684,7 +684,7 @@ export default function ZonesPage() {
                 <div className="a-skel" />
               </div>
             ) : zones.length === 0 ? (
-              <p style={{ ...panel, padding: 18, fontSize: 12.5, color: "#737870", textAlign: "center" }}>{tx("znEmpty")}</p>
+              <p style={{ ...panel, padding: 18, fontSize: 12.5, color: "#686c65", textAlign: "center" }}>{tx("znEmpty")}</p>
             ) : null}
             {zones.map((zone) => (
               <ZoneCard
@@ -727,12 +727,12 @@ export default function ZonesPage() {
 
             <div style={{ ...panel, gap: 8 }}>
               <span style={eyebrow}>{tx("znCoverage")}</span>
-              <div style={{ display: "flex", flexDirection: "column", maxHeight: 300, overflowY: "auto" }}>
+              <div tabIndex={0} style={{ display: "flex", flexDirection: "column", maxHeight: 300, overflowY: "auto" }}>
                 {coverage.map((city) => (
                   <div key={city.key} style={{ display: "flex", alignItems: "center", gap: 9, minHeight: 30, borderBottom: "1px solid #f1f1ea", fontSize: 12.5 }}>
                     <i style={{ display: "block", width: 8, height: 8, borderRadius: "50%", background: city.zone ? city.zone.colour : "#cfd3d7", flex: "none" }} />
                     <bdi style={{ flex: 1, minWidth: 0 }}>{city.name}</bdi>
-                    <span style={{ color: city.zone ? "#252b28" : "#92958e", fontSize: 12 }}>
+                    <span style={{ color: city.zone ? "#252b28" : "#686c65", fontSize: 12 }}>
                       <bdi>{city.zone ? city.zone.name : tx("znOutside")}</bdi>
                     </span>
                   </div>
@@ -810,7 +810,7 @@ function ZoneCard({
           style={{ flex: 1, minWidth: 0, padding: "5px 7px", border: "1px solid transparent", borderRadius: 7, background: "transparent", fontSize: 14, fontWeight: 650, color: "#1d2220" }}
         />
         {edited ? <i title={tx("edited")} style={{ display: "block", width: 7, height: 7, borderRadius: "50%", background: "#ffcb08", flex: "none" }} /> : null}
-        {!on ? <span style={{ fontSize: 10.5, fontWeight: 650, color: "#92958e" }}>{tx("znOff")}</span> : null}
+        {!on ? <span style={{ fontSize: 10.5, fontWeight: 650, color: "#686c65" }}>{tx("znOff")}</span> : null}
         <button
           type="button"
           role="switch"
@@ -827,12 +827,12 @@ function ZoneCard({
           <span style={{ padding: "3px 9px", borderRadius: 999, background: "#eef3fb", color: "#2d5a8c", fontSize: 11, fontWeight: 650 }}>
             {tx(kind === "state" ? "znKindState" : kind === "cities" ? "znKindTowns" : "znKindCountry", { name: regionName(kind, zone.regionCode, locale) })}
           </span>
-          <span style={{ fontSize: 11, color: "#92958e" }}>{tx("znOfficial")}</span>
+          <span style={{ fontSize: 11, color: "#686c65" }}>{tx("znOfficial")}</span>
         </div>
       ) : null}
       {kind === "cities" ? (
         <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
-          <span style={{ fontSize: 10.5, fontWeight: 600, color: "#737870" }}>{tx("znTowns")}</span>
+          <span style={{ fontSize: 10.5, fontWeight: 600, color: "#686c65" }}>{tx("znTowns")}</span>
           <TownPicker
             country={(zone.regionCode ?? "DE").slice(0, 2)}
             state={zone.regionCode?.includes("-") ? zone.regionCode : ""}
@@ -846,7 +846,7 @@ function ZoneCard({
       ) : null}
       <div style={{ display: "grid", gridTemplateColumns: drawn ? "repeat(2, minmax(0, 1fr))" : "minmax(0, 1fr)", gap: 8 }}>
         <label style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
-          <span style={{ fontSize: 10.5, fontWeight: 600, color: "#737870" }}>{tx("znFee")}</span>
+          <span style={{ fontSize: 10.5, fontWeight: 600, color: "#686c65" }}>{tx("znFee")}</span>
           <CommitText
             value={feeNumber(zone.surcharge) ? String(feeNumber(zone.surcharge)) : zone.surcharge === "0" || zone.surcharge === "0.00" ? "0" : zone.surcharge}
             inputMode="decimal"
@@ -868,7 +868,7 @@ function ZoneCard({
         </label>
         {drawn ? (
         <label style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
-          <span style={{ fontSize: 10.5, fontWeight: 600, color: "#737870" }}>{tx("znPlz")}</span>
+          <span style={{ fontSize: 10.5, fontWeight: 600, color: "#686c65" }}>{tx("znPlz")}</span>
           <CommitText
             dir="ltr"
             value={zone.postcodePrefixes.join(", ")}
@@ -885,7 +885,7 @@ function ZoneCard({
       </div>
       <label style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
         <span style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8 }}>
-          <span style={{ fontSize: 10.5, fontWeight: 600, color: "#737870" }}>{tx("znTeam")}</span>
+          <span style={{ fontSize: 10.5, fontWeight: 600, color: "#686c65" }}>{tx("znTeam")}</span>
           <button
             type="button"
             onClick={(event) => {
@@ -911,7 +911,7 @@ function ZoneCard({
           {/* A team switched off since: still shown, so the zone does not silently look unassigned. */}
           {zone.teamId && !teams.some((team) => team.id === zone.teamId) ? <option value={zone.teamId}>{tx("znTeamGone")}</option> : null}
         </select>
-        <small style={{ fontSize: 11, color: "#92958e", lineHeight: 1.4 }}>{tx("znTeamHint")}</small>
+        <small style={{ fontSize: 11, color: "#686c65", lineHeight: 1.4 }}>{tx("znTeamHint")}</small>
       </label>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
         <div style={{ display: "flex", gap: 5 }}>
@@ -926,7 +926,7 @@ function ZoneCard({
             />
           ))}
         </div>
-        {drawn ? <span style={{ fontSize: 11.5, color: "#737870" }}>{tx("znMeta", { n: cities, a: areaKm2(zone.polygon).toLocaleString("en-US") })}</span> : null}
+        {drawn ? <span style={{ fontSize: 11.5, color: "#686c65" }}>{tx("znMeta", { n: cities, a: areaKm2(zone.polygon).toLocaleString("en-US") })}</span> : null}
       </div>
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
         <button type="button" className={styles.plainBtn} onClick={onShow} style={cardBtn}>
@@ -1079,7 +1079,7 @@ function ZoneMap({
 
     for (const [key, point] of Object.entries(CITIES)) {
       const zone = zoneAt(zones, point);
-      L.circleMarker(point, { radius: 4, color: "#ffffff", weight: 1.5, fillColor: zone ? ink(zone.colour) : "#92958e", fillOpacity: 1, interactive: true, bubblingMouseEvents: true })
+      L.circleMarker(point, { radius: 4, color: "#ffffff", weight: 1.5, fillColor: zone ? ink(zone.colour) : "#686c65", fillOpacity: 1, interactive: true, bubblingMouseEvents: true })
         .bindTooltip(cityName(key))
         .addTo(group);
     }
@@ -1183,7 +1183,7 @@ function Svg({ d, size = 18, width = 1.8 }: { d: string; size?: number; width?: 
 }
 
 const panel: CSSProperties = { display: "flex", flexDirection: "column", padding: 14, background: "#ffffff", border: "1px solid #e3e5de", borderRadius: 12, boxShadow: "0 12px 36px #202a2308" };
-const eyebrow: CSSProperties = { fontSize: 9.5, fontWeight: 650, letterSpacing: "var(--a-ls-eye)", color: "#92958e" };
+const eyebrow: CSSProperties = { fontSize: 9.5, fontWeight: 650, letterSpacing: "var(--a-ls-eye)", color: "#686c65" };
 const field: CSSProperties = { width: "100%", minWidth: 0, height: 34, padding: "0 10px", border: "1px solid #e3e5de", borderRadius: 8, background: "#ffffff", fontSize: 13 };
 const toolBtn: CSSProperties = { minHeight: 32, padding: "0 11px", border: "1px solid #e3e5de", borderRadius: 8, background: "#ffffff", fontSize: 12, fontWeight: 600 };
 const cardBtn: CSSProperties = { minHeight: 30, padding: "0 11px", border: "1px solid #e3e5de", borderRadius: 8, background: "#ffffff", fontSize: 12, fontWeight: 600 };

@@ -77,9 +77,9 @@ export const TEXT = defineText({
   edited: { de: "Noch nicht veröffentlicht", en: "Not published yet", ar: "لم يُنشر بعد", tr: "Henüz yayınlanmadı" },
   st_test: { de: "Test", en: "Test", ar: "تجريبية", tr: "Test" },
   st_failed: { de: "Fehlgeschlagen", en: "Failed", ar: "فشلت", tr: "Başarısız" },
-  ago_m: { de: "{n} Min.", en: "{n} min", ar: "{n} دقيقة", tr: "{n} dk" },
-  ago_h: { de: "{n} Std.", en: "{n} h", ar: "{n} ساعة", tr: "{n} sa" },
-  ago_d: { de: "{n} T.", en: "{n} d", ar: "{n} يوم", tr: "{n} g" },
+  ago_m: { de: "{n} Min.", en: "{n} min", ar: "{n, plural, zero {0 دقيقة} one {دقيقة} two {دقيقتان} few {# دقائق} many {# دقيقة} other {# دقيقة}}", tr: "{n} dk" },
+  ago_h: { de: "{n} Std.", en: "{n} h", ar: "{n, plural, zero {0 ساعة} one {ساعة} two {ساعتان} few {# ساعات} many {# ساعة} other {# ساعة}}", tr: "{n} sa" },
+  ago_d: { de: "{n} T.", en: "{n} d", ar: "{n, plural, zero {0 يوم} one {يوم} two {يومان} few {# أيام} many {# يوماً} other {# يوم}}", tr: "{n} g" },
   saveFailed: { de: "Das konnte nicht gespeichert werden.", en: "That could not be saved.", ar: "تعذّر الحفظ.", tr: "Kaydedilemedi." },
   loadFailed: { de: "Die Vorlagen konnten nicht geladen werden.", en: "The templates could not be loaded.", ar: "تعذّر تحميل القوالب.", tr: "Şablonlar yüklenemedi." },
 

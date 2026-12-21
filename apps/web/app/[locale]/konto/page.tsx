@@ -192,13 +192,13 @@ function NextBooking({ summary }: { summary: OrderSummary }) {
                 className="ac-mini-dot"
                 style={{
                   background: on ? RED : here ? "#fff1f3" : "#f1f3f5",
-                  color: on ? "#ffffff" : here ? RED : "#92958e",
+                  color: on ? "#ffffff" : here ? RED : "#686c65",
                   borderColor: on || here ? RED : "#e3e5de",
                 }}
               >
                 <Icon d={step.icon} size={15} sw={2.1} />
               </span>
-              <small style={{ color: on || here ? "#1d2220" : "#92958e" }}>{tx(step.label)}</small>
+              <small style={{ color: on || here ? "#1d2220" : "#686c65" }}>{tx(step.label)}</small>
             </div>
           );
         })}

@@ -223,7 +223,10 @@ function Orders() {
 
   const serviceName = (key: string) => (key in SERVICE_TEXT ? sx(key as keyof typeof SERVICE_TEXT) : key);
   const jobDate = (o: OrderRow) => [o.scheduledDate, o.scheduledSecondDate].filter((d): d is string => !!d).sort()[0] ?? "";
-  const shortDate = (day: string) => new Date(`${day}T12:00:00`).toLocaleDateString(loc, { weekday: "short", day: "numeric", month: "short" });
+  // With the year once it is not this year's: "Fr, 14. Mai" could be 2026 or 2027.
+  const thisYear = String(new Date().getFullYear());
+  const shortDate = (day: string) =>
+    new Date(`${day}T12:00:00`).toLocaleDateString(loc, { weekday: "short", day: "numeric", month: "short", ...(day.startsWith(thisYear) ? {} : { year: "numeric" }) });
   const teamOf = (o: OrderRow) => [o.teamName, o.teamArea].filter(Boolean).join(" · ");
   const total = (o: OrderRow) => Number.parseFloat(o.totalGross) || 0;
 
@@ -234,7 +237,7 @@ function Orders() {
       <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
         <div>
           <h1 style={{ fontSize: 30, fontWeight: 600, letterSpacing: rtl ? 0 : "-0.9px", lineHeight: 1.2 }}>{tx("title")}</h1>
-          <p style={{ color: "#737870", fontSize: 13, marginTop: 6 }}>{tx("sub")}</p>
+          <p style={{ color: "#686c65", fontSize: 13, marginTop: 6 }}>{tx("sub")}</p>
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <ExportButton dataset="orders" filters={filters} title={`${tx("title")}${status !== "all" ? ` · ${st(status)}` : ""}`} fileName="orders" />
@@ -257,7 +260,7 @@ function Orders() {
           </select>
         </label>
         <label style={{ flex: "1 1 260px", display: "flex", alignItems: "center", gap: 8, height: 38, padding: "0 12px", border: "1px solid #cfd3cb", borderRadius: 6, background: "#ffffff" }}>
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#737870" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#686c65" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
             <path d="M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.35-4.35" />
           </svg>
           <input
@@ -292,7 +295,7 @@ function Orders() {
       ) : null}
 
       <div style={{ background: "#ffffff", border: "1px solid #e3e5de", borderRadius: 10, overflow: "hidden", boxShadow: "0 12px 36px #202a2308" }}>
-        <div className={styles.wideOnly} style={{ gap: 20, padding: "11px 20px", background: "#fafaf7", borderBottom: "1px solid #e3e5de", fontSize: 10.5, fontWeight: 650, letterSpacing: rtl ? 0 : "1.5px", color: "#737870" }}>
+        <div className={`${styles.wideOnly} ${styles.listGrid}`} style={{ gap: 20, padding: "11px 20px", background: "#fafaf7", borderBottom: "1px solid #e3e5de", fontSize: 10.5, fontWeight: 650, letterSpacing: rtl ? 0 : "1.5px", color: "#686c65" }}>
           <span style={{ flex: "1 1 200px" }}>{tx("col_customer")}</span>
           <span style={{ flex: "1 1 120px" }}>{tx("col_services")}</span>
           <span style={{ flex: "0 0 104px", whiteSpace: "nowrap" }}>{tx("col_sent")}</span>
@@ -321,13 +324,13 @@ function Orders() {
             <button
               key={o.id}
               type="button"
-              className={styles.row}
+              className={`${styles.row} ${styles.listGrid}`}
               onClick={() => router.push(`/${locale}${ADMIN_PATHS.orders}/${o.id}`)}
               style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "10px 20px", width: "100%", padding: "15px 20px", border: 0, borderBottom: "1px solid #eef0ea", background: "#ffffff", textAlign: "start", color: "#252b28" }}
             >
               <span style={{ flex: "1 1 200px", minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}>
                 <b style={{ fontSize: 13.5, fontWeight: 600, textDecoration: o.status === "cancelled" ? "line-through" : "none" }}>{o.contactName || "—"}</b>
-                <small style={{ fontSize: 11.5, color: "#737870" }}>
+                <small style={{ fontSize: 11.5, color: "#686c65" }}>
                   <bdi dir="ltr">{o.reference}</bdi>
                   {o.company ? ` · ${o.company}` : ""}
                 </small>
@@ -335,7 +338,7 @@ function Orders() {
               <span style={{ flex: "1 1 120px", display: "flex", flexWrap: "wrap", gap: 4 }}>
                 <span style={{ padding: "3px 7px", borderRadius: 4, background: "#f5f5f0", fontSize: 11, fontWeight: 550 }}>{serviceName(o.serviceType)}</span>
               </span>
-              <span style={{ flex: "0 0 104px", fontSize: 12.5, color: o.quoteSentAt ? "#252b28" : "#92958e" }}>
+              <span style={{ flex: "0 0 104px", fontSize: 12.5, color: o.quoteSentAt ? "#252b28" : "#686c65" }}>
                 {o.quoteSentAt ? new Date(o.quoteSentAt).toLocaleDateString(loc, { day: "numeric", month: "short", year: "numeric" }) : "—"}
               </span>
               {day ? (
@@ -346,7 +349,7 @@ function Orders() {
               ) : (
                 <span style={{ flex: "0 0 112px", fontSize: 12.5 }}>{tx("noDate")}</span>
               )}
-              <span style={{ flex: "0 0 128px", fontSize: 12.5, color: team ? "#252b28" : "#92958e" }}>{team || tx("unassigned")}</span>
+              <span style={{ flex: "0 0 128px", fontSize: 12.5, color: team ? "#252b28" : "#686c65" }}>{team || tx("unassigned")}</span>
               <span style={{ flex: "0 0 92px", textAlign: "end", fontSize: 13.5, fontWeight: 650, fontVariantNumeric: "tabular-nums" }}>
                 <span dir="ltr">{total(o) > 0 ? money(total(o)) : tx("toQuote")}</span>
               </span>
@@ -381,13 +384,13 @@ function Orders() {
             className={styles.loadMore}
             disabled={list.isFetchingNextPage}
             onClick={() => void list.fetchNextPage()}
-            style={{ display: "block", width: "100%", padding: "14px 20px", border: 0, background: "#ffffff", color: "#737870", fontSize: 12.5, fontWeight: 600 }}
+            style={{ display: "block", width: "100%", padding: "14px 20px", border: 0, background: "#ffffff", color: "#686c65", fontSize: 12.5, fontWeight: 600 }}
           >
             {tx("loadMore")}
           </button>
         ) : null}
 
-        {!list.isLoading && rows.length === 0 ? <p style={{ padding: "44px 20px", textAlign: "center", color: "#737870", fontSize: 13 }}>{tx("noOrders")}</p> : null}
+        {!list.isLoading && rows.length === 0 ? <p style={{ padding: "44px 20px", textAlign: "center", color: "#686c65", fontSize: 13 }}>{tx("noOrders")}</p> : null}
       </div>
     </section>
   );

@@ -35,10 +35,10 @@ const NOTICE_COLOURS: Record<DamageNoticeStatus, [string, string]> = {
   on_time: ["#edf5ed", "#2f7a4f"],
   late: ["#fff1f3", "#b7122b"],
   missing: ["#fbf4e4", "#7a5a00"],
-  unknown: ["#f3f4f1", "#737870"],
+  unknown: ["#f3f4f1", "#686c65"],
 };
 
-const th: CSSProperties = { padding: "10px 14px", fontSize: 11, fontWeight: 650, color: "#737870", textAlign: "start", whiteSpace: "nowrap", borderBottom: "1px solid #e3e5de", background: "#fafbf8" };
+const th: CSSProperties = { padding: "10px 14px", fontSize: 11, fontWeight: 650, color: "#686c65", textAlign: "start", whiteSpace: "nowrap", borderBottom: "1px solid #e3e5de", background: "#fafbf8" };
 const td: CSSProperties = { padding: "12px 14px", fontSize: 12.5, color: "#252b28", borderBottom: "1px solid #f0f1ec", verticalAlign: "middle" };
 const pill = ([bg, fg]: [string, string]): CSSProperties => ({ display: "inline-block", padding: "3px 9px", borderRadius: 999, background: bg, color: fg, fontSize: 11, fontWeight: 650, whiteSpace: "nowrap" });
 
@@ -199,7 +199,7 @@ export default function DamageCasesPage() {
           <div className="a-skel" style={{ height: 320, borderRadius: 10 }} />
         ) : (
           <div style={{ ...card, padding: 32, display: "flex", flexDirection: "column", alignItems: "center", gap: 14 }}>
-            <p style={{ color: "#737870", fontSize: 13 }}>{tx("notFound")}</p>
+            <p style={{ color: "#686c65", fontSize: 13 }}>{tx("notFound")}</p>
             <button type="button" style={button} onClick={() => select(null)}>
               {tx("back")}
             </button>
@@ -216,7 +216,7 @@ export default function DamageCasesPage() {
         <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
           <div style={{ maxWidth: 720 }}>
             <h1 style={{ fontSize: 30, fontWeight: 600, letterSpacing: rtl ? 0 : "-0.9px", lineHeight: 1.2 }}>{tx("title")}</h1>
-            <p style={{ color: "#737870", fontSize: 13, marginTop: 6, textWrap: "pretty" } as CSSProperties}>{tx("sub")}</p>
+            <p style={{ color: "#686c65", fontSize: 13, marginTop: 6, textWrap: "pretty" } as CSSProperties}>{tx("sub")}</p>
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
             <ExportButton dataset="claims" filters={status === "all" ? {} : { status }} title={tx("title")} fileName="claims" />
@@ -234,7 +234,7 @@ export default function DamageCasesPage() {
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12 }}>
           {view.kpis.map((k) => (
             <div key={k.label} style={{ ...card, padding: "16px 18px", display: "flex", flexDirection: "column", gap: 6 }}>
-              <small style={{ fontSize: 11.5, color: "#737870" }}>{k.label}</small>
+              <small style={{ fontSize: 11.5, color: "#686c65" }}>{k.label}</small>
               <b style={{ fontSize: 24, fontWeight: 650, letterSpacing: rtl ? 0 : "-0.5px", fontVariantNumeric: "tabular-nums" }}>
                 <bdi>{claims.isLoading ? "—" : k.value}</bdi>
               </b>
@@ -315,7 +315,7 @@ export default function DamageCasesPage() {
                               <span dir="auto" style={{ fontWeight: 600, maxWidth: 280, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", textAlign: "start" }}>
                                 {c.item}
                               </span>
-                              <small style={{ color: "#92958e", fontSize: 11 }}>
+                              <small style={{ color: "#686c65", fontSize: 11 }}>
                                 {tx(`k_${kindOf(c)}`)} · {day(c.createdAt)}
                               </small>
                             </div>
@@ -323,7 +323,7 @@ export default function DamageCasesPage() {
                           <td style={td}>
                             <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
                               <bdi style={{ fontWeight: 600 }}>{c.orderReference ?? "—"}</bdi>
-                              <small style={{ color: "#737870", fontSize: 11.5 }}>{c.customerName ?? ""}</small>
+                              <small style={{ color: "#686c65", fontSize: 11.5 }}>{c.customerName ?? ""}</small>
                             </div>
                           </td>
                           <td style={td}>
@@ -354,7 +354,7 @@ export default function DamageCasesPage() {
               </tbody>
             </table>
           </div>
-          {!claims.isLoading && view.entries.length === 0 ? <p style={{ padding: "36px 12px", textAlign: "center", color: "#737870", fontSize: 13 }}>{tx(list.length + appList.length > 0 ? "fNone" : "none")}</p> : null}
+          {!claims.isLoading && view.entries.length === 0 ? <p style={{ padding: "36px 12px", textAlign: "center", color: "#686c65", fontSize: 13 }}>{tx(list.length + appList.length > 0 ? "fNone" : "none")}</p> : null}
           <style>{`.c-row:hover td{background:#fcfcfa}`}</style>
         </div>
       </section>
@@ -390,7 +390,7 @@ function ApplicationRow({ a, day, ax, locale, onOpen }: { a: ApplicationSummary;
           <span dir="auto" style={{ fontWeight: 600, maxWidth: 280, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", textAlign: "start" }}>
             {a.companyName || ax("noCompany")}
           </span>
-          <small style={{ color: "#92958e", fontSize: 11 }}>
+          <small style={{ color: "#686c65", fontSize: 11 }}>
             {day(a.createdAt)}
             {a.createdByName ? ` · ${a.createdByName}` : ""}
           </small>
@@ -398,7 +398,7 @@ function ApplicationRow({ a, day, ax, locale, onOpen }: { a: ApplicationSummary;
       </td>
       <td style={td}>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 4, maxWidth: 260 }}>
-          {products.length ? products.map((name) => <span key={name} style={pill(["#f3f4f1", "#4a514d"])}>{name}</span>) : <span style={{ color: "#92958e" }}>—</span>}
+          {products.length ? products.map((name) => <span key={name} style={pill(["#f3f4f1", "#4a514d"])}>{name}</span>) : <span style={{ color: "#686c65" }}>—</span>}
         </div>
       </td>
       <td style={td}>
@@ -411,8 +411,8 @@ function ApplicationRow({ a, day, ax, locale, onOpen }: { a: ApplicationSummary;
           </span>
         </div>
       </td>
-      <td style={td}>{a.startDate ? <bdi>{ax("startsOn", { date: insurance.formatDateDE(a.startDate) })}</bdi> : <span style={{ color: "#92958e" }}>—</span>}</td>
-      <td style={{ ...td, textAlign: "end", color: "#92958e" }}>—</td>
+      <td style={td}>{a.startDate ? <bdi>{ax("startsOn", { date: insurance.formatDateDE(a.startDate) })}</bdi> : <span style={{ color: "#686c65" }}>—</span>}</td>
+      <td style={{ ...td, textAlign: "end", color: "#686c65" }}>—</td>
       <td style={td}>
         <span style={pill(APP_COLOURS[a.status])}>{ax(`st_${a.status}`)}</span>
       </td>
@@ -430,14 +430,14 @@ function NewCase({ tx, busy, rtl, onCancel, onCreate }: { tx: Tx; busy: boolean;
   return (
     <section data-screen-label="New damage case" style={{ display: "flex", flexDirection: "column", gap: 18, maxWidth: 760 }}>
       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-        <button type="button" onClick={onCancel} style={{ alignSelf: "flex-start", display: "inline-flex", alignItems: "center", gap: 6, padding: 0, border: 0, background: "transparent", color: "#737870", fontSize: 12.5, fontWeight: 600 }}>
+        <button type="button" onClick={onCancel} style={{ alignSelf: "flex-start", display: "inline-flex", alignItems: "center", gap: 6, padding: 0, border: 0, background: "transparent", color: "#686c65", fontSize: 12.5, fontWeight: 600 }}>
           <span style={{ display: "grid", transform: rtl ? "scaleX(-1)" : undefined }}>
             <Icon d={ICONS.back} size={14} width={2.2} />
           </span>
           {tx("back")}
         </button>
         <h1 style={{ fontSize: 28, fontWeight: 600, letterSpacing: "var(--a-ls-h1)", lineHeight: 1.2 }}>{tx("newTitle")}</h1>
-        <p style={{ color: "#737870", fontSize: 13 }}>{tx("newSub")}</p>
+        <p style={{ color: "#686c65", fontSize: 13 }}>{tx("newSub")}</p>
       </div>
       <div style={{ ...card, padding: "20px 22px", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: 14 }}>
         <div style={{ ...fieldLabel, gridColumn: "1 / -1" }}>

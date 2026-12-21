@@ -2,6 +2,8 @@ import { DISPOSAL_KINDS, WINDOW_TYPES } from "@mon/core";
 import { z } from "zod";
 import { calendarDay } from "../../lib/schemas.js";
 
+const STREET_NUMBER = "Please give the street and house number, not just the town.";
+
 /** A whole number of windows or items. */
 const count = z.number().int().min(0).max(150);
 
@@ -10,8 +12,9 @@ export const quoteInputSchema = z.object({
   serviceType: z.enum(["moving", "disposal", "cleaning"]),
   customerType: z.enum(["private", "business"]).default("private"),
 
-  originAddress: z.string().trim().min(5).max(300),
-  destinationAddress: z.string().trim().min(5).max(300).optional(),
+  // A house number, so a town alone ("Düsseldorf") cannot become an order.
+  originAddress: z.string().trim().min(5).max(300).regex(/\d/, STREET_NUMBER),
+  destinationAddress: z.string().trim().min(5).max(300).regex(/\d/, STREET_NUMBER).optional(),
   originFloor: z.number().int().min(0).max(20).default(0),
   destinationFloor: z.number().int().min(0).max(20).default(0),
   originHasElevator: z.boolean().default(false),

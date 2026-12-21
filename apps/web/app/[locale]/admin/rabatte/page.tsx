@@ -271,7 +271,7 @@ export default function DiscountsPage() {
         <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
           <div>
             <h1 style={{ fontSize: 30, fontWeight: 600, letterSpacing: "var(--a-ls-h1)", lineHeight: 1.2 }}>{tx("discTitle")}</h1>
-            <p style={{ color: "#737870", fontSize: 13, marginTop: 6 }}>{tx("discSub")}</p>
+            <p style={{ color: "#686c65", fontSize: 13, marginTop: 6 }}>{tx("discSub")}</p>
           </div>
           <ExportButton dataset="discounts" title={tx("discTitle")} fileName="discount-codes" />
         </div>
@@ -321,7 +321,7 @@ export default function DiscountsPage() {
             </button>
           </div>
           <div style={{ display: "flex", gap: "10px 14px", alignItems: "flex-end", flexWrap: "wrap", paddingTop: 4 }}>
-            <div style={{ display: "flex", flexDirection: "column", gap: 5, fontSize: 11.5, color: "#737870" }}>
+            <div style={{ display: "flex", flexDirection: "column", gap: 5, fontSize: 11.5, color: "#686c65" }}>
               {tx("discFor")}
               <div role="group" aria-label={tx("discFor")} style={{ display: "inline-flex", padding: 3, border: "1px solid #cfd3cb", borderRadius: 8, background: "#ffffff" }}>
                 {(["all", "one"] as const).map((key) => {
@@ -354,7 +354,7 @@ export default function DiscountsPage() {
               </label>
             ) : null}
           </div>
-          {form.audience === "one" ? <small style={{ fontSize: 11.5, color: "#92958e" }}>{tx("discEmailsHint")}</small> : null}
+          {form.audience === "one" ? <small style={{ fontSize: 11.5, color: "#686c65" }}>{tx("discEmailsHint")}</small> : null}
           <datalist id="mon-cust-emails">
             {(emails.data?.emails ?? []).map((email) => (
               <option key={email} value={email} />
@@ -421,7 +421,7 @@ export default function DiscountsPage() {
         </FilterBar>
 
         <div style={{ ...card, overflow: "hidden" }}>
-          <div className={styles.wideOnly} style={{ display: "flex", gap: 14, padding: "11px 20px", background: "#fafaf7", borderBottom: "1px solid #e3e5de", fontSize: 10.5, fontWeight: 650, letterSpacing: "var(--a-ls-eye)", color: "#737870" }}>
+          <div className={styles.wideOnly} style={{ display: "flex", gap: 14, padding: "11px 20px", background: "#fafaf7", borderBottom: "1px solid #e3e5de", fontSize: 10.5, fontWeight: 650, letterSpacing: "var(--a-ls-eye)", color: "#686c65" }}>
             <span style={{ flex: "1 1 160px" }}>{tx("code")}</span>
             <span style={{ flex: "1 1 200px" }}>{tx("discForCol")}</span>
             <span style={{ flex: "0 0 120px" }}>{tx("type")}</span>
@@ -437,22 +437,23 @@ export default function DiscountsPage() {
               <div className="a-skel" style={{ width: "70%" }} />
             </div>
           ) : shownRows.length === 0 ? (
-            <p style={{ padding: "22px 20px", fontSize: 12.5, color: "#737870" }}>{tx(rows.length > 0 ? "fNone" : "empty")}</p>
+            <p style={{ padding: "22px 20px", fontSize: 12.5, color: "#686c65" }}>{tx(rows.length > 0 ? "fNone" : "empty")}</p>
           ) : (
             shownRows.map((row) => {
               const expired = Boolean(row.validUntil && row.validUntil < today);
-              const dim = !row.isActive || expired ? 0.6 : 1;
+              // Off or expired codes are drawn in grey, not faded, so they stay legible.
+              const dim = !row.isActive || expired;
               return (
                 <div key={row.code} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "10px 14px", padding: "12px 20px", borderBottom: "1px solid #eef0ea" }}>
-                  <span style={{ flex: "1 1 160px", display: "flex", alignItems: "center", gap: 8, opacity: dim }}>
-                    <b dir="ltr" style={{ padding: "5px 9px", border: "1px dashed #d71635", borderRadius: 5, fontSize: 13, fontWeight: 700, letterSpacing: 0.6, color: "#252b28" }}>
+                  <span style={{ flex: "1 1 160px", display: "flex", alignItems: "center", gap: 8 }}>
+                    <b dir="ltr" style={{ padding: "5px 9px", border: `1px dashed ${dim ? "#9a9e97" : "#d71635"}`, borderRadius: 5, fontSize: 13, fontWeight: 700, letterSpacing: 0.6, color: dim ? "#686c65" : "#252b28" }}>
                       {row.code}
                     </b>
                     {expired ? <span style={{ padding: "3px 7px", borderRadius: 4, background: "#fff6f6", color: "#b7122b", fontSize: 10.5, fontWeight: 650 }}>{tx("expired")}</span> : null}
                     {drafts.edited(row.code) ? <i title={tx("edited")} style={{ display: "block", width: 7, height: 7, borderRadius: "50%", background: "#ffcb08" }} /> : null}
                   </span>
                   <label style={{ flex: "1 1 200px", minWidth: 0, display: "flex", alignItems: "center", gap: 7, height: 36, padding: "0 10px", border: "1px solid #cfd3cb", borderRadius: 6, background: row.audience.length ? "#fff6f6" : "#ffffff" }}>
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#737870" strokeWidth="1.9" strokeLinecap="round" style={{ flex: "none" }} aria-hidden="true">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#686c65" strokeWidth="1.9" strokeLinecap="round" style={{ flex: "none" }} aria-hidden="true">
                       <circle cx="12" cy="8" r="4" />
                       <path d="M4 21a8 8 0 0 1 16 0" />
                     </svg>
@@ -532,7 +533,7 @@ export default function DiscountsPage() {
                     aria-label={tx("remove")}
                     title={tx("remove")}
                     onClick={() => remove(row)}
-                    style={{ width: 32, height: 32, display: "grid", placeItems: "center", border: 0, borderRadius: 5, background: "transparent", color: "#92958e", padding: 0 }}
+                    style={{ width: 32, height: 32, display: "grid", placeItems: "center", border: 0, borderRadius: 5, background: "transparent", color: "#686c65", padding: 0 }}
                   >
                     <Svg d={TRASH} size={14} width={2} />
                   </button>
@@ -597,5 +598,5 @@ function Svg({ d, size = 18, width = 1.8 }: { d: string; size?: number; width?: 
 }
 
 const card: CSSProperties = { background: "#ffffff", border: "1px solid #e3e5de", borderRadius: 10, boxShadow: "0 12px 36px #202a2308" };
-const label: CSSProperties = { display: "flex", flexDirection: "column", gap: 5, fontSize: 11.5, color: "#737870", minWidth: 0 };
+const label: CSSProperties = { display: "flex", flexDirection: "column", gap: 5, fontSize: 11.5, color: "#686c65", minWidth: 0 };
 const input: CSSProperties = { width: "100%", height: 41, padding: "0 12px", border: "1px solid #cfd3cb", borderRadius: 6, background: "#ffffff", fontSize: 13, color: "#252b28" };

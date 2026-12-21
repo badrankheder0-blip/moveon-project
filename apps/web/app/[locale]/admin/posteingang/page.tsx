@@ -37,7 +37,8 @@ const TEXT = defineText({
   kNew: { de: "Ungelesen", en: "Unread", ar: "غير مقروءة", tr: "Okunmamış" },
   kOpen: { de: "Warten auf Antwort", en: "Waiting for a reply", ar: "بانتظار الرد", tr: "Yanıt bekleyen" },
   kWeek: { de: "Letzte 7 Tage", en: "Last 7 days", ar: "آخر 7 أيام", tr: "Son 7 gün" },
-  all: { de: "Alle", en: "All", ar: "الكل", tr: "Tümü" },
+  // The tab leaves closed messages out, so "All 4" beside "Closed 3" read as a miscount.
+  all: { de: "Alle offenen", en: "All open", ar: "كل المفتوحة", tr: "Tüm açık" },
   closed: { de: "Geschlossen", en: "Closed", ar: "مغلقة", tr: "Kapalı" },
   k_contact: { de: "Kontakt", en: "Contact", ar: "تواصل", tr: "İletişim" },
   k_business: { de: "Firma", en: "Business", ar: "طلب شركة", tr: "Kurumsal" },
@@ -55,8 +56,8 @@ const TEXT = defineText({
   f_service: { de: "Leistung", en: "Service", ar: "الخدمة", tr: "Hizmet" },
   f_visitOff: { de: "Besichtigung entfällt", en: "Site visit cancelled", ar: "المعاينة ملغاة", tr: "Keşif iptal" },
   ...prefixed("s_", LEAD_STATUS_LABELS),
-  min: { de: "vor {n} Min.", en: "{n} min ago", ar: "قبل {n} دقيقة", tr: "{n} dk önce" },
-  hr: { de: "vor {n} Std.", en: "{n} h ago", ar: "قبل {n} ساعة", tr: "{n} sa önce" },
+  min: { de: "vor {n} Min.", en: "{n} min ago", ar: "قبل {n, plural, zero {لحظات} one {دقيقة} two {دقيقتين} few {# دقائق} many {# دقيقة} other {# دقيقة}}", tr: "{n} dk önce" },
+  hr: { de: "vor {n} Std.", en: "{n} h ago", ar: "قبل {n, plural, zero {لحظات} one {ساعة} two {ساعتين} few {# ساعات} many {# ساعة} other {# ساعة}}", tr: "{n} sa önce" },
   f_company: { de: "Firma", en: "Company", ar: "الشركة", tr: "Şirket" },
   f_name: { de: "Name", en: "Name", ar: "الاسم", tr: "Ad" },
   f_firstName: { de: "Vorname", en: "First name", ar: "الاسم الأول", tr: "Ad" },
@@ -272,7 +273,7 @@ function Inbox() {
       <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
         <div style={{ maxWidth: 640 }}>
           <h1 style={{ fontSize: 30, fontWeight: 600, letterSpacing: "var(--a-ls-h1)", lineHeight: 1.2 }}>{tx("title")}</h1>
-          <p style={{ color: "#737870", fontSize: 13, marginTop: 6, textWrap: "pretty" }}>{tx("sub")}</p>
+          <p style={{ color: "#686c65", fontSize: 13, marginTop: 6, textWrap: "pretty" }}>{tx("sub")}</p>
         </div>
         <ExportButton dataset="inbox" filters={exportFilters} title={tx("title")} fileName="inbox" />
       </div>
@@ -282,7 +283,7 @@ function Inbox() {
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))", gap: 12 }}>
         {kpis.map((k) => (
           <div key={k.label} style={{ ...card, padding: "16px 18px", display: "flex", flexDirection: "column", gap: 6 }}>
-            <small style={{ fontSize: 11.5, color: "#737870" }}>{k.label}</small>
+            <small style={{ fontSize: 11.5, color: "#686c65" }}>{k.label}</small>
             <b style={{ fontSize: 24, fontWeight: 650, letterSpacing: "var(--a-ls-h2)", fontVariantNumeric: "tabular-nums" }}>{list.isLoading ? "—" : k.value}</b>
           </div>
         ))}
@@ -300,7 +301,7 @@ function Inbox() {
               style={{ display: "inline-flex", alignItems: "center", gap: 7, whiteSpace: "nowrap", minHeight: 34, padding: "0 13px", border: `1px solid ${on ? "#252b28" : "#e3e5de"}`, borderRadius: 999, background: on ? "#252b28" : "#ffffff", color: on ? "#ffffff" : "#4a514d", fontSize: 12, fontWeight: 600 }}
             >
               {t.label}
-              <span style={{ fontSize: 11, opacity: 0.7 }}>{all.filter((lead) => inTab(lead, t.key)).length}</span>
+              <span style={{ fontSize: 11 }}>{all.filter((lead) => inTab(lead, t.key)).length}</span>
             </button>
           );
         })}
@@ -331,9 +332,9 @@ function Inbox() {
                         <b style={{ fontSize: 13, fontWeight: unread ? 700 : 600, color: "#252b28", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                           {lead.company || lead.name || lead.email || "—"}
                         </b>
-                        <small style={{ fontSize: 11, color: "#92958e", flex: "none" }}>{ago(lead.createdAt)}</small>
+                        <small style={{ fontSize: 11, color: "#686c65", flex: "none" }}>{ago(lead.createdAt)}</small>
                       </span>
-                      <small style={{ fontSize: 11.5, color: "#737870", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", unicodeBidi: "plaintext", textAlign: "start" }}>
+                      <small style={{ fontSize: 11.5, color: "#686c65", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", unicodeBidi: "plaintext", textAlign: "start" }}>
                         {/* Forms without a message (business, partner) show what they asked instead. */}
                         {String(lead.message || Object.values(lead.data ?? {}).join(" · ")).replace(/\s+/g, " ").slice(0, 110)}
                       </small>
@@ -346,12 +347,12 @@ function Inbox() {
                 );
               })}
           <ShowMoreButton list={page} />
-          {!list.isLoading && rows.length === 0 ? <p style={{ padding: "30px 12px", textAlign: "center", color: "#737870", fontSize: 13 }}>{tx("none")}</p> : null}
+          {!list.isLoading && rows.length === 0 ? <p style={{ padding: "30px 12px", textAlign: "center", color: "#686c65", fontSize: 13 }}>{tx("none")}</p> : null}
         </div>
 
         <div style={{ ...card, padding: "18px 20px", display: "flex", flexDirection: "column", gap: 16 }}>
           {!sel ? (
-            <p style={{ padding: "40px 10px", textAlign: "center", color: "#737870", fontSize: 13 }}>{tx("select")}</p>
+            <p style={{ padding: "40px 10px", textAlign: "center", color: "#686c65", fontSize: 13 }}>{tx("select")}</p>
           ) : (
             <Detail
               key={sel.id}
@@ -457,7 +458,7 @@ function Detail({
     <>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
         <span style={{ padding: "3px 9px", borderRadius: 4, background: "#fff6f6", color: "#b7122b", fontSize: 11, fontWeight: 650 }}>{tx(`k_${lead.kind}`)}</span>
-        <small style={{ fontSize: 11.5, color: "#737870" }}>
+        <small style={{ fontSize: 11.5, color: "#686c65" }}>
           {new Date(lead.createdAt).toLocaleString(loc, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
         </small>
       </div>
@@ -465,7 +466,7 @@ function Detail({
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(150px,1fr))", gap: "12px 18px" }}>
         {facts.map((f) => (
           <div key={f.k} style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
-            <small style={{ fontSize: 11, color: "#92958e" }}>{f.k}</small>
+            <small style={{ fontSize: 11, color: "#686c65" }}>{f.k}</small>
             {f.href ? (
               <a href={f.href} dir="ltr" style={{ fontSize: 13, fontWeight: 600, color: "#d71635", textDecoration: "underline", overflowWrap: "anywhere", unicodeBidi: "isolate", textAlign: "start" }}>
                 {f.v}
@@ -477,7 +478,7 @@ function Detail({
         ))}
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-        <small style={{ fontSize: 11, color: "#92958e" }}>{tx("msg")}</small>
+        <small style={{ fontSize: 11, color: "#686c65" }}>{tx("msg")}</small>
         <p style={{ padding: "14px 16px", borderRadius: 8, background: "#f6f7f4", fontSize: 13.5, lineHeight: 1.6, color: "#252b28", whiteSpace: "pre-wrap", textWrap: "pretty", unicodeBidi: "plaintext" }}>{lead.message || "—"}</p>
         {withdrawal ? <p style={{ padding: "10px 14px", borderRadius: 8, background: "#fff6f6", color: "#b7122b", fontSize: 12.5, lineHeight: 1.55 }}>{tx("wdNote")}</p> : null}
       </div>
@@ -513,7 +514,7 @@ function Detail({
       </div>
       <div style={{ height: 1, background: "#eceee9" }} />
       <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-        <small style={{ fontSize: 11.5, color: "#737870" }}>{tx("status")}</small>
+        <small style={{ fontSize: 11.5, color: "#686c65" }}>{tx("status")}</small>
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
           {STATUSES.map((status) => {
             const on = lead.status === status;
@@ -533,7 +534,7 @@ function Detail({
           })}
         </div>
       </div>
-      <label style={{ display: "flex", flexDirection: "column", gap: 5, fontSize: 11.5, color: "#737870" }}>
+      <label style={{ display: "flex", flexDirection: "column", gap: 5, fontSize: 11.5, color: "#686c65" }}>
         {tx("note")}
         <textarea
           value={note}

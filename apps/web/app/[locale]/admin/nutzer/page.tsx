@@ -413,7 +413,7 @@ export default function UsersPage() {
         <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
           <div>
             <h1 style={{ fontSize: 30, fontWeight: 600, letterSpacing: "var(--a-ls-h1)", lineHeight: 1.2 }}>{tx("title")}</h1>
-            <p style={{ color: "#737870", fontSize: 13, marginTop: 6, maxWidth: 560 }}>{tx("sub")}</p>
+            <p style={{ color: "#686c65", fontSize: 13, marginTop: 6, maxWidth: 560 }}>{tx("sub")}</p>
           </div>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
           <ExportButton dataset="users" title={tx("title")} fileName="admin-users" />
@@ -489,7 +489,7 @@ export default function UsersPage() {
         <div style={{ background: "#ffffff", border: "1px solid #e3e5de", borderRadius: 12, boxShadow: "0 12px 36px #202a2308", overflow: "hidden" }}>
           <div
             className={styles.head}
-            style={{ gap: 14, padding: "11px 20px", background: "#fafaf7", borderBottom: "1px solid #e3e5de", fontSize: 10.5, fontWeight: 650, letterSpacing: "var(--a-ls-eye)", color: "#737870" }}
+            style={{ gap: 14, padding: "11px 20px", background: "#fafaf7", borderBottom: "1px solid #e3e5de", fontSize: 10.5, fontWeight: 650, letterSpacing: "var(--a-ls-eye)", color: "#686c65" }}
           >
             <span style={{ flex: "1 1 240px" }}>{tx("name")}</span>
             <span style={{ flex: "0 0 130px" }}>{tx("access")}</span>
@@ -528,7 +528,7 @@ export default function UsersPage() {
                             <span style={{ padding: "1px 7px", borderRadius: 999, background: "#f1f1ea", color: "#4a514d", fontSize: 10, fontWeight: 650 }}>{tx("you")}</span>
                           ) : null}
                         </b>
-                        <small style={{ fontSize: 12, color: "#737870", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                        <small style={{ fontSize: 12, color: "#686c65", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                           <bdi>{account.email}</bdi>
                         </small>
                       </span>
@@ -549,7 +549,7 @@ export default function UsersPage() {
                         ))
                       )}
                     </div>
-                    <span style={{ flex: "0 0 130px", fontSize: 12, color: "#737870", whiteSpace: "nowrap" }}>{lastSeen(account.lastLoginAt)}</span>
+                    <span style={{ flex: "0 0 130px", fontSize: 12, color: "#686c65", whiteSpace: "nowrap" }}>{lastSeen(account.lastLoginAt)}</span>
                     <span style={{ flex: "0 0 70px" }}>
                       {canToggle ? (
                         <button
@@ -579,7 +579,7 @@ export default function UsersPage() {
                           onClick={() => open(account)}
                           aria-label={tx("editAcc")}
                           title={tx("editAcc")}
-                          style={{ width: 32, height: 32, display: "grid", placeItems: "center", border: 0, borderRadius: 6, background: "transparent", color: "#737870", padding: 0 }}
+                          style={{ width: 32, height: 32, display: "grid", placeItems: "center", border: 0, borderRadius: 6, background: "transparent", color: "#686c65", padding: 0 }}
                         >
                           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                             <path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" />
@@ -595,7 +595,7 @@ export default function UsersPage() {
                           }}
                           aria-label={tx("remove")}
                           title={tx("remove")}
-                          style={{ width: 32, height: 32, display: "grid", placeItems: "center", border: 0, borderRadius: 6, background: "transparent", color: "#92958e", padding: 0 }}
+                          style={{ width: 32, height: 32, display: "grid", placeItems: "center", border: 0, borderRadius: 6, background: "transparent", color: "#686c65", padding: 0 }}
                         >
                           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                             <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" />
@@ -607,7 +607,7 @@ export default function UsersPage() {
                 );
               })}
         </div>
-        <p style={{ fontSize: 11.5, color: "#92958e" }}>{tx("note")}</p>
+        <p style={{ fontSize: 11.5, color: "#686c65" }}>{tx("note")}</p>
 
         {draft ? (
           <AccountDialog
@@ -672,7 +672,7 @@ function AccountDialog({
   const showAccess = !self && draft.access !== "owner";
   const label = { display: "flex", flexDirection: "column" as const, gap: 6, fontSize: 11.5, fontWeight: 600, color: "#4a514d" };
   const input = { height: 42, padding: "0 12px", border: "1px solid #cfd3cb", borderRadius: 8, background: "#ffffff", fontSize: 13.5, color: "#252b28" };
-  const eyebrow = { fontSize: 10.5, fontWeight: 650, letterSpacing: "var(--a-ls-eye)", color: "#737870" };
+  const eyebrow = { fontSize: 10.5, fontWeight: 650, letterSpacing: "var(--a-ls-eye)", color: "#686c65" };
 
   const togglePage = (page: AdminPage) =>
     onChange({ pages: draft.pages.includes(page) ? draft.pages.filter((p) => p !== page) : [...draft.pages, page] });
@@ -735,7 +735,7 @@ function AccountDialog({
                     onClick={() => onChange({ show: !draft.show })}
                     aria-label={tx(draft.show ? "hide" : "show")}
                     title={tx(draft.show ? "hide" : "show")}
-                    style={{ width: 34, height: 34, display: "grid", placeItems: "center", border: 0, borderRadius: 6, background: "transparent", color: "#737870", padding: 0, flex: "none" }}
+                    style={{ width: 34, height: 34, display: "grid", placeItems: "center", border: 0, borderRadius: 6, background: "transparent", color: "#686c65", padding: 0, flex: "none" }}
                   >
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                       <path d={draft.show ? EYE_OFF : EYE_ON} />
@@ -777,7 +777,7 @@ function AccountDialog({
                       </span>
                       <span style={{ display: "flex", flexDirection: "column", gap: 2 }}>
                         <b style={{ fontSize: 13, fontWeight: 650 }}>{tx(key === "admin" ? "roleAdmin" : "roleMember")}</b>
-                        <small style={{ fontSize: 11.5, color: "#737870", lineHeight: 1.4 }}>
+                        <small style={{ fontSize: 11.5, color: "#686c65", lineHeight: 1.4 }}>
                           {tx(key === "member" ? "roleMemberSub" : locked ? "roleAdminOwner" : "roleAdminSub")}
                         </small>
                       </span>
@@ -803,7 +803,7 @@ function AccountDialog({
                   <button
                     type="button"
                     onClick={() => onChange({ pages: [] })}
-                    style={{ padding: "4px 8px", border: 0, borderRadius: 6, background: "transparent", color: "#737870", fontSize: 12, fontWeight: 600 }}
+                    style={{ padding: "4px 8px", border: 0, borderRadius: 6, background: "transparent", color: "#686c65", fontSize: 12, fontWeight: 600 }}
                   >
                     {tx("none")}
                   </button>
@@ -811,7 +811,7 @@ function AccountDialog({
               </div>
               {ADMIN_PAGE_GROUPS.map((group) => (
                 <div key={group.key} style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                  <small style={{ fontSize: 9.5, fontWeight: 650, letterSpacing: "var(--a-ls-eye)", color: "#92958e" }}>{nx(group.key)}</small>
+                  <small style={{ fontSize: 9.5, fontWeight: 650, letterSpacing: "var(--a-ls-eye)", color: "#686c65" }}>{nx(group.key)}</small>
                   <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(min(100%,180px),1fr))", gap: 6 }}>
                     {group.pages.map((page) => {
                       const on = draft.pages.includes(page);
@@ -865,7 +865,7 @@ function AccountDialog({
                       <b style={{ fontSize: 12.5, fontWeight: 650 }}>
                         {nx(page)} · {tx("approvalNeeded")}
                       </b>
-                      <small style={{ fontSize: 11.5, color: "#737870", lineHeight: 1.4 }}>{tx("approvalInvoices")}</small>
+                      <small style={{ fontSize: 11.5, color: "#686c65", lineHeight: 1.4 }}>{tx("approvalInvoices")}</small>
                     </span>
                   </button>
                 );

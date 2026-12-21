@@ -124,7 +124,7 @@ export function FileControl({ field, list, row, invalid, accept = FILE_ACCEPT }:
               <FileThumb file={file} />
               <span style={{ display: "flex", flexDirection: "column", minWidth: 0, flex: 1 }}>
                 <bdi style={{ fontSize: 12.5, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{file.name}</bdi>
-                <small style={{ fontSize: 11, color: "#737870" }}>{sizeText(file.bytes)}</small>
+                <small style={{ fontSize: 11, color: "#686c65" }}>{sizeText(file.bytes)}</small>
               </span>
               <button type="button" onClick={() => void actions.view(file)} style={smallButton}>
                 {tx("view")}
@@ -238,7 +238,7 @@ export function SignaturePad({ field }: { field: string }) {
     );
   }
 
-  if (w.readOnly) return <span style={{ fontSize: 12.5, color: "#737870" }}>—</span>;
+  if (w.readOnly) return <span style={{ fontSize: 12.5, color: "#686c65" }}>—</span>;
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
@@ -266,7 +266,7 @@ export function SignaturePad({ field }: { field: string }) {
         }}
         style={{ width: "100%", maxWidth: 520, height: 160, border: "1px dashed #aeb3a9", borderRadius: 10, background: "#ffffff", touchAction: "none", cursor: "crosshair" }}
       />
-      <small style={{ fontSize: 11.5, color: "#737870" }}>{tx("signHere")}</small>
+      <small style={{ fontSize: 11.5, color: "#686c65" }}>{tx("signHere")}</small>
       <div style={{ display: "flex", gap: 8 }}>
         <button type="button" onClick={clear} disabled={!dirty || busy} style={smallButton}>
           {tx("clearSignature")}

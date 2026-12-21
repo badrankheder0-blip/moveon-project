@@ -121,7 +121,9 @@ export default function AdminSignInPage() {
   const [password, setPassword] = useState("");
   const [show, setShow] = useState(false);
   const [caps, setCaps] = useState(false);
-  const [remember, setRemember] = useState(true);
+  // Off unless ticked: a dashboard left signed in on a shared computer is the
+  // risk, so staying signed in is an explicit choice.
+  const [remember, setRemember] = useState(false);
   /** "ask": no usable address typed yet; "sending" / "sent": the reset email. */
   const [forgot, setForgot] = useState<"" | "ask" | "sending" | "sent">("");
   const [busy, setBusy] = useState(false);
@@ -245,7 +247,7 @@ export default function AdminSignInPage() {
           <label className="a-login-label">
             {tx("lgEmail")}
             <span style={{ position: "relative", display: "block" }}>
-              <svg className="a-login-ic" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#92958e" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <svg className="a-login-ic" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#686c65" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <rect x="3" y="5" width="18" height="14" rx="2.5" />
                 <path d="M3.5 6.5 12 13l8.5-6.5" />
               </svg>
@@ -276,7 +278,7 @@ export default function AdminSignInPage() {
               ) : null}
             </div>
             <span style={{ position: "relative", display: "block" }}>
-              <svg className="a-login-ic" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#92958e" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <svg className="a-login-ic" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#686c65" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <rect x="4" y="10" width="16" height="11" rx="2.5" />
                 <path d="M8 10V7a4 4 0 0 1 8 0v3" />
               </svg>

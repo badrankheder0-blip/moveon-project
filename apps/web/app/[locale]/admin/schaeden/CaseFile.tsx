@@ -142,7 +142,7 @@ function Field({ label, full, children, hint }: { label: string; full?: boolean;
     <label style={{ ...fieldLabel, minWidth: 0, ...(full ? { gridColumn: "1 / -1" } : {}) }}>
       {label}
       {children}
-      {hint ? <small style={{ fontSize: 11, color: "#92958e", lineHeight: 1.45 }}>{hint}</small> : null}
+      {hint ? <small style={{ fontSize: 11, color: "#686c65", lineHeight: 1.45 }}>{hint}</small> : null}
     </label>
   );
 }
@@ -426,7 +426,7 @@ export function CaseFileView({
   return (
     <section data-screen-label="Damage case" style={{ display: "flex", flexDirection: "column", gap: 18 }}>
       <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-        <button type="button" onClick={() => onBack(dirty)} style={{ alignSelf: "flex-start", display: "inline-flex", alignItems: "center", gap: 6, padding: 0, border: 0, background: "transparent", color: "#737870", fontSize: 12.5, fontWeight: 600 }}>
+        <button type="button" onClick={() => onBack(dirty)} style={{ alignSelf: "flex-start", display: "inline-flex", alignItems: "center", gap: 6, padding: 0, border: 0, background: "transparent", color: "#686c65", fontSize: 12.5, fontWeight: 600 }}>
           <span className="c-flip" style={{ display: "grid" }}>
             <Icon d={ICONS.back} size={14} width={2.2} />
           </span>
@@ -435,13 +435,13 @@ export function CaseFileView({
         <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
           <h1 style={{ fontSize: 28, fontWeight: 600, letterSpacing: "var(--a-ls-h1)", lineHeight: 1.2, margin: 0 }}>
             {claim.caseNumber ? <bdi>{claim.caseNumber}</bdi> : null}
-            <span style={{ color: "#92958e", fontWeight: 500 }}> · </span>
+            <span style={{ color: "#686c65", fontWeight: 500 }}> · </span>
             <span dir="auto">{claim.item}</span>
           </h1>
           <span style={{ padding: "4px 10px", borderRadius: 999, background: statusBg, color: statusFg, fontSize: 11.5, fontWeight: 650 }}>{tx(`st_${draft.status}`)}</span>
           <SourceTag source={claim.source} tx={tx} big />
         </div>
-        <p style={{ color: "#737870", fontSize: 12.5 }}>
+        <p style={{ color: "#686c65", fontSize: 12.5 }}>
           {tx("openedOn", { d: day(claim.createdAt) })}
           {claim.orderReference ? (
             <>
@@ -494,7 +494,7 @@ export function CaseFileView({
                       {tx("openOrder")}
                     </button>
                     {canWrite ? (
-                      <button type="button" onClick={() => set({ orderId: null })} style={{ ...button, color: "#92958e" }}>
+                      <button type="button" onClick={() => set({ orderId: null })} style={{ ...button, color: "#686c65" }}>
                         {tx("remove")}
                       </button>
                     ) : null}
@@ -509,7 +509,7 @@ export function CaseFileView({
                     }}
                   />
                 ) : (
-                  <span style={{ color: "#92958e", fontSize: 12.5 }}>{tx("noOrder")}</span>
+                  <span style={{ color: "#686c65", fontSize: 12.5 }}>{tx("noOrder")}</span>
                 )}
               </div>
               <Field label={tx("desc")} full>
@@ -693,13 +693,13 @@ export function CaseFileView({
             </div>
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               <b style={{ fontSize: 12.5, fontWeight: 650 }}>{tx("witnesses")}</b>
-              {witnesses.length === 0 ? <p style={{ fontSize: 12, color: "#92958e" }}>{tx("noWitnesses")}</p> : null}
+              {witnesses.length === 0 ? <p style={{ fontSize: 12, color: "#686c65" }}>{tx("noWitnesses")}</p> : null}
               {witnesses.map((w, index) => (
                 <div key={index} data-witness={index} style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(0,1.3fr) auto", gap: 8, alignItems: "center" }}>
                   <Text label={tx("witnessName")} placeholder={tx("witnessName")} value={w.name} onChange={(v) => setFile({ witnesses: witnesses.map((x, j) => (j === index ? { ...x, name: v } : x)) })} disabled={ro} />
                   <Text label={tx("witnessContact")} placeholder={tx("witnessContact")} value={w.contact} onChange={(v) => setFile({ witnesses: witnesses.map((x, j) => (j === index ? { ...x, contact: v } : x)) })} disabled={ro} />
                   {canWrite ? (
-                    <button type="button" aria-label={tx("remove")} onClick={() => setFile({ witnesses: witnesses.filter((_, j) => j !== index) })} style={{ width: 34, height: 34, border: 0, borderRadius: 6, background: "transparent", color: "#92958e", display: "grid", placeItems: "center" }}>
+                    <button type="button" aria-label={tx("remove")} onClick={() => setFile({ witnesses: witnesses.filter((_, j) => j !== index) })} style={{ width: 34, height: 34, border: 0, borderRadius: 6, background: "transparent", color: "#686c65", display: "grid", placeItems: "center" }}>
                       <Icon d={ICONS.close} size={14} width={2} />
                     </button>
                   ) : null}
@@ -779,8 +779,8 @@ export function CaseFileView({
           </Section>
 
           <Section id="c-items" icon={BOX} title={tx("secItems")}>
-            <p style={{ fontSize: 12, color: "#737870", lineHeight: 1.5 }}>{tx("itRule")}</p>
-            {items.length === 0 ? <p style={{ fontSize: 12.5, color: "#92958e", padding: "6px 0" }}>{tx("itNone")}</p> : null}
+            <p style={{ fontSize: 12, color: "#686c65", lineHeight: 1.5 }}>{tx("itRule")}</p>
+            {items.length === 0 ? <p style={{ fontSize: 12.5, color: "#686c65", padding: "6px 0" }}>{tx("itNone")}</p> : null}
             {items.map((it, index) => (
               <div key={it.id} data-item={index} style={{ border: "1px solid #e8eae4", borderRadius: 10, padding: 14, display: "flex", flexDirection: "column", gap: 10 }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
@@ -792,7 +792,7 @@ export function CaseFileView({
                     <bdi>{money(damageItemAmount(it))}</bdi>
                   </b>
                   {canWrite ? (
-                    <button type="button" aria-label={tx("remove")} onClick={() => setFile({ items: items.filter((x) => x.id !== it.id) })} style={{ width: 32, height: 32, border: 0, borderRadius: 6, background: "transparent", color: "#92958e", display: "grid", placeItems: "center", flex: "none" }}>
+                    <button type="button" aria-label={tx("remove")} onClick={() => setFile({ items: items.filter((x) => x.id !== it.id) })} style={{ width: 32, height: 32, border: 0, borderRadius: 6, background: "transparent", color: "#686c65", display: "grid", placeItems: "center", flex: "none" }}>
                       <Icon d={TRASH} size={15} width={2} />
                     </button>
                   ) : null}
@@ -909,11 +909,11 @@ export function CaseFileView({
                 </button>
               </div>
             ) : null}
-            {claim.notes.length === 0 ? <p style={{ fontSize: 12.5, color: "#92958e" }}>{tx("noNotes")}</p> : null}
+            {claim.notes.length === 0 ? <p style={{ fontSize: 12.5, color: "#686c65" }}>{tx("noNotes")}</p> : null}
             <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
               {[...claim.notes].reverse().map((n, i) => (
                 <div key={`${n.at}-${i}`} style={{ display: "flex", gap: 12, fontSize: 12.5, lineHeight: 1.5, paddingBottom: 10, borderBottom: "1px solid #f1f2ee" }}>
-                  <small style={{ flex: "none", width: 96, color: "#92958e", fontSize: 11, paddingTop: 2 }}>
+                  <small style={{ flex: "none", width: 96, color: "#686c65", fontSize: 11, paddingTop: 2 }}>
                     {new Date(n.at).toLocaleString(loc, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
                     {n.by ? <div>{n.by}</div> : null}
                   </small>
@@ -938,15 +938,15 @@ export function CaseFileView({
             <Row
               label={tx("sumDeadline")}
               value={
-                <span style={{ color: { ok: "#2f7a4f", bad: "#b7122b", warn: "#7a5a00", info: "#737870" }[noticeTone[assessment.noticeStatus]], fontWeight: 650 }}>
+                <span style={{ color: { ok: "#2f7a4f", bad: "#b7122b", warn: "#7a5a00", info: "#686c65" }[noticeTone[assessment.noticeStatus]], fontWeight: 650 }}>
                   {tx(`ns_${assessment.noticeStatus}`)}
-                  {assessment.noticeDeadline ? <div style={{ fontSize: 11, fontWeight: 500, color: "#92958e" }}>{tx("deadlineBy", { d: day(assessment.noticeDeadline) })}</div> : null}
+                  {assessment.noticeDeadline ? <div style={{ fontSize: 11, fontWeight: 500, color: "#686c65" }}>{tx("deadlineBy", { d: day(assessment.noticeDeadline) })}</div> : null}
                 </span>
               }
             />
             <Row label={tx("sumDocs")} value={<span style={{ color: assessment.missing.length ? "#b7122b" : "#2f7a4f", fontWeight: 650 }}>{tx("docsOf", { n: requiredDone, m: assessment.required.length })}</span>} />
             {assessment.missing.length ? (
-              <div data-missing style={{ fontSize: 11.5, color: "#737870", lineHeight: 1.6 }}>
+              <div data-missing style={{ fontSize: 11.5, color: "#686c65", lineHeight: 1.6 }}>
                 {tx("stillMissing")}
                 <ul style={{ margin: "4px 0 0", paddingInlineStart: 18, color: "#b7122b" }}>
                   {assessment.missing.map((key) => (
@@ -973,7 +973,7 @@ export function CaseFileView({
                 {saving ? tx("saving") : tx("save")}
               </button>
               {dirty ? (
-                <button type="button" onClick={discard} style={{ ...button, justifyContent: "center", color: "#737870" }}>
+                <button type="button" onClick={discard} style={{ ...button, justifyContent: "center", color: "#686c65" }}>
                   {tx("discard")}
                 </button>
               ) : null}
@@ -982,10 +982,10 @@ export function CaseFileView({
 
           <div style={{ ...card, padding: "16px 18px", display: "flex", flexDirection: "column", gap: 10 }}>
             <button type="button" disabled={dirty || downloading} onClick={() => void download()} style={{ ...button, justifyContent: "center", minHeight: 42 }}>
-              {downloading ? <span className="a-spin" style={{ borderColor: "#cfd3cb", borderTopColor: "#737870" }} /> : <Icon d={DOWNLOAD} size={15} width={2} />}
+              {downloading ? <span className="a-spin" style={{ borderColor: "#cfd3cb", borderTopColor: "#686c65" }} /> : <Icon d={DOWNLOAD} size={15} width={2} />}
               {tx("report")}
             </button>
-            <small style={{ fontSize: 11, color: dirty ? "#7a5a00" : "#92958e", lineHeight: 1.5 }}>{dirty ? tx("reportSaveFirst") : tx("reportHint")}</small>
+            <small style={{ fontSize: 11, color: dirty ? "#7a5a00" : "#686c65", lineHeight: 1.5 }}>{dirty ? tx("reportSaveFirst") : tx("reportHint")}</small>
             {canWrite ? (
               <button type="button" disabled={deleting} onClick={() => void remove()} style={{ ...button, justifyContent: "center", color: "#b7122b", borderColor: "#f0c4cc", marginTop: 4 }}>
                 <Icon d={TRASH} size={14} width={2} />

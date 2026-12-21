@@ -54,14 +54,14 @@ export async function claimDiscountUse(executor: Executor, code: string, email: 
     .limit(1);
   const now = new Date();
 
-  if (!row || !row.isActive) throw AppError.unprocessable("This discount code is not valid.");
-  if (row.validFrom && row.validFrom > now) throw AppError.unprocessable("This discount code is not active yet.");
-  if (row.validUntil && row.validUntil < now) throw AppError.unprocessable("This discount code has expired.");
+  if (!row || !row.isActive) throw AppError.unprocessable("This discount code is not valid.", { reason: "DISCOUNT_INVALID" });
+  if (row.validFrom && row.validFrom > now) throw AppError.unprocessable("This discount code is not active yet.", { reason: "DISCOUNT_NOT_YET" });
+  if (row.validUntil && row.validUntil < now) throw AppError.unprocessable("This discount code has expired.", { reason: "DISCOUNT_EXPIRED" });
   if (row.maxUses !== null && row.usedCount >= row.maxUses) {
-    throw AppError.unprocessable("This discount code has reached its usage limit.");
+    throw AppError.unprocessable("This discount code has reached its usage limit.", { reason: "DISCOUNT_USED_UP" });
   }
   if (!audienceAllows(row.audience, email)) {
-    throw AppError.unprocessable("This discount code is not valid for this email address.");
+    throw AppError.unprocessable("This discount code is not valid for this email address.", { reason: "DISCOUNT_EMAIL" });
   }
 
   await executor
