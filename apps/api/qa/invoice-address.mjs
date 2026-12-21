@@ -35,12 +35,17 @@ const invoiceOf = async (orderId) => ((await call("GET", "/api/invoices", { toke
 {
   const email = `bill-other-${stamp}@test.de`;
   const token = await register(email);
-  const { order } = await book(token, email, { ahead: 43, extra: { billing: { payer: "other", name: "Erika Mustermann", email: "erika@test.de", address: "Lindenstraße 5, 45127 Essen" } } });
+  const { order } = await book(token, email, { ahead: 43, extra: { billing: { payer: "other", name: "Erika Mustermann", email: "erika@example.test", phone: "+49 221 4710 014", address: "Lindenstraße 5, 45127 Essen" } } });
   const id = order?.json?.id;
   await complete(id, owner);
   const inv = await invoiceOf(id);
   check("Another payer: the invoice names them", inv?.customer?.name === "Erika Mustermann", JSON.stringify(inv?.customer?.name));
   check("…at their address", inv?.customer?.address === "Lindenstraße 5, 45127 Essen", JSON.stringify(inv?.customer?.address));
+  const prefill = (await call("GET", `/api/invoices/prefill?orderId=${id}`, { token: owner })).json?.draft;
+  for (const [label, row] of [["draft", inv], ["prefill", prefill]]) {
+    check(`Another payer: ${label} uses their email`, row?.customer?.email === "erika@example.test");
+    check(`Another payer: ${label} uses their phone`, row?.customer?.phone === "+49 221 4710 014");
+  }
   const me = (await call("GET", "/api/users/me", { token })).json;
   check("The payer's address does not become the booker's own", !(me?.user?.profileAddress ?? me?.profileAddress), JSON.stringify(me?.profileAddress));
 }

@@ -63,15 +63,22 @@ export function useInvoiceExport() {
     const number = variant === "cancellation" ? (invoice as Invoice).details?.cancellation?.number ?? invoice.number : invoice.number;
     const name = format === "xml" ? `XRechnung_${number}.xml` : `${variant === "cancellation" ? "Stornorechnung" : "Rechnung"}_${number}.${format}`;
     const path = `/api/invoices/${invoice.id}/export?format=${format}${variant === "cancellation" ? "&variant=cancellation" : ""}`;
+    const download = async (approvalId?: string) => {
+      const done = await downloadFrom(sdk, approvalId ? `${path}&approvalId=${approvalId}` : path, name);
+      if (approvalId) void cache.invalidateQueries({ queryKey: approvalsKey });
+      if (done.ok) return true;
+      if (done.code === "APPROVAL_REQUIRED" && done.status === 403) return false;
+      if (done.status === 422 && done.message) {
+        toast(tx("xrMissing", { what: done.message.replace(/^Für die E-Rechnung fehlt:\s*/, "") }));
+        return true;
+      }
+      throw new Error(String(done.status));
+    };
     try {
       if (user?.role !== "super_admin") {
         const { items } = await sdk.http.get<{ items: Approval[] }>("/api/approvals", { scope: "mine" });
         const ready = items.find((item) => item.kind === "export.document" && item.status === "approved" && !item.consumedAt && item.payload.document === "invoice" && item.payload.id === invoice.id);
-        if (ready) {
-          const done = await downloadFrom(sdk, `${path}&approvalId=${ready.id}`, name);
-          void cache.invalidateQueries({ queryKey: approvalsKey });
-          if (done.ok) return;
-        }
+        if (ready && (await download(ready.id))) return;
       }
       const answer = await sdk.http.post<{ required: boolean } & ApprovalAnswer>("/api/approvals/exports", { kind: "export.document", params: { document: "invoice", id: invoice.id } });
       void cache.invalidateQueries({ queryKey: approvalsKey });
@@ -79,13 +86,7 @@ export function useInvoiceExport() {
         toast(tx("pending"));
         return;
       }
-      const done = await downloadFrom(sdk, path, name);
-      // The e-invoice names what it is missing (company or customer details).
-      if (!done.ok && done.status === 422 && done.message) {
-        toast(tx("xrMissing", { what: done.message.replace(/^Für die E-Rechnung fehlt:\s*/, "") }));
-        return;
-      }
-      if (!done.ok) throw new Error(String(done.status));
+      if (!(await download())) toast(tx("downloadFailed"));
     } catch {
       toast(tx("downloadFailed"));
     }

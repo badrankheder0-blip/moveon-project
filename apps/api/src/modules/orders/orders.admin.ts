@@ -400,6 +400,12 @@ function columnsFor(order: Order, answers: Record<string, string | null>): Parti
           extrasTouched = true;
         }
         break;
+      case "addons.secondVan":
+        if (value === "yes" || value === "no") {
+          extras.secondVan = value === "yes";
+          extrasTouched = true;
+        }
+        break;
       case "dates.date":
         if (isCalendarDate(value)) {
           patch.scheduledDate = value;

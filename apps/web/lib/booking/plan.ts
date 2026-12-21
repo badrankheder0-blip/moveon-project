@@ -1386,7 +1386,7 @@ export function validateStep(plan: Plan, step: StepId, context: ValidationContex
         if (m.areaAssembly === "yes" && m.areaAssemblyItems.length === 0) {
           errors.areaAssemblyItems = "plan.error.areaAssemblyItems";
         }
-        if (m.areaAssemblyItems.some((item) => item.prep === "unanswered" || item.prep === "ready")) {
+        if (m.areaAssembly === "yes" && m.areaAssemblyItems.some((item) => item.prep === "unanswered" || item.prep === "ready")) {
           errors.areaAssemblyItems = "plan.error.assemblyMode";
         }
       } else {

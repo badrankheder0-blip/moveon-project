@@ -192,7 +192,8 @@ export async function createOrder(
         calculationMethod: quoteInput.calculationMethod,
         areaSqm: quoteInput.areaSqm ?? null,
         selectedItems: quoteInput.selectedItems ?? null,
-        extraServices: quoteInput.extras,
+        // The planner sends the second van beside extras. Keep the request without changing the agreed price.
+        extraServices: quoteInput.serviceType === "moving" ? { ...quoteInput.extras, secondVan: quoteInput.secondVan } : quoteInput.extras,
 
         scheduledDate,
         scheduledTime: input.scheduledTime,

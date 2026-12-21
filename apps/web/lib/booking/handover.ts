@@ -152,7 +152,9 @@ export function movingNotes(plan: Plan, customName: (room: Plan["moving"]["rooms
 
   if (m.method === "area") {
     lines.push(`Berechnet nach Wohnfläche: ${m.areaSqm} m²`);
-    for (const item of m.areaAssemblyItems) lines.push(`- ${item.name} × ${item.count}: ${PREP[item.prep]}`);
+    if (m.areaAssembly === "yes") {
+      for (const item of m.areaAssemblyItems) lines.push(`- ${item.name} × ${item.count}: ${PREP[item.prep]}`);
+    }
   } else {
     for (const room of m.rooms) {
       if (room.items.length === 0) continue;

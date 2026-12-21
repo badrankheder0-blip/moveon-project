@@ -115,6 +115,8 @@ const TEXT = defineText({
   retry: { de: "Erneut laden", en: "Reload", ar: "إعادة التحميل", tr: "Yeniden yükle" },
   // The invoice card
   invoice: { de: "Rechnung", en: "Invoice", ar: "الفاتورة", tr: "Fatura" },
+  invoiceError: { de: "Der Rechnungsstatus konnte nicht geladen werden.", en: "Could not load the invoice status.", ar: "تعذّر تحميل حالة الفاتورة.", tr: "Fatura durumu yüklenemedi." },
+  iv_cancelled: { de: "Storniert", en: "Cancelled", ar: "ملغاة", tr: "İptal edildi" },
   noInvoice: { de: "Noch keine Rechnung.", en: "No invoice yet.", ar: "لا توجد فاتورة بعد.", tr: "Henüz fatura yok." },
   createInvoice: { de: "Rechnung erstellen", en: "Create invoice", ar: "إنشاء فاتورة", tr: "Fatura oluştur" },
   invoiceNotYet: { de: "Eine Rechnung ist erst möglich, wenn der Auftrag erledigt ist oder eine Zahlung erfasst wurde.", en: "An invoice is possible once the order is completed or a payment has been recorded.", ar: "لا يمكن إنشاء فاتورة قبل إنجاز الطلب أو تسجيل دفعة عليه.", tr: "Fatura, sipariş tamamlandığında veya ödeme kaydedildiğinde oluşturulabilir." },
@@ -181,6 +183,7 @@ function stageOf(order: { status: OrderStatus; paidAmount: string; depositAmount
 }
 
 const INVOICE_PILL: Record<string, { bg: string; fg: string }> = {
+  cancelled: { bg: "#fff1f3", fg: "#b7122b" },
   draft: { bg: "#f5f5f0", fg: "#4a514d" },
   sent: { bg: "#eef3fb", fg: "#2d5a8c" },
   overdue: { bg: "#fff1f3", fg: "#b7122b" },
@@ -231,8 +234,10 @@ function Detail({ id, detail }: { id: string; detail: UseQueryResult<OrderDetail
 
   const order = detail.data;
   const canWrite = can("orders.write");
-  // The server's rule (invoiceableOrder): done, or something already paid.
-  const invoiceable = order?.status === "completed" || (order?.status === "confirmed" && Number(order?.paidAmount) > 0);
+  // The server invoices completed jobs, jobs with payments and cancellation fees.
+  const invoiceable = order?.status === "completed"
+    || (order?.status === "confirmed" && Number(order.paidAmount) > 0)
+    || (order?.status === "cancelled" && Number(order.cancellationFee) > 0);
   const canAssign = can("orders.assign");
   const canCancel = can("orders.cancel");
 
@@ -260,8 +265,9 @@ function Detail({ id, detail }: { id: string; detail: UseQueryResult<OrderDetail
   const [savedAt, setSavedAt] = useState<Date | null>(null);
   const patch = useMutation({
     mutationFn: (body: Record<string, unknown>) => sdk.http.patch<OrderDetail>(`/api/orders/${id}`, body),
-    onSuccess: (next) => {
+    onSuccess: (next, body) => {
       put(next);
+      if (body.lines) void queryClient.invalidateQueries({ queryKey: ["admin", "orders", "invoice", id] });
       setSavedAt(new Date());
     },
     onError: failed,
@@ -273,6 +279,7 @@ function Detail({ id, detail }: { id: string; detail: UseQueryResult<OrderDetail
     onSuccess: async () => {
       toast(tx("statusToast"));
       await detail.refetch();
+      void queryClient.invalidateQueries({ queryKey: ["admin", "orders", "invoice", id] });
       void queryClient.invalidateQueries({ queryKey: ["admin", "orders", "list"] });
       void queryClient.invalidateQueries({ queryKey: ["admin", "counts"] });
     },
@@ -284,6 +291,7 @@ function Detail({ id, detail }: { id: string; detail: UseQueryResult<OrderDetail
     onSuccess: async () => {
       toast(tx("statusToast"));
       await detail.refetch();
+      void queryClient.invalidateQueries({ queryKey: ["admin", "orders", "invoice", id] });
       void queryClient.invalidateQueries({ queryKey: ["admin", "orders", "list"] });
       void queryClient.invalidateQueries({ queryKey: ["admin", "counts"] });
     },
@@ -327,13 +335,13 @@ function Detail({ id, detail }: { id: string; detail: UseQueryResult<OrderDetail
     queryFn: () =>
       sdk.http
         .get<{ invoices: Invoice[] }>("/api/invoices", { orderId: id })
-        .then((r) => r.invoices ?? [])
-        .catch(() => [] as Invoice[]),
+        .then((r) => r.invoices ?? []),
+    refetchInterval: 30_000,
     enabled: !!order,
   });
   const [notes, setNotes] = useState("");
   // The last price save, so "Send quote" waits for lines typed a moment ago.
-  const lastSave = useRef<Promise<unknown>>(Promise.resolve());
+  const lastSave = useRef<Promise<boolean>>(Promise.resolve(true));
   const [dialog, setDialog] = useState<StageKind | null>(null);
   const [saving, setSaving] = useState(false);
   useEffect(() => setNotes(order?.internalNotes ?? ""), [order?.internalNotes]);
@@ -399,7 +407,7 @@ function Detail({ id, detail }: { id: string; detail: UseQueryResult<OrderDetail
 
   const saveLines = (lines: LineSave[]) => {
     const saving = patch.mutateAsync({ lines });
-    lastSave.current = saving.catch(() => undefined);
+    lastSave.current = saving.then(() => true, () => false);
     return saving;
   };
 
@@ -478,7 +486,7 @@ function Detail({ id, detail }: { id: string; detail: UseQueryResult<OrderDetail
   const saveAll = async () => {
     (document.activeElement as HTMLElement | null)?.blur();
     await new Promise((resolve) => setTimeout(resolve, 60));
-    await lastSave.current;
+    if (!(await lastSave.current)) return toast(tx("saveFailed"));
     while (queryClient.isMutating() > 0) await new Promise((resolve) => setTimeout(resolve, 120));
     setSavedAt(new Date());
     toast(tx("savedAll"));
@@ -498,7 +506,9 @@ function Detail({ id, detail }: { id: string; detail: UseQueryResult<OrderDetail
     }
   };
 
-  const invoice = invoices.data?.[0];
+  const activeInvoice = invoices.data?.find((entry) => entry.status !== "cancelled");
+  const invoice = activeInvoice ?? invoices.data?.[0];
+  const invoiceReady = !!invoices.data && !invoices.isError;
   const chip = { display: "inline-flex", alignItems: "center", gap: 6, padding: "5px 10px", borderRadius: 999, background: "#ffffff", border: "1px solid #e3e5de", fontSize: 11.5, whiteSpace: "nowrap", color: "#252b28", textDecoration: "none" } as const;
 
   return (
@@ -593,7 +603,15 @@ function Detail({ id, detail }: { id: string; detail: UseQueryResult<OrderDetail
             {order.billing ? (
               <span style={{ ...chip, maxWidth: "100%", minWidth: 0, whiteSpace: "normal" }}>
                 <b style={{ fontWeight: 600 }}>{tx("billTo")}:</b>
-                <span>{order.billing.payer === "other" ? `${order.billing.name}, ${order.billing.address}` : order.billing.address}</span>
+                <span style={{ overflowWrap: "anywhere" }}>
+                  {order.billing.payer === "other" ? (
+                    <>
+                      <bdi>{order.billing.name}</bdi>, <bdi>{order.billing.address}</bdi>
+                      {order.billing.email ? <> · <bdi dir="ltr">{order.billing.email}</bdi></> : null}
+                      {order.billing.phone ? <> · <bdi dir="ltr">{order.billing.phone}</bdi></> : null}
+                    </>
+                  ) : <bdi>{order.billing.address}</bdi>}
+                </span>
               </span>
             ) : null}
           </div>
@@ -653,7 +671,7 @@ function Detail({ id, detail }: { id: string; detail: UseQueryResult<OrderDetail
               type="button"
               className={styles.redBtn}
               disabled={order.price.lines.length === 0 || sendQuote.isPending}
-              onClick={() => void lastSave.current.then(() => sendQuote.mutate())}
+              onClick={() => void lastSave.current.then((saved) => saved ? sendQuote.mutate() : toast(tx("saveFailed")))}
               style={{ display: "inline-flex", alignItems: "center", gap: 8, whiteSpace: "nowrap", minHeight: 41, padding: "0 16px", border: "1px solid #d71635", borderRadius: 8, background: "#d71635", color: "#ffffff", fontSize: 12, fontWeight: 600 }}
             >
               {sendQuote.isPending ? <span className="a-spin" /> : (
@@ -758,7 +776,7 @@ function Detail({ id, detail }: { id: string; detail: UseQueryResult<OrderDetail
 
           <PricePanel
             order={order}
-            editable={canWrite}
+            editable={canWrite && invoiceReady}
             // The API keeps the price of a cancelled order, and of one with an invoice, fixed
             // (only the draft the system drafted on completion follows it): say so instead of offering edits it refuses.
             lockedBy={order.status === "cancelled" ? { cancelled: true } : invoice && invoice.status !== "cancelled" && !(invoice.status === "draft" && invoice.automatic) ? { invoice: invoice.number } : null}
@@ -807,7 +825,12 @@ function Detail({ id, detail }: { id: string; detail: UseQueryResult<OrderDetail
                 </span>
               ) : null}
             </div>
-            {invoice ? (
+            {invoices.isError ? (
+              <div role="alert">
+                {tx("invoiceError")}{" "}
+                <button type="button" className="a-link-btn" onClick={() => void invoices.refetch()}>{tx("retry")}</button>
+              </div>
+            ) : !invoiceReady ? <div className="a-skel" style={{ height: 30 }} /> : invoice ? (
               <>
                 <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
                   <b style={{ font: "600 13px ui-monospace,Menlo,monospace" }}>
@@ -826,23 +849,23 @@ function Detail({ id, detail }: { id: string; detail: UseQueryResult<OrderDetail
               <>
                 <p style={{ fontSize: 12, color: "#686c65" }}>{tx("noInvoice")}</p>
                 {!invoiceable && order.status !== "cancelled" ? <p style={{ fontSize: 11.5, color: "#7a5a00" }}>{tx("invoiceNotYet")}</p> : null}
-                {(canWrite || can("payments.write")) && order.status !== "cancelled" ? (
-                  <button
-                    type="button"
-                    className={styles.lineBtn}
-                    disabled={!invoiceable}
-                    title={invoiceable ? undefined : tx("invoiceNotYet")}
-                    onClick={() => router.push(`/${locale}${ADMIN_PATHS.invoices}/neu?orderId=${id}`)}
-                    style={{ alignSelf: "flex-start", display: "inline-flex", alignItems: "center", gap: 7, minHeight: 36, padding: "0 13px", border: "1px solid #d71635", borderRadius: 6, background: "#ffffff", color: "#252b28", fontSize: 12, fontWeight: 550 }}
-                  >
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <path d="M6 2h9l5 5v15H6zM14 2v6h6M9 13h7M9 17h5" />
-                    </svg>
-                    {tx("createInvoice")}
-                  </button>
-                ) : null}
               </>
             )}
+            {invoiceReady && !activeInvoice && can("payments.write") && (order.status !== "cancelled" || invoiceable) ? (
+              <button
+                type="button"
+                className={styles.lineBtn}
+                disabled={!invoiceable}
+                title={invoiceable ? undefined : tx("invoiceNotYet")}
+                onClick={() => router.push(`/${locale}${ADMIN_PATHS.invoices}/neu?orderId=${id}`)}
+                style={{ alignSelf: "flex-start", display: "inline-flex", alignItems: "center", gap: 7, minHeight: 36, padding: "0 13px", border: "1px solid #d71635", borderRadius: 6, background: "#ffffff", color: "#252b28", fontSize: 12, fontWeight: 550 }}
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M6 2h9l5 5v15H6zM14 2v6h6M9 13h7M9 17h5" />
+                </svg>
+                {tx("createInvoice")}
+              </button>
+            ) : null}
           </div>
 
           <div style={{ ...card, padding: "18px 20px", display: "flex", flexDirection: "column", gap: 8 }}>

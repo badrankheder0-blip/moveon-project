@@ -182,7 +182,10 @@ export function PricePanel({
   const discount = order.price.discount ? Math.min(Number(order.price.discount.gross) || 0, Math.max(subtotal, 0)) : 0;
   const total = Math.max(0, subtotal - discount);
   const vat = Number.parseFloat(order.vatRate) || 0;
-  const vatAmount = total - total / (1 + vat / 100);
+  // Keep the stored tax split shown on the invoice until the price changes.
+  const vatAmount = Math.round(total * 100) === Math.round(Number(order.price.totalGross) * 100)
+    ? Number(order.price.vatAmount)
+    : total - total / (1 + vat / 100);
   const fmtDT = (iso: string) =>
     new Date(iso).toLocaleString(locale === "ar" ? "ar-u-nu-latn" : locale === "en" ? "en-GB" : locale, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 

@@ -234,7 +234,7 @@ function PageEditor({ c, section }: { c: Content; section: string }) {
   const toast = useToast();
   const rtl = locale === "ar";
   const stack = useMatch("(max-width: 1179px)");
-  const [lang, setLang] = useState<Loc>(rtl ? "ar" : "de");
+  const [lang, setLang] = useState<Loc>(locale);
   const [openMedia, mediaDialog] = useMediaDialog();
 
   const sections = useMemo(() => sectionsOf(c, section), [c, section]);
@@ -430,7 +430,7 @@ function PageField({ c, section, slot, lang, small }: { c: Content; section: str
     } catch (error) {
       toast(errorText(error, kx("saveFailed")));
     } finally {
-      setTyping(null);
+      setTyping((latest) => (latest === typing ? null : latest));
     }
   };
 

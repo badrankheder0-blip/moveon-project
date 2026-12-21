@@ -7,7 +7,7 @@ import { useState } from "react";
 
 import { useToast } from "@/app/components/admin/AdminShell";
 import { fetchSigned, saveBlob } from "@/app/components/admin/office-files";
-import { money } from "@/lib/admin/format";
+import { formatDate, money } from "@/lib/admin/format";
 import { ADMIN_PATHS } from "@/lib/admin/nav";
 import { defineText, useText } from "@/lib/admin/text";
 import { ApiError, useApi } from "@/lib/api";
@@ -131,6 +131,7 @@ export function BundlePanel({ bundle, orderId, canPay, onChanged, onPay }: { bun
                 </Link>
               )}
               <span style={{ color: "#686c65", fontSize: 11 }}>
+                {entry.scheduledDate ? <> · <time dateTime={entry.scheduledDate}>{formatDate(entry.scheduledDate, locale)}</time></> : null}
                 {entry.id === orderId ? ` · ${tx("current")}` : ""}
                 {entry.status === "quoted" ? ` · ${tx("pending")}` : entry.status === "cancelled" ? ` · ${tx("cancelled")}` : ""}
               </span>

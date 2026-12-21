@@ -231,15 +231,20 @@ export default function CatalogPage() {
   });
 
   /** Writes one field, after checking the ones that must stay decimals. */
-  function edit(item: Item, field: keyof Item, raw: string) {
+  function edit(item: Item, field: keyof Item, input: string | HTMLInputElement) {
+    const raw = typeof input === "string" ? input : input.value;
+    const previous = String(item[field] ?? "");
     if (field === "name" || field === "category") {
       const value = raw.trim();
-      if (!value) return;
+      if (typeof input !== "string") input.value = value || previous;
+      if (!value || value === previous) return;
       patch.mutate({ id: item.id, body: { [field]: value } });
       return;
     }
     const value = clean(raw);
+    if (value === previous) return;
     if (!DECIMAL.test(value)) {
+      if (typeof input !== "string") input.value = previous;
       toast(tx("badNumber"));
       return;
     }
@@ -487,7 +492,7 @@ export default function CatalogPage() {
               {shown.map((item) => (
                 <tr key={item.id} style={{ opacity: item.isActive ? 1 : 0.55 }}>
                   <td style={cell}>
-                    <input aria-label={`${tx("name")}: ${item.name}`} defaultValue={item.name} maxLength={80} onBlur={(event) => edit(item, "name", event.target.value)} style={{ ...rowInput, fontWeight: 600, minWidth: 150 }} />
+                    <input aria-label={`${tx("name")}: ${item.name}`} defaultValue={item.name} maxLength={80} onBlur={(event) => edit(item, "name", event.currentTarget)} style={{ ...rowInput, fontWeight: 600, minWidth: 150 }} />
                   </td>
                   <td style={cell}>
                     <NamesEditor
@@ -518,7 +523,7 @@ export default function CatalogPage() {
                   ) : null}
                   {(kind === "special" ? (["price"] as const) : (["price", "disposalPrice", "assemblyPrice", "disassemblyPrice"] as const)).map((field) => (
                     <td key={field} style={{ ...cell, textAlign: "end" }}>
-                      <input aria-label={`${tx(FIELD_TEXT[field])}: ${item.name}`} dir="ltr" inputMode="decimal" defaultValue={item[field]} onBlur={(event) => edit(item, field, event.target.value)} style={{ ...rowInput, width: 86, textAlign: "end" }} />
+                      <input aria-label={`${tx(FIELD_TEXT[field])}: ${item.name}`} dir="ltr" inputMode="decimal" defaultValue={item[field]} onBlur={(event) => edit(item, field, event.currentTarget)} style={{ ...rowInput, width: 86, textAlign: "end" }} />
                     </td>
                   ))}
                   {kind === "furniture" ? (
@@ -528,7 +533,7 @@ export default function CatalogPage() {
                         inputMode="decimal"
                         aria-label={`${tx("volume")}: ${item.name}`}
                         defaultValue={item.volumeM3 ?? ""}
-                        onBlur={(event) => edit(item, "volumeM3", event.target.value)}
+                        onBlur={(event) => edit(item, "volumeM3", event.currentTarget)}
                         style={{ ...rowInput, width: 76, textAlign: "end" }}
                       />
                     </td>

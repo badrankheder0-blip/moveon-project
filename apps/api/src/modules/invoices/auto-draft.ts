@@ -3,13 +3,13 @@ import { and, eq, ne } from "drizzle-orm";
 
 import { logger } from "../../lib/logger.js";
 import { ownerApprovalRequired, requestApproval, type Requester } from "../approvals/approvals.service.js";
-import { billedOrder, issueInvoice } from "./invoices.service.js";
+import { billedOrder, invoiceRecipient, issueInvoice } from "./invoices.service.js";
 
 const { invoices } = schema;
 
 type DraftableOrder = Pick<
   typeof schema.orders.$inferSelect,
-  "id" | "status" | "reference" | "totalGross" | "netAmount" | "vatRate" | "priceBreakdown" | "cancellationFee" | "contactName" | "contactEmail"
+  "id" | "status" | "reference" | "totalGross" | "netAmount" | "vatRate" | "priceBreakdown" | "cancellationFee" | "contactName" | "contactEmail" | "billing"
 >;
 
 /**
@@ -37,12 +37,13 @@ export async function draftInvoiceAfter(order: DraftableOrder, by: Requester | n
 
     if (by && (await ownerApprovalRequired(by.id))) {
       // The approval checks the order total itself (it still matches on approval); the summary shows what is billed.
+      const recipient = invoiceRecipient(order);
       await requestApproval(by, "invoice.create", { orderId: order.id, amount: order.totalGross }, {
         action: "create",
         orderId: order.id,
         orderReference: order.reference,
-        customer: order.contactName,
-        customerEmail: order.contactEmail,
+        customer: recipient.name,
+        customerEmail: recipient.email,
         amount: billed.totalGross,
       });
       return;

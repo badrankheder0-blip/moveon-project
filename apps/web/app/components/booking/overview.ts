@@ -108,6 +108,38 @@ export function overview(
     return [floorLabel(t, access.floor), lift].filter(Boolean).join(", ");
   };
 
+  const answersFor = (service: ReturnType<typeof findService>): OverviewRow[] =>
+    service
+    ? serviceQuestions(service)
+        .map(({ key: answer, question }): OverviewRow | null => {
+          const raw = plan.answers[answer];
+          if (!answerText(question, raw)) return null;
+          const option =
+            question.type === "select"
+              ? question.options?.find(
+                  (entry) => optionValue(entry) === raw,
+                )
+              : undefined;
+          const value =
+            question.type === "yesno"
+              ? t(raw === "yes" ? "plan.answer.yes" : "plan.answer.no")
+              : question.type === "photos"
+                ? t("plan.overview.photosChosen", {
+                    count: (raw ?? "").split("\n").filter(Boolean).length,
+                  })
+                : question.type === "area"
+                  ? `${raw} m²`
+                  : option
+                    ? textAny(option, lang)
+                    : (raw ?? "");
+          return {
+            label: textAny(question.label, lang) || question.id,
+            value,
+          };
+        })
+        .filter((row): row is OverviewRow => row !== null)
+    : [];
+
   const blocks: OverviewBlock[] = [];
 
   if (isBusiness(plan)) {
@@ -127,10 +159,22 @@ export function overview(
           ].join(", "),
         },
         { label: t("plan.overview.location"), value: address("service") },
+        ...(plan.access.service && plan.customServices.some((key) => customBlockStep(catalog, key, "access"))
+          ? [{ label: t("plan.overview.access"), value: accessText("service") }]
+          : []),
+        ...plan.customServices.flatMap((key) =>
+          answersFor(findService(catalog, key)).map((row) => ({
+            ...row,
+            label: `${customName(key)} · ${row.label}`,
+          })),
+        ),
         {
           label: t("plan.overview.siteVisit"),
           value: slotText(t, formatDate, plan.visit),
         },
+        ...(plan.scheduleNotes.trim()
+          ? [{ label: t("plan.schedule.notes"), value: plan.scheduleNotes.trim() }]
+          : []),
         {
           label: t("plan.overview.quotation"),
           value: t("plan.overview.afterAssessment"),
@@ -143,9 +187,12 @@ export function overview(
 
   if (plan.services.moving) {
     const m = plan.moving;
-    const assembly = m.rooms
-      .flatMap((room) => room.items)
-      .concat(m.method === "area" ? m.areaAssemblyItems : []);
+    const assembly =
+      m.method === "items"
+        ? m.rooms.flatMap((room) => room.items)
+        : m.method === "area" && m.areaAssembly === "yes"
+          ? m.areaAssemblyItems
+          : [];
     const dis = assembly
       .filter((item) => item.prep === "dis" || item.prep === "both")
       .reduce((sum, item) => sum + item.count, 0);
@@ -349,36 +396,7 @@ export function overview(
       const access = customBlockStep(catalog, key, "access")
         ? [{ label: t("plan.overview.access"), value: accessText(placeKey) }]
         : [];
-      const answers = service
-        ? serviceQuestions(service)
-            .map(({ key: answer, question }): OverviewRow | null => {
-              const raw = plan.answers[answer];
-              if (!answerText(question, raw)) return null;
-              const option =
-                question.type === "select"
-                  ? question.options?.find(
-                      (entry) => optionValue(entry) === raw,
-                    )
-                  : undefined;
-              const value =
-                question.type === "yesno"
-                  ? t(raw === "yes" ? "plan.answer.yes" : "plan.answer.no")
-                  : question.type === "photos"
-                    ? t("plan.overview.photosChosen", {
-                        count: (raw ?? "").split("\n").filter(Boolean).length,
-                      })
-                    : question.type === "area"
-                      ? `${raw} m²`
-                      : option
-                        ? textAny(option, lang)
-                        : (raw ?? "");
-              return {
-                label: textAny(question.label, lang) || question.id,
-                value,
-              };
-            })
-            .filter((row): row is OverviewRow => row !== null)
-        : [];
+      const answers = answersFor(service);
 
       blocks.push({
         id: customTaskId(key, placeKey),

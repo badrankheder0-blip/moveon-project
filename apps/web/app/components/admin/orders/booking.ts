@@ -85,6 +85,7 @@ export const BOOKING_TEXT = defineText({
   f_specials: { de: "Sondergegenstände (im Preis, Aufwand bitte prüfen)", en: "Special items (in the price, please check the effort)", ar: "أغراض خاصة (مشمولة بالسعر، يرجى التحقق من الجهد)", tr: "Özel eşyalar (fiyata dahil, emeği kontrol edin)" },
   f_office: { de: "Büroinventar", en: "Office items", ar: "أغراض المكتب", tr: "Ofis eşyaları" },
   f_helpers: { de: "Umzugshelfer", en: "Movers", ar: "عدد العمّال", tr: "Taşıyıcı sayısı" },
+  f_secondVan: { de: "Zweiter Transporter", en: "Second van", ar: "شاحنة ثانية", tr: "İkinci kamyonet" },
   f_packing: { de: "Packservice", en: "Packing service", ar: "خدمة التغليف", tr: "Paketleme hizmeti" },
   f_parkingZone: { de: "Halteverbotszone", en: "No-parking zone", ar: "منطقة منع الوقوف", tr: "Park yasağı bölgesi" },
   f_insurance: { de: "Zusatzversicherung", en: "Additional insurance", ar: "تأمين إضافي", tr: "Ek sigorta" },
@@ -106,6 +107,8 @@ export const BOOKING_TEXT = defineText({
   o_windows: { de: "Nur Fenster", en: "Windows only", ar: "النوافذ فقط", tr: "Sadece pencereler" },
   f_windowsToo: { de: "Fenster ebenfalls", en: "Windows too", ar: "مع النوافذ", tr: "Pencereler de" },
   f_cleanArea: { de: "Zu reinigende Fläche", en: "Floor area to clean", ar: "المساحة المراد تنظيفها", tr: "Temizlenecek alan" },
+  windowIncluded: { de: "Inklusive", en: "Included", ar: "مشمول بالسعر", tr: "Fiyata dahil" },
+  windowQuoted: { de: "Separat zu bepreisen", en: "Quoted separately", ar: "يُسعّر بشكل منفصل", tr: "Ayrı fiyatlandırılır" },
   w_small: { de: "Kleines Fenster (Bad, WC, Keller)", en: "Small window (bathroom, WC, cellar)", ar: "نافذة صغيرة (حمّام، مرحاض، قبو)", tr: "Küçük pencere (banyo, WC, bodrum)" },
   w_single: { de: "Fenster, einflügelig", en: "Window, one casement", ar: "نافذة بجناح واحد", tr: "Tek kanatlı pencere" },
   w_standard: { de: "Fenster, zweiflügelig", en: "Window, two casements", ar: "نافذة بجناحين", tr: "Çift kanatlı pencere" },
@@ -200,6 +203,9 @@ export interface ParsedNotes {
   billTo: string | null;
   moveClean: boolean;
   windows: Record<string, number>;
+  windowScope: Record<string, "windowIncluded" | "windowQuoted">;
+  requestedServices: string[];
+  disposalNotes: string | null;
   /** Clearance counts by kind, from a website request's job lines. */
   disposal: Record<string, number>;
   other: string[];
@@ -291,6 +297,9 @@ export function parseNotes(notes: string | null): ParsedNotes {
     billTo: null,
     moveClean: false,
     windows: {},
+    windowScope: {},
+    requestedServices: [],
+    disposalNotes: null,
     disposal: {},
     other: [],
   };
@@ -306,7 +315,14 @@ export function parseNotes(notes: string | null): ParsedNotes {
 
     // A website request's job lines (an order made from its quote):
     //   "  – kleine Möbel × 3, Kleinelektronik × 1"  and  "  – (Erdgeschoss, Parken: Einfahrt)"
-    if ((m = line.match(/^\s+– \((.*)\)$/)) && !out.access.service) {
+    if (out.planner && (m = line.match(/^\s+– Leistungen: (.*)$/))) {
+      // Older accepted visits only kept their German service names in the inquiry notes.
+      for (const name of (m[1] ?? "").split(", ")) {
+        const key = Object.entries(SERVICE_LABELS).find(([, words]) => words.de === name)?.[0];
+        if (key && !out.requestedServices.includes(key)) out.requestedServices.push(key);
+      }
+    }
+    if ((m = line.match(/^\s+– (?:Zugang )?\((.*)\)$/)) && !out.access.service) {
       out.access.service = parseAccess(m[1] ?? "");
       out.other.push(line);
       continue;
@@ -327,7 +343,7 @@ export function parseNotes(notes: string | null): ParsedNotes {
       }
     }
 
-    if ((m = line.match(/^(Auszug|Einzug|Adresse): (.*?) \((.*)\)$/))) {
+    if ((m = line.match(/^(Auszug|Einzug|Adresse): (.*?) \(((?:Keller|Erdgeschoss|Etage offen|\d+\. OG).*)\)$/))) {
       out.access[m[1] === "Auszug" ? "from" : m[1] === "Einzug" ? "to" : "service"] = parseAccess(m[3] ?? "");
       section = null;
     } else if ((m = line.match(/^(Auszug|Einzug|Adresse): (.*)$/))) {
@@ -367,6 +383,8 @@ export function parseNotes(notes: string | null): ParsedNotes {
       out.pay = (m[1] ?? "").startsWith("Online-Zahlung") ? "online" : PAY_DE[m[1] ?? ""] ?? null;
     } else if ((m = line.match(/^Rechnung an: (.*)$/))) {
       out.billTo = m[1] ?? null;
+    } else if (out.planner && (m = line.match(/^Außerdem: (.*)$/))) {
+      out.disposalNotes = m[1] ?? null;
     } else if (/^Umzugsreinigung: /.test(line)) {
       out.moveClean = true;
     } else if ((m = line.match(/^(?:Fenster|Groß- und Dachfenster|Fenster auf Anfrage) \((?:separat zu bepreisen|in der Umzugsreinigung enthalten|im Preis enthalten|separat per Anfrage bepreist|separat bepreist)\): (.*)$/))) {
@@ -375,7 +393,10 @@ export function parseNotes(notes: string | null): ParsedNotes {
       for (const part of (m[1] ?? "").split(", ")) {
         const w = part.match(/^(\d+) × (.+)$/);
         const key = w ? WINDOWS_DE[w[2] ?? ""] : undefined;
-        if (w && key) out.windows[key] = (out.windows[key] ?? 0) + Number(w[1]);
+        if (w && key) {
+          out.windows[key] = (out.windows[key] ?? 0) + Number(w[1]);
+          out.windowScope[key] = line.includes("(separat") ? "windowQuoted" : "windowIncluded";
+        }
       }
     } else if ((m = line.match(/^(.+):$/)) && out.planner) {
       // A room heading in the items list ("Living room:").
@@ -534,6 +555,7 @@ const STEPS: StepDef[] = [
     name: "s_extras",
     fields: [
       { id: "workers.helpers", type: "counter", req: true, label: label("f_helpers") },
+      { id: "addons.secondVan", type: "yesno", label: label("f_secondVan") },
       { id: "addons.packing", type: "yesno", label: label("f_packing") },
       { id: "addons.insurance", type: "yesno", label: label("f_insurance") },
       { id: "addons.parkingZone", type: "yesno", label: label("f_parkingZone") },
@@ -643,8 +665,12 @@ function derived(id: string, o: OrderDetail, n: ParsedNotes, tx: Tx): Value {
     const a = access(k);
     const isTo = k === "to";
     const stored = isTo ? o.destinationFloor : o.originFloor;
-    // An order made from a quote has no floor of its own yet: the request's answer.
-    if (part === "floor") return stored == null ? a?.floor ?? "" : a && a.floor === null ? "" : String(stored);
+    // The price engine counts the basement as one flight. The planner keeps
+    // the actual floor, also for visits where the stored default was zero.
+    if (part === "floor") {
+      if (a && (a.floor === "-1" || a.floor === null || stored == null || stored === 0)) return a.floor ?? "";
+      return stored == null ? "" : String(stored);
+    }
     if (part === "lift") return (isTo ? o.destinationHasElevator : o.originHasElevator) ? "yes" : a?.lift ?? "no";
     return a?.[part as "fit" | "parking" | "notes"] ?? "";
   }
@@ -656,7 +682,9 @@ function derived(id: string, o: OrderDetail, n: ParsedNotes, tx: Tx): Value {
     case "customerType":
       return o.customerType;
     case "services":
-      return [o.serviceType];
+      return Array.from(new Set([o.serviceType, ...n.requestedServices]));
+    case "disposal.notes":
+      return n.disposalNotes ?? "";
     case "addr.from.text":
     case "addr.service.text":
       return o.originAddress;
@@ -692,6 +720,8 @@ function derived(id: string, o: OrderDetail, n: ParsedNotes, tx: Tx): Value {
       }));
     case "workers.helpers":
       return String(o.crewSize);
+    case "addons.secondVan":
+      return typeof extras.secondVan === "boolean" ? (extras.secondVan ? "yes" : "no") : o.price?.lines.some((line) => line.key === "line.second_van") ? "yes" : "";
     case "addons.packing":
       return "packingService" in extras ? (extras.packingService ? "yes" : "no") : "";
     case "addons.insurance":
@@ -856,7 +886,9 @@ export function buildBookingInfo(
   // arrays, everything else a string, whatever the source held (or not).
   const valueOf = (id: string, type: FieldType): Value => {
     const answer = answers[id];
-    const raw: unknown = answer && type !== "list" ? answer.value : derived(id, order, notes, tx);
+    // Rescheduling or completing a job can move both days without editing
+    // the older answers. The calendar's dates are authoritative.
+    const raw: unknown = answer && type !== "list" && !id.startsWith("dates.") ? answer.value : derived(id, order, notes, tx);
     if (type === "list") return Array.isArray(raw) ? (raw as ListItem[]) : [];
     if (type === "multi" || type === "services") {
       if (Array.isArray(raw)) return raw.filter((v): v is string => typeof v === "string");
@@ -956,11 +988,14 @@ export function buildBookingInfo(
             fields.push({ kind: "head", label: tx(f.group) });
           }
 
+          const scope = f.id.startsWith("cleaning.windowCounts.") && Number(value) > 0
+            ? notes.windowScope[f.id.slice("cleaning.windowCounts.".length)]
+            : undefined;
           fields.push({
             kind: "field",
             id: f.id,
             type: f.type,
-            label: f.label(tx),
+            label: scope ? `${f.label(tx)} · ${tx(scope)}` : f.label(tx),
             value,
             req: req && !na,
             missing,

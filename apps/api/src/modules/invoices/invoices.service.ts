@@ -271,12 +271,20 @@ export function snapshotLines(order: Pick<OrderRow, "priceBreakdown" | "totalGro
   const factor = 1 + (Number(order.vatRate) || 0) / 100;
   const sum = raw.reduce((n, line) => n + cents(line.amount), 0);
 
-  let lines: { label: string; c: number }[];
+  // An automatic draft keeps an accepted quote's quantities and net unit prices.
+  // Gross cents remain authoritative, including any rounding adjustment.
+  const pricedLine = (line: LooseLine, c: number) => {
+    const qty = Number(line.params?.qty);
+    const unitNet = Number(line.params?.unitNet);
+    const quoted = line.key === "line.custom" && Number.isFinite(qty) && qty > 0 && Number.isFinite(unitNet);
+    return { label: lineLabel(line), c, ...(quoted ? { qty, unitNet } : {}) };
+  };
+  let lines: (Omit<InvoiceLine, "amount"> & { c: number })[];
 
   if (raw.length > 0 && Math.abs(sum - grossC) <= 2) {
-    lines = raw.map((line) => ({ label: lineLabel(line), c: cents(line.amount) }));
+    lines = raw.map((line) => pricedLine(line, cents(line.amount)));
   } else if (raw.length > 0 && Math.abs(sum - netC) <= 2 && netC !== grossC) {
-    lines = raw.map((line) => ({ label: lineLabel(line), c: Math.round(cents(line.amount) * factor) }));
+    lines = raw.map((line) => pricedLine(line, Math.round(cents(line.amount) * factor)));
   } else {
     lines = [{ label: `${SERVICE_DE[order.serviceType] ?? "Leistung"} laut Auftrag ${order.reference}`, c: grossC }];
   }
@@ -290,7 +298,7 @@ export function snapshotLines(order: Pick<OrderRow, "priceBreakdown" | "totalGro
     largest.c += drift;
   }
 
-  return lines.map((line) => ({ label: line.label, amount: line.c / 100 }));
+  return lines.map(({ c, ...line }) => ({ ...line, amount: c / 100 }));
 }
 
 // ── Issuing ───────────────────────────────────────────────────────────────
@@ -477,9 +485,13 @@ async function billingAddressOf(runner: Pick<Tx, "select">, order: { userId: str
   return profileAddressLine(customer?.profileAddress) ?? "";
 }
 
-/** The invoice's recipient name: the person who pays when it is someone else, else the customer. */
-function billingNameOf(order: { contactName: string; billing?: OrderBilling | null }): string {
-  return order.billing?.payer === "other" && order.billing.name.trim() ? order.billing.name.trim() : order.contactName;
+/** An alternate payer receives the invoice. Never mix the booker's contact details into that party. */
+export function invoiceRecipient(order: { contactName: string; contactEmail: string; contactPhone?: string; billing?: OrderBilling | null }) {
+  const payer = order.billing;
+  if (payer?.payer === "other") {
+    return { name: payer.name.trim(), email: payer.email?.trim() ?? "", phone: payer.phone?.trim() ?? "" };
+  }
+  return { name: order.contactName, email: order.contactEmail, phone: order.contactPhone ?? "" };
 }
 
 /**
@@ -664,9 +676,20 @@ export async function prefillInvoice(orderId: string) {
         vatRate,
       );
 
-  const serviceKeys = new Set<string>([order.serviceType]);
-  for (const line of quote?.lines ?? []) if (line.service) serviceKeys.add(line.service);
-  if (quote?.service) serviceKeys.add(quote.service);
+  // A visit can cover several services on one price line. For a custom
+  // service the quote key is more specific than the order enum fallback.
+  const serviceKeys = new Set<string>([quote?.service || order.serviceType]);
+  if (quote) {
+    for (const key of (order.answers?.services?.value ?? "").split(",")) {
+      if (/^[a-z0-9][a-z0-9-]{1,59}$/.test(key)) serviceKeys.add(key);
+    }
+    for (const line of quote.lines) if (line.service) serviceKeys.add(line.service);
+  }
+
+  // A team edit can deliberately clear the destination. Only old orders
+  // missing it and without an edit need to fall back to the quoted address.
+  const destination = order.destinationAddress
+    ?? (order.answers?.["addr.to.text"]?.byTeam ? "" : bookingAddress(quote?.booking ?? null, "to"));
 
   // Someone else pays: the invoice is theirs alone, without the booker's company.
   const companyName = order.billing?.payer === "other" ? "" : (await companyForOrder(order)) || quote?.company?.trim() || "";
@@ -678,10 +701,8 @@ export async function prefillInvoice(orderId: string) {
     orderTotal: order.totalGross,
     quote: quote ? { id: quote.id, number: quote.number, files } : null,
     customer: {
-      name: billingNameOf(order),
+      ...invoiceRecipient(order),
       company: companyName,
-      email: order.contactEmail ?? "",
-      phone: order.contactPhone ?? "",
       address: await billingAddressOf(db, order),
       vatId: "",
     },
@@ -690,8 +711,8 @@ export async function prefillInvoice(orderId: string) {
       services: [...serviceKeys].map((key) => names.get(key) ?? SERVICE_DE[key] ?? key),
       serviceFrom: order.scheduledDate ?? "",
       serviceTo: order.scheduledSecondDate ?? "",
-      fromAddress: bookingAddress(quote?.booking ?? null, "from") ?? bookingAddress(quote?.booking ?? null, "service") ?? order.originAddress ?? "",
-      toAddress: bookingAddress(quote?.booking ?? null, "to") ?? order.destinationAddress ?? "",
+      fromAddress: order.originAddress || bookingAddress(quote?.booking ?? null, "from") || bookingAddress(quote?.booking ?? null, "service") || "",
+      toAddress: destination ?? "",
       description: "",
       notes: "",
     },
@@ -756,9 +777,7 @@ async function issueInvoiceIn(tx: Tx, orderId: string, userId: string | null, co
     }
 
     const base: CustomerSnapshot = {
-      name: billingNameOf(order),
-      email: order.contactEmail,
-      phone: order.contactPhone,
+      ...invoiceRecipient(order),
       // Billed to the billing address given when booking, else the profile
       // address; never an address of the job (see billingAddressOf).
       address: await billingAddressOf(tx, order),

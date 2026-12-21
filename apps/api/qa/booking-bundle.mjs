@@ -28,7 +28,7 @@ const bundle = await call("POST", "/api/orders/bundles", { token, body: {} });
 check("A booking of several services is opened", bundle.status === 201 && /^SB-\d{4}-\d{6}$/.test(bundle.json?.reference ?? ""), bundle.json?.reference);
 
 const inputs = [
-  { serviceType: "moving", originAddress: FROM, destinationAddress: TO, calculationMethod: "area", areaSqm: 40, extras: {}, crewSize: 2 },
+  { serviceType: "moving", originAddress: FROM, destinationAddress: TO, calculationMethod: "area", areaSqm: 40, extras: {}, crewSize: 2, secondVan: true },
   { serviceType: "cleaning", originAddress: TO, calculationMethod: "area", areaSqm: 70, windows: { standard: 6, patio: 1 }, extras: {}, crewSize: 2, scheduledDate: day },
   { serviceType: "disposal", originAddress: FROM, calculationMethod: "items", disposalCounts: { largeFurniture: 1 }, extras: {}, crewSize: 2, scheduledDate: day },
 ];
@@ -43,6 +43,13 @@ for (const [index, input] of inputs.entries()) {
   if (order.status !== 201) console.log("   ", input.serviceType, quote.status, order.status, order.text.slice(0, 200));
 }
 check("Each service is booked as its own order", orders.every((order) => order?.id), orders.map((order) => order?.reference).join(", "));
+
+const movePath = `/api/orders/${orders[0]?.id}`;
+const move = (await call("GET", movePath, { token: owner })).json;
+check("The office sees the second van requested in the planner", move?.extraServices?.secondVan === true);
+await call("PATCH", movePath, { token: owner, body: { answers: { "addons.secondVan": "no" } } });
+const revised = (await call("GET", movePath, { token })).json;
+check("Removing the second van updates the customer's order without changing the price", revised?.extraServices?.secondVan === false && revised.totalGross === move?.totalGross);
 
 const stranger = await register(`bundle-other-${Date.now()}@test.de`);
 const foreignQuote = await call("POST", "/api/quotes", { token: stranger, body: { input: inputs[0] } });

@@ -135,6 +135,12 @@ const TEXT = defineText({
   created: { de: "Angebot aus der Nachricht erstellt.", en: "Quote created from the message.", ar: "تم إنشاء عرض من الرسالة.", tr: "Mesajdan teklif oluşturuldu." },
   needDate: { de: "Wählen Sie zuerst ein Datum für die Besichtigung.", en: "Choose a date for the visit first.", ar: "اختر تاريخ المعاينة أولاً.", tr: "Önce keşif için bir tarih seçin." },
   needLines: { de: "Fügen Sie vor dem Senden mindestens eine Position hinzu.", en: "Add at least one line before sending.", ar: "أضف بنداً واحداً على الأقل قبل الإرسال.", tr: "Göndermeden önce en az bir kalem ekleyin." },
+  unsaved: {
+    de: "Einige Änderungen wurden nicht gespeichert. Prüfen Sie die Eingaben und speichern Sie sie erneut oder laden Sie das Angebot neu.",
+    en: "Some changes were not saved. Check and save the edited fields again or reload the quote.",
+    ar: "لم تُحفظ بعض التغييرات. راجع الحقول المعدّلة وأعد حفظها أو أعد تحميل العرض.",
+    tr: "Bazı değişiklikler kaydedilemedi. Düzenlediğiniz alanları kontrol edip tekrar kaydedin veya teklifi yeniden yükleyin.",
+  },
   needEmail: { de: "Tragen Sie zuerst die E-Mail des Kunden ein.", en: "Add the customer’s email first.", ar: "أضف بريد الزبون أولاً.", tr: "Önce müşterinin e-postasını ekleyin." },
   sentT: { de: "Angebot an {email} gesendet.", en: "Quote sent to {email}.", ar: "تم إرسال العرض إلى {email}.", tr: "Teklif {email} adresine gönderildi." },
   orderT: { de: "Angebot angenommen. Auftrag {r} angelegt.", en: "Quote accepted. Booking {r} created.", ar: "تم قبول العرض وإنشاء الطلب {r}.", tr: "Teklif kabul edildi. {r} siparişi oluşturuldu." },
@@ -637,6 +643,14 @@ function Detail({
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const chain = useRef<Promise<unknown>>(Promise.resolve());
+  // A successful edit to a different field must not hide an earlier failed edit.
+  const unsaved = useRef(new Set<string>());
+  const ready = async () => {
+    await chain.current;
+    if (!unsaved.current.size) return true;
+    toast(tx("unsaved"));
+    return false;
+  };
 
   const vat = vatOf(quote);
   const parsed = parseLines(lines, quote.lines);
@@ -650,9 +664,11 @@ function Detail({
     const next = chain.current.then(async () => {
       try {
         const { quote: fresh } = await sdk.http.patch<{ quote: Quote }>(`/api/sales-quotes/${quote.id}`, body);
+        for (const key of Object.keys(body)) unsaved.current.delete(key);
         onChange(fresh);
       } catch {
-        toast(tx("failed"));
+        for (const key of Object.keys(body)) unsaved.current.add(key);
+        toast(tx("unsaved"));
       }
     });
     chain.current = next;
@@ -672,17 +688,17 @@ function Detail({
       const first = draft.customerFirstName.trim();
       const last = draft.customerLastName.trim();
       const before = draftOf(quote);
-      if (first !== before.customerFirstName || last !== before.customerLastName) void save({ customerFirstName: first, customerLastName: last });
+      if (first !== before.customerFirstName || last !== before.customerLastName || unsaved.current.has("customerFirstName")) void save({ customerFirstName: first, customerLastName: last });
       return;
     }
     const current = quote[key] ?? "";
-    if (value !== current) void save({ [key]: value });
+    if (value !== current || unsaved.current.has(key)) void save({ [key]: value });
   };
 
   const saveLines = (next: LineDraft[]) => {
     const key = (list: Line[]) => JSON.stringify(list.map((l) => [l.description, l.qty, l.unitNet, l.service ?? null]));
     const updated = parseLines(next, quote.lines);
-    if (key(updated) !== key(quote.lines)) void save({ lines: updated });
+    if (key(updated) !== key(quote.lines) || unsaved.current.has("lines")) void save({ lines: updated });
   };
 
   const [jobDate, setJobDate] = useState("");
@@ -691,7 +707,7 @@ function Detail({
   const act = async (path: string, done: (fresh: Quote, order?: { id: string; reference: string }) => string, body?: unknown) => {
     setBusy(true);
     try {
-      await chain.current;
+      if (!(await ready())) return;
       const result = await sdk.http.post<{ quote: Quote; order?: { id: string; reference: string } }>(`/api/sales-quotes/${quote.id}/${path}`, body ?? {});
       onChange(result.quote);
       toast(done(result.quote, result.order));
@@ -736,7 +752,10 @@ function Detail({
     const w = window.open("", "_blank");
     if (!w) return toast(tx("popup"));
     try {
-      await chain.current;
+      if (!(await ready())) {
+        w.close();
+        return;
+      }
       if (!(await documentExport.open("quote", quote.id, w, `Angebot_${quote.number}.pdf`))) {
         w.close();
         toast(documentExport.text("pending"));

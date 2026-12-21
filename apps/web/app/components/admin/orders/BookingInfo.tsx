@@ -344,7 +344,7 @@ function Field({
 
       {field.type === "multi" || field.type === "services" ? (
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-          {(field.type === "services" ? (["moving", "renovation", "cleaning", "disposal"] as const).map((k) => [k, serviceName(k)] as [string, string]) : field.opts).map(([value, label]) => {
+          {(field.type === "services" ? Array.from(new Set(["moving", "renovation", "cleaning", "disposal", ...(field.value as string[])])).map((k) => [k, serviceName(k)] as [string, string]) : field.opts).map(([value, label]) => {
             const selected = (field.value as string[]).includes(value);
             const list = field.value as string[];
             return (

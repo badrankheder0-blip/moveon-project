@@ -37,7 +37,7 @@ import { INVOICE_SETTING_KEYS, loadCompany } from "./invoice-company.js";
 import { sendInvoiceMail } from "./invoice-mail.js";
 import type { MailAttachment } from "@mon/mailer";
 import { sendForTrigger } from "../messages/messages.service.js";
-import { assertInvoiceable, billedAmount, outstandingOn, businessToday, cancellationAsInvoice, changeInvoiceStatus, sendInvoicePaidReceipt, draftTotals, prepareFirstIssue, invoiceableOrder, issueInvoice, prefillInvoice, present, quoteOfOrder, stateOf, type InvoiceDraft, type InvoiceRow } from "./invoices.service.js";
+import { assertInvoiceable, billedAmount, invoiceRecipient, outstandingOn, businessToday, cancellationAsInvoice, changeInvoiceStatus, sendInvoicePaidReceipt, draftTotals, prepareFirstIssue, invoiceableOrder, issueInvoice, prefillInvoice, present, quoteOfOrder, stateOf, type InvoiceDraft, type InvoiceRow } from "./invoices.service.js";
 import { calendarDay } from "../../lib/schemas.js";
 
 const { invoiceFiles, invoices, orders, salesQuoteFiles } = schema;
@@ -468,6 +468,7 @@ invoicesRouter.post(
           totalGross: orders.totalGross,
           contactName: orders.contactName,
           contactEmail: orders.contactEmail,
+          billing: orders.billing,
         })
         .from(orders)
         .where(eq(orders.id, orderId))
@@ -483,13 +484,14 @@ invoicesRouter.post(
         .limit(1);
       if (live) throw AppError.conflict("CONFLICT", `This order already has invoice ${live.number}.`);
 
+      const recipient = draft?.customer ?? invoiceRecipient(order);
       const invoiceAmount = draft ? (draftTotals(draft).grossC / 100).toFixed(2) : order.totalGross;
       const approval = await requestApproval(requesterOf(req), "invoice.create", { orderId, amount: order.totalGross, ...(draft ? { draft } : {}) }, {
         action: "create",
         orderId,
         orderReference: order.reference,
-        customer: draft?.customer.name ?? order.contactName,
-        customerEmail: draft?.customer.email || order.contactEmail,
+        customer: recipient.name,
+        customerEmail: recipient.email ?? "",
         amount: invoiceAmount,
       });
       res.status(202).json({ approval: presentApproval(approval) });

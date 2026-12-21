@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 
 import { hashPassword } from "@mon/auth";
 import { env } from "@mon/config";
-import { formatMoney, parseMoney, percentOf, type PriceBreakdown } from "@mon/core";
+import { DISPOSAL_KINDS, WINDOW_TYPES, formatMoney, parseMoney, percentOf, type PriceBreakdown } from "@mon/core";
 import { db, schema } from "@mon/db";
 import type { QuoteLine } from "@mon/db/schema";
 import { and, eq, like, or, sql } from "drizzle-orm";
@@ -201,6 +201,112 @@ async function nextOrderReference(tx: Tx): Promise<string> {
   return `${prefix}${String(sequence).padStart(6, "0")}`;
 }
 
+/** New quotes carry the planner's addresses, access and service choices.
+ * Older quotes can have only a free-text address and a description. */
+function bookingFields(quote: SalesQuoteRow) {
+  const record = (raw: unknown): Record<string, unknown> =>
+    raw && typeof raw === "object" && !Array.isArray(raw) ? raw as Record<string, unknown> : {};
+  const text = (raw: unknown) => typeof raw === "string" ? raw.trim() : "";
+  const booking = quote.booking;
+  const addresses = record(booking?.addresses);
+  const access = record(booking?.access);
+  const services = Object.entries(record(booking?.services)).filter(([, on]) => on === true).map(([key]) => key);
+  if (Array.isArray(booking?.customServices)) services.push(...booking.customServices.map(text));
+  const selected = [...new Set(services.filter((key) => /^[a-z0-9][a-z0-9-]{1,59}$/.test(key)))];
+  const answers: Record<string, { value: string }> = {};
+  if (quote.company?.trim()) answers.company = { value: quote.company.trim() };
+  if (selected.length) answers.services = { value: selected.join(",") };
+
+  const primary = quote.service === "moving" || selected.includes("moving") ? "from" : "service";
+  const origin = record(access[primary] ?? access[primary === "from" ? "service" : "from"]);
+  const destinationAddress = text(record(addresses.to).text).slice(0, 300) || null;
+  const destination = destinationAddress ? record(access.to) : {};
+  for (const [key, details] of [[primary, origin], ["to", destination]] as const) {
+    for (const field of ["fit", "parking", "notes"] as const) {
+      const value = text(details[field]).slice(0, 600);
+      if (value) answers[`prop.${key}.${field}`] = { value };
+    }
+  }
+
+  // The office can also fill in the planner while pricing a visit. Copy
+  // operational details only. The accepted quote remains the price source.
+  const scope: Partial<Pick<typeof orders.$inferInsert, "calculationMethod" | "selectedItems" | "extraServices" | "areaSqm" | "crewSize">> = {};
+  const list = (value: unknown): unknown[] => Array.isArray(value) ? value : [];
+  const positive = (value: unknown) => typeof value === "number" && Number.isInteger(value) && value > 0 && value <= 999 ? value : 0;
+  const area = (value: unknown) => {
+    const n = Number(text(value).replace(",", "."));
+    return n > 0 && n <= 2000 ? Math.max(1, Math.round(n)) : null;
+  };
+  const put = (key: string, value: unknown) => {
+    const answer = text(value).slice(0, 2000);
+    if (answer) answers[key] = { value: answer };
+  };
+  for (const [key, value] of Object.entries(record(booking?.answers))) {
+    if (/^extra\.[A-Za-z0-9_-]{1,40}\.[A-Za-z0-9_-]{1,40}$/.test(key)) put(key, value);
+  }
+  if (quote.service === "moving") {
+    const move = record(booking?.moving);
+    if (move.crewSize === 2 || move.crewSize === 3) scope.crewSize = move.crewSize;
+    put("workers.notes", move.notes);
+    const extras: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries({
+      packingService: move.packing, parkingZone: move.parkingZone, transportInsurance: move.insurance, secondVan: move.secondVan,
+    })) if (typeof value === "boolean") extras[key] = value;
+    if (move.method === "area") scope.areaSqm = area(move.areaSqm);
+    const inventory = move.method === "items" ? list(move.rooms).flatMap((room) => list(record(room).items))
+      : move.method === "area" && move.areaAssembly === "yes" ? list(move.areaAssemblyItems) : [];
+    const pieces: Record<string, number> = {};
+    const assembly: Record<string, number> = {};
+    const disassembly: Record<string, number> = {};
+    for (const entry of inventory) {
+      const item = record(entry);
+      const id = text(item.catalogId);
+      const count = positive(item.count);
+      if (!count || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id)) continue;
+      if (move.method === "items") pieces[id] = (pieces[id] ?? 0) + count;
+      if (item.prep === "both" || item.prep === "re") assembly[id] = (assembly[id] ?? 0) + count;
+      if (item.prep === "both" || item.prep === "dis") disassembly[id] = (disassembly[id] ?? 0) + count;
+    }
+    if (Object.keys(pieces).length) {
+      scope.calculationMethod = "items";
+      scope.selectedItems = pieces;
+    }
+    if (Object.keys(assembly).length) extras.assemblyItems = assembly;
+    if (Object.keys(disassembly).length) extras.disassemblyItems = disassembly;
+    if (Object.keys(extras).length) scope.extraServices = extras;
+  }
+  // Only the job at the primary address belongs in these single-site fields.
+  const jobs = record(booking?.jobs);
+  const job = record(jobs[`${quote.service}:${primary}`]);
+  const details = record(job.details);
+  if (quote.service === "cleaning") {
+    if (details.moveClean === true) {
+      scope.areaSqm = area(details.areaSqm);
+      put("cleaning.type", "handover");
+      put("cleaning.windowsEnabled", details.windows === true ? "yes" : "no");
+    } else if (details.windows === true) put("cleaning.type", "windows");
+    if (details.windows === true) {
+      const counts = record(details.windowCounts);
+      for (const key of WINDOW_TYPES) if (positive(counts[key])) put(`cleaning.windowCounts.${key}`, String(counts[key]));
+    }
+  } else if (quote.service === "disposal") {
+    const counts = record(details.counts);
+    for (const key of DISPOSAL_KINDS) if (positive(counts[key])) put(`disposal.counts.${key}`, String(counts[key]));
+    put("disposal.notes", details.notes);
+  }
+
+  const floor = (n: unknown) => typeof n === "number" && Number.isInteger(n) && n >= -1 && n <= 10 ? n : 0;
+  return {
+    ...scope,
+    destinationAddress,
+    originFloor: floor(origin.floor),
+    destinationFloor: floor(destination.floor),
+    originHasElevator: origin.lift === true,
+    destinationHasElevator: destination.lift === true,
+    answers: Object.keys(answers).length ? answers : null,
+  };
+}
+
 /**
  * Books an accepted quote as a confirmed order: the quote's lines become the
  * order's price lines, gross (net plus the quote's VAT), and the customer's
@@ -269,12 +375,13 @@ export async function createOrderFromQuote(tx: Tx, quote: SalesQuoteRow, locale:
       serviceType: service,
       customerType: quote.customerType === "business" ? "business" : "private",
       contactName: quote.customerName.trim() || quote.company?.trim() || email,
+      contactFirstName: quote.customerFirstName,
+      contactLastName: quote.customerLastName,
       contactEmail: email,
       contactPhone: quote.customerPhone?.trim() ?? "",
       originAddress: address,
       teamId: team?.id ?? null,
-      // Priced by hand, so there is no item inventory to list; "area" with no
-      // area says that, where "items" with none reads as a missing answer.
+      // A legacy quote has no inventory. An itemised booking overrides this below.
       calculationMethod: "area",
       netAmount: breakdown.netAmount,
       vatRate: quote.vatRate,
@@ -283,8 +390,7 @@ export async function createOrderFromQuote(tx: Tx, quote: SalesQuoteRow, locale:
       depositAmount: deposit,
       priceBreakdown: breakdown,
       notes: quote.needs?.trim() || null,
-      // The company the documents and the dashboard name, as for a booking from the planner.
-      ...(quote.company?.trim() ? { answers: { company: { value: quote.company.trim() } } } : {}),
+      ...bookingFields(quote),
       internalNotes: `Angebot ${quote.number}${quote.service && service !== quote.service ? ` · ${quote.service}` : ""}`,
       locale,
       confirmedAt: now,

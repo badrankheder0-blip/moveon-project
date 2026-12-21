@@ -379,16 +379,33 @@ function PlanDocument({
         closing: t("plan.pdf.closing"),
         servicesTitle: t("plan.pdf.servicesTitle"),
       },
-      blocks: blocks.map((block) => {
+      blocks: blocks.flatMap((block) => {
         const job = priced.find((entry) => entry.id === block.id);
         const state = job ? quotes.stateOf(job.id) : undefined;
         const pendingText = pendingFor(block, pending, t);
-        return {
+        // planPdfSchema allows 24 rows per block, with 80 characters for
+        // the label. A step can contain 40 longer custom questions.
+        const rows: [string, string][] = [];
+        for (const row of block.rows) {
+          const long = row.label.length > 80;
+          let label = long ? "" : row.label;
+          let value = long ? `${row.label}\n${row.value}` : row.value;
+          while (value.length > 800) {
+            // Preserve a surrogate pair across the 800-unit boundary.
+            const split = /[\uD800-\uDBFF]/.test(value.charAt(799)) ? 799 : 800;
+            rows.push([label, value.slice(0, split)]);
+            label = "";
+            value = value.slice(split);
+          }
+          rows.push([label, value]);
+        }
+        const count = Math.max(1, Math.ceil(rows.length / 24));
+        return Array.from({ length: count }, (_, index) => ({
           title: block.title,
-          rows: block.rows.map((row) => [row.label, row.value] as [string, string]),
-          ...(state?.status === "ready" ? { quoteId: state.quote.id } : {}),
-          ...(pendingText.length ? { pending: pendingText } : {}),
-        };
+          rows: rows.slice(index * 24, (index + 1) * 24),
+          ...(index === 0 && state?.status === "ready" ? { quoteId: state.quote.id } : {}),
+          ...(index === count - 1 && pendingText.length ? { pending: pendingText } : {}),
+        }));
       }),
     };
   };
