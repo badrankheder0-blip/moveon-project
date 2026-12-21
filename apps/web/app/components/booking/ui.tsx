@@ -473,9 +473,10 @@ export function ToggleCard({
       <input id={id} type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} className="peer sr-only" />
       <span
         aria-hidden="true"
-        className="flex h-6 w-11 shrink-0 items-center rounded-full border-2 border-brand-red bg-surface-card p-0.5 transition-colors peer-checked:justify-end peer-checked:bg-brand-red"
+        // Off is grey, on is red: a red knob on white used to read as "on".
+        className="flex h-6 w-11 shrink-0 items-center rounded-full border-2 border-neutral-300 bg-neutral-200 p-0.5 transition-colors peer-checked:justify-end peer-checked:border-brand-red peer-checked:bg-brand-red"
       >
-        <span className={`size-4 rounded-full ${checked ? "bg-neutral-0" : "bg-brand-red"}`} />
+        <span className={`size-4 rounded-full shadow-sm ${checked ? "bg-neutral-0" : "bg-neutral-0 ring-1 ring-neutral-300"}`} />
       </span>
     </label>
   );

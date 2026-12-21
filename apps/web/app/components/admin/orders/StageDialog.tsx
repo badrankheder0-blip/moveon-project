@@ -298,9 +298,9 @@ export function StageDialog(props: Props) {
                     <span style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
                       <b style={{ fontWeight: 600 }}>
                         {entry.serviceType in SERVICE_TEXT ? sx(entry.serviceType as keyof typeof SERVICE_TEXT) : entry.serviceType} · <bdi dir="ltr">{entry.reference}</bdi>
-                        {entry.id === props.orderId ? <small style={{ color: "#737870", fontWeight: 450 }}> ({tx("thisOrder")})</small> : null}
+                        {entry.id === props.orderId ? <small style={{ color: "#686c65", fontWeight: 450 }}> ({tx("thisOrder")})</small> : null}
                       </b>
-                      <small style={{ color: "#737870" }}>
+                      <small style={{ color: "#686c65" }}>
                         {st(entry.status as keyof typeof STATUS_TEXT)} · <span dir="ltr">{money(entry.totalGross)}</span>
                       </small>
                     </span>
@@ -336,7 +336,7 @@ export function StageDialog(props: Props) {
                 <option value="cash">{tx("m_cash")}</option>
               </select>
             </label>
-            <small style={{ gridColumn: "1 / -1", fontSize: 11.5, color: "#737870", lineHeight: 1.45 }}>{tx(kind === "paid" ? "amountHintPaid" : "amountHint")}</small>
+            <small style={{ gridColumn: "1 / -1", fontSize: 11.5, color: "#686c65", lineHeight: 1.45 }}>{tx(kind === "paid" ? "amountHintPaid" : "amountHint")}</small>
           </div>
         ) : null}
 
@@ -344,7 +344,7 @@ export function StageDialog(props: Props) {
           <label style={label}>
             {tx("fee")}
             <input style={field} dir="ltr" inputMode="decimal" value={fee} onChange={(event) => setFee(event.target.value)} aria-invalid={error ? true : undefined} />
-            <small style={{ fontSize: 11.5, fontWeight: 450, color: "#737870" }}>{tx("feeHint")}</small>
+            <small style={{ fontSize: 11.5, fontWeight: 450, color: "#686c65" }}>{tx("feeHint")}</small>
           </label>
         ) : null}
 
@@ -355,7 +355,7 @@ export function StageDialog(props: Props) {
           <label style={label}>
             {tx("doneOn")}
             <input style={field} type="date" dir="ltr" max={props.today} value={doneOn} onChange={(event) => setDoneOn(event.target.value)} aria-invalid={error ? true : undefined} />
-            <small style={{ fontSize: 11.5, fontWeight: 450, color: "#737870", lineHeight: 1.45 }}>{tx("doneOnHint", { d: day(props.earlyFrom!) })}</small>
+            <small style={{ fontSize: 11.5, fontWeight: 450, color: "#686c65", lineHeight: 1.45 }}>{tx("doneOnHint", { d: day(props.earlyFrom!) })}</small>
           </label>
         ) : null}
 

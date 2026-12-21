@@ -40,18 +40,19 @@ const MORE = [
 ] as const;
 
 /**
- * The frame's three legal links, plus Cookies.
+ * The frame's three legal links, plus cancellation and Cookies.
  *
  * The frame has no "Cookie Policy", but /cookies is where consent can be
  * changed after the banner is gone, and a consent choice that cannot be
  * revisited is not valid consent. So it stays, last and in the same style.
  */
-const LEGAL = [
-  { path: "/datenschutz", slot: "footer.legal.privacy" },
-  { path: "/agb", slot: "footer.legal.terms" },
-  { path: "/impressum", slot: "footer.legal.imprint" },
-  { path: "/cookies", slot: "footer.legal.cookies" },
-] as const;
+const LEGAL: { path: string; slot: string; label: Record<Locale, string> }[] = [
+  { path: "/impressum", slot: "footer.legal.imprint", label: { de: "Impressum", en: "Imprint", ar: "بيانات الناشر", tr: "Künye" } },
+  { path: "/datenschutz", slot: "footer.legal.privacy", label: { de: "Datenschutz", en: "Privacy", ar: "الخصوصية", tr: "Gizlilik" } },
+  { path: "/agb", slot: "footer.legal.terms", label: { de: "AGB", en: "Terms", ar: "الشروط والأحكام", tr: "Şartlar" } },
+  { path: "/widerruf", slot: "footer.legal.withdrawal", label: { de: "Widerruf", en: "Cancellation", ar: "حق الإلغاء", tr: "Cayma hakkı" } },
+  { path: "/cookies", slot: "footer.legal.cookies", label: { de: "Cookies", en: "Cookies", ar: "ملفات تعريف الارتباط", tr: "Çerezler" } },
+];
 
 const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-yellow";
 
@@ -165,10 +166,13 @@ export function Footer({
           ) : null}
 
           <ul className="flex flex-wrap gap-x-4">
-            {LEGAL.filter((item) => Boolean(copy[item.slot])).map((item) => (
+            {/* Always shown: the imprint must be one click from every page
+                (§5 DDG). There were no CMS rows for these labels, so the
+                booking footer showed none of them. */}
+            {LEGAL.map((item) => (
               <li key={item.path}>
                 <Link className={SMALL_LINK} href={href(item.path)}>
-                  {copy[item.slot]}
+                  {copy[item.slot]?.trim() || item.label[locale]}
                 </Link>
               </li>
             ))}

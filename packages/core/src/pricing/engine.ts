@@ -171,9 +171,11 @@ export function calculatePrice(input: QuoteInput, context: PricingContext): Pric
 function priceMove(input: QuoteInput, context: PricingContext, lines: PriceLine[]): number {
   const { rates, distanceKm } = context;
 
-  // Distance: the road distance the server worked out.
-  if (distanceKm > 0 && rates.perKm > 0) {
-    lines.push(line("line.travel", multiply(rates.perKm, distanceKm), { km: distanceKm.toFixed(1), rate: formatMoney(rates.perKm) }));
+  // Distance: the road distance the server worked out, priced at the 0.1 km
+  // the line shows, so "42 km × €1.90" is €79.80 and not €79.88.
+  const billedKm = Math.round(distanceKm * 10) / 10;
+  if (billedKm > 0 && rates.perKm > 0) {
+    lines.push(line("line.travel", multiply(rates.perKm, billedKm), { km: billedKm.toFixed(1), rate: formatMoney(rates.perKm) }));
   }
 
   // Stairs: per floor carried without a lift, at each address.

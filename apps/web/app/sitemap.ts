@@ -1,7 +1,10 @@
 import type { MetadataRoute } from "next";
 
+import { pageCopy } from "@/app/components/mon/blocks/content";
+import { guidesOf, serviceGuidesOf } from "@/app/components/mon/blocks/guides";
 import { DEFAULT_LOCALE, LOCALES } from "@/lib/i18n/config";
 import { siteUrl } from "@/lib/site/seo";
+import { fetchSiteContent } from "@/lib/site/theme";
 
 /**
  * Served at /sitemap.xml: every public page in each language, with the other
@@ -32,11 +35,23 @@ const PAGES = [
   "/datenschutz",
   "/agb",
   "/cookies",
-] as const;
+  "/widerruf",
+];
 
-export default function sitemap(): MetadataRoute.Sitemap {
+/** The guides' own pages (/ratgeber/<slug>), from the Guides page's content. */
+async function guidePaths(): Promise<string[]> {
+  try {
+    const page = pageCopy(DEFAULT_LOCALE, await fetchSiteContent(DEFAULT_LOCALE), "page-blog");
+    const slugs = [...guidesOf(page), ...serviceGuidesOf(page)].map((guide) => guide.slug.trim()).filter((slug) => /^[a-z0-9-]+$/.test(slug));
+    return [...new Set(slugs)].map((slug) => `/ratgeber/${slug}`);
+  } catch {
+    return [];
+  }
+}
+
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const base = siteUrl();
-  return PAGES.flatMap((path) =>
+  return [...PAGES, ...(await guidePaths())].flatMap((path) =>
     LOCALES.map((locale) => ({
       url: `${base}/${locale}${path}`,
       changeFrequency: path === "" ? ("weekly" as const) : ("monthly" as const),

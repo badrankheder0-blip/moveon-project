@@ -66,7 +66,7 @@ const H2: CSSProperties = { fontSize: 17, fontWeight: 600, letterSpacing: "var(-
 const INPUT: CSSProperties = { width: "100%", height: 41, padding: "0 12px", border: "1px solid #cfd3cb", borderRadius: 6, background: "#ffffff", fontSize: 13, color: "#252b28" };
 const DASHED: CSSProperties = { ...INPUT, border: "1px dashed #c4c7bf", background: "#fafaf7" };
 const ADD_BTN: CSSProperties = { display: "inline-flex", alignItems: "center", gap: 7, minHeight: 41, padding: "0 14px", border: "1px solid #d71635", borderRadius: 6, background: "#ffffff", color: "#252b28", fontSize: 12, fontWeight: 550, whiteSpace: "nowrap" };
-const X_BTN: CSSProperties = { width: 32, height: 32, display: "grid", placeItems: "center", border: 0, borderRadius: 5, background: "transparent", color: "#92958e", padding: 0, flex: "none" };
+const X_BTN: CSSProperties = { width: 32, height: 32, display: "grid", placeItems: "center", border: 0, borderRadius: 5, background: "transparent", color: "#686c65", padding: 0, flex: "none" };
 
 export function X({ size = 14, width = 2 }: { size?: number; width?: number }) {
   return (
@@ -237,7 +237,7 @@ export function CrewOptionsEditor({ kind, onChanged, bare }: { kind: CrewOptionK
   return (
     <div style={bare ? { display: "flex", flexDirection: "column", gap: 12 } : { ...CARD, gap: 12 }}>
       {bare ? null : <h2 style={H2}>{tx(kind === "role" ? "crewRoles" : "crewStatuses")}</h2>}
-      <small style={{ fontSize: 11.5, color: "#737870", marginTop: -6 }}>{tx("crewOptionsSub")}</small>
+      <small style={{ fontSize: 11.5, color: "#686c65", marginTop: -6 }}>{tx("crewOptionsSub")}</small>
       {options.error ? <p role="alert" className="a-note is-error">{kx("saveFailed")}</p> : null}
       {rows.map((option) => {
         const name = optionLabel(option, locale);
@@ -309,7 +309,7 @@ export function EditorDialog({ title, hint, doneLabel, onClose, children }: { ti
             {doneLabel}
           </button>
         </div>
-        {hint ? <p style={{ fontSize: 12, color: "#737870", marginTop: -6 }}>{hint}</p> : null}
+        {hint ? <p style={{ fontSize: 12, color: "#686c65", marginTop: -6 }}>{hint}</p> : null}
         {children}
       </div>
     </div>

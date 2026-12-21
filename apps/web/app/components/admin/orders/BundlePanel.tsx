@@ -117,7 +117,7 @@ export function BundlePanel({ bundle, orderId, canPay, onChanged, onPay }: { bun
         {tx("title")}{" "}
         <bdi dir="ltr" style={{ font: "600 12.5px ui-monospace,Menlo,monospace" }}>{bundle.reference}</bdi>
       </h3>
-      <p style={{ fontSize: 11.5, color: "#737870" }}>{tx("intro")}</p>
+      <p style={{ fontSize: 11.5, color: "#686c65" }}>{tx("intro")}</p>
       <ul style={{ display: "flex", flexDirection: "column", gap: 6, margin: 0, padding: 0, listStyle: "none" }}>
         {bundle.orders.map((entry) => (
           <li key={entry.id} style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 12, borderTop: "1px solid #eef0ea", paddingTop: 6, opacity: entry.status === "cancelled" ? 0.55 : 1 }}>
@@ -130,7 +130,7 @@ export function BundlePanel({ bundle, orderId, canPay, onChanged, onPay }: { bun
                   <bdi dir="ltr">{entry.reference}</bdi>
                 </Link>
               )}
-              <span style={{ color: "#737870", fontSize: 11 }}>
+              <span style={{ color: "#686c65", fontSize: 11 }}>
                 {entry.id === orderId ? ` · ${tx("current")}` : ""}
                 {entry.status === "quoted" ? ` · ${tx("pending")}` : entry.status === "cancelled" ? ` · ${tx("cancelled")}` : ""}
               </span>
@@ -149,12 +149,12 @@ export function BundlePanel({ bundle, orderId, canPay, onChanged, onPay }: { bun
         {pendingDeposit > 0 ? (
           <>
             {/* Services still under review: their share of the deposit is not due yet. */}
-            <span style={{ color: "#737870" }}>{tx("later")}</span>
-            <b dir="ltr" style={{ color: "#737870" }}>{money(pendingDeposit.toFixed(2))}</b>
+            <span style={{ color: "#686c65" }}>{tx("later")}</span>
+            <b dir="ltr" style={{ color: "#686c65" }}>{money(pendingDeposit.toFixed(2))}</b>
           </>
         ) : null}
       </div>
-      <p style={{ fontSize: 11, color: "#737870" }}>{bundle.sentAt ? tx("sent") : tx("notSent")}</p>
+      <p style={{ fontSize: 11, color: "#686c65" }}>{bundle.sentAt ? tx("sent") : tx("notSent")}</p>
       <div style={{ display: "flex", gap: 14, flexWrap: "wrap" }}>
         <button type="button" className="a-link-btn" onClick={() => void download()}>
           {tx("pdf")}
@@ -191,7 +191,7 @@ export function BundlePanel({ bundle, orderId, canPay, onChanged, onPay }: { bun
               </select>
             </label>
           </div>
-          <p style={{ fontSize: 11, color: "#737870" }}>{tx("hint")}</p>
+          <p style={{ fontSize: 11, color: "#686c65" }}>{tx("hint")}</p>
           {error ? (
             <p role="alert" style={{ fontSize: 11.5, color: "#b0102b", fontWeight: 600 }}>
               {error}

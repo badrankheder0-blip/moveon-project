@@ -706,6 +706,7 @@ export const MESSAGES = {
     de: "Umzugsplan", en: "Moving plan", ar: "خطة النقل", tr: "Taşınma planı",
   },
   "nav.section.sixWays": { de: "Sechs Wege", en: "Six ways", ar: "ست طرق", tr: "Altı yol" },
+  "nav.section.area": { de: "Einsatzgebiet", en: "Service area", ar: "مناطق الخدمة", tr: "Hizmet bölgesi" },
   "nav.section.faqs": { de: "FAQ", en: "FAQs", ar: "الأسئلة الشائعة", tr: "SSS" },
   /** The red pill of the header (357:23934) and the footer (358:24234). */
   "nav.bookNow": {
@@ -875,6 +876,12 @@ export const MESSAGES = {
     en: "Review & book",
     ar: "المراجعة والحجز",
     tr: "Gözden geçir ve rezerve et",
+  },
+  "plan.stepOnly": {
+    de: "Schritt {current}",
+    en: "Step {current}",
+    ar: "الخطوة {current}",
+    tr: "Adım {current}",
   },
   "plan.stepOf": {
     de: "Schritt {current} von {total}",
@@ -1166,6 +1173,199 @@ export const MESSAGES = {
     en: "Your home, mapped out.",
     ar: "منزلك، غرفة بغرفة.",
     tr: "Eviniz, oda oda.",
+  },
+  // The pricing page's rate table, built from the live rate card.
+  "pricing.rate.perKm.factor": {
+    de: "Fahrtstrecke",
+    en: "Distance",
+    ar: "المسافة",
+    tr: "Mesafe",
+  },
+  "pricing.rate.perKm.rate": {
+    de: "{amount} / km",
+    en: "{amount} / km",
+    ar: "{amount} / كم",
+    tr: "{amount} / km",
+  },
+  "pricing.rate.perKm.scope": {
+    de: "Ab dem ersten Kilometer, Straßenentfernung zwischen den Adressen.",
+    en: "From the first kilometre, road distance between the addresses.",
+    ar: "من أول كيلومتر، حسب مسافة الطريق بين العنوانين.",
+    tr: "İlk kilometreden itibaren, adresler arasındaki yol mesafesi.",
+  },
+  "pricing.rate.perFloor.factor": {
+    de: "Treppen ohne Aufzug",
+    en: "Stairs without a lift",
+    ar: "الدرج بدون مصعد",
+    tr: "Asansörsüz merdiven",
+  },
+  "pricing.rate.perFloor.rate": {
+    de: "{amount} / Etage",
+    en: "{amount} / floor",
+    ar: "{amount} / طابق",
+    tr: "{amount} / kat",
+  },
+  "pricing.rate.perFloor.scope": {
+    de: "Je Etage ab dem Erdgeschoss, an jeder Adresse ohne Aufzug.",
+    en: "Per floor above the ground floor, at each address without a lift.",
+    ar: "لكل طابق فوق الطابق الأرضي، في كل عنوان بلا مصعد.",
+    tr: "Asansörü olmayan her adreste, zemin kattan itibaren kat başına.",
+  },
+  "pricing.rate.perM3.factor": {
+    de: "Transportvolumen",
+    en: "Load volume",
+    ar: "حجم الحمولة",
+    tr: "Yük hacmi",
+  },
+  "pricing.rate.perM3.rate": {
+    de: "{amount} / m³",
+    en: "{amount} / m³",
+    ar: "{amount} / م³",
+    tr: "{amount} / m³",
+  },
+  "pricing.rate.perM3.scope": {
+    de: "Nach Ihrer Inventarliste oder geschätzt aus der Wohnfläche (0,3 m³ je m²).",
+    en: "From your inventory, or estimated from the floor area (0.3 m³ per m²).",
+    ar: "حسب قائمة أغراضك، أو تقديراً من المساحة (0.3 م³ لكل م²).",
+    tr: "Eşya listenize göre veya metrekareden tahminen (m² başına 0,3 m³).",
+  },
+  "pricing.rate.perHour.factor": {
+    de: "Umzugshelfer",
+    en: "Movers",
+    ar: "عمّال النقل",
+    tr: "Taşıyıcılar",
+  },
+  "pricing.rate.perHour.rate": {
+    de: "{amount} / Helfer / Std.",
+    en: "{amount} / mover / hour",
+    ar: "{amount} / عامل / ساعة",
+    tr: "{amount} / kişi / saat",
+  },
+  "pricing.rate.perHour.scope": {
+    de: "Teamgröße und Stunden ergeben sich aus dem Volumen; mindestens 3 Stunden.",
+    en: "Crew size and hours follow from the volume; at least 3 hours.",
+    ar: "عدد العمّال والساعات حسب الحجم، و3 ساعات على الأقل.",
+    tr: "Ekip ve süre hacme göre belirlenir; en az 3 saat.",
+  },
+  "pricing.rate.movingMinimum.factor": {
+    de: "Mindestauftragswert",
+    en: "Minimum order",
+    ar: "الحد الأدنى للطلب",
+    tr: "Asgari sipariş",
+  },
+  "pricing.rate.movingMinimum.rate": {
+    de: "{amount}",
+    en: "{amount}",
+    ar: "{amount}",
+    tr: "{amount}",
+  },
+  "pricing.rate.movingMinimum.scope": {
+    de: "Liegt ein Umzug darunter, wird die Differenz berechnet.",
+    en: "A move priced below this is charged the difference.",
+    ar: "إذا كان سعر النقل أقل منه، يُحسب الفرق.",
+    tr: "Daha düşük fiyatlı taşınmada fark eklenir.",
+  },
+  "pricing.rate.saturdayMoving.factor": {
+    de: "Samstag",
+    en: "Saturday",
+    ar: "يوم السبت",
+    tr: "Cumartesi",
+  },
+  "pricing.rate.saturdayMoving.rate": {
+    de: "+ {amount}",
+    en: "+ {amount}",
+    ar: "+ {amount}",
+    tr: "+ {amount}",
+  },
+  "pricing.rate.saturdayMoving.scope": {
+    de: "Pauschal je Auftrag an einem Samstag.",
+    en: "Flat, per job on a Saturday.",
+    ar: "مبلغ ثابت لكل طلب يوم السبت.",
+    tr: "Cumartesi günü iş başına sabit.",
+  },
+  "pricing.rate.holiday.factor": {
+    de: "Feiertag",
+    en: "Public holiday",
+    ar: "العطلة الرسمية",
+    tr: "Resmî tatil",
+  },
+  "pricing.rate.holiday.rate": {
+    de: "+ {amount}",
+    en: "+ {amount}",
+    ar: "+ {amount}",
+    tr: "+ {amount}",
+  },
+  "pricing.rate.holiday.scope": {
+    de: "Pauschal je Auftrag an einem Feiertag in NRW.",
+    en: "Flat, per job on a public holiday in NRW.",
+    ar: "مبلغ ثابت لكل طلب في عطلة رسمية في NRW.",
+    tr: "NRW'de resmî tatilde iş başına sabit.",
+  },
+  "pricing.rate.packingPerM3.factor": {
+    de: "Packservice (optional)",
+    en: "Packing service (optional)",
+    ar: "خدمة التغليف (اختيارية)",
+    tr: "Paketleme hizmeti (isteğe bağlı)",
+  },
+  "pricing.rate.packingPerM3.rate": {
+    de: "{amount} / m³",
+    en: "{amount} / m³",
+    ar: "{amount} / م³",
+    tr: "{amount} / m³",
+  },
+  "pricing.rate.packingPerM3.scope": {
+    de: "Nur wenn Sie ihn buchen.",
+    en: "Only if you book it.",
+    ar: "فقط إذا اخترتها.",
+    tr: "Yalnızca seçerseniz.",
+  },
+  "pricing.rate.parkingZone.factor": {
+    de: "Halteverbotszone (optional)",
+    en: "Parking zone (optional)",
+    ar: "منطقة وقوف (اختيارية)",
+    tr: "Park yasağı alanı (isteğe bağlı)",
+  },
+  "pricing.rate.parkingZone.rate": {
+    de: "{amount}",
+    en: "{amount}",
+    ar: "{amount}",
+    tr: "{amount}",
+  },
+  "pricing.rate.parkingZone.scope": {
+    de: "Nur wenn Sie sie buchen; wir beantragen sie bei der Stadt.",
+    en: "Only if you book it; we apply to the city for it.",
+    ar: "فقط إذا اخترتها؛ نطلبها نحن من البلدية.",
+    tr: "Yalnızca seçerseniz; belediyeye biz başvururuz.",
+  },
+  "pricing.rate.transportInsurance.factor": {
+    de: "Transportversicherung (optional)",
+    en: "Transport insurance (optional)",
+    ar: "تأمين النقل (اختياري)",
+    tr: "Taşıma sigortası (isteğe bağlı)",
+  },
+  "pricing.rate.transportInsurance.rate": {
+    de: "{amount}",
+    en: "{amount}",
+    ar: "{amount}",
+    tr: "{amount}",
+  },
+  "pricing.rate.transportInsurance.scope": {
+    de: "Zusätzlich zur gesetzlichen Haftung; nur wenn Sie sie buchen.",
+    en: "On top of the statutory liability; only if you book it.",
+    ar: "إضافة إلى المسؤولية القانونية؛ فقط إذا اخترته.",
+    tr: "Yasal sorumluluğa ek; yalnızca seçerseniz.",
+  },
+  "plan.copy.homeArea.title": {
+    de: "Ihr Zuhause in Quadratmetern.",
+    en: "Your home, by floor area.",
+    ar: "منزلك، حسب المساحة.",
+    tr: "Eviniz, metrekareye göre.",
+  },
+  "plan.copy.homeArea.lead": {
+    de: "Die Wohnfläche genügt für eine erste Einschätzung. Sagen Sie uns noch, was ab- oder aufgebaut werden soll.",
+    en: "The floor area is enough for a first estimate. Tell us what needs taking apart or putting together.",
+    ar: "المساحة تكفي لتقدير أولي. أخبرنا فقط بما يحتاج إلى فك أو تركيب.",
+    tr: "İlk tahmin için metrekare yeterli. Sökülecek veya kurulacak eşyaları bize söyleyin.",
   },
   "plan.copy.home.lead": {
     de: "Legen Sie Ihre Räume an, füllen Sie sie mit dem, was Sie besitzen, und sagen Sie uns, wo wir mit anpacken.",
@@ -1568,6 +1768,12 @@ export const MESSAGES = {
     en: "Outside our area",
     ar: "خارج منطقة الخدمة",
     tr: "Hizmet bölgesi dışında",
+  },
+  "plan.address.needsNumber": {
+    de: "Bitte geben Sie Straße und Hausnummer an, nicht nur den Ort.",
+    en: "Please give the street and house number, not just the town.",
+    ar: "يرجى كتابة الشارع ورقم المبنى، وليس اسم المدينة فقط.",
+    tr: "Lütfen yalnızca şehri değil, sokak ve bina numarasını da yazın.",
   },
   "plan.address.tooShort": {
     de: "Bitte geben Sie die vollständige Adresse ein.",
@@ -2731,6 +2937,14 @@ export const MESSAGES = {
     ar: "لـ {volume} م³ نوصي بـ {crew} عمّال.",
     tr: "{volume} m³ için {crew} taşıyıcı öneriyoruz.",
   },
+  // Shown when the volume already needs three or more: the price is based on
+  // that crew, so there is nothing to choose.
+  "plan.extras.teamFixed": {
+    de: "Für {volume} m³ planen wir {crew} Umzugshelfer ein; der Preis enthält sie bereits.",
+    en: "For {volume} m³ we plan {crew} movers; the price already includes them.",
+    ar: "لـ {volume} م³ نخطّط لـ {crew} عمّال، وهم محسوبون في السعر.",
+    tr: "{volume} m³ için {crew} taşıyıcı planlıyoruz; fiyata zaten dahil.",
+  },
   "plan.extras.teamHint": {
     de: "Zwei oder drei Umzugshelfer.",
     en: "Two or three movers.",
@@ -3667,17 +3881,11 @@ export const MESSAGES = {
     ar: "حاول مرة أخرى",
     tr: "Tekrar dene",
   },
-  "plan.review.net": {
-    de: "Nettopreis",
-    en: "Net price",
-    ar: "السعر الصافي",
-    tr: "Net fiyat",
-  },
-  "plan.review.vat": {
-    de: "{rate} % MwSt.",
-    en: "{rate}% VAT",
-    ar: "ضريبة القيمة المضافة {rate}٪",
-    tr: "%{rate} KDV",
+  "plan.review.vatIncluded": {
+    de: "Darin enthalten: netto {net} · {rate} % MwSt. {vat}",
+    en: "Includes: net {net} · {rate}% VAT {vat}",
+    ar: "يشمل: الصافي {net} · ضريبة القيمة المضافة {rate}٪ {vat}",
+    tr: "Dahil: net {net} · %{rate} KDV {vat}",
   },
   "plan.review.jobTotal": {
     de: "Gesamt",
@@ -4509,6 +4717,24 @@ export const MESSAGES = {
     ar: "سياسة الخصوصية",
     tr: "Gizlilik Politikası",
   },
+  "plan.payment.withdrawalBefore": {
+    de: "Ihr Widerrufsrecht und das Muster-Widerrufsformular finden Sie in der",
+    en: "Your right of withdrawal and the model withdrawal form are in the",
+    ar: "تجد حقك في الإلغاء ونموذج الإلغاء في",
+    tr: "Cayma hakkınızı ve örnek cayma formunu şurada bulabilirsiniz:",
+  },
+  "plan.payment.withdrawal": {
+    de: "Widerrufsbelehrung",
+    en: "cancellation policy",
+    ar: "سياسة الإلغاء",
+    tr: "Cayma bildirimi",
+  },
+  "plan.payment.withdrawalAfter": {
+    de: ".",
+    en: ".",
+    ar: ".",
+    tr: ".",
+  },
   "plan.payment.termsAfter": {
     de: " von m.on.",
     en: " of m.on.",
@@ -4617,11 +4843,19 @@ export const MESSAGES = {
     ar: "{area} م² مساحة سكنية · حوالي {volume} م³",
     tr: "{area} m² yaşam alanı · ~{volume} m³",
   },
+  // {rooms} and {items} arrive already counted (plan.overview.roomsCount,
+  // plan.home.itemsCount), so each language gets its own plural forms.
   "plan.overview.byItems": {
-    de: "Räume: {rooms} · Teile: {items} · {volume} m³",
-    en: "{rooms} spaces · {items} items · {volume} m³",
-    ar: "{rooms} غرف · {items} أغراض · {volume} م³",
-    tr: "{rooms} alan · {items} eşya · {volume} m³",
+    de: "{rooms} · {items} · {volume} m³",
+    en: "{rooms} · {items} · {volume} m³",
+    ar: "{rooms} · {items} · {volume} م³",
+    tr: "{rooms} · {items} · {volume} m³",
+  },
+  "plan.overview.roomsCount": {
+    de: { one: "{count} Raum", other: "{count} Räume" },
+    en: { one: "{count} space", other: "{count} spaces" },
+    ar: { zero: "لا غرف", one: "غرفة واحدة", two: "غرفتان", few: "{count} غرف", many: "{count} غرفة", other: "{count} غرفة" },
+    tr: { one: "{count} alan", other: "{count} alan" },
   },
   "plan.overview.team": {
     de: "Team",
@@ -4630,10 +4864,10 @@ export const MESSAGES = {
     tr: "Ekip",
   },
   "plan.overview.movers": {
-    de: "{crew} Umzugshelfer",
-    en: "{crew} movers",
-    ar: "{crew} عمّال نقل",
-    tr: "{crew} taşıyıcı",
+    de: { one: "{count} Umzugshelfer", other: "{count} Umzugshelfer" },
+    en: { one: "{count} mover", other: "{count} movers" },
+    ar: { zero: "{count} عمّال نقل", one: "عامل نقل واحد", two: "عاملا نقل", few: "{count} عمّال نقل", many: "{count} عامل نقل", other: "{count} عامل نقل" },
+    tr: { one: "{count} taşıyıcı", other: "{count} taşıyıcı" },
   },
   "plan.overview.secondVan": {
     de: "2. Transporter",
@@ -5236,12 +5470,7 @@ export const MESSAGES = {
     ar: "أدخل الاسم الأول.",
     tr: "Adınızı girin.",
   },
-  "plan.error.accountTypeRequired": {
-    de: "Wählen Sie für Ihr neues Konto Privat oder Firma.",
-    en: "Choose Private or Company for your new account.",
-    ar: "اختر لحسابك الجديد حساباً خاصاً أو حساب شركة.",
-    tr: "Yeni hesabınız için Bireysel veya Şirket türünü seçin.",
-  },
+
   "plan.error.accountTypeMismatch": {
     de: "Der Buchungstyp muss zum Konto passen. Nutzen Sie für eine andere Buchungsart ein passendes Konto.",
     en: "The booking type must match your account. Use the corresponding account for a different booking type.",

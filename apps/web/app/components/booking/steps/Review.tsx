@@ -158,7 +158,9 @@ function ServiceBlock({
   pendingText: string[];
 }) {
   const { t, formatCurrency, dir } = useI18n();
-  const [open, setOpen] = useState(false);
+  // Open from the start: with only the distance line in view, the total
+  // looked as if it came from that one line.
+  const [open, setOpen] = useState(true);
   const state = priced ? quotes.stateOf(priced.id) : undefined;
 
   return (
@@ -200,8 +202,7 @@ function ServiceBlock({
                 </span>
                 <span className="font-bold text-text-heading tabular-nums">{formatCurrency(state.quote.breakdown.totalGross)}</span>
               </button>
-              <TravelSummary quote={state.quote} />
-              {open ? <Breakdown quote={state.quote} /> : null}
+              {open ? <Breakdown quote={state.quote} /> : <TravelSummary quote={state.quote} />}
             </>
           ) : state?.status === "error" ? (
             <div className="flex flex-col gap-1.5">
@@ -309,18 +310,21 @@ function Breakdown({ quote }: { quote: QuoteResult }) {
           <dd className="font-semibold text-text-heading tabular-nums">{formatCurrency(line.amount)}</dd>
         </div>
       ))}
+      {/* The lines above are gross and add up to the total: net and VAT
+          are what that total contains, not a subtotal the lines lead to. */}
       <div className="mt-1 flex justify-between gap-4 border-t border-border-subtle pt-1.5">
-        <dt className="text-text-default">{t("plan.review.net")}</dt>
-        <dd className="font-semibold text-text-heading tabular-nums">{formatCurrency(quote.breakdown.netAmount)}</dd>
-      </div>
-      <div className="flex justify-between gap-4">
-        <dt className="text-text-default">{t("plan.review.vat", { values: { rate: Number.parseFloat(quote.breakdown.vatRate) } })}</dt>
-        <dd className="font-semibold text-text-heading tabular-nums">{formatCurrency(quote.breakdown.vatAmount)}</dd>
-      </div>
-      <div className="flex justify-between gap-4">
         <dt className="font-bold text-text-heading">{t("plan.review.jobTotal")}</dt>
         <dd className="font-bold text-text-heading tabular-nums">{formatCurrency(quote.breakdown.totalGross)}</dd>
       </div>
+      <p className="text-[11px] text-text-muted">
+        {t("plan.review.vatIncluded", {
+          values: {
+            net: formatCurrency(quote.breakdown.netAmount),
+            rate: Number.parseFloat(quote.breakdown.vatRate),
+            vat: formatCurrency(quote.breakdown.vatAmount),
+          },
+        })}
+      </p>
       {Number.parseFloat(quote.breakdown.depositAmount) > 0 ? (
         <p className="pt-1 text-text-muted">
           {t("plan.review.deposit", { values: { amount: formatCurrency(quote.breakdown.depositAmount) } })}
@@ -434,7 +438,7 @@ function DiscountField({ quotes, firstJob, firstName }: { quotes: Quotes; firstJ
   const state = firstJob ? quotes.stateOf(firstJob) : undefined;
 
   useEffect(() => {
-    if (state?.status !== "error" || !plan.discountCode || !isDiscountRefusal(state.message)) return;
+    if (state?.status !== "error" || !plan.discountCode || !isDiscountRefusal(state.message, state.details)) return;
     setRefused({ code: plan.discountCode, text: discountErrorText(state.message, state.details, t, formatCurrency, state.code) ?? t("plan.review.discountInvalid") });
     dispatch({ type: "patch", patch: { discountCode: "" } });
   }, [state, plan.discountCode, dispatch, t, formatCurrency]);

@@ -291,6 +291,8 @@ export interface PriceExample {
   crewSize: number;
   lines: Array<{ key: string; amount: string; params?: Record<string, unknown> }>;
   totalGross: string;
+  /** The live moving rates, VAT included (only those above 0). */
+  rates?: Partial<Record<string, string>>;
 }
 
 /** Null when the API cannot be reached: the page then shows no figures at all rather than stale ones. */

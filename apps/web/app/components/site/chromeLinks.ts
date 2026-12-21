@@ -19,11 +19,10 @@ import type { Locale } from "@/lib/i18n/config";
  * agreed with the homepage, which puts them on its sections.
  */
 export const SECTION_LINKS = [
-  { anchor: "questions", key: "nav.section.questions" },
-  { anchor: "moving-plan", key: "nav.section.movingPlan" },
+  // Only sections the homepage always renders: "questions", "moving-plan" and
+  // "six-ways" no longer exist, and "reviews" is hidden while there are none.
   { anchor: "services", key: "nav.services" },
-  { anchor: "six-ways", key: "nav.section.sixWays" },
-  { anchor: "reviews", key: "nav.reviews" },
+  { anchor: "area", key: "nav.section.area" },
   { anchor: "faqs", key: "nav.section.faqs" },
 ] as const satisfies readonly { anchor: string; key: MessageKey }[];
 
@@ -32,7 +31,7 @@ export const SECTION_LINKS = [
  * the map with "Check your area". It is also what "Moving plan" leads to — a
  * section has one id — so the two links share it.
  */
-export const COVERAGE_ANCHOR = "moving-plan";
+export const COVERAGE_ANCHOR = "area";
 
 /** A homepage section, from anywhere on the site. */
 export function sectionHref(locale: Locale, anchor: string): string {

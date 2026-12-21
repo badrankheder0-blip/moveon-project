@@ -228,10 +228,10 @@ export function PricePanel({
                 onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
                 style={{ width: "100%", height: 30, padding: "0 6px", border: "1px solid transparent", borderRadius: 5, background: "transparent", fontSize: 12.5, fontWeight: 550, color: "#252b28" }}
               />
-              {rate ? <small style={{ padding: "0 6px", fontSize: 10.5, color: "#92958e", lineHeight: 1.4 }}>{rate}</small> : null}
+              {rate ? <small style={{ padding: "0 6px", fontSize: 10.5, color: "#686c65", lineHeight: 1.4 }}>{rate}</small> : null}
             </div>
             <label style={{ display: "flex", alignItems: "center", gap: 3, height: 30, padding: "0 7px", border: "1px solid #cfd3cb", borderRadius: 5, background: "#ffffff", width: 94, flex: "none", direction: "ltr" }}>
-              <span style={{ fontSize: 11.5, color: "#737870" }}>€</span>
+              <span style={{ fontSize: 11.5, color: "#686c65" }}>€</span>
               <input
                 value={line.raw}
                 disabled={!open}
@@ -264,7 +264,7 @@ export function PricePanel({
                 title={px("remove")}
                 className={styles.remove}
                 onClick={() => save(lines.filter((_, j) => j !== i))}
-                style={{ width: 28, height: 30, display: "grid", placeItems: "center", border: 0, borderRadius: 5, background: "transparent", color: "#92958e", padding: 0, flex: "none" }}
+                style={{ width: 28, height: 30, display: "grid", placeItems: "center", border: 0, borderRadius: 5, background: "transparent", color: "#686c65", padding: 0, flex: "none" }}
               >
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
                   <path d="M18 6 6 18M6 6l12 12" />
@@ -275,15 +275,15 @@ export function PricePanel({
         );
       })}
 
-      {lines.length === 0 ? <p style={{ padding: "12px 20px", borderTop: "1px solid #f1f1ea", fontSize: 12, color: "#737870" }}>{px("noLines")}</p> : null}
+      {lines.length === 0 ? <p style={{ padding: "12px 20px", borderTop: "1px solid #f1f1ea", fontSize: 12, color: "#686c65" }}>{px("noLines")}</p> : null}
 
       <div style={{ padding: "14px 20px 16px", background: "#fafaf7", borderTop: "1px solid #eef0ea", display: "flex", flexDirection: "column", gap: 6 }}>
-        <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12.5, color: "#737870" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12.5, color: "#686c65" }}>
           <span>{px("subtotal")}</span>
           <span dir="ltr" style={{ fontVariantNumeric: "tabular-nums" }}>{money(subtotal)}</span>
         </div>
         {order.price.discount ? (
-          <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12.5, color: "#737870" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12.5, color: "#686c65" }}>
             <span>
               {px("discount")} (<bdi dir="ltr">{order.price.discount.code}</bdi>)
             </span>
@@ -294,7 +294,7 @@ export function PricePanel({
           <b style={{ fontSize: 13, fontWeight: 650 }}>{px("total")}</b>
           <b dir="ltr" style={{ fontSize: 24, fontWeight: 700, letterSpacing: "-.6px", fontVariantNumeric: "tabular-nums" }}>{money(total)}</b>
         </div>
-        <small style={{ fontSize: 11, color: "#92958e", textAlign: "end" }}>{px("vatNote", { v: Number.isInteger(vat) ? vat : vat.toFixed(2), a: money(vatAmount) })}</small>
+        <small style={{ fontSize: 11, color: "#686c65", textAlign: "end" }}>{px("vatNote", { v: Number.isInteger(vat) ? vat : vat.toFixed(2), a: money(vatAmount) })}</small>
         {order.quoteSentAt ? (
           <span style={{ display: "inline-flex", alignItems: "center", gap: 7, fontSize: 12, color: "#3f705a", fontWeight: 600 }}>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

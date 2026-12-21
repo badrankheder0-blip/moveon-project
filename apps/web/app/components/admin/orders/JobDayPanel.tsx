@@ -66,17 +66,17 @@ export function JobDayPanel({ orderId }: { orderId: string }) {
   return (
     <div style={{ background: "#ffffff", border: "1px solid #e3e5de", borderRadius: 12, boxShadow: "0 12px 36px #202a2308", padding: "18px 20px", display: "flex", flexDirection: "column", gap: 10 }}>
       <h3 style={{ fontSize: 13.5, fontWeight: 650 }}>{tx("title")}</h3>
-      {done === 0 && !data.signature ? <p style={{ fontSize: 12, color: "#737870" }}>{tx("nothing")}</p> : null}
+      {done === 0 && !data.signature ? <p style={{ fontSize: 12, color: "#686c65" }}>{tx("nothing")}</p> : null}
       <small style={{ fontSize: 12, color: "#4a514d", fontWeight: 600 }}>{tx("progress", { done: String(done), all: String(data.checklist.length) })}</small>
       <ul style={{ margin: 0, padding: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: 6 }}>
         {data.checklist.map((step) => (
-          <li key={step.key} style={{ display: "flex", gap: 8, fontSize: 12.5, color: step.done ? "#252b28" : "#92958e" }}>
+          <li key={step.key} style={{ display: "flex", gap: 8, fontSize: 12.5, color: step.done ? "#252b28" : "#686c65" }}>
             <span aria-hidden="true" style={{ color: step.done ? "#3f705a" : "#cfd3cb", fontWeight: 700 }}>
               {step.done ? "✓" : "○"}
             </span>
             <span>
               {step.label}
-              {step.done && step.at ? <small style={{ display: "block", fontSize: 11, color: "#92958e" }}>{[when(step.at), step.by].filter(Boolean).join(" · ")}</small> : null}
+              {step.done && step.at ? <small style={{ display: "block", fontSize: 11, color: "#686c65" }}>{[when(step.at), step.by].filter(Boolean).join(" · ")}</small> : null}
             </span>
           </li>
         ))}
@@ -85,11 +85,11 @@ export function JobDayPanel({ orderId }: { orderId: string }) {
         {data.signature ? (
           <>
             <b style={{ fontSize: 12.5, color: "#2f5e47" }}>{tx("signed", { name: data.signature.name ?? "" })}</b>
-            <small style={{ fontSize: 11, color: "#92958e" }}>{tx("signedMeta", { at: when(data.signature.at), by: data.signature.by ?? "—" })}</small>
+            <small style={{ fontSize: 11, color: "#686c65" }}>{tx("signedMeta", { at: when(data.signature.at), by: data.signature.by ?? "—" })}</small>
             {signatureUrl ? <img src={signatureUrl} alt={tx("signed", { name: data.signature.name ?? "" })} style={{ width: "100%", maxWidth: 320, border: "1px solid #e3e5de", borderRadius: 8, background: "#ffffff" }} /> : null}
           </>
         ) : (
-          <small style={{ fontSize: 12, color: "#92958e" }}>{tx("unsigned")}</small>
+          <small style={{ fontSize: 12, color: "#686c65" }}>{tx("unsigned")}</small>
         )}
       </div>
     </div>

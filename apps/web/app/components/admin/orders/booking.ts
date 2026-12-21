@@ -89,9 +89,11 @@ export const BOOKING_TEXT = defineText({
   f_parkingZone: { de: "Halteverbotszone", en: "No-parking zone", ar: "منطقة منع الوقوف", tr: "Park yasağı bölgesi" },
   f_insurance: { de: "Zusatzversicherung", en: "Additional insurance", ar: "تأمين إضافي", tr: "Ek sigorta" },
   f_vehicle: { de: "Fahrzeug", en: "Vehicle", ar: "السيارة", tr: "Araç" },
-  o_van: { de: "Umzugstransporter (7,5 m³)", en: "Moving Van (7.5 m³)", ar: "سيارة نقل (7.5 م³)", tr: "Taşıma minibüsü (7,5 m³)" },
-  o_small: { de: "Kleiner LKW (19 m³)", en: "Small Truck (19 m³)", ar: "شاحنة صغيرة (19 م³)", tr: "Küçük kamyon (19 m³)" },
-  o_large: { de: "Großer LKW (36 m³)", en: "Large Truck (36 m³)", ar: "شاحنة كبيرة (36 م³)", tr: "Büyük kamyon (36 m³)" },
+  // No m³ here: the real sizes are the fleet's (Dashboard → Fleet), and a
+  // fixed "36 m³" contradicted the same order's assigned truck.
+  o_van: { de: "Umzugstransporter", en: "Moving van", ar: "سيارة نقل", tr: "Taşıma minibüsü" },
+  o_small: { de: "Kleiner LKW", en: "Small truck", ar: "شاحنة صغيرة", tr: "Küçük kamyon" },
+  o_large: { de: "Großer LKW", en: "Large truck", ar: "شاحنة كبيرة", tr: "Büyük kamyon" },
   f_teamNotes: { de: "Sonst noch etwas für das Team?", en: "Anything else the team should know?", ar: "ملاحظات للفريق", tr: "Ekibin bilmesi gereken başka bir şey?" },
   f_work: { de: "Benötigte Arbeiten", en: "Work needed", ar: "الأعمال المطلوبة", tr: "Gereken işler" },
   o_painting: { de: "Malerarbeiten", en: "Painting", ar: "دهان", tr: "Boya" },
@@ -161,7 +163,7 @@ export const BOOKING_TEXT = defineText({
   sp_heavy: { de: "Sehr schwerer Gegenstand (>100 kg)", en: "Very heavy item (>100 kg)", ar: "غرض ثقيل جداً (>100 كغ)", tr: "Çok ağır eşya (>100 kg)" },
   sp_artwork: { de: "Kunstwerk / Spiegel", en: "Artwork / mirror", ar: "عمل فني / مرآة", tr: "Sanat eseri / ayna" },
   photosChosen: { de: "{n} Fotos im Planer ausgewählt", en: "{n} photos chosen in the planner", ar: "اختيرت {n} صور في المخطِّط", tr: "Planlayıcıda {n} fotoğraf seçildi" },
-  photosUploaded: { de: "{n} Foto(s) vom Kunden", en: "{n} photo(s) from the customer", ar: "{n} صورة من الزبون", tr: "Müşteriden {n} fotoğraf" },
+  photosUploaded: { de: "{n} Foto(s) vom Kunden", en: "{n} photo(s) from the customer", ar: "{n, plural, zero {0 صور} one {صورة واحدة} two {صورتان} few {# صور} many {# صورة} other {# صورة}} من الزبون", tr: "Müşteriden {n} fotoğraf" },
   photosAsk: { de: "Nicht hochgeladen – bitte beim Kunden anfordern", en: "Not uploaded — ask the customer to send them", ar: "لم تُرفع — اطلبها من الزبون", tr: "Yüklenmedi — müşteriden isteyin" },
   itemsWord: { de: "Gegenstände", en: "Items", ar: "الأغراض", tr: "Eşyalar" },
 });
@@ -1024,7 +1026,7 @@ export function buildBookingInfo(
   const service = build(serviceSteps, svc);
 
   const sections: SectionView[] = [
-    { title: generalTitle, color: "#92958e", steps: general, miss: general.reduce((a, s) => a + s.miss, 0) },
+    { title: generalTitle, color: "#686c65", steps: general, miss: general.reduce((a, s) => a + s.miss, 0) },
     { title: `${serviceName(order.serviceType)} · ${flowWord}`, color: SECTION_COLOURS[svc], steps: service, miss: service.reduce((a, s) => a + s.miss, 0) },
   ].filter((section) => section.steps.length > 0);
 

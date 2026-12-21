@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 
-import { AccountTypeFields } from "@/app/components/account/AccountTypeFields";
 import { useProfile } from "@/app/components/account/data";
 import { ApiError, useApi } from "@/lib/api";
 import { serverErrorText } from "@/lib/booking/server-error";
@@ -102,9 +101,10 @@ export function AuthPanel({ intro }: { intro?: string }) {
   const { plan, dispatch } = usePlanner();
   const [mode, setMode] = useState<"signup" | "signin">("signup");
   const [form, setForm] = useState({ firstName: "", lastName: "", email: "", phone: "", password: "", confirm: "" });
-  // The new account must match who is booking (checked below), and the
-  // planner's first screen already asked: start from that answer.
-  const [customerType, setCustomerType] = useState<CustomerType | "">(plan.customerType ?? "");
+  // The new account is for whoever this plan books for: the planner's first
+  // screen (and the header switch) already decided that. Asking again here
+  // offered a choice that could only end in a mismatch error.
+  const customerType: CustomerType = isBusiness(plan) ? "business" : "private";
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -131,8 +131,6 @@ export function AuthPanel({ intro }: { intro?: string }) {
     event.preventDefault();
     setError("");
 
-    if (mode === "signup" && !customerType) return setError(t("plan.error.accountTypeRequired"));
-    if (mode === "signup" && customerType !== plan.customerType) return setError(t("plan.error.accountTypeMismatch"));
     if (mode === "signup") {
       if (!form.firstName.trim()) return setError(t("plan.error.firstName"));
       if (!form.lastName.trim()) return setError(t("plan.error.lastName"));
@@ -144,7 +142,7 @@ export function AuthPanel({ intro }: { intro?: string }) {
 
     try {
       const signed =
-        mode === "signup" && customerType
+        mode === "signup"
           ? await signUp({
               email: form.email.trim(),
               password: form.password,
@@ -208,7 +206,6 @@ export function AuthPanel({ intro }: { intro?: string }) {
         ))}
       </div>
 
-      {mode === "signup" ? <AccountTypeFields value={customerType} onChange={(type) => { setCustomerType(type); setError(""); }} /> : null}
       <div className="grid gap-4 md:grid-cols-2">
         {mode === "signup" ? (
           <>
@@ -489,6 +486,16 @@ export function PaymentStep() {
           </Link>
           {t("plan.payment.termsAfter")}
         </Checkbox>
+        {/* Information, not something to accept: the right of withdrawal is
+            the customer's either way, but it has to be pointed out before
+            the order is placed. */}
+        <p className="text-caption text-text-default">
+          {t("plan.payment.withdrawalBefore")}{" "}
+          <Link href={`/${locale}/widerruf`} target="_blank" rel="noopener" className="font-semibold text-brand-red underline">
+            {t("plan.payment.withdrawal")}
+          </Link>
+          {t("plan.payment.withdrawalAfter")}
+        </p>
       </Section>
 
     </div>

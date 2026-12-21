@@ -158,19 +158,19 @@ export function OrderRecords({ orderId, day, canWrite, initial }: { orderId: str
     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,260px),1fr))", gap: 14 }}>
       <div style={{ display: "flex", flexDirection: "column", gap: 8, minWidth: 0 }}>
         {heading(tx("notes"), data.notes.length)}
-        {data.notes.length === 0 ? <small style={{ fontSize: 12, color: "#92958e" }}>{tx("noNotes")}</small> : null}
+        {data.notes.length === 0 ? <small style={{ fontSize: 12, color: "#686c65" }}>{tx("noNotes")}</small> : null}
         {data.notes.map((note) => (
           <div key={note.id} style={{ display: "flex", gap: 8, alignItems: "flex-start", padding: "9px 11px", border: "1px solid #eceee9", borderRadius: 8, background: "#fffdf6" }}>
             <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 3 }}>
               <div dir="auto" style={{ fontSize: 12.5, lineHeight: 1.5, whiteSpace: "pre-line", overflowWrap: "anywhere", textAlign: "start" }}>
                 {note.body}
               </div>
-              <small style={{ fontSize: 11, color: "#92958e" }}>
+              <small style={{ fontSize: 11, color: "#686c65" }}>
                 <bdi>{[note.authorName, when(note.createdAt), note.day ? tx("forDay", { d: dayLabel(note.day) }) : ""].filter(Boolean).join(" · ")}</bdi>
               </small>
             </span>
             {canWrite ? (
-              <button type="button" aria-label={tx("removeNote")} onClick={() => void removeNote(note)} style={{ width: 26, height: 26, display: "grid", placeItems: "center", border: 0, borderRadius: 6, background: "transparent", color: "#92958e", padding: 0, flex: "none" }}>
+              <button type="button" aria-label={tx("removeNote")} onClick={() => void removeNote(note)} style={{ width: 26, height: 26, display: "grid", placeItems: "center", border: 0, borderRadius: 6, background: "transparent", color: "#686c65", padding: 0, flex: "none" }}>
                 <Svg d="M6 6l12 12M18 6L6 18" size={13} />
               </button>
             ) : null}
@@ -203,7 +203,7 @@ export function OrderRecords({ orderId, day, canWrite, initial }: { orderId: str
 
       <div style={{ display: "flex", flexDirection: "column", gap: 8, minWidth: 0 }}>
         {heading(tx("files"), data.files.length)}
-        {data.files.length === 0 ? <small style={{ fontSize: 12, color: "#92958e" }}>{tx("noFiles")}</small> : null}
+        {data.files.length === 0 ? <small style={{ fontSize: 12, color: "#686c65" }}>{tx("noFiles")}</small> : null}
         {/* Photos (the customer's from the planner, the team's from the day) as thumbnails. */}
         <PhotoGrid sdk={sdk} photos={data.files.filter(isPhoto).map((file) => ({ id: file.id, name: file.name, path: `/api/orders/${orderId}/files/${file.id}` }))} />
         {data.files.map((file) => (

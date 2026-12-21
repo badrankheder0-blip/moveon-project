@@ -16,9 +16,29 @@ const MESSAGES: Record<string, MessageKey> = {
   "This discount code needs a larger order.": "plan.review.discountMinOrder",
 };
 
+/**
+ * The same refusals by their reason code. The API translates its messages
+ * (Accept-Language), so in Arabic "This discount code needs a larger order."
+ * arrived in Arabic, matched nothing above, and the whole price failed
+ * ("Price could not be calculated") with Continue locked.
+ */
+const REASONS: Record<string, MessageKey> = {
+  DISCOUNT_INVALID: "plan.review.discountInvalid",
+  DISCOUNT_NOT_YET: "plan.review.discountNotYet",
+  DISCOUNT_EXPIRED: "plan.review.discountExpired",
+  DISCOUNT_USED_UP: "plan.review.discountUsedUp",
+  DISCOUNT_EMAIL: "plan.review.discountEmail",
+  DISCOUNT_MIN_ORDER: "plan.review.discountMinOrder",
+};
+
+function keyOf(message: string | undefined, details: unknown): MessageKey | undefined {
+  const reason = (details as { reason?: unknown } | undefined)?.reason;
+  return (typeof reason === "string" ? REASONS[reason] : undefined) ?? (message ? MESSAGES[message] : undefined);
+}
+
 /** True when the server refused the discount code itself (not the price). */
-export function isDiscountRefusal(message: string | undefined): boolean {
-  return Boolean(message && MESSAGES[message]);
+export function isDiscountRefusal(message: string | undefined, details?: unknown): boolean {
+  return Boolean(keyOf(message, details));
 }
 
 type Translate = (key: MessageKey, options?: { values?: Record<string, string | number> }) => string;
@@ -36,7 +56,7 @@ export function discountErrorText(
   code?: string,
 ): string | null {
   if (code === "SERVICE_UNAVAILABLE") return t("plan.error.lookupUnavailable");
-  const key = message ? MESSAGES[message] : undefined;
+  const key = keyOf(message, details);
   if (!key) return null;
   if (key === "plan.review.discountMinOrder") {
     const min = Number.parseFloat(String((details as { minOrderValue?: string } | undefined)?.minOrderValue ?? ""));

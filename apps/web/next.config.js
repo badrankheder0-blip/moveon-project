@@ -155,6 +155,22 @@ const nextConfig = {
   poweredByHeader: false,
 
   /**
+   * Linting is its own step (`pnpm lint`, ESLint 9 with eslint.config.mjs).
+   * The copy built into `next build` cannot find Next's plugins in pnpm's
+   * layout and printed "⨯ ESLint: Failed to load plugin" on every build.
+   * Types are still checked during the build.
+   */
+  eslint: { ignoreDuringBuilds: true },
+
+  /**
+   * Title, description and canonical always go into <head>. Next streams
+   * metadata into the body for browsers it does not know as "limited" bots;
+   * crawlers and link previews that read only <head> then saw no
+   * description on dynamic pages such as the guides.
+   */
+  htmlLimitedBots: /.*/,
+
+  /**
    * The image optimizer resizes the site's own photos for `srcSet`
    * (lib/site/responsive.ts) and nothing else: only files under /images,
    * never a remote URL, never SVG, WebP out (no AVIF decoding).

@@ -179,7 +179,7 @@ export function PaymentsPanel({
           ) : null}
 
           {data.ledger.length === 0 ? (
-            <p style={{ fontSize: 12, color: "#737870" }}>{tx("none")}</p>
+            <p style={{ fontSize: 12, color: "#686c65" }}>{tx("none")}</p>
           ) : (
             <ul style={{ display: "flex", flexDirection: "column", gap: 6, margin: 0, padding: 0, listStyle: "none" }}>
               {data.ledger.map((entry) => (
@@ -188,7 +188,7 @@ export function PaymentsPanel({
                     {tx(`k_${entry.kind}` as "k_deposit")}
                     {entry.method ? ` · ${tx(`m_${entry.method}` as "m_cash")}` : ""}
                     <br />
-                    <span style={{ color: "#737870", fontSize: 11 }}>
+                    <span style={{ color: "#686c65", fontSize: 11 }}>
                       {new Date(entry.recordedAt).toLocaleDateString(loc, { day: "numeric", month: "short", year: "numeric" })}
                       {entry.reference ? ` · ${entry.reference}` : ""}
                     </span>

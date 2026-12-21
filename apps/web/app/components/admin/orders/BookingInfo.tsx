@@ -127,12 +127,12 @@ export function BookingInfo({
         <div style={{ flex: "1 1 240px", minWidth: 0, display: "flex", flexDirection: "column", gap: 8 }}>
           <div style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
             <b style={{ fontSize: 13.5, fontWeight: 650 }}>{tx("infoTitle")}</b>
-            <span style={{ fontSize: 12, color: "#737870", whiteSpace: "nowrap" }}>{tx("infoSub", { a: info.done, b: info.total })}</span>
+            <span style={{ fontSize: 12, color: "#686c65", whiteSpace: "nowrap" }}>{tx("infoSub", { a: info.done, b: info.total })}</span>
           </div>
           <div dir="ltr" style={{ height: 8, borderRadius: 4, background: "#f1f1ea", overflow: "hidden" }}>
             <div style={{ width: `${info.pct}%`, height: "100%", borderRadius: 4, background: pctColor, transition: "width .3s" }} />
           </div>
-          <small style={{ fontSize: 11.5, color: "#737870", lineHeight: 1.5 }}>{tx("infoHint")}</small>
+          <small style={{ fontSize: 11.5, color: "#686c65", lineHeight: 1.5 }}>{tx("infoHint")}</small>
         </div>
         <button
           type="button"
@@ -161,7 +161,7 @@ export function BookingInfo({
           {section.steps.map((step) => (
             <div key={step.id} style={{ background: "#ffffff", border: "1px solid #e3e5de", borderRadius: 12, boxShadow: "0 12px 36px #202a2308", overflow: "hidden" }}>
               <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "14px 20px", borderBottom: "1px solid #eef0ea", background: "#fafaf7" }}>
-                <span style={{ width: 26, height: 26, display: "grid", placeItems: "center", border: "1px solid #d71635", borderRadius: "50%", fontSize: 10, fontWeight: 600, color: "#737870", flex: "none" }}>{step.n}</span>
+                <span style={{ width: 26, height: 26, display: "grid", placeItems: "center", border: "1px solid #d71635", borderRadius: "50%", fontSize: 10, fontWeight: 600, color: "#686c65", flex: "none" }}>{step.n}</span>
                 <b style={{ flex: 1, minWidth: 0, fontSize: 14, fontWeight: 650 }}>{step.title}</b>
                 {step.miss > 0 ? (
                   <span style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "4px 9px", borderRadius: 999, background: "#fff6f6", color: "#b7122b", fontSize: 11, fontWeight: 700 }}>
@@ -180,7 +180,7 @@ export function BookingInfo({
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(min(100%,240px),1fr))", gap: "16px 18px", padding: "18px 20px 20px" }}>
                 {step.fields.map((field, i) =>
                   field.kind === "head" ? (
-                    <div key={`h${i}`} style={{ gridColumn: "1 / -1", display: "flex", alignItems: "center", gap: 10, fontSize: 10.5, fontWeight: 650, letterSpacing: ls ?? "1.5px", color: "#737870" }}>
+                    <div key={`h${i}`} style={{ gridColumn: "1 / -1", display: "flex", alignItems: "center", gap: 10, fontSize: 10.5, fontWeight: 650, letterSpacing: ls ?? "1.5px", color: "#686c65" }}>
                       <span style={{ whiteSpace: "nowrap" }}>{field.label}</span>
                       <i style={{ flex: 1, display: "block", height: 1, background: "#eef0ea" }} />
                     </div>
@@ -239,17 +239,18 @@ function Field({
   );
 
   return (
-    <div style={{ gridColumn: field.span ? "1 / -1" : "auto", minWidth: 0, display: "flex", flexDirection: "column", gap: 6, opacity: field.na ? 0.5 : 1 }}>
+    <div style={{ gridColumn: field.span ? "1 / -1" : "auto", minWidth: 0, display: "flex", flexDirection: "column", gap: 6 }} aria-disabled={field.na || undefined}>
       <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", minHeight: 20 }}>
-        <span style={{ fontSize: 11.5, fontWeight: 600, color: "#4a514d" }}>{field.label}</span>
+        <span style={{ fontSize: 11.5, fontWeight: 600, color: field.na ? "#686c65" : "#4a514d" }}>{field.label}</span>
         {field.req ? <b style={{ color: "#d71635", fontSize: 12 }}>*</b> : null}
         {field.missing ? pill("#d71635", "#ffffff", tx("missing")) : null}
         {field.byTeam ? pill("#fbf4e4", "#5c4a00", tx("byTeam")) : null}
-        {field.na ? pill("#f1f1ea", "#737870", tx("notNeeded"), 650) : null}
+        {field.na ? pill("#f1f1ea", "#686c65", tx("notNeeded"), 650) : null}
       </div>
 
       {field.type === "text" ? (
         <input
+          aria-label={field.label}
           value={draft}
           disabled={!editable}
           onChange={(e) => setDraft(e.target.value)}
@@ -262,6 +263,7 @@ function Field({
 
       {field.type === "textarea" ? (
         <textarea
+          aria-label={field.label}
           value={draft}
           disabled={!editable}
           onChange={(e) => setDraft(e.target.value)}
@@ -275,6 +277,7 @@ function Field({
       {field.type === "number" ? (
         <span style={{ display: "flex", alignItems: "center", height: 40, border: `1px solid ${border}`, borderRadius: 6, background: bg, overflow: "hidden", direction: "ltr" }}>
           <input
+          aria-label={field.label}
             value={draft}
             disabled={!editable}
             inputMode="decimal"
@@ -285,13 +288,14 @@ function Field({
             style={{ flex: 1, minWidth: 0, height: "100%", border: 0, padding: "0 12px", background: "transparent", fontSize: 13, fontWeight: 600, boxShadow: "none", outline: "none" }}
           />
           {field.unit ? (
-            <span style={{ height: "100%", display: "flex", alignItems: "center", padding: "0 12px", borderLeft: "1px solid #e3e5de", background: "#fafaf7", color: "#737870", fontSize: 12 }}>{field.unit}</span>
+            <span style={{ height: "100%", display: "flex", alignItems: "center", padding: "0 12px", borderLeft: "1px solid #e3e5de", background: "#fafaf7", color: "#686c65", fontSize: 12 }}>{field.unit}</span>
           ) : null}
         </span>
       ) : null}
 
       {field.type === "select" ? (
         <select
+          aria-label={field.label}
           value={text}
           disabled={!editable}
           onChange={(e) => commit(e.target.value)}
@@ -328,7 +332,7 @@ function Field({
 
       {field.type === "counter" ? (
         <span dir="ltr" style={{ display: "inline-flex", alignItems: "center", alignSelf: "flex-start", height: 40, border: `1px solid ${border}`, borderRadius: 6, background: bg, overflow: "hidden" }}>
-          <button type="button" aria-label="−" disabled={!editable} onClick={() => commit(String(Math.max(0, (Number(text) || 0) - 1)))} style={{ width: 40, height: "100%", border: 0, background: "transparent", color: "#737870", fontSize: 17 }}>
+          <button type="button" aria-label="−" disabled={!editable} onClick={() => commit(String(Math.max(0, (Number(text) || 0) - 1)))} style={{ width: 40, height: "100%", border: 0, background: "transparent", color: "#686c65", fontSize: 17 }}>
             −
           </button>
           <b style={{ minWidth: 38, textAlign: "center", fontSize: 13.5, fontVariantNumeric: "tabular-nums" }}>{text === "" ? "—" : String(Number(text) || 0)}</b>
@@ -373,6 +377,7 @@ function Field({
 
       {field.type === "date" ? (
         <input
+          aria-label={field.label}
           type="date"
           value={text}
           disabled={!editable}
@@ -386,10 +391,10 @@ function Field({
           {(field.value as ListItem[]).map((item, i) => (
             <div key={i} style={{ display: "flex", flexDirection: "column", gap: 2, padding: "10px 12px", borderBottom: "1px solid #f1f1ea" }}>
               <b style={{ fontSize: 12.5, fontWeight: 600 }}>{item.label}</b>
-              {item.sub ? <small style={{ fontSize: 11.5, color: "#737870", lineHeight: 1.5 }}>{item.sub}</small> : null}
+              {item.sub ? <small style={{ fontSize: 11.5, color: "#686c65", lineHeight: 1.5 }}>{item.sub}</small> : null}
             </div>
           ))}
-          {(field.value as ListItem[]).length === 0 ? <p style={{ padding: "10px 12px", fontSize: 12, color: "#92958e" }}>{tx("nothingProvided")}</p> : null}
+          {(field.value as ListItem[]).length === 0 ? <p style={{ padding: "10px 12px", fontSize: 12, color: "#686c65" }}>{tx("nothingProvided")}</p> : null}
           {field.id === "photos" ? (
             <div style={{ padding: "10px 12px" }}>
               <OrderPhotos orderId={orderId} />

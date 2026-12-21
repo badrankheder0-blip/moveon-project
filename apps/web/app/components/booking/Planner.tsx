@@ -390,6 +390,7 @@ export function Planner({
 
   const context = useMemo<ValidationContext>(() => ({ signedIn: Boolean(user), catalog, onlyInsideAreas, common }), [user, catalog, onlyInsideAreas, common]);
   const steps = flow(plan, context);
+  const totalKnown = Object.values(plan.services).some(Boolean) || isBusiness(plan);
   const requested = params.get("step") as StepId | null;
   const mismatchedAccount = Boolean(accountType && plan.customerType && plan.customerType !== accountType);
   const welcome = mismatchedAccount || !plan.customerType || !requested || requested === ("type" as StepId);
@@ -933,7 +934,10 @@ export function Planner({
             ? customCopyKey(customHere.entry, customFirst, isBusiness(plan))
             : isCustomStep(step)
               ? "custom"
-              : step;
+              : // "Room by room" is wrong when the customer gave a floor area.
+                step === "home" && plan.moving.method === "area"
+                ? "homeArea"
+                : step;
 
   // The headline: what a selected service's flow says for this step
   // (Dashboard → Services), else the Booking site copy for the steps every
@@ -975,7 +979,13 @@ export function Planner({
                       <span>
                         {String(index + 1).padStart(2, "0")} / {stepLabel(step)}
                       </span>
-                      <span>{t("plan.stepOf", { values: { current: index + 1, total: steps.length } })}</span>
+                      {/* The number of steps depends on the services, so it is
+                          only given once one is chosen ("1 of 6", then "2 of 9"). */}
+                      <span>
+                        {totalKnown
+                          ? t("plan.stepOf", { values: { current: index + 1, total: steps.length } })
+                          : t("plan.stepOnly", { values: { current: index + 1 } })}
+                      </span>
                     </div>
                     <h1 id="planner-title" tabIndex={-1} className="font-display text-[1.75rem] leading-tight font-bold text-text-heading md:text-[2rem]">
                       {title}
@@ -1033,17 +1043,11 @@ export function Planner({
                     )}
                     <div className="flex items-center gap-4">
                       <span className="text-caption text-text-default">
-                        <b className="text-text-heading">{index + 1}</b> / {steps.length}
+                        <b className="text-text-heading">{index + 1}</b>
+                        {totalKnown ? <> / {steps.length}</> : null}
                       </span>
-                      <button
-                        type="button"
-                        className={`${primaryButton} hidden md:inline-flex xl:hidden`}
-                        onClick={() => void next()}
-                        disabled={submitting}
-                      >
-                        {continueLabel}
-                        <ForwardIcon />
-                      </button>
+                      {/* No second "Continue" here: below xl the sticky bar
+                          has one, and above it the summary column does. */}
                     </div>
                   </div>
                 </main>

@@ -61,7 +61,18 @@ const WITHDRAW_LABEL: Record<Locale, string> = {
   tr: "Sözleşmeden cay",
 };
 
-export function SiteFooter({ copy, locale, logo }: { copy: Copy; locale: Locale; logo: string }) {
+export function SiteFooter({
+  copy,
+  locale,
+  logo,
+  social = {},
+}: {
+  copy: Copy;
+  locale: Locale;
+  logo: string;
+  /** Settings → Social media (`contact.<name>`); wins over the older content rows. */
+  social?: Partial<Record<string, string>>;
+}) {
   const links = readItems(copy, "footer.links", ["label", "href"]);
 
   return (
@@ -82,18 +93,15 @@ export function SiteFooter({ copy, locale, logo }: { copy: Copy; locale: Locale;
           <small>{copy["footer.copyright"]}</small>
           <div className="m-socials">
             {SOCIALS.map((name) => {
-              const href = copy[`footer.${name}`]?.trim();
+              const href = safeHref(social[`contact.${name}`]) ?? safeHref(copy[`footer.${name}`]);
               const style = { ["--so-bg" as string]: SOCIAL_COLOURS[name][0], ["--so-sh" as string]: SOCIAL_COLOURS[name][1] };
-              // Shown before its address is filled in, just not a link yet.
+              // Only with an address (Content → Footer): an icon that cannot
+              // be clicked read as a broken link.
               return href ? (
                 <a key={name} href={href} aria-label={SOCIAL_LABEL[name]} title={SOCIAL_LABEL[name]} target="_blank" rel="noopener noreferrer" style={style}>
                   <SocialGlyph name={name} />
                 </a>
-              ) : (
-                <span key={name} role="img" aria-label={SOCIAL_LABEL[name]} title={SOCIAL_LABEL[name]} style={style}>
-                  <SocialGlyph name={name} />
-                </span>
-              );
+              ) : null;
             })}
           </div>
           <nav>
@@ -116,4 +124,10 @@ export function SiteFooter({ copy, locale, logo }: { copy: Copy; locale: Locale;
       </div>
     </footer>
   );
+}
+
+/** A web address, or nothing: never "javascript:" or similar in a footer link. */
+function safeHref(value: string | undefined): string | undefined {
+  const href = value?.trim();
+  return href && /^https?:\/\//i.test(href) ? href : undefined;
 }

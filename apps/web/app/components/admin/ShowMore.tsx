@@ -37,7 +37,7 @@ export function ShowMoreButton({ list }: { list: { shown: readonly unknown[]; mo
       type="button"
       className={styles.loadMore}
       onClick={list.showMore}
-      style={{ display: "block", width: "100%", padding: "14px 20px", border: 0, borderTop: "1px solid #f1f1ea", background: "#ffffff", color: "#737870", fontSize: 12.5, fontWeight: 600 }}
+      style={{ display: "block", width: "100%", padding: "14px 20px", border: 0, borderTop: "1px solid #f1f1ea", background: "#ffffff", color: "#686c65", fontSize: 12.5, fontWeight: 600 }}
     >
       {tx("more", { n: Math.min(list.more, list.step) })} · {tx("count", { shown: list.shown.length, total: list.total })}
     </button>

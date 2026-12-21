@@ -11,8 +11,9 @@ import { Counter, Field, Icon, Section, ToggleCard, describedBy, inputClass } fr
 /**
  * Crew and extras: the add-ons the engine prices, and the size of the team.
  *
- * Show the crew the volume requires. Only small moves offer an upgrade
- * from two to three. Keep that choice if the inventory later shrinks.
+ * Show the crew the volume requires (movingCrewSize in @mon/core, the same
+ * number the price uses). Only small moves offer an upgrade from two to
+ * three. Keep that choice if the inventory later shrinks.
  *
  * The add-ons' names, descriptions and whether each is offered at all come
  * from Dashboard → Booking site (`planner` section, `extras.<id>.*`); their
@@ -28,6 +29,7 @@ interface AddonPrices {
   transportInsurance: string;
   parkingZone: string;
   packingPerM3: string;
+  largestVanM3?: number | null;
 }
 
 function useAddonPrices() {
@@ -105,13 +107,15 @@ export function ExtrasStep() {
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="text-body font-bold text-text-heading">{t("plan.extras.team")}</span>
           <span className="text-body-sm text-text-default">
-            {volume > 0
-              ? t("plan.extras.teamAdvice", { values: { volume: volumeText, crew } })
-              : t("plan.extras.teamHint")}
+            {volume <= 0
+              ? t("plan.extras.teamHint")
+              : crew > 2
+                ? t("plan.extras.teamFixed", { values: { volume: volumeText, crew } })
+                : t("plan.extras.teamAdvice", { values: { volume: volumeText, crew } })}
           </span>
         </span>
         {crew > 2 ? (
-          <strong>{t("plan.overview.movers", { values: { crew } })}</strong>
+          <strong>{t("plan.overview.movers", { count: crew })}</strong>
         ) : (
           <Counter
             value={m.crewSize}
@@ -131,7 +135,7 @@ export function ExtrasStep() {
           icon="truck"
           title={name("secondVan", "plan.extras.secondVan")}
           description={
-            recommendsSecondVan(volume)
+            recommendsSecondVan(volume, prices?.largestVanM3)
               ? t("plan.extras.secondVanAdvice", { values: { volume: volumeText } })
               : desc("secondVan", "plan.extras.secondVanHint")
           }

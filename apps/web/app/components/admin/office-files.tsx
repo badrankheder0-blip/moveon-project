@@ -133,15 +133,15 @@ export function FileRow({ file, meta, onOpen, onRemove }: { file: { name: string
             <bdi>{file.name}</bdi>
           </span>
         )}
-        {meta ? <small style={{ fontSize: 11, color: "#92958e", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{meta}</small> : null}
+        {meta ? <small style={{ fontSize: 11, color: "#686c65", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{meta}</small> : null}
       </span>
       {file.bytes > 0 ? (
-        <small style={{ color: "#92958e", fontSize: 11, flex: "none" }}>
+        <small style={{ color: "#686c65", fontSize: 11, flex: "none" }}>
           <bdi>{sizeOf(file.bytes)}</bdi>
         </small>
       ) : null}
       {onRemove ? (
-        <button type="button" aria-label={tx("remove")} onClick={onRemove} style={{ width: 28, height: 28, display: "grid", placeItems: "center", border: 0, borderRadius: 6, background: "transparent", color: "#92958e", padding: 0, flex: "none" }}>
+        <button type="button" aria-label={tx("remove")} onClick={onRemove} style={{ width: 28, height: 28, display: "grid", placeItems: "center", border: 0, borderRadius: 6, background: "transparent", color: "#686c65", padding: 0, flex: "none" }}>
           <Svg d="M6 6l12 12M18 6L6 18" />
         </button>
       ) : null}

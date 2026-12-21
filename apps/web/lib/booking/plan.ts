@@ -806,8 +806,14 @@ export function inventoryVolume(plan: Plan): number {
 /** Use the engine's minimum for the inventory, independent of optional upgrades. */
 export const recommendedCrew = (volume: number) => movingCrewSize(volume);
 
-/** One van carries about 19 m³ in the prototype's vehicle table. */
-export const recommendsSecondVan = (volume: number) => volume > 19;
+/** The crew the price is based on, as the engine counts it. */
+export const plannedCrew = (plan: Plan): number => movingCrewSize(inventoryVolume(plan), plan.moving.crewSize);
+
+/**
+ * More than the biggest van holds: the fleet's largest active vehicle
+ * (Dashboard → Fleet), or about 19 m³ when no vehicle has a capacity set.
+ */
+export const recommendsSecondVan = (volume: number, largestVanM3?: number | null) => volume > (largestVanM3 && largestVanM3 > 0 ? largestVanM3 : 19);
 
 export function roomDisplayName(room: Room, typeName: (type: RoomType) => string): string {
   return room.name.trim() || typeName(room.type);

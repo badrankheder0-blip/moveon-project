@@ -38,11 +38,27 @@ export const CART_KEY = "mon.site-cart";
 
 export type MenuService = Record<"id" | "name" | "short" | "img" | "href", string>;
 
-export function SiteHeader({ copy, logo, more = [] }: { copy: Copy; logo: string; phone?: string | undefined; more?: MenuService[] | undefined }) {
+const MENU_LABEL: Record<Locale, string> = { de: "Menü", en: "Menu", ar: "القائمة", tr: "Menü" };
+const LANGUAGE_LABEL: Record<Locale, string> = { de: "Sprache", en: "Language", ar: "اللغة", tr: "Dil" };
+
+export function SiteHeader({
+  copy,
+  logo,
+  more = [],
+  hideReviews = false,
+}: {
+  copy: Copy;
+  logo: string;
+  phone?: string | undefined;
+  more?: MenuService[] | undefined;
+  hideReviews?: boolean;
+}) {
   const { user, isStaff } = useApi();
   const { locale, setLocale } = useI18n();
   const pathname = usePathname();
   const progress = useRef<HTMLDivElement>(null);
+  const burger = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLElement>(null);
 
   const [menu, setMenu] = useState(false);
   const [mega, setMega] = useState(false);
@@ -67,8 +83,9 @@ export function SiteHeader({ copy, logo, more = [] }: { copy: Copy; logo: string
     .filter((link) => showAccountLinks || !isAccountLink(link.href))
     .filter((link, index, list) => list.findIndex((other) => other.href === link.href && other.label.trim() === link.label.trim()) === index);
   const accountLinks = showAccountLinks ? allTopLinks.filter((link) => isAccountLink(link.href)) : [];
+  // An empty reviews page is not worth a menu entry.
   const navLinks = [{ label: copy["nav.home"] ?? "", href: "/" }, ...readItems(copy, "nav.links", ["label", "href"])].filter(
-    (link) => link.label,
+    (link) => link.label && !(hideReviews && /^\/kundenstimmen(\/|$|\?|#)/.test(link.href.trim())),
   );
   const listed = readItems(copy, "mega", ["id", "name", "short", "img", "href"]);
   const services = [...listed, ...more.filter((service) => !listed.some((item) => item.id === service.id))];
@@ -97,6 +114,11 @@ export function SiteHeader({ copy, logo, more = [] }: { copy: Copy; logo: string
     window.addEventListener("mon:cart", load);
     return () => window.removeEventListener("mon:cart", load);
   }, [pathname]);
+
+  // Opening the menu moves focus into it.
+  useEffect(() => {
+    if (menu) menuRef.current?.querySelector<HTMLElement>("a[href], button")?.focus();
+  }, [menu]);
 
   // Arriving somewhere closes whatever was open.
   useEffect(() => {
@@ -304,7 +326,7 @@ export function SiteHeader({ copy, logo, more = [] }: { copy: Copy; logo: string
                 </svg>
               </button>
               {langOpen ? (
-                <div className="m-lang-list" role="listbox" aria-label="Language">
+                <div className="m-lang-list" role="listbox" aria-label={LANGUAGE_LABEL[locale]}>
                   {LANGS.map((lang) => (
                     <button
                       key={lang.code}
@@ -329,7 +351,7 @@ export function SiteHeader({ copy, logo, more = [] }: { copy: Copy; logo: string
               ) : null}
             </div>
 
-            <button type="button" className="m-round m-burger" aria-label="Menu" aria-expanded={menu} onClick={() => setMenu((open) => !open)}>
+            <button ref={burger} type="button" className="m-round m-burger" aria-label={MENU_LABEL[locale]} aria-expanded={menu} aria-controls="m-mobile-menu" onClick={() => setMenu((open) => !open)}>
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
                 <path d={menu ? "M6 6l12 12M18 6 6 18" : "M4 7h16M4 12h16M4 17h16"} />
               </svg>
@@ -358,7 +380,32 @@ export function SiteHeader({ copy, logo, more = [] }: { copy: Copy; logo: string
         ) : null}
 
         {menu ? (
-          <nav className="m-menu">
+          <nav
+            id="m-mobile-menu"
+            ref={menuRef}
+            className="m-menu"
+            aria-label={MENU_LABEL[locale]}
+            onKeyDown={(event) => {
+              // Keyboard focus stays in the open menu; Escape closes it.
+              if (event.key === "Escape") {
+                setMenu(false);
+                burger.current?.focus();
+                return;
+              }
+              if (event.key !== "Tab") return;
+              const items = Array.from(menuRef.current?.querySelectorAll<HTMLElement>("a[href], button") ?? []);
+              const first = items[0];
+              const last = items[items.length - 1];
+              if (!first || !last) return;
+              if (event.shiftKey && document.activeElement === first) {
+                event.preventDefault();
+                burger.current?.focus();
+              } else if (!event.shiftKey && document.activeElement === last) {
+                event.preventDefault();
+                burger.current?.focus();
+              }
+            }}
+          >
             {navLinks.map((link) => (
               <Link key={`${link.label}-${link.href}`} href={href(link.href)} onClick={() => setMenu(false)}>
                 {link.label}
@@ -373,7 +420,19 @@ export function SiteHeader({ copy, logo, more = [] }: { copy: Copy; logo: string
               ))}
             </div>
             <div className="m-menu-foot">
-              {accountLinks.map((link) => (
+              {/* The top bar is hidden below 828px: its pages (jobs, business,
+                  locations, about, partners) were out of reach on a phone. */}
+              {topLinks.map((link) => (
+                <Link
+                  key={`top-${link.label}-${link.href}`}
+                  href={href(link.href)}
+                  onClick={() => setMenu(false)}
+                  {...(isExternal(link.href) ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+                >
+                  {link.label}
+                </Link>
+              ))}
+              {accountLinks.filter((link) => !topLinks.some((top) => top.href === link.href)).map((link) => (
                 <Link key={`${link.label}-${link.href}`} href={href(link.href)} onClick={() => setMenu(false)}>
                   {link.label}
                 </Link>
@@ -381,7 +440,7 @@ export function SiteHeader({ copy, logo, more = [] }: { copy: Copy; logo: string
               <Link href={accountHref} onClick={() => setMenu(false)}>
                 {accountLabel}
               </Link>
-              <div className="m-menu-langs" role="group" aria-label="Language">
+              <div className="m-menu-langs" role="group" aria-label={LANGUAGE_LABEL[locale]}>
                 {LANGS.map((lang) => (
                   <button key={lang.code} type="button" lang={lang.code} aria-label={langName(lang.code)} aria-pressed={lang.code === locale} onClick={() => setLocale(lang.code)}>
                     <img className="m-flag is-sm" src={FLAGS[lang.code]} alt="" />

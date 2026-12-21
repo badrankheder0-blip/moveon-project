@@ -160,10 +160,12 @@ function countUp(el: HTMLElement) {
   const step = () => {
     if (el.getAttribute("data-count") !== value) return;
     const progress = Math.min(1, (Date.now() - started) / duration);
-    node.nodeValue = before + format(Math.round(target * (1 - Math.pow(1 - progress, 3)))) + after;
+    // Isolated, so "+584" in an Arabic page does not show as "584+" while
+    // the finished figure reads "+1000".
+    node.nodeValue = `\u2068${before}${format(Math.round(target * (1 - Math.pow(1 - progress, 3))))}${after}\u2069`;
     if (progress < 1) setTimeout(step, 16);
   };
 
-  node.nodeValue = `${before}0${after}`;
+  node.nodeValue = `\u2068${before}0${after}\u2069`;
   step();
 }

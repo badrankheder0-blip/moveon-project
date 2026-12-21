@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 
 import { useI18n } from "@/lib/i18n/provider";
 import { googleMapsEnabled } from "@/lib/booking/googleMaps";
@@ -51,6 +51,7 @@ export function AddressInput({
   onCancel,
   autoFocus = false,
   invalid = false,
+  onEditing,
 }: {
   id: string;
   address: PlanAddress | undefined;
@@ -60,6 +61,8 @@ export function AddressInput({
   onCancel?: () => void;
   autoFocus?: boolean;
   invalid?: boolean;
+  /** True while the text differs from the saved address (being retyped). */
+  onEditing?: ((editing: boolean) => void) | undefined;
 }) {
   const { t } = useI18n();
   const areaLabel = useServiceAreaLabel();
@@ -82,6 +85,13 @@ export function AddressInput({
   }, [address?.text]);
 
   useEffect(() => () => clearTimeout(timer.current), []);
+
+  // While the customer retypes, the old address's "outside the area" note
+  // no longer describes what is in the field.
+  const editing = Boolean(address?.text) && query.trim() !== (address?.text ?? "").trim();
+  useEffect(() => {
+    onEditing?.(editing);
+  }, [editing, onEditing]);
 
   useEffect(() => {
     if (!open) return;
@@ -141,6 +151,9 @@ export function AddressInput({
     const text = query.trim();
     if (picking.current || !text || text === address?.text.trim()) return;
     if (text.length < 5) return setError(t("plan.address.tooShort"));
+    // A town alone ("Düsseldorf") is not an address a crew can drive to:
+    // a typed address needs a house number.
+    if (!/\d/.test(text)) return setError(t("plan.address.needsNumber"));
 
     sequence.current += 1;
     clearTimeout(timer.current);
@@ -151,7 +164,8 @@ export function AddressInput({
     onConfirm({ text, line1: text, served: false, manual: true });
   }
 
-  const confirmed = validAddress(address) && query.trim() === address.text.trim();
+  // No check mark on an address the office does not serve.
+  const confirmed = validAddress(address) && query.trim() === address.text.trim() && address.area !== "outside";
 
   return (
     <div ref={host} className="relative flex flex-col gap-1.5">
@@ -338,7 +352,7 @@ function keyFor(plan: Plan, address: PlanAddress): string | null {
  * addresses in the service areas" — with the areas the office serves and a
  * way to reach it, since a customer just outside may still be helped.
  */
-export function AreaError({ addressKey }: { addressKey: string }) {
+export function AreaError({ addressKey, hidden = false }: { addressKey: string; hidden?: boolean }) {
   const { t, locale } = useI18n();
   const { dispatch, errors, plan } = usePlanner();
   const { onlyInsideAreas } = useSiteSettings();
@@ -348,6 +362,7 @@ export function AreaError({ addressKey }: { addressKey: string }) {
     errors[`area.${addressKey}`] ?? (onlyInsideAreas && plan.addresses[addressKey]?.area === "outside" ? "plan.error.outsideArea" : undefined);
 
   const address = plan.addresses[addressKey];
+  if (hidden) return null;
   if (address?.area === "error") {
     return (
       <div role="alert">
@@ -394,6 +409,14 @@ export function AddressStep() {
 
   const moving = movingSelected(plan);
   const primary = moving ? ["from", "to"] : ["service"];
+  const [editing, setEditing] = useState<Record<string, boolean>>({});
+  const editingSetters = useMemo(
+    () =>
+      Object.fromEntries(
+        ["from", "to", "service"].map((key) => [key, (value: boolean) => setEditing((current) => (current[key] === value ? current : { ...current, [key]: value }))]),
+      ) as Record<string, (value: boolean) => void>,
+    [],
+  );
   // A private plan without a move asks for each service's places instead.
   const showPrimary = moving || isBusiness(plan);
   const located = isBusiness(plan) ? [] : LOCATED_SERVICES.filter((service) => plan.services[service]);
@@ -445,6 +468,7 @@ export function AddressStep() {
                     address={plan.addresses[key]}
                     label={title}
                     invalid={Boolean(errors[`address.${key}`])}
+                    onEditing={editingSetters[key]}
                     onConfirm={(address) => dispatch({ type: "patch", patch: (current) => saveAddress(current, key, address) })}
                   />
                   {!validAddress(plan.addresses[key]) ? (
@@ -460,7 +484,7 @@ export function AddressStep() {
                     </button>
                   ) : null}
                   <ErrorText>{errors[`address.${key}`] ? t(errors[`address.${key}`]!) : undefined}</ErrorText>
-                  <AreaError addressKey={key} />
+                  <AreaError addressKey={key} hidden={editing[key] === true} />
                 </div>
               );
             })}

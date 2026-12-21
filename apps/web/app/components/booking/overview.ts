@@ -1,6 +1,5 @@
 "use client";
 
-import { movingCrewSize } from "@mon/core";
 import {
   answerText,
   customBlockStep,
@@ -25,6 +24,7 @@ import {
   inventoryVolume,
   isBusiness,
   jobsFor,
+  plannedCrew,
   windowLabel,
   type CustomStepId,
   type Plan,
@@ -71,7 +71,8 @@ export function slotText(
   slot: Slot,
 ): string {
   if (!slot.date) return t("plan.schedule.notChosen");
-  return `${formatDate(slot.date)}${slot.window !== null ? ` · ${windowLabel(slot.window)}` : ""}`;
+  // The isolate keeps "08:00–10:00" in that order inside Arabic text.
+  return `${formatDate(slot.date)}${slot.window !== null ? ` · \u2066${windowLabel(slot.window)}\u2069` : ""}`;
 }
 
 export function overview(
@@ -178,8 +179,8 @@ export function overview(
         label: t("plan.overview.inventory"),
         value: t("plan.overview.byItems", {
           values: {
-            rooms: m.rooms.length,
-            items: inventoryCount(plan),
+            rooms: t("plan.overview.roomsCount", { count: m.rooms.length }),
+            items: t("plan.home.itemsCount", { count: inventoryCount(plan) }),
             volume: number(inventoryVolume(plan)),
           },
         }),
@@ -189,7 +190,7 @@ export function overview(
     rows.push({
       label: t("plan.overview.team"),
       value:
-        t("plan.overview.movers", { values: { crew: quotedMovers ?? movingCrewSize(inventoryVolume(plan), m.crewSize) } }) +
+        t("plan.overview.movers", { count: quotedMovers ?? plannedCrew(plan) }) +
         (m.secondVan ? ` · ${t("plan.overview.secondVan")}` : ""),
     });
     if (dis + re > 0)

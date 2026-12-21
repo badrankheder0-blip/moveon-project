@@ -97,7 +97,7 @@ export function ScheduleStep() {
                   <span className="truncate text-caption text-text-default">{where(task)}</span>
                 </span>
                 <span className="text-caption text-text-default">
-                  {done ? `${formatDate(task.slot.date)} · ${windowLabel(task.slot.window ?? 0)}` : t("plan.schedule.notChosen")}
+                  {done ? `${formatDate(task.slot.date)} · \u2066${windowLabel(task.slot.window ?? 0)}\u2069` : t("plan.schedule.notChosen")}
                 </span>
               </button>
             );

@@ -23,7 +23,10 @@ export function formatCurrency(amount: string | number, locale: Locale = DEFAULT
   // English and Arabic (Latin digits), "1.328,80 €" / "€1.328,80" in German and Turkish.
   if (locale === "en" || locale === "ar") {
     const abs = Math.abs(value).toLocaleString(locale === "ar" ? "ar-u-nu-latn" : "en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    return `${value < 0 ? "−" : ""}€${abs}`;
+    const text = `${value < 0 ? "−" : ""}€${abs}`;
+    // In Arabic text the euro sign would jump behind the number ("411.02 €"
+    // next to "€411.02"): an LTR isolate keeps it in front wherever it lands.
+    return locale === "ar" ? `\u2066${text}\u2069` : text;
   }
   return new Intl.NumberFormat(locale === "tr" ? "tr-TR" : "de-DE", { style: "currency", currency: "EUR" }).format(value);
 }

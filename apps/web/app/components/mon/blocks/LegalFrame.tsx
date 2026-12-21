@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 import type { Locale } from "@/lib/i18n/config";
-import { alternatesFor } from "@/lib/site/seo";
+import { alternatesFor, descriptionFor } from "@/lib/site/seo";
 import { fetchSiteContent } from "@/lib/site/theme";
 
 import { siteHref, type Copy } from "../links";
@@ -41,7 +41,8 @@ function numbered(copy: Copy) {
 export async function legalMetadata(locale: Locale, section: string, path: string): Promise<Metadata> {
   const copy = (await fetchSiteContent(locale))[section] ?? {};
   const title = copy["meta.title"]?.trim() || copy["hero.headline"]?.trim();
-  return { ...(title ? { title } : {}), alternates: alternatesFor(locale, path) };
+  const description = descriptionFor(locale, path, copy["meta.description"]);
+  return { ...(title ? { title } : {}), ...(description ? { description } : {}), alternates: alternatesFor(locale, path) };
 }
 
 export async function LegalFrame({ locale, section, extra }: { locale: Locale; section: string; extra?: { label: string; route: string } }) {
