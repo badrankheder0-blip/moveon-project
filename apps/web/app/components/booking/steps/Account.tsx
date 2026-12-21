@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 
 import { useProfile } from "@/app/components/account/data";
+import { COMPANY_TEXT } from "@/app/components/account/text";
+import { useText } from "@/lib/admin/text";
 import { ApiError, useApi } from "@/lib/api";
 import { serverErrorText } from "@/lib/booking/server-error";
 import { useI18n } from "@/lib/i18n/provider";
@@ -89,7 +91,10 @@ export function useProfileContact() {
           : "";
         const suggested = own || current.addresses.to?.text.trim() || current.addresses.from?.text.trim() || Object.values(current.addresses).find((entry) => entry?.text.trim())?.text.trim() || "";
         const billing = !current.billingAddress.trim() && suggested ? { billingAddress: suggested } : {};
-        return changed ? { contact, ...billing } : billing;
+        const company = isBusiness(current) && profile.customerType === "business" && !current.company.trim()
+          ? profile.companyName?.trim()
+          : "";
+        return { ...(company ? { company } : {}), ...(changed ? { contact } : {}), ...billing };
       },
     });
   }, [profile, dispatch]);
@@ -97,10 +102,11 @@ export function useProfileContact() {
 
 export function AuthPanel({ intro }: { intro?: string }) {
   const { t, locale } = useI18n();
+  const companyText = useText(COMPANY_TEXT);
   const { user, signIn, signUp, signOut } = useApi();
   const { plan, dispatch } = usePlanner();
   const [mode, setMode] = useState<"signup" | "signin">("signup");
-  const [form, setForm] = useState({ firstName: "", lastName: "", email: "", phone: "", password: "", confirm: "" });
+  const [form, setForm] = useState({ firstName: "", lastName: "", email: "", phone: "", company: "", password: "", confirm: "" });
   // The new account is for whoever this plan books for: the planner's first
   // screen (and the header switch) already decided that. Asking again here
   // offered a choice that could only end in a mismatch error.
@@ -131,7 +137,12 @@ export function AuthPanel({ intro }: { intro?: string }) {
     event.preventDefault();
     setError("");
 
+    const companyName = form.company.trim();
     if (mode === "signup") {
+      if (customerType === "business") {
+        if (companyName.length < 2 || companyName.length > 120) return setError(companyText("companyErr"));
+        if (form.phone.replace(/\D/g, "").length < 6) return setError(companyText("companyPhoneErr"));
+      }
       if (!form.firstName.trim()) return setError(t("plan.error.firstName"));
       if (!form.lastName.trim()) return setError(t("plan.error.lastName"));
       if (form.password.length < PASSWORD_MIN_LENGTH) return setError(t("plan.account.passwordShort", { values: { min: PASSWORD_MIN_LENGTH } }));
@@ -147,6 +158,7 @@ export function AuthPanel({ intro }: { intro?: string }) {
               email: form.email.trim(),
               password: form.password,
               customerType,
+              ...(customerType === "business" ? { companyName } : {}),
               fullName: joinName(form.firstName, form.lastName),
               firstName: form.firstName.trim(),
               lastName: form.lastName.trim(),
@@ -157,13 +169,28 @@ export function AuthPanel({ intro }: { intro?: string }) {
 
       dispatch({
         type: "patch",
-        patch: (current) => isBusiness(current) ? {} : ({
-          contact: {
-            ...nameOr(current.contact, signed.fullName),
-            email: signed.email,
-            phone: current.contact.phone || form.phone.trim(),
-          },
-        }),
+        patch: (current) => {
+          if (isBusiness(current)) {
+            // On sign-in, only the saved profile supplies the contact details.
+            if (mode !== "signup" || customerType !== "business") return {};
+            return {
+              company: companyName,
+              contact: {
+                firstName: form.firstName.trim(),
+                lastName: form.lastName.trim(),
+                email: signed.email,
+                phone: form.phone.trim(),
+              },
+            };
+          }
+          return {
+            contact: {
+              ...nameOr(current.contact, signed.fullName),
+              email: signed.email,
+              phone: current.contact.phone || form.phone.trim(),
+            },
+          };
+        },
       });
     } catch (caught) {
       setError(
@@ -209,19 +236,27 @@ export function AuthPanel({ intro }: { intro?: string }) {
       <div className="grid gap-4 md:grid-cols-2">
         {mode === "signup" ? (
           <>
+            {customerType === "business" ? (
+              <div className="md:col-span-2">
+                <Field id="auth-company" label={t("plan.business.company")} required>
+                  <input id="auth-company" autoComplete="organization" dir="auto" maxLength={120} className={inputClass} value={form.company} onChange={(event) => set({ company: event.target.value })} />
+                </Field>
+                <h3 className="mt-4 text-body-sm font-bold">{t("plan.business.contactTitle")}</h3>
+              </div>
+            ) : null}
             <Field id="auth-first-name" label={t("plan.contact.firstName")} required>
               <input id="auth-first-name" autoComplete="given-name" className={inputClass} value={form.firstName} onChange={(event) => set({ firstName: event.target.value })} />
             </Field>
             <Field id="auth-last-name" label={t("plan.contact.lastName")} required>
               <input id="auth-last-name" autoComplete="family-name" className={inputClass} value={form.lastName} onChange={(event) => set({ lastName: event.target.value })} />
             </Field>
-            <Field id="auth-phone" label={t("plan.contact.phone")} required>
-              <input id="auth-phone" type="tel" dir="ltr" autoComplete="tel" className={inputClass} value={form.phone} placeholder="+49 176 1234567" onChange={(event) => set({ phone: event.target.value })} />
+            <Field id="auth-phone" label={customerType === "business" ? companyText("companyPhone") : t("plan.contact.phone")} required>
+              <input id="auth-phone" maxLength={40} type="tel" dir="ltr" autoComplete="tel" className={inputClass} value={form.phone} placeholder="+49 176 1234567" onChange={(event) => set({ phone: event.target.value })} />
             </Field>
           </>
         ) : null}
         <div className="md:col-span-2">
-          <Field id="auth-email" label={t("plan.contact.email")} required>
+          <Field id="auth-email" label={customerType === "business" ? companyText("companyEmail") : t("plan.contact.email")} required>
             <input id="auth-email" type="email" dir="ltr" autoComplete="email" className={inputClass} value={form.email} onChange={(event) => set({ email: event.target.value })} />
           </Field>
         </div>
@@ -259,6 +294,7 @@ export function AuthPanel({ intro }: { intro?: string }) {
 
 /** The business flow's second screen: an account, and the company it books for. */
 export function BusinessAccountStep() {
+  const companyText = useText(COMPANY_TEXT);
   const { t } = useI18n();
   const { plan, dispatch, errors, fieldRequired, fieldShown, fieldLabel } = usePlanner();
   const { user } = useApi();
@@ -273,7 +309,7 @@ export function BusinessAccountStep() {
     <div className="flex flex-col gap-5">
       <Section
         title={user ? t("plan.business.accountTitle") : t("plan.business.signInTitle")}
-        sub={user ? t("plan.business.accountSub") : t("plan.business.signInSub")}
+        sub={user ? companyText("companyCheck") : t("plan.business.signInSub")}
       >
         <AuthPanel />
         <ErrorText>{errors.auth && !user ? t(errors.auth) : undefined}</ErrorText>
@@ -318,7 +354,7 @@ export function BusinessAccountStep() {
             );
           })}
         </div>
-        <Field id="company-email" label={fieldLabel("account.email", t("plan.contact.email"))} required error={emailError}>
+        <Field id="company-email" label={fieldLabel("account.email", companyText("companyEmail"))} required error={emailError}>
           <input
             id="company-email"
             type="email"
@@ -333,7 +369,7 @@ export function BusinessAccountStep() {
         {fieldShown("account.phone") ? (
           <Field
             id="company-phone"
-            label={fieldLabel("account.phone", t("plan.contact.phone"))}
+            label={fieldLabel("account.phone", companyText("companyPhone"))}
             required={phoneRequired}
             hint={t("plan.business.phoneHint")}
             error={phoneError}

@@ -54,6 +54,17 @@ const after = (await call("GET", "/api/requests/mine", { token })).json;
 check("…and the guest request now appears in the account", JSON.stringify(after).includes(request.json?.reference ?? "§"));
 check("The account shows as confirmed", (await call("GET", "/api/auth/me", { token })).json?.user?.emailVerified === true);
 
+// The booking planner can prefill the company's contact immediately, without a second save.
+const workEmail = `business-${stamp}@example.test`;
+const workName = "QA Transport GmbH";
+const account = await register(workEmail, { customerType: "business", companyName: `  ${workName}  `, phone: "+49 221 4710 011" });
+const profile = (await call("GET", "/api/users/me", { token: account })).json;
+check("Business signup saves the trimmed company separately from the contact", profile?.companyName === workName && profile?.fullName === "QA Kunde");
+check("Company email and phone are available to booking", profile?.email === workEmail && profile?.phone === "+49 221 4710 011");
+const personal = await register(`private-${stamp}@example.test`, { companyName: workName });
+const individual = (await call("GET", "/api/users/me", { token: personal })).json;
+check("A private account does not inherit a stale company field", individual?.customerType === "private" && individual.companyName == null);
+
 const failed = results.filter((r) => !r.ok).length;
 console.log(`\n${results.length - failed}/${results.length} passed`);
 process.exit(failed ? 1 : 0);

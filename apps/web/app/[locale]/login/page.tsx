@@ -79,7 +79,7 @@ export default function LoginPage() {
   return (
     <AuthCard tab="login" title={tx("loginTitle")} sub={tx("loginSub")} onSubmit={(event) => void submit(event)} busy={busy}>
       <AuField
-        label={tx("fEmail")}
+        label={tx("loginEmail")}
         icon={FIELD_ICON.email}
         type="email"
         dir="ltr"

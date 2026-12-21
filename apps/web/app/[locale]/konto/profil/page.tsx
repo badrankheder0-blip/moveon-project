@@ -143,6 +143,8 @@ export default function AccountProfilePage() {
     const business = pf.type === "business";
     const company = pf.company.trim();
     const taxNo = pf.taxNo.trim();
+    if (business && company && (company.length < 2 || company.length > 120)) return setPfErr(tx("companyErr"));
+    if (business && phone && phone.replace(/\D/g, "").length < 6) return setPfErr(tx("companyPhoneErr"));
     setPfBusy(true);
     setPfErr("");
     try {
@@ -166,9 +168,11 @@ export default function AccountProfilePage() {
             ? `${tx("fPhone")}: ${caught.fieldIssues[0]?.message ?? ""}`
             : caught.fieldIssues.some((issue) => issue.path.includes("taxNumber"))
               ? tx("pfTaxErr")
-              : tx("errFill")
+              : caught.fieldIssues.some((issue) => issue.path.includes("companyName"))
+                ? tx("companyErr")
+                : tx("errFill")
           : caught instanceof ApiError && caught.status === 422
-            ? tx("pfCompanyErr")
+            ? tx("errFill")
             : tx("errGeneric"),
       );
     } finally {
@@ -267,12 +271,13 @@ export default function AccountProfilePage() {
           <>
             <label className="ac-fl">
               {tx("pfCompany")}
-              <input dir="auto" autoComplete="organization" value={pf.company} onChange={(event) => setPf({ ...pf, company: event.target.value })} />
+              <input dir="auto" autoComplete="organization" maxLength={120} value={pf.company} onChange={(event) => setPf({ ...pf, company: event.target.value })} />
             </label>
             <label className="ac-fl">
               {tx("pfTaxNo")}
               <input dir="ltr" autoComplete="off" placeholder="12/345/67890 · DE123456789" value={pf.taxNo} onChange={(event) => setPf({ ...pf, taxNo: event.target.value })} />
             </label>
+            <b className="ac-panel-title is-wide">{tx("companyContact")}</b>
           </>
         ) : null}
         <label className="ac-fl">
@@ -284,11 +289,11 @@ export default function AccountProfilePage() {
           <input dir="auto" autoComplete="family-name" value={pf.last} onChange={(event) => setPf({ ...pf, last: event.target.value })} />
         </label>
         <label className="ac-fl">
-          {tx("fPhone")}
-          <input type="tel" dir="ltr" autoComplete="tel" value={pf.phone} onChange={(event) => setPf({ ...pf, phone: event.target.value })} />
+          {tx(pf.type === "business" ? "companyPhone" : "fPhone")}
+          <input type="tel" dir="ltr" autoComplete="tel" maxLength={40} value={pf.phone} onChange={(event) => setPf({ ...pf, phone: event.target.value })} />
         </label>
         <label className="ac-fl">
-          {tx("fEmail")}
+          {tx(pf.type === "business" ? "companyEmail" : "fEmail")}
           <input type="email" dir="ltr" readOnly value={profile.data?.email ?? user?.email ?? ""} />
         </label>
         <label className="ac-fl">

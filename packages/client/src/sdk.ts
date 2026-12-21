@@ -145,6 +145,7 @@ export class MonSdk {
       fullName: string;
       firstName?: string;
       lastName?: string;
+      companyName?: string;
       phone?: string;
       locale?: string;
       /** Attaches a quote calculated before signup, so nothing is retyped. */

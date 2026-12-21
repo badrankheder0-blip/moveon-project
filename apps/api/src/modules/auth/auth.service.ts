@@ -52,6 +52,7 @@ export interface RegisterInput {
   firstName?: string | undefined;
   lastName?: string | undefined;
   phone?: string | undefined;
+  companyName?: string | undefined;
   locale?: string | undefined;
 }
 
@@ -78,6 +79,7 @@ export async function register(
       firstName: input.firstName?.trim() || null,
       lastName: input.lastName?.trim() || null,
       phone: input.phone?.trim() ?? null,
+      companyName: input.customerType === "business" ? input.companyName?.trim() || null : null,
       locale: input.locale ?? "de",
       customerType: input.customerType,
       role: "customer",

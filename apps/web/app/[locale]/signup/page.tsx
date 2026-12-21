@@ -19,8 +19,8 @@ import { useI18n } from "@/lib/i18n/provider";
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /**
- * Create an account: first and last name, the email twice, the password
- * twice, and the terms box. No phone (the site has no phone contact). The
+ * Business accounts also save the company and a phone for the contact
+ * person, so the planner can use them for the first visit and later ones. The
  * terms line is red, and "AGB" / "Datenschutzerklärung" open the document in
  * a popup (TermsDialog), so it can be read without leaving the form.
  *
@@ -34,8 +34,9 @@ export default function SignupPage() {
   const router = useRouter();
   const query = useCarriedQuery();
 
-  const [form, setForm] = useState({ first: "", last: "", email: "", email2: "", pass: "", pass2: "" });
+  const [form, setForm] = useState({ first: "", last: "", company: "", phone: "", email: "", email2: "", pass: "", pass2: "" });
   const [customerType, setCustomerType] = useState<CustomerType | "">("");
+  const business = customerType === "business";
   const [doc, setDoc] = useState<TermsDoc | null>(null);
   const [terms, setTerms] = useState(false);
   const [error, setError] = useState("");
@@ -58,6 +59,11 @@ export default function SignupPage() {
     const name = `${first} ${last}`;
     const email = form.email.trim().toLowerCase();
     const email2 = form.email2.trim().toLowerCase();
+
+    const companyName = form.company.trim();
+    const phone = form.phone.trim();
+    if (business && (companyName.length < 2 || companyName.length > 120)) return setError(tx("companyErr"));
+    if (business && phone.replace(/\D/g, "").length < 6) return setError(tx("companyPhoneErr"));
 
     const problem =
       !first || !last || !email || !email2 || !form.pass || !form.pass2
@@ -86,6 +92,7 @@ export default function SignupPage() {
         email,
         password: form.pass,
         customerType,
+        ...(business ? { companyName, phone } : {}),
         locale,
         ...(quoteId ? { quoteId } : {}),
       });
@@ -114,27 +121,36 @@ export default function SignupPage() {
   return (
     <AuthCard tab="signup" title={tx("signupTitle")} sub={tx("signupSub")} onSubmit={(event) => void submit(event)} busy={busy}>
       <AccountTypeFields value={customerType} onChange={(type) => { setCustomerType(type); setError(""); }} />
+      {business ? (
+        <>
+          <AuField label={tx("pfCompany")} icon={FIELD_ICON.name} type="text" dir="auto" autoComplete="organization" maxLength={120} required value={form.company} onChange={(event) => set("company")(event.target.value)} />
+          <strong className="text-sm">{tx("companyContact")}</strong>
+        </>
+      ) : null}
       <div className="au-pair">
         <AuField label={tx("fFirstName")} icon={FIELD_ICON.name} type="text" dir="auto" autoComplete="given-name" value={form.first} onChange={(event) => set("first")(event.target.value)} />
         <AuField label={tx("fLastName")} icon={FIELD_ICON.name} type="text" dir="auto" autoComplete="family-name" value={form.last} onChange={(event) => set("last")(event.target.value)} />
       </div>
+      {business ? (
+        <AuField label={tx("companyPhone")} icon={FIELD_ICON.phone} type="tel" dir="ltr" autoComplete="tel" maxLength={40} required value={form.phone} onChange={(event) => set("phone")(event.target.value)} />
+      ) : null}
       <AuField
-        label={tx("fEmail")}
+        label={tx(business ? "companyEmail" : "fEmail")}
         icon={FIELD_ICON.email}
         type="email"
         dir="ltr"
         autoComplete="username"
-        placeholder="name@email.com"
+        placeholder={business ? "name@company.com" : "name@email.com"}
         value={form.email}
         onChange={(event) => set("email")(event.target.value)}
       />
       <AuField
-        label={tx("fEmailRepeat")}
+        label={tx(business ? "companyEmailRepeat" : "fEmailRepeat")}
         icon={FIELD_ICON.email}
         type="email"
         dir="ltr"
         autoComplete="off"
-        placeholder="name@email.com"
+        placeholder={business ? "name@company.com" : "name@email.com"}
         value={form.email2}
         onChange={(event) => set("email2")(event.target.value)}
         onPaste={(event) => event.preventDefault()}

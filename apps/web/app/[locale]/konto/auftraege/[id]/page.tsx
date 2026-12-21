@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState, type ChangeEvent } from "react";
 
+import { BookingSummary } from "@/app/components/account/BookingSummary";
 import { useAccountText, useFlash } from "@/app/components/account/AccountShell";
 import { fetchSigned, saveBlob } from "@/app/components/admin/office-files";
 import { accountKeys, useMyClaims, useMyInvoices, useMyReviews } from "@/app/components/account/data";
@@ -444,9 +445,10 @@ export default function AccountOrderPage() {
               </div>
             ))}
           </div>
+          <BookingSummary order={order} />
           {bookedItems.length || byArea ? (
-            <section className="ac-card" style={{ gap: 12 }} aria-label={t("plan.summary.label")}>
-              <b className="ac-label">{t("plan.summary.label")}</b>
+            <section className="ac-card" style={{ gap: 12 }} aria-label={t("plan.overview.inventory")}>
+              <b className="ac-label">{t("plan.overview.inventory")}</b>
               {byArea ? (
                 <div className="ac-line-item">
                   <bdi>{t("line.area.caption", { values: { sqm: String(order.areaSqm) } })}</bdi>

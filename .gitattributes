@@ -6,3 +6,10 @@
 *.env text eol=lf
 *.sh text eol=lf
 Dockerfile text eol=lf
+
+# Raster data must never go through line-ending conversion.
+*.webp binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary

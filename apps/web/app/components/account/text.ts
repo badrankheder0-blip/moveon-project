@@ -11,7 +11,19 @@ import { defineText } from "@/lib/admin/text";
  * rate limit, reset link, sign-in code). Generated once from the prototype,
  * then edited by hand.
  */
+export const COMPANY_TEXT = defineText({
+  companyEmail: { de: "Firmen-E-Mail", en: "Company email", ar: "البريد الإلكتروني للشركة", tr: "Şirket e-postası" },
+  companyPhone: { de: "Telefon der Kontaktperson", en: "Contact phone", ar: "هاتف مسؤول التواصل", tr: "İrtibat telefonu" },
+  companyErr: { de: "Der Firmenname muss 2 bis 120 Zeichen lang sein.", en: "Enter a company name of 2 to 120 characters.", ar: "أدخل اسم الشركة من حرفين إلى 120 حرفاً.", tr: "Şirket adı 2 ila 120 karakter olmalıdır." },
+  companyPhoneErr: { de: "Geben Sie eine Telefonnummer mit mindestens 6 Ziffern ein.", en: "Enter a phone number with at least 6 digits.", ar: "أدخل رقم هاتف يتكوّن من 6 أرقام على الأقل.", tr: "En az 6 rakamlı bir telefon numarası girin." },
+  companyCheck: { de: "Bitte prüfen Sie die Firmen- und Kontaktdaten für diesen Termin.", en: "Check the company and contact details for this visit.", ar: "راجع بيانات الشركة ومسؤول التواصل لهذه الزيارة.", tr: "Bu ziyaret için şirket ve iletişim bilgilerini kontrol edin." },
+});
+
 export const AC = defineText({
+  ...COMPANY_TEXT,
+  companyEmailRepeat: { de: "Firmen-E-Mail wiederholen", en: "Repeat company email", ar: "أعد كتابة البريد الإلكتروني للشركة", tr: "Şirket e-postasını tekrarlayın" },
+  loginEmail: { de: "Private oder geschäftliche E-Mail", en: "Personal or company email", ar: "البريد الإلكتروني الشخصي أو بريد الشركة", tr: "Kişisel veya şirket e-postası" },
+  companyContact: { de: "Kontaktperson", en: "Contact person", ar: "مسؤول التواصل", tr: "İrtibat kişisi" },
   changeOk: { de: "Ihr neuer Termin ist bestätigt", en: "Your new date is confirmed", ar: "تم تأكيد موعدك الجديد", tr: "Yeni tarihiniz onaylandı" },
   changeNo: { de: "Wir konnten diesen Termin leider nicht verschieben. Bitte kontaktieren Sie uns, um einen anderen zu finden.", en: "We couldn’t move this date. Please contact us to find another one.", ar: "تعذّر علينا تغيير هذا الموعد. يُرجى التواصل معنا لاختيار موعد آخر.", tr: "Bu tarihi maalesef değiştiremedik. Başka bir tarih bulmak için lütfen bizimle iletişime geçin." },
   rvTitle: { de: "Wie zufrieden waren Sie?", en: "How did we do?", ar: "كيف كانت تجربتك؟", tr: "Hizmetimizden memnun kaldınız mı?" },
@@ -261,8 +273,7 @@ export const AC = defineText({
   pfPrivate: { de: "Privat", en: "Private", ar: "خاص", tr: "Bireysel" },
   pfBusiness: { de: "Firma", en: "Company", ar: "شركة", tr: "Şirket" },
   pfCompany: { de: "Firmenname", en: "Company name", ar: "اسم الشركة", tr: "Şirket adı" },
-  pfTaxNo: { de: "Steuernummer / USt-IdNr.", en: "Tax number / VAT ID", ar: "الرقم الضريبي", tr: "Vergi numarası / KDV no." },
-  pfCompanyErr: { de: "Bitte geben Sie Firmenname und Steuernummer an.", en: "Enter the company name and tax number.", ar: "أدخل اسم الشركة والرقم الضريبي.", tr: "Şirket adını ve vergi numarasını girin." },
+  pfTaxNo: { de: "Steuernummer / USt-IdNr. (optional)", en: "Tax number / VAT ID (optional)", ar: "الرقم الضريبي (اختياري)", tr: "Vergi numarası / KDV no. (isteğe bağlı)" },
   pfTaxErr: { de: "Die Steuernummer sieht nicht richtig aus. Erlaubt sind Buchstaben, Ziffern, Leerzeichen, / . und -.", en: "The tax number does not look right. Use letters, digits, spaces, / . and -.", ar: "الرقم الضريبي غير صحيح. المسموح: أحرف وأرقام ومسافات و / . -", tr: "Vergi numarası doğru görünmüyor. Harf, rakam, boşluk, / . ve - kullanın." },
   pfPersonal: { de: "Persönliche Daten", en: "Personal details", ar: "البيانات الشخصية", tr: "Kişisel bilgiler" },
   pfPersonalSub: { de: "Für Ihre Buchungen und Rechnungen.", en: "Used for your bookings and invoices.", ar: "تُستخدم لحجوزاتك وفواتيرك.", tr: "Rezervasyonlarınız ve faturalarınız için kullanılır." },

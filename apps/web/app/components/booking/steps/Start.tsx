@@ -11,6 +11,9 @@ import { ErrorText, ForwardIcon, Icon, focusRing } from "../ui";
  * The first two screens: who is booking, and what for.
  */
 
+// Use a fresh URL for the repaired shipped photos. Leave signed uploads unchanged.
+const cardSrc = (src: string) => src.startsWith("/images/planner/") && src.endsWith(".webp") ? src + "?v=2" : src;
+
 const CUSTOMER_CARDS: Array<{ type: CustomerType; image: string; fallback: string }> = [
   { type: "private", image: "welcome.private.image", fallback: "/images/planner/private.webp" },
   { type: "business", image: "welcome.business.image", fallback: "/images/planner/business.webp" },
@@ -52,7 +55,11 @@ export function CustomerTypeCards({ allowedType, onPick }: { allowedType?: Custo
 
             <span className="mx-5 mt-4 overflow-hidden rounded-lg border border-red-200">
               <img
-                src={imageSrc(images, card.image, card.fallback)}
+                src={cardSrc(imageSrc(images, card.image, card.fallback))}
+                onError={(event) => {
+                  const fallback = cardSrc(card.fallback);
+                  if (event.currentTarget.getAttribute("src") !== fallback) event.currentTarget.src = fallback;
+                }}
                 alt=""
                 width={672}
                 height={280}
@@ -212,7 +219,13 @@ export function ServicesStep() {
             >
               {card.image ? (
                 <img loading="lazy" decoding="async"
-                  src={card.image}
+                  src={cardSrc(card.image)}
+                  onError={(event) => {
+                    const photo = event.currentTarget;
+                    const fallback = isBuiltin(card.key) ? cardSrc(SERVICE_IMAGES[card.key]) : "";
+                    if (fallback && photo.getAttribute("src") !== fallback) photo.src = fallback;
+                    else photo.hidden = true;
+                  }}
                   alt=""
                   width={375}
                   height={200}

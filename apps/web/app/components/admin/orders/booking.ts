@@ -447,7 +447,7 @@ const label = (key: keyof typeof BOOKING_TEXT) => (tx: Tx) => tx(key);
 export const WINDOW_STARTS = ["08:00", "10:00", "12:00", "14:00", "16:00", "18:00"];
 const windowLabel = (start: string) => `${start} – ${String(Number(start.slice(0, 2)) + 2).padStart(2, "0")}:00`;
 
-const floorOpts = (tx: Tx): [string, string][] => [
+export const floorOpts = (tx: Tx): [string, string][] => [
   ["-1", tx("fl_m1")],
   ["0", tx("fl_0")],
   ...Array.from({ length: 9 }, (_, i) => [String(i + 1), tx("fl_n", { n: ordinal(i + 1, tx) })] as [string, string]),

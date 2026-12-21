@@ -70,5 +70,6 @@ export function logoSrc(value: string | undefined, fallback: string = DEFAULT_LO
 
 /** `brand.mark`, held to the same checks. */
 export function markSrc(value: string | undefined): string {
-  return logoSrc(value, DEFAULT_MARK);
+  const mark = logoSrc(value, DEFAULT_MARK);
+  return mark === DEFAULT_MARK ? mark + "?v=2" : mark;
 }

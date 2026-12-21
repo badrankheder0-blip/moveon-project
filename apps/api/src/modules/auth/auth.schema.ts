@@ -1,6 +1,8 @@
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@mon/auth";
 import { z } from "zod";
 
+import { companyNameSchema } from "../users/profile-fields.js";
+
 /**
  * Request contracts for the auth routes.
  * These are the single definition of what the API accepts — the handler never
@@ -20,6 +22,7 @@ export const registerSchema = z.object({
   email,
   password,
   customerType: z.enum(["private", "business"]),
+  companyName: companyNameSchema.optional(),
   fullName: z.string().trim().min(2, "Please provide your name.").max(120),
   /** The halves of `fullName` when the form asked for them apart. */
   firstName: z.string().trim().min(1).max(60).optional(),

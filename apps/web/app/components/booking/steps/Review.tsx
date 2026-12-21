@@ -551,12 +551,10 @@ function RequestContact() {
   const { user } = useApi();
   useProfileContact();
   // A business contact without a usable phone (optional or hidden on the
-  // account step) gives it here: the office calls to arrange the visit. Kept
-  // open once shown, so it does not vanish while being typed in.
-  const [askPhone, setAskPhone] = useState(() => plan.contact.phone.replace(/\D/g, "").length < 6);
-  useEffect(() => {
-    if (errors.phone) setAskPhone(true);
-  }, [errors.phone]);
+  // account step) gives it here. A profile that loads later can supply it
+  // too. Keep the input open once the customer starts editing.
+  const [editingPhone, setEditingPhone] = useState(false);
+  const askPhone = editingPhone || Boolean(errors.phone) || plan.contact.phone.replace(/\D/g, "").length < 6;
 
   useEffect(() => {
     if (!user) return;
@@ -593,7 +591,10 @@ function RequestContact() {
       ) : null}
       {isBusiness(plan) && askPhone ? (
         <Field id="request-phone" label={fieldLabel("payment.phone", t("plan.contact.phone"))} required error={error("phone")}>
-          <input id="request-phone" type="tel" autoComplete="tel" dir="ltr" className={inputClass} value={plan.contact.phone} onChange={(event) => set({ phone: event.target.value })} placeholder="+49 176 1234567" {...describedBy("request-phone", error("phone"))} />
+          <input id="request-phone" type="tel" autoComplete="tel" dir="ltr" className={inputClass} value={plan.contact.phone} onChange={(event) => {
+            setEditingPhone(true);
+            set({ phone: event.target.value });
+          }} placeholder="+49 176 1234567" {...describedBy("request-phone", error("phone"))} />
         </Field>
       ) : null}
       {isBusiness(plan) ? null : (

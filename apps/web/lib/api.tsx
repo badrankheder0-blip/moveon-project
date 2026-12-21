@@ -168,6 +168,7 @@ interface ApiContextValue extends AuthState {
     fullName: string;
     firstName?: string;
     lastName?: string;
+    companyName?: string;
     phone?: string;
     locale?: string;
     quoteId?: string;
