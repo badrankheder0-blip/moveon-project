@@ -20,6 +20,7 @@ import { z } from "zod";
 import { BY_STAFF, kindCondition } from "../audit/audit.routes.js";
 import { listCustomers } from "../customers/customers.routes.js";
 import { stateOf } from "../invoices/invoices.service.js";
+import { quoteTotals } from "../sales-quotes/sales-quotes.service.js";
 import { exportOrders } from "../orders/orders.service.js";
 import { calendarDay } from "../../lib/schemas.js";
 
@@ -343,8 +344,7 @@ const quotes: Dataset = {
       .limit(EXPORT_MAX_ROWS + 1);
     const services = await serviceWords();
     return rows.map((r) => {
-      const net = r.lines.reduce((sum, line) => sum + line.qty * line.unitNet, 0);
-      const gross = net * (1 + (Number(r.vatRate) || 0) / 100);
+      const { net, gross } = quoteTotals(r.lines, r.vatRate, r.status);
       return {
         number: r.number,
         createdAt: iso(r.createdAt),
@@ -356,8 +356,8 @@ const quotes: Dataset = {
         address: r.address,
         service: word(services, r.service, lang),
         visitDate: r.visitDate,
-        net: Math.round(net * 100) / 100,
-        gross: Math.round(gross * 100) / 100,
+        net,
+        gross,
       };
     });
   },

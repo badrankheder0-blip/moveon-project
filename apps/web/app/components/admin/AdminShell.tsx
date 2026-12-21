@@ -238,10 +238,8 @@ export function AdminShell({
     });
   };
 
-  // A "selected pages" member sees exactly the pages ticked for them (Content
-  // editing also opens the homepage editor, as in the prototype); everyone
-  // else by capability. The capability is checked either way, and the API
-  // enforces it again.
+  // The sidebar follows the selected pages checked by the route guard.
+  // Content editing and Homepage are separate selections.
   const pages = pagePermissionsOf(user);
   const allowed = (key: AdminView) =>
     can(permissionFor(ADMIN_PATHS[key])) &&
@@ -249,8 +247,6 @@ export function AdminShell({
     (key !== "logs" || can("audit.read")) &&
     (pages === null ||
       pages.includes(key) ||
-      (key === "home" && pages.includes("pages")) ||
-      (key === "pages" && pages.includes("home")) ||
       // Their own approval requests come with the money pages that make them.
       (key === "approvals" && (pages.includes("invoices") || pages.includes("reports"))));
   const userKids = (["customers", "users"] as const).filter(allowed);
@@ -259,7 +255,9 @@ export function AdminShell({
 
   const groups = ADMIN_GROUPS.map((group) => ({
     ...group,
-    items: group.items.filter((item) => (item === "usermgmt" ? userKids.length > 0 : allowed(item))),
+    items: group.items
+      .map((item) => (item === "pages" && !allowed("pages") ? "home" : item))
+      .filter((item) => (item === "usermgmt" ? userKids.length > 0 : allowed(item))),
   })).filter((group) => group.items.length > 0);
 
   const samples = [...new Set((counts?.companySamples ?? []).map((key) => SAMPLE_WORD[key]).filter((word) => word !== undefined))].map((word) => tx(word));
@@ -445,23 +443,25 @@ export function AdminShell({
                 </div>
               </div>
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                <label className="a-search a-wide-only">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#686c65" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-                    <path d="M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.35-4.35" />
-                  </svg>
-                  <input
-                    value={query}
-                    placeholder={tx("searchAll")}
-                    aria-label={tx("searchAll")}
-                    onChange={(event) => setQuery(event.target.value)}
-                    onKeyDown={(event) => {
-                      if (event.key !== "Enter" || !query.trim()) return;
-                      router.push(`${href(ADMIN_PATHS.orders)}?q=${encodeURIComponent(query.trim())}`);
-                      setQuery("");
-                    }}
-                  />
-                  <kbd>↵</kbd>
-                </label>
+                {allowed("orders") ? (
+                  <label className="a-search a-wide-only">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#686c65" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                      <path d="M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.35-4.35" />
+                    </svg>
+                    <input
+                      value={query}
+                      placeholder={tx("searchAll")}
+                      aria-label={tx("searchAll")}
+                      onChange={(event) => setQuery(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key !== "Enter" || !query.trim()) return;
+                        router.push(`${href(ADMIN_PATHS.orders)}?q=${encodeURIComponent(query.trim())}`);
+                        setQuery("");
+                      }}
+                    />
+                    <kbd>↵</kbd>
+                  </label>
+                ) : null}
                 <div data-a-lang="1" style={{ position: "relative" }}>
                   <button type="button" className="a-lang" aria-haspopup="true" aria-expanded={langOpen} aria-label={tx("language")} onClick={() => setLangOpen((open) => !open)}>
                     <Svg d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20" size={15} />

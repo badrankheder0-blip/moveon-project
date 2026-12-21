@@ -86,7 +86,7 @@ export interface LineSave {
 
 /** "1.234,50", "1,234.50" or "1234.5" → 1234.5. */
 export function parseAmount(raw: string): number {
-  const s = raw.replace(/[\s€]/g, "");
+  const s = raw.replace(/[\s€\u061c\u200e\u200f\u2066-\u2069]/g, "").replace(/^−/, "-");
   const normal = /,\d{1,2}$/.test(s) ? s.replace(/\./g, "").replace(",", ".") : s.replace(/,/g, "");
   const n = Number(normal);
   return Number.isFinite(n) ? Math.round(n * 100) / 100 : 0;

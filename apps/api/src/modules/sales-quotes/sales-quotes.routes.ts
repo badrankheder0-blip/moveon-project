@@ -29,6 +29,8 @@ import {
   defaultVatRate,
   guessService,
   nextQuoteNumber,
+  legacyQuoteVat,
+  priceQuoteLines,
   quoteTotals,
   type SalesQuoteRow,
 } from "./sales-quotes.service.js";
@@ -110,6 +112,7 @@ async function loadQuotes(where?: SQL) {
 
   return rows.map(({ quote, orderReference, leadKind }) => ({
     ...quote,
+    legacyVat: legacyQuoteVat(quote.lines, quote.status),
     order: quote.orderId && orderReference ? { id: quote.orderId, reference: orderReference } : null,
     lead: quote.leadId && leadKind ? { id: quote.leadId, kind: leadKind } : null,
     files: files.filter((file) => file.quoteId === quote.id).map(({ quoteId: _quoteId, ...file }) => file),
@@ -133,7 +136,7 @@ async function rowFor(id: string): Promise<SalesQuoteRow> {
  * (sales-quote-pdf.ts). Sent with the email and opened from the dashboard.
  */
 export async function salesQuotePdf(quote: SalesQuoteRow, locale: Awaited<ReturnType<typeof quoteLocale>>, issuedAt: Date) {
-  const totals = quoteTotals(quote.lines, quote.vatRate);
+  const totals = quoteTotals(quote.lines, quote.vatRate, quote.status);
   const company = await companyDetails();
   const named = await db.select({ key: services.key, name: services.name }).from(services);
   const groupOf = (key: string | null | undefined) => {
@@ -398,6 +401,8 @@ salesQuotesRouter.patch(
       // arrives with that day already, so the date alone never changed).
       if (before.status === "request" && (patch.visitDate || (patch.visitBy && before.visitDate && patch.visitDate !== null))) patch.status = "visit";
       if (patch.visitDate === null && before.status === "visit") patch.status = "request";
+      // The persisted document determines the policy, never an incoming line.
+      if (patch.lines) patch.lines = priceQuoteLines(patch.lines, legacyQuoteVat(before.lines, before.status));
       await tx.update(salesQuotes).set({ ...patch, updatedAt: new Date() }).where(eq(salesQuotes.id, id));
       const changes = diffFields(before, patch);
       if (changes.booking) changes.booking = { from: before.booking ? "details" : null, to: patch.booking ? "details" : null };
@@ -497,8 +502,10 @@ salesQuotesRouter.post(
       if (loaded.lines.some((line) => !line.description.trim() && Number(line.unitNet) !== 0)) {
         throw AppError.unprocessable("Every priced line needs a description.", { field: "lines" });
       }
-      const quote = loaded.lines.some(blank) ? { ...loaded, lines: loaded.lines.filter((line) => !blank(line)) } : loaded;
-      if (quote.lines.length !== loaded.lines.length) {
+      const kept = loaded.lines.some(blank) ? loaded.lines.filter((line) => !blank(line)) : loaded.lines;
+      const stamp = loaded.status !== "sent" && kept.some((line) => !("vatRounding" in line));
+      const quote = { ...loaded, lines: stamp ? priceQuoteLines(kept, false) : kept };
+      if (quote.lines !== loaded.lines) {
         await db.update(salesQuotes).set({ lines: quote.lines, updatedAt: new Date() }).where(eq(salesQuotes.id, id));
       }
       if (quote.lines.length === 0) {
@@ -509,7 +516,7 @@ salesQuotesRouter.post(
         throw AppError.unprocessable("Add the customer's email first.", { field: "customerEmail" });
       }
 
-      const totals = quoteTotals(quote.lines, quote.vatRate);
+      const totals = quoteTotals(quote.lines, quote.vatRate, quote.status);
       if (totals.gross < 0) throw AppError.unprocessable("The quote total cannot be negative.", { field: "lines" });
 
       // An offer typed in by the office for someone who already has an account

@@ -78,12 +78,29 @@ export async function defaultVatRate(): Promise<string> {
   return Number.isFinite(rate) && rate >= 0 ? rate.toFixed(2) : "19.00";
 }
 
+// An issued offer must keep the amount it was sent with, including on
+// resend and acceptance. New lines store the rule in the existing JSON.
+type PricedLine = QuoteLine & { vatRounding?: "cents" };
+export function legacyQuoteVat(lines: readonly PricedLine[], status: string): boolean {
+  return status !== "request" && status !== "visit" && !lines.some((line) => line.vatRounding === "cents");
+}
+
+export function priceQuoteLines(lines: QuoteLine[], legacy: boolean): PricedLine[] {
+  return legacy ? lines : lines.map((line) => ({ ...line, vatRounding: "cents" }));
+}
+
 /** Net, VAT and gross of a quote's lines, as the dashboard and the Angebot show them. */
-export function quoteTotals(lines: readonly QuoteLine[], vatRate: string | number) {
+export function quoteTotals(lines: readonly PricedLine[], vatRate: string | number, status = "request") {
   const vat = typeof vatRate === "string" ? Number.parseFloat(vatRate) || 0 : vatRate;
-  const net = round2(lines.reduce((sum, line) => sum + line.qty * line.unitNet, 0));
-  const gross = round2(net * (1 + vat / 100));
-  return { net, vat, vatAmount: round2(gross - net), gross };
+  if (legacyQuoteVat(lines, status)) {
+    const net = round2(lines.reduce((sum, line) => sum + line.qty * line.unitNet, 0));
+    const gross = round2(net * (1 + vat / 100));
+    return { net, vat, vatAmount: round2(gross - net), gross };
+  }
+  // Match invoice VAT on half-cent boundaries by working in cents.
+  const netC = Math.round(lines.reduce((sum, line) => sum + line.qty * line.unitNet, 0) * 100);
+  const vatC = percentOf(netC, vat);
+  return { net: netC / 100, vat, vatAmount: vatC / 100, gross: (netC + vatC) / 100 };
 }
 
 /**
@@ -209,7 +226,7 @@ export async function createOrderFromQuote(tx: Tx, quote: SalesQuoteRow, locale:
   }));
   // The accepted document controls the total. As on the dashboard, put any
   // line-rounding remainder on the largest line so that the cents reconcile.
-  const { net, gross: total } = quoteTotals(quote.lines, quote.vatRate);
+  const { net, gross: total } = quoteTotals(quote.lines, quote.vatRate, quote.status);
   const cents = lines.map((line) => Math.round(Number(line.amount) * 100));
   const difference = Math.round(total * 100) - cents.reduce((sum, n) => sum + n, 0);
   if (difference && lines.length) {

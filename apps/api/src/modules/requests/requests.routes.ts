@@ -162,7 +162,7 @@ requestsRouter.get(
         services: servicesOfBooking(booking, quote.service),
         reference: requestReference ?? quote.number,
         totalGross: ["sent", "accepted"].includes(quote.status) && lines.length > 0
-          ? quoteTotals(lines, vatRate).gross.toFixed(2)
+          ? quoteTotals(lines, vatRate, quote.status).gross.toFixed(2)
           : null,
       })),
     });

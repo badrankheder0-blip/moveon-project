@@ -1,3 +1,4 @@
+import type { Locale } from "@mon/core";
 import QRCode from "qrcode";
 
 import { euroDe, startPdf } from "./pdf.js";
@@ -139,6 +140,25 @@ export async function giroCode(input: { name: string; iban: string; bic?: string
   }
 }
 
+const letterheadLabels = {
+  de: {
+    phone: "Tel.", bank: "Bankverbindung", director: "Geschäftsführung:", vat: "USt-IdNr.", tax: "Steuernr.",
+    page: (p: number, n: number) => `Seite ${p} von ${n}`,
+  },
+  en: {
+    phone: "Phone:", bank: "Bank details", director: "Managing director:", vat: "VAT ID:", tax: "Tax number:",
+    page: (p: number, n: number) => `Page ${p} of ${n}`,
+  },
+  ar: {
+    phone: "هاتف:", bank: "بيانات الحساب البنكي", director: "المدير المسؤول:", vat: "رقم ضريبة القيمة المضافة:", tax: "الرقم الضريبي:",
+    page: (p: number, n: number) => `صفحة ${p} من ${n}`,
+  },
+  tr: {
+    phone: "Telefon:", bank: "Banka bilgileri", director: "Genel müdür:", vat: "KDV numarası:", tax: "Vergi numarası:",
+    page: (p: number, n: number) => `Sayfa ${p} / ${n}`,
+  },
+};
+
 export async function createKitDocument(input: {
   title: string;
   /** The number shown on later pages' running header, e.g. "RE-2026-0012". */
@@ -147,10 +167,14 @@ export async function createKitDocument(input: {
   issuedAt?: Date;
   /** Wide tables (list exports) print on landscape A4. */
   landscape?: boolean;
-  /** "Seite 2 von 5" in the document's language; customer documents are German. */
+  /** Localize the letterhead and footer when requested by the planner. */
+  locale?: Locale;
+  /** Explicit page labels take precedence, e.g. for list exports. */
   pageLabel?: (page: number, of: number) => string;
 }): Promise<KitDocument> {
-  const pageLabel = input.pageLabel ?? ((page: number, of: number) => `Seite ${page} von ${of}`);
+  const labels = letterheadLabels[input.locale ?? "de"];
+  const rtl = input.locale === "ar";
+  const pageLabel = input.pageLabel ?? labels.page;
   const logo = await loadPdfBrandLogo();
   const { doc, done } = startPdf({
     ...(input.landscape ? { layout: "landscape" as const } : {}),
@@ -164,6 +188,7 @@ export async function createKitDocument(input: {
   const width = right - left;
   const company = input.company;
   const companyName = [company.name, company.legalForm].filter(Boolean).join(" ");
+  const phone = company.phone ? `${labels.phone} ${company.phone}` : "";
   const limit = () => doc.page.height - FOOTER_HEIGHT - 12;
 
   const text = (value: string, x: number, y: number | undefined, options: PDFKit.Mixins.TextOptions & { bold?: boolean | undefined; size?: number; color?: string; heading?: boolean }) => {
@@ -205,9 +230,10 @@ export async function createKitDocument(input: {
       if (logo) doc.image(logo, left, y, { fit: [104, 46] });
       else text(company.name, left, y + 8, { bold: true, size: 18, color: red, width: 220 });
 
+      const contact = [phone, company.email ?? ""].filter(Boolean);
       const block = [
         ...splitAddress(company.address),
-        [company.phone ? `Tel. ${company.phone}` : "", company.email ?? ""].filter(Boolean).join("  ·  "),
+        ...(rtl ? contact : [contact.join("  ·  ")]),
         company.website ?? "",
       ].filter(Boolean);
       text(companyName, left + 230, y + 2, { width: width - 230, align: "right", bold: true, size: 9.5, color: ink });
@@ -220,10 +246,11 @@ export async function createKitDocument(input: {
       const leftWidth = 250;
       // The sender's return line, small and underlined above the recipient.
       const sender = [companyName, ...splitAddress(company.address)].join(" · ");
-      text(sender, left, top, { width: leftWidth, size: 6.5, color: faint, underline: true, height: 10, lineBreak: false, ellipsis: true });
+      const align = rtl ? "right" : "left";
+      text(sender, left, top, { width: leftWidth, align, size: 6.5, color: faint, underline: true, height: 10, lineBreak: false, ellipsis: true });
       let y = top + 16;
       recipient.forEach((line, index) => {
-        text(line, left, y, { width: leftWidth, size: index === 0 ? 11 : 10, bold: index === 0, color: ink });
+        text(line, left, y, { width: leftWidth, align, size: index === 0 ? 11 : 10, bold: index === 0, color: ink });
         y = doc.y + 1.5;
       });
       const leftEnd = y;
@@ -234,10 +261,11 @@ export async function createKitDocument(input: {
       // The label column is as wide as its longest label, so the values get
       // the rest: at a fixed 92 pt only 87 pt were left, too little for
       // "UP-2026-000300" in bold, which broke onto the date below it.
-      doc.font("R").fontSize(8);
+      doc.font(rtl ? "Arabic" : "R").fontSize(8);
       const labelWidth = Math.min(96, Math.ceil(Math.max(40, ...meta.map(([label]) => doc.widthOfString(pdfVisualText(label))))) + 10);
-      const valueX = metaX + 12 + labelWidth;
-      const valueWidth = right - 12 - valueX;
+      const valueWidth = metaWidth - 24 - labelWidth;
+      const labelX = rtl ? right - 12 - labelWidth : metaX + 12;
+      const valueX = metaX + 12 + (rtl ? 0 : labelWidth);
       // The first row (the document's number) stays on one line, made a
       // little smaller if it must; later rows (a service period) may wrap.
       const firstSize = (() => {
@@ -257,9 +285,9 @@ export async function createKitDocument(input: {
       doc.roundedRect(metaX, top - 4, metaWidth, panelHeight, 5).fill(panel);
       let rowY = top + 6;
       meta.forEach(([label, value], index) => {
-        text(label, metaX + 12, rowY, { width: labelWidth, size: 8, color: muted, lineBreak: false });
+        text(label, labelX, rowY, { width: labelWidth, align, size: 8, color: muted, lineBreak: false });
         const wrap = wrapMetaValues && index > 0;
-        text(value, valueX, rowY - 0.5, { width: valueWidth, size: index === 0 ? firstSize : 9, color: ink, bold: index === 0, align: "right", lineBreak: wrap, ellipsis: !wrap });
+        text(value, valueX, rowY - 0.5, { width: valueWidth, size: index === 0 ? firstSize : 9, color: ink, bold: index === 0, align: rtl ? "left" : "right", lineBreak: wrap, ellipsis: !wrap });
         rowY += rowHeights[index] ?? 17;
       });
       doc.y = Math.max(leftEnd, top - 4 + panelHeight) + 24;
@@ -604,13 +632,13 @@ export async function createKitDocument(input: {
       doc.removeListener("pageAdded", runningHeader);
       const columns = [
         [companyName, ...splitAddress(company.address)],
-        [company.phone ? `Tel. ${company.phone}` : "", company.email ?? "", company.website ?? ""],
-        company.iban ? [company.bank ?? "Bankverbindung", `IBAN ${groupedIban(company.iban)}`, company.bic ? `BIC ${company.bic}` : ""] : [],
+        [phone, company.email ?? "", company.website ?? ""],
+        company.iban ? [company.bank ?? labels.bank, `IBAN ${groupedIban(company.iban)}`, company.bic ? `BIC ${company.bic}` : ""] : [],
         [
-          company.managingDirector ? `Geschäftsführung: ${company.managingDirector}` : "",
+          company.managingDirector ? `${labels.director} ${company.managingDirector}` : "",
           company.register ?? "",
-          company.vatId ? `USt-IdNr. ${company.vatId}` : "",
-          company.taxNumber ? `Steuernr. ${company.taxNumber}` : "",
+          company.vatId ? `${labels.vat} ${company.vatId}` : "",
+          company.taxNumber ? `${labels.tax} ${company.taxNumber}` : "",
         ],
       ].map((lines) => lines.filter(Boolean)).filter((lines) => lines.length);
       const range = doc.bufferedPageRange();
@@ -623,18 +651,19 @@ export async function createKitDocument(input: {
         const gutter = 12;
         const natural = columns.map((lines) => Math.max(...lines.map((line, j) => {
           doc.font(pdfTextFont(line, j === 0)).fontSize(6.8);
-          return doc.widthOfString(line);
+          return rtl ? doc.widthOfString(pdfVisualText(line), pdfTextFeatures(line)) : doc.widthOfString(line);
         })));
         const spare = Math.max(width - gutter * (columns.length - 1) - natural.reduce((sum, w) => sum + w, 0), 0) / Math.max(columns.length, 1);
         let x = left;
         columns.forEach((lines, i) => {
           const colWidth = natural[i]! + spare;
+          const colX = rtl ? right - (x - left) - colWidth - 2 : x;
           lines.forEach((line, j) => {
-            text(line, x, top + 10 + j * 10, { width: colWidth + 2, size: 6.8, bold: i === 0 && j === 0, color: i === 0 && j === 0 ? ink : muted, lineBreak: false });
+            text(line, colX, top + 10 + j * 10, { width: colWidth + 2, align: rtl ? "right" : "left", size: 6.8, bold: i === 0 && j === 0, color: i === 0 && j === 0 ? ink : muted, lineBreak: false });
           });
           x += colWidth + gutter;
         });
-        text(pageLabel(page - range.start + 1, range.count), left, doc.page.height - 20, { width, align: "right", size: 6.8, color: faint, lineBreak: false });
+        text(pageLabel(page - range.start + 1, range.count), left, doc.page.height - 20, { width, align: rtl ? "left" : "right", size: 6.8, color: faint, lineBreak: false });
       }
       doc.end();
       return done;

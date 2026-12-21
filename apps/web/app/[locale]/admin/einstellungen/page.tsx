@@ -119,6 +119,12 @@ const TEXT = defineText({
   areaPh: { de: "Gebiet", en: "Area", ar: "المنطقة", tr: "Bölge" },
   colour: { de: "Farbe", en: "Colour", ar: "اللون", tr: "Renk" },
   openJobs: { de: "Offene Aufträge", en: "Open orders", ar: "طلبات مفتوحة", tr: "Açık siparişler" },
+  capacityBad: {
+    de: "Bitte eine Fahrzeugkapazität zwischen 0,1 und 99.999 m³ eingeben oder das Feld leer lassen.",
+    en: "Enter a vehicle capacity between 0.1 and 99,999 m³ or leave the field empty.",
+    ar: "أدخل سعة السيارة بين 0.1 و99,999 م³ أو اترك الحقل فارغًا.",
+    tr: "Araç kapasitesini 0,1 ile 99.999 m³ arasında girin veya alanı boş bırakın.",
+  },
   vehicles: { de: "Fahrzeuge", en: "Vehicles", ar: "السيارات", tr: "Araçlar" },
   vehPh: { de: "Fahrzeugname", en: "Vehicle name", ar: "اسم السيارة", tr: "Araç adı" },
   platePh: { de: "Kennzeichen", en: "Plate", ar: "رقم اللوحة", tr: "Plaka" },
@@ -307,8 +313,8 @@ function Settings() {
             value={vat}
             edited={pricing.edited("vat_percent")}
             onCommit={async (next) => {
-              if (next === liveVat || Number(next) === Number(liveVat)) return pricing.revert("vat_percent");
               if (!/^\d+(\.\d{1,2})?$/.test(next) || Number(next) > 100) throw new Error(tx("vatBad"));
+              if (liveVat !== "" && Number(next) === Number(liveVat)) return pricing.revert("vat_percent");
               return pricing.set("vat_percent", next);
             }}
           />
@@ -419,7 +425,7 @@ function DraftText({ value, edited, onCommit }: { value: string; edited: boolean
       onChange={(event) => setTyping(event.target.value)}
       onBlur={async () => {
         if (typing !== null && typing.trim() !== value) await onCommit(typing.trim());
-        setTyping(null);
+        setTyping((current) => (current === typing ? null : current));
       }}
       style={{ ...INPUT, height: "auto", minHeight: 74, padding: "9px 12px", lineHeight: 1.5, resize: "vertical", borderColor: edited ? "#ffcb08" : "#cfd3cb" }}
     />
@@ -451,7 +457,7 @@ function DraftInput({
       onChange={(event) => setTyping(event.target.value)}
       onBlur={async () => {
         if (typing !== null && typing.trim() !== value) await onCommit(typing.trim());
-        setTyping(null);
+        setTyping((current) => (current === typing ? null : current));
       }}
       style={{ ...INPUT, borderColor: edited ? "#ffcb08" : "#cfd3cb" }}
     />
@@ -477,7 +483,7 @@ function VatField({ label, value, edited, onCommit }: { label: string; value: st
             const next = typing.trim().replace(",", ".");
             try {
               if (next !== value) await onCommit(next);
-              setTyping(null);
+              setTyping((current) => (current === typing ? null : current));
             } catch (error) {
               toast(errorText(error, error instanceof Error ? error.message : String(error)));
             }
@@ -495,11 +501,18 @@ function VatField({ label, value, edited, onCommit }: { label: string; value: st
 
 function Vehicles() {
   const tx = useText(TEXT);
+  const toast = useToast();
   const fleet = useFleet<Vehicle>("vehicles");
   const [m3, setM3] = useState("");
   const capacity = (value: string) => {
-    const number = Number(value.replace(",", "."));
-    return value.trim() && Number.isFinite(number) && number > 0 ? number : null;
+    const raw = value.trim().replace(",", ".");
+    if (!raw) return null;
+    const number = Number(raw);
+    if (!/^(?:\d+(?:\.\d+)?|\.\d+)$/.test(raw) || number < 0.1 || number > 99_999) {
+      toast(tx("capacityBad"));
+      return undefined;
+    }
+    return number;
   };
   return (
     <div style={{ ...CARD, gap: 12 }}>
@@ -521,7 +534,10 @@ function Vehicles() {
               value={vehicle.capacityM3 === null ? "" : String(vehicle.capacityM3)}
               ariaLabel="m³"
               inputMode="decimal"
-              onSave={(value) => void fleet.update(vehicle.id, { capacityM3: capacity(value) })}
+              onSave={(value) => {
+                const capacityM3 = capacity(value);
+                if (capacityM3 !== undefined) void fleet.update(vehicle.id, { capacityM3 });
+              }}
               style={{ flex: 1, minWidth: 0, height: "100%", border: 0, padding: "0 8px", background: "transparent", fontWeight: 600, boxShadow: "none" }}
             />
             <span style={{ padding: "0 8px", fontSize: 11.5, color: "#686c65" }}>m³</span>
@@ -536,8 +552,11 @@ function Vehicles() {
         label={tx("add")}
         extra={<input value={m3} onChange={(event) => setM3(event.target.value)} inputMode="decimal" placeholder="m³" aria-label="m³" style={{ ...DASHED, width: 72, padding: "0 10px", direction: "ltr" }} />}
         onAdd={(name) => {
-          void fleet.create({ name, capacityM3: capacity(m3) });
+          const capacityM3 = capacity(m3);
+          if (capacityM3 === undefined) return false;
+          void fleet.create({ name, capacityM3 });
           setM3("");
+          return true;
         }}
       />
     </div>

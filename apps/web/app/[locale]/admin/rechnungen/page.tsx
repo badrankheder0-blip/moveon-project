@@ -449,9 +449,12 @@ function Invoices() {
       .filter((inv) => filter === "all" || inv.status === filter)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
-    return { kpis, tabs, rows, ready: readyOrders.slice(0, 8) };
+    return { kpis, tabs, rows, ready: readyOrders };
   }, [list.data, ready.data, filter, tx, query, dateBy, range]);
   const page = useShowMore(view.rows, 100, `${filter}|${query}|${dateBy}|${range.from}|${range.to}`);
+
+  const readyPage = useShowMore(view.ready, 8);
+  const refundPage = useShowMore(refunds.data?.orders ?? [], 8);
 
   const data = settings.data;
   const mayEdit = canWrite && can("theme.write");
@@ -651,7 +654,7 @@ function Invoices() {
               <b style={eyebrow}>{tx("readyTitle")}</b>
               <p style={{ fontSize: 12, color: "#686c65", marginTop: 3 }}>{tx("readySub")}</p>
             </div>
-            {view.ready.map((order) => (
+            {readyPage.shown.map((order) => (
               <div key={order.id} style={{ display: "flex", alignItems: "center", gap: 12, padding: "11px 18px", borderBottom: "1px solid #eef0ea" }}>
                 <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>
                   <span style={{ fontSize: 13, fontWeight: 600 }}>{order.company || order.contactName || "—"}</span>
@@ -676,6 +679,7 @@ function Invoices() {
                 ) : null}
               </div>
             ))}
+            <ShowMoreButton list={readyPage} />
           </div>
         ) : null}
 
@@ -685,7 +689,7 @@ function Invoices() {
               <b style={{ ...eyebrow, color: "#b7122b" }}>{tx("refundTitle")}</b>
               <p style={{ fontSize: 12, color: "#686c65", marginTop: 3, lineHeight: 1.45 }}>{tx("refundSub")}</p>
             </div>
-            {refunds.data.orders.slice(0, 8).map((order) => (
+            {refundPage.shown.map((order) => (
               <div key={order.id} style={{ display: "flex", alignItems: "center", gap: 12, padding: "11px 18px", borderBottom: "1px solid #eef0ea" }}>
                 <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>
                   <span style={{ fontSize: 13, fontWeight: 600 }}>{order.company || order.contactName || "—"}</span>
@@ -705,6 +709,7 @@ function Invoices() {
                 </button>
               </div>
             ))}
+            <ShowMoreButton list={refundPage} />
           </div>
         ) : null}
 

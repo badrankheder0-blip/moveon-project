@@ -253,6 +253,7 @@ export default function PricingPage() {
         await drafts.set(key, Number.parseFloat(value).toFixed(2));
       }
       setTyped((state) => {
+        if (state[key] !== raw) return state;
         const next = { ...state };
         delete next[key];
         return next;

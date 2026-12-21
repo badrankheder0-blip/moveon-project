@@ -1,7 +1,7 @@
 "use client";
 
 import { GERMAN_STATES, SERVICE_COUNTRY_CODES, germanStateName } from "@mon/core";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 
 import { AdminShell, useToast } from "@/app/components/admin/AdminShell";
@@ -104,6 +104,12 @@ const TEXT = defineText({
   znDelete: { de: "Löschen", en: "Delete", ar: "حذف", tr: "Sil" },
   znDelAsk: { de: "Dieses Gebiet löschen?", en: "Delete this zone?", ar: "حذف هذه المنطقة؟", tr: "Bu bölge silinsin mi?" },
   znFee: { de: "Anfahrtszuschlag (€)", en: "Travel surcharge (€)", ar: "رسوم التنقل (€)", tr: "Yol ücreti (€)" },
+  badPrefixes: {
+    de: "Geben Sie bis zu 60 Postleitzahlpräfixe mit je 1 bis 5 Ziffern ein, z. B. 50, 51.",
+    en: "Enter up to 60 postcode prefixes of 1 to 5 digits each, e.g. 50, 51.",
+    ar: "أدخل حتى 60 بادئة للرموز البريدية، من رقم إلى 5 أرقام لكل منها، مثل 50، 51.",
+    tr: "Her biri 1 ile 5 rakamdan oluşan en fazla 60 posta kodu öneki girin. Örneğin 50, 51.",
+  },
   znPlz: { de: "Postleitzahlen (Anfang)", en: "Postcodes (first digits)", ar: "الرموز البريدية (الأرقام الأولى)", tr: "Posta kodları (ilk haneler)" },
   znOff: { de: "Aus", en: "Off", ar: "متوقفة", tr: "Kapalı" },
   znOnOff: { de: "Gebiet aktiv", en: "Zone active", ar: "المنطقة فعّالة", tr: "Bölge etkin" },
@@ -271,7 +277,6 @@ export default function ZonesPage() {
   // A new zone of towns, before it is created.
   const [towns, setTowns] = useState<{ country: string; state: string; places: ZonePlace[] }>({ country: "DE", state: "", places: [] });
   const [teamsOpen, setTeamsOpen] = useState(false);
-  const queryClient = useQueryClient();
   const menuBox = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -744,7 +749,7 @@ export default function ZonesPage() {
       </section>
       {teamsOpen ? (
         <EditorDialog title={tx("znTeamsTitle")} hint={tx("znTeamsHint")} doneLabel={tx("znDone")} onClose={() => setTeamsOpen(false)}>
-          <TeamsEditor bare onChanged={() => void queryClient.invalidateQueries({ queryKey: ["admin", "orders", "fleet"] })} />
+          <TeamsEditor bare />
         </EditorDialog>
       ) : null}
     </AdminShell>
@@ -853,7 +858,7 @@ function ZoneCard({
             placeholder="0"
             aria-invalid={feeError || undefined}
             onCommit={(text) => {
-              const clean = text.replace(/[^\d.,]/g, "").replace(",", ".") || "0";
+              const clean = (text.trim() || "0").replace(/^€\s*|\s*€$/g, "").replace(",", ".");
               if (!/^\d{1,6}(\.\d{1,2})?$/.test(clean)) {
                 setFeeError(true);
                 toast(tx("badFee"));
@@ -874,7 +879,11 @@ function ZoneCard({
             value={zone.postcodePrefixes.join(", ")}
             placeholder="50, 51"
             onCommit={(text) => {
-              const prefixes = [...new Set(text.split(/[\s,;]+/).filter((part) => /^\d{1,5}$/.test(part)))];
+              const prefixes = [...new Set(text.split(/[\s,;،]+/).filter(Boolean))];
+              if ((text.trim() && !prefixes.length) || prefixes.length > 60 || prefixes.some((part) => !/^\d{1,5}$/.test(part))) {
+                toast(tx("badPrefixes"));
+                return false;
+              }
               onUpdate({ postcodePrefixes: prefixes });
               return true;
             }}

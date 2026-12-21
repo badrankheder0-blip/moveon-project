@@ -377,7 +377,7 @@ function Quotes() {
   const inWeek = dayKey(new Date(Date.now() + 7 * 864e5));
   const decided = quotes.filter((q) => q.status === "accepted" || q.status === "declined");
   const kpis = [
-    { label: tx("kOpen"), value: money(quotes.filter((q) => q.status === "sent").reduce((sum, q) => sum + grossOf(q.lines, vatOf(q)), 0)) },
+    { label: tx("kOpen"), value: money(quotes.filter((q) => q.status === "sent").reduce((sum, q) => sum + grossOf(q.lines, vatOf(q), q.legacyVat), 0)) },
     // Every visit booked in the week, whatever stage the quote is at: an
     // inquiry with a visit on the 23rd counted as none before.
     { label: tx("kVisits"), value: String(quotes.filter((q) => q.status !== "declined" && q.visitDate && q.visitDate >= today && q.visitDate <= inWeek).length) },
@@ -551,7 +551,7 @@ function Quotes() {
                   <span className={css.qHide} style={{ fontSize: 12.5, color: names ? "#4a514d" : "#686c65", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{names || tx("noService")}</span>
                   <span className={css.qHide} style={{ fontSize: 12.5, color: q.visitDate ? "#4a514d" : "#686c65" }}>{q.visitDate ? `${fd(q.visitDate)} · ${q.visitTime ?? ""}` : "—"}</span>
                   <b className={css.qHide} style={{ fontSize: 13, fontWeight: 650, fontVariantNumeric: "tabular-nums", textAlign: "end" }}>
-                    <bdi>{q.lines.length ? money(grossOf(q.lines, vatOf(q))) : "—"}</bdi>
+                    <bdi>{q.lines.length ? money(grossOf(q.lines, vatOf(q), q.legacyVat)) : "—"}</bdi>
                   </b>
                   <span style={{ justifySelf: "end", padding: "4px 10px", borderRadius: 999, background: q.withdrawnAt ? "#fff1f3" : c[0], color: q.withdrawnAt ? "#b7122b" : c[1], fontSize: 11, fontWeight: 650, whiteSpace: "nowrap" }}>{tx(q.withdrawnAt ? "s_withdrawn" : `s_${q.status}`)}</span>
                 </button>
@@ -639,9 +639,9 @@ function Detail({
   const chain = useRef<Promise<unknown>>(Promise.resolve());
 
   const vat = vatOf(quote);
-  const parsed = parseLines(lines);
+  const parsed = parseLines(lines, quote.lines);
   const net = r2(netOf(parsed));
-  const gross = grossOf(parsed, vat);
+  const gross = grossOf(parsed, vat, quote.legacyVat);
   const chosen = chosenServices(plan);
   const from = primaryAddress(plan)?.text ?? quote.address ?? "";
   const to = plan.addresses.to?.text ?? "";
@@ -681,7 +681,8 @@ function Detail({
 
   const saveLines = (next: LineDraft[]) => {
     const key = (list: Line[]) => JSON.stringify(list.map((l) => [l.description, l.qty, l.unitNet, l.service ?? null]));
-    if (key(parseLines(next)) !== key(quote.lines)) void save({ lines: parseLines(next) });
+    const updated = parseLines(next, quote.lines);
+    if (key(updated) !== key(quote.lines)) void save({ lines: updated });
   };
 
   const [jobDate, setJobDate] = useState("");
@@ -905,7 +906,7 @@ function Detail({
               </label>
             }
           >
-            <QuotePrices lines={lines} services={chosen} serviceName={(key) => serviceName(key)} canEdit={canEdit} vat={vat} onLines={setLines} onCommit={saveLines} />
+            <QuotePrices lines={lines} services={chosen} serviceName={(key) => serviceName(key)} canEdit={canEdit} vat={vat} legacyVat={quote.legacyVat} netAmount={net} onLines={setLines} onCommit={saveLines} />
           </Section>
 
           <Section id="q-files" icon={ICONS.files} title={sectionTitle["q-files"]}>

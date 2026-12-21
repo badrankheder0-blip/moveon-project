@@ -651,7 +651,7 @@
   "plan.cleaning.windowsHint": "Windows and glass, inside or out.",
   "plan.cleaning.spaceTitle": "The space to clean",
   "plan.cleaning.area": "Floor area to clean",
-  "plan.cleaning.included": "We’ll clean everything in your home — doors, floors, surfaces and more — except the windows. Window cleaning is a separate service you can add above.",
+  "plan.cleaning.included": "The whole-home price covers window cleaning. To include it in your booking, select “Window cleaning” above and enter the types and quantities.",
   "plan.cleaning.includedWithWindows": "We’ll clean the whole home – windows with frames and sills included.",
   "plan.cleaning.windowsTitle": "Windows & glass",
   "plan.cleaning.windowCount": {

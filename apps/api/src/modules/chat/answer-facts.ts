@@ -6,6 +6,7 @@ import { getRules } from "../availability/availability.service.js";
 import { cancellationPolicy } from "../orders/orders.service.js";
 import { loadRateCard } from "../quotes/quotes.service.js";
 import { companyValues } from "../site/company-tokens.js";
+import { ensureDefaultZones } from "../zones/zone-match.js";
 
 /**
  * The assistant's answers name terms the office sets in the dashboard: the
@@ -21,6 +22,9 @@ const LOCALES = new Set(["de", "en", "ar", "tr"]);
 export async function fillAnswerFacts(text: string, locale: string): Promise<string> {
   if (!text.includes("{{")) return text;
   const lang = (LOCALES.has(locale) ? locale : "de") as Locale;
+  // A FAQ may be the first page visited, before the map has initialised
+  // service areas. Respect deliberately empty or disabled coverage too.
+  if (/\{\{\s*zones\.list\s*\}\}/.test(text)) await ensureDefaultZones().catch(() => undefined);
   const [company, policy, rates, rules, zones, services] = await Promise.all([
     companyValues(),
     cancellationPolicy(),
@@ -41,6 +45,12 @@ export async function fillAnswerFacts(text: string, locale: string): Promise<str
   ]);
   const list = (items: string[]) => new Intl.ListFormat(lang, { type: "conjunction" }).format(items);
   const number = (value: number) => new Intl.NumberFormat(lang === "ar" ? "ar-u-nu-latn" : lang).format(value);
+  const unavailable = {
+    de: "Bitte fragen Sie uns nach der aktuellen Verfügbarkeit",
+    en: "Please contact us to confirm availability",
+    ar: "تواصل معنا للتأكد من التوفر",
+    tr: "Uygunluğu doğrulamak için lütfen bize ulaşın",
+  }[lang];
   const facts = new Map<string, string>([
     ["cancel.hours", number(policy.freeHours)],
     ["cancel.fee", formatCurrency(policy.fee, lang)],
@@ -50,13 +60,11 @@ export async function fillAnswerFacts(text: string, locale: string): Promise<str
       : []),
     ...(rules ? ([["lead.hours", number(rules.minLeadTimeHours)]] as [string, string][]) : []),
     // The service areas as the office drew them under Gebiete.
-    ...(zones.length
-      ? ([["zones.list", list(zones.map((zone) => zone.name))]] as [string, string][])
-      : []),
-    // The services the booking offers now, in the reader's language.
-    ...(services.length
-      ? ([["services.list", list(services.map((service) => (service.name as Record<string, string> | null)?.[lang] || (service.name as Record<string, string> | null)?.de || "").filter(Boolean))]] as [string, string][])
-      : []),
+    ["zones.list", list(zones.map((zone) => zone.name).filter(Boolean)) || unavailable],
+    ["services.list", list(services.map((service) => {
+      const names = service.name as Record<string, string> | null;
+      return names?.[lang] || names?.de || "";
+    }).filter(Boolean)) || unavailable],
   ]);
   return text.replace(TOKEN, (all, key: string) => facts.get(key) ?? (company.get(key) || all));
 }

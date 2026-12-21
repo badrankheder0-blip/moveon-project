@@ -651,7 +651,7 @@
   "plan.cleaning.windowsHint": "Pencere ve camlar, içten veya dıştan.",
   "plan.cleaning.spaceTitle": "Temizlenecek alan",
   "plan.cleaning.area": "Temizlenecek alan",
-  "plan.cleaning.included": "Evinizdeki her şeyi temizleriz — kapılar, zeminler, yüzeyler ve daha fazlası — pencereler hariç. Pencere temizliğini yukarıdan ekleyebilirsiniz.",
+  "plan.cleaning.included": "Cam temizliği taşınma temizliği fiyatına dahildir. Talebinize eklemek için yukarıdan “Cam temizliği” seçeneğini seçip cam türlerini ve sayılarını belirtin.",
   "plan.cleaning.includedWithWindows": "Tüm evi temizleriz – çerçeve ve denizlikleriyle pencereler de dahil.",
   "plan.cleaning.windowsTitle": "Pencere ve cam",
   "plan.cleaning.windowCount": {

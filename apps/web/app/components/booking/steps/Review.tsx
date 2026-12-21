@@ -5,7 +5,6 @@ import { useEffect, useState } from "react";
 
 import { useApi } from "@/lib/api";
 import { useI18n } from "@/lib/i18n/provider";
-import { formatCalendarDate } from "@/lib/i18n/translate";
 import { isBusiness, isRequestOnly, pendingScope, selectedServices, type PricedJob } from "@/lib/booking/plan";
 import type { QuoteResult, usePlanQuotes } from "@/lib/booking/useQuotes";
 import { usePlanner } from "../context";
@@ -353,46 +352,37 @@ function PlanDocument({
   discount: AppliedDiscount | null;
   firstName: string;
 }) {
-  const { t, tDe } = useI18n();
-  const { plan, catalog } = usePlanner();
+  const { t, locale } = useI18n();
+  const { plan } = usePlanner();
   const { user } = useApi();
   const pdf = usePlanPdf();
-  const specials = useSpecialCatalog();
-  // The document is German in every language, like every other document the
-  // office sends: the same plan, read again with the German words.
-  const germanBlocks = () =>
-    overview(plan, tDe, (value) => formatCalendarDate(value, "de"), "de", catalog, (code) => {
-      const entry = specials.data?.find((item) => item.code === code);
-      return entry ? localName(entry, "de") : undefined;
-    }, quotes.movingCrew);
 
+  // Download and print the same translated rows the customer just reviewed.
   const request = () => {
     const name = [plan.contact.firstName, plan.contact.lastName].join(" ").trim() || user?.fullName || "";
     const email = plan.contact.email.trim() || user?.email || "";
-    const german = germanBlocks();
-    const germanFirst = german.find((block) => block.id === priced[0]?.id)?.title ?? firstName;
     return {
-      locale: "de",
+      locale,
       ...(name || email ? { customer: { ...(name ? { name } : {}), ...(email ? { email } : {}) } } : {}),
       text: {
-        title: tDe("plan.pdf.title"),
-        intro: tDe("plan.pdf.intro"),
-        number: tDe("plan.pdf.number"),
-        date: tDe("plan.pdf.date"),
-        customer: tDe("plan.pdf.customer"),
-        price: tDe("plan.pdf.price"),
-        total: tDe("plan.pdf.total"),
-        beforeDiscount: tDe("plan.review.beforeDiscount"),
-        discount: discount ? discountLabel(discount, germanFirst, tDe) : "",
-        vatNote: tDe("plan.pdf.vatNote"),
-        pendingNote: tDe("plan.pdf.pendingNote"),
-        closing: tDe("plan.pdf.closing"),
-        servicesTitle: tDe("plan.pdf.servicesTitle"),
+        title: t("plan.pdf.title"),
+        intro: t("plan.pdf.intro"),
+        number: t("plan.pdf.number"),
+        date: t("plan.pdf.date"),
+        customer: t("plan.pdf.customer"),
+        price: t("plan.pdf.price"),
+        total: t("plan.pdf.total"),
+        beforeDiscount: t("plan.review.beforeDiscount"),
+        discount: discount ? discountLabel(discount, firstName, t) : "",
+        vatNote: t("plan.pdf.vatNote"),
+        pendingNote: t("plan.pdf.pendingNote"),
+        closing: t("plan.pdf.closing"),
+        servicesTitle: t("plan.pdf.servicesTitle"),
       },
-      blocks: (german.length === blocks.length ? german : blocks).map((block) => {
+      blocks: blocks.map((block) => {
         const job = priced.find((entry) => entry.id === block.id);
         const state = job ? quotes.stateOf(job.id) : undefined;
-        const pendingText = pendingFor(block, pending, tDe);
+        const pendingText = pendingFor(block, pending, t);
         return {
           title: block.title,
           rows: block.rows.map((row) => [row.label, row.value] as [string, string]),
@@ -402,7 +392,7 @@ function PlanDocument({
       }),
     };
   };
-  const fileName = `m.on-${tDe("plan.pdf.fileName")}-${new Date().toISOString().slice(0, 10)}.pdf`;
+  const fileName = `m.on-${t("plan.pdf.fileName")}-${new Date().toISOString().slice(0, 10)}.pdf`;
   // A priced service is printed with its price: wait until the prices are in.
   const waiting = priced.length > 0 && !quotes.ready;
 

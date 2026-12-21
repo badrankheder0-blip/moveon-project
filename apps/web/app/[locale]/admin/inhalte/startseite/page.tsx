@@ -7,6 +7,7 @@ import { createContext, useContext, useMemo, useState, type CSSProperties, type 
 import { AdminShell, HOME_SUB, useToast } from "@/app/components/admin/AdminShell";
 import { ADMIN_PATHS } from "@/lib/admin/nav";
 import { defineText, useText, type TextFn } from "@/lib/admin/text";
+import { pagePermissionsOf, useApi } from "@/lib/api";
 import { useI18n } from "@/lib/i18n/provider";
 import { useSiteSettings } from "@/lib/site/useSiteSettings";
 
@@ -159,6 +160,7 @@ export default function HomepageEditorPage() {
 }
 
 function HomepageEditor() {
+  const pages = pagePermissionsOf(useApi().user);
   const tx = useText(TEXT);
   const kx = useText(KIT_TEXT);
   const { locale } = useI18n();
@@ -213,7 +215,9 @@ function HomepageEditor() {
       <section style={{ display: "flex", flexDirection: "column", gap: 18 }}>
         <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
           <div>
-            <BackLink label={tx("back")} rtl={rtl} onClick={() => router.push(`/${locale}${ADMIN_PATHS.pages}`)} style={{ marginBottom: 10 }} />
+            {!pages || pages.includes("pages") ? (
+              <BackLink label={tx("back")} rtl={rtl} onClick={() => router.push(`/${locale}${ADMIN_PATHS.pages}`)} style={{ marginBottom: 10 }} />
+            ) : null}
             <div className="a-page-head" style={{ display: "block" }}>
               <h1 style={{ lineHeight: 1.2 }}>{tx("title")}</h1>
               <p style={{ maxWidth: 620 }}>{tx("sub")}</p>

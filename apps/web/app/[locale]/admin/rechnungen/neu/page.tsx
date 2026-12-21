@@ -185,18 +185,22 @@ function NewInvoice() {
     queryFn: () => sdk.http.get<{ orders: ReadyOrder[] }>("/api/invoices/ready"),
   });
 
+  // An order change also invalidates any prefill still in flight and its attachments.
+  const selection = useRef(0);
   const choose = async (id: string) => {
+    const current = ++selection.current;
     setOrderId(id);
     setForm(null);
+    setPicked([]);
+    setLoading(Boolean(id));
     if (!id) return;
-    setLoading(true);
     try {
       const { draft } = await sdk.http.get<{ draft: Prefill }>("/api/invoices/prefill", { orderId: id });
-      setForm(formOf(draft));
+      if (current === selection.current) setForm(formOf(draft));
     } catch {
-      toast(tx("failed"));
+      if (current === selection.current) toast(tx("failed"));
     } finally {
-      setLoading(false);
+      if (current === selection.current) setLoading(false);
     }
   };
 
@@ -219,7 +223,7 @@ function NewInvoice() {
   const today = new Date().toISOString().slice(0, 10);
 
   const submit = async () => {
-    if (!form) return toast(tx("needOrder"));
+    if (!form || form.prefill.orderId !== orderId) return toast(tx("needOrder"));
     if (!form.customer.name.trim()) return toast(tx("needName"));
     if (!form.customer.address.trim()) return toast(tx("needAddress"));
     if (form.customer.email.trim() && !EMAIL.test(form.customer.email.trim())) return toast(tx("badEmail"));
@@ -292,7 +296,7 @@ function NewInvoice() {
           <Section id="i-order" icon={ICONS.doc} title={tx("secOrder")}>
             <label style={fieldLabel}>
               {tx("orderHint")}
-              <select value={orderId} onChange={(event) => void choose(event.target.value)} style={{ ...selectStyle, height: 42 }}>
+              <select value={orderId} disabled={saving} onChange={(event) => void choose(event.target.value)} style={{ ...selectStyle, height: 42 }}>
                 <option value="">{orders.length || ready.isLoading ? tx("chooseOrder") : tx("noOrders")}</option>
                 {orders.map((order) => (
                   <option key={order.id} value={order.id}>

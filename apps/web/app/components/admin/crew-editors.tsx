@@ -84,11 +84,11 @@ export function Plus() {
   );
 }
 
-export function AddRow({ placeholder, label, ariaLabel, onAdd, solid, extra }: { placeholder: string; label: string; ariaLabel?: string; onAdd: (value: string) => void; solid?: boolean; extra?: ReactNode }) {
+export function AddRow({ placeholder, label, ariaLabel, onAdd, solid, extra }: { placeholder: string; label: string; ariaLabel?: string; onAdd: (value: string) => void | boolean; solid?: boolean; extra?: ReactNode }) {
   const [value, setValue] = useState("");
   const add = () => {
     if (!value.trim()) return;
-    onAdd(value.trim());
+    if (onAdd(value.trim()) === false) return;
     setValue("");
   };
   return (
@@ -128,6 +128,7 @@ export function useFleet<T>(kind: "teams" | "vehicles", onChanged?: () => void) 
   const run = async (call: Promise<unknown>) => {
     try {
       await call;
+      void client.invalidateQueries({ queryKey: ["admin", "orders", "fleet"] });
       toast(tx("saved"));
     } catch (error) {
       toast(errorText(error, kx("saveFailed")));

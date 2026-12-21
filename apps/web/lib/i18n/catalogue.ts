@@ -3258,10 +3258,10 @@ export const MESSAGES = {
     tr: "Temizlenecek alan",
   },
   "plan.cleaning.included": {
-    de: "Wir reinigen alles in Ihrem Zuhause – Türen, Böden, Oberflächen und mehr – außer den Fenstern. Fensterreinigung können Sie oben zusätzlich wählen.",
-    en: "We’ll clean everything in your home — doors, floors, surfaces and more — except the windows. Window cleaning is a separate service you can add above.",
-    ar: "سننظف كل شيء في منزلك — الأبواب والأرضيات والأسطح وغيرها — باستثناء النوافذ. تنظيف النوافذ خدمة منفصلة يمكنك إضافتها أعلاه.",
-    tr: "Evinizdeki her şeyi temizleriz — kapılar, zeminler, yüzeyler ve daha fazlası — pencereler hariç. Pencere temizliğini yukarıdan ekleyebilirsiniz.",
+    de: "Die Fensterreinigung ist im Preis der Umzugsreinigung enthalten. Wählen Sie oben „Fensterreinigung“ und geben Sie Art und Anzahl der Fenster an, damit sie im Auftrag stehen.",
+    en: "The whole-home price covers window cleaning. To include it in your booking, select “Window cleaning” above and enter the types and quantities.",
+    ar: "يشمل سعر تنظيف المنزل تنظيف النوافذ. لإدراجها في الطلب، اختر «تنظيف النوافذ» أعلاه وحدّد النوع والعدد.",
+    tr: "Cam temizliği taşınma temizliği fiyatına dahildir. Talebinize eklemek için yukarıdan “Cam temizliği” seçeneğini seçip cam türlerini ve sayılarını belirtin.",
   },
   "plan.cleaning.includedWithWindows": {
     de: "Wir reinigen die ganze Wohnung – die Fenster samt Rahmen und Fensterbänken gleich mit.",

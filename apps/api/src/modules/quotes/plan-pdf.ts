@@ -1,12 +1,13 @@
+import { formatCurrency } from "@mon/core";
 import { db, schema } from "@mon/db";
 import { inArray } from "drizzle-orm";
 import { z } from "zod";
 
 import { AppError } from "../../lib/errors.js";
 import { createKitDocument, kitColors } from "../../lib/pdf-kit.js";
-import { pdfPlainText, pdfTextFeatures, pdfTextFont, pdfVisualText } from "../../lib/pdf-brand.js";
-import { lineParts } from "../invoices/invoices.service.js";
+import { pdfPlainText, pdfTextFeatures, pdfTextFont } from "../../lib/pdf-brand.js";
 import { companyDetails } from "../sales-quotes/sales-quotes.service.js";
+import { planCopy } from "./plan-copy.js";
 
 const { quotes } = schema;
 
@@ -57,6 +58,18 @@ export type PlanPdfInput = z.infer<typeof planPdfSchema>;
 // PDF's right-to-left layout of mixed lines.
 const LOCALE_TAG = { de: "de-DE", en: "en-GB", ar: "ar-SY-u-nu-latn", tr: "tr-TR" } as const;
 
+// PDFKit shapes a mixed Arabic line as a single right-to-left run. Keep
+// numbers, time ranges and Latin words readable inside that run. Separators
+// between different fields (· and ×) must stay outside the reversed text.
+function planVisual(text: string) {
+  if (!/\p{Script=Arabic}/u.test(text)) return text;
+  return text
+    .replace(/[٠-٩۰-۹]/g, (digit) => String(digit.charCodeAt(0) & 15))
+    .replace(/٫/g, ".").replace(/٬/g, ",")
+    .replace(/[()]/g, (c) => c === "(" ? ")" : "(")
+    .replace(/[\p{Script=Latin}0-9²³@€$%+#&_]+(?:[.,:\/\-–' ]+[\p{Script=Latin}0-9²³@€$%+#&_]+)*/gu, (run) => Array.from(run).reverse().join(""));
+}
+
 /**
  * The plan as a document: the company letterhead, each service with its
  * details and its price, the total with any discount — the planner's review
@@ -74,12 +87,13 @@ export async function renderPlanPdf(input: PlanPdfInput, userId: string | undefi
 
   const rtl = input.locale === "ar";
   const tag = LOCALE_TAG[input.locale];
-  const money = (value: number) => pdfPlainText(new Intl.NumberFormat(input.locale === "ar" ? "de-DE" : tag, { style: "currency", currency: "EUR" }).format(value));
+  const copy = planCopy(input.locale);
+  const money = (value: number) => pdfPlainText(formatCurrency(value, input.locale));
   const issuedAt = new Date();
   const number = `${issuedAt.toISOString().slice(2, 10).replace(/-/g, "")}-${(ids[0] ?? crypto.randomUUID()).slice(0, 4).toUpperCase()}`;
 
   const company = await companyDetails();
-  const kit = await createKitDocument({ title: input.text.title, number, company, issuedAt });
+  const kit = await createKitDocument({ title: input.text.title, number, company, issuedAt, locale: input.locale });
   const { doc, left, right, width } = kit;
   const { ink, body, muted, faint, red, rule, panel } = kitColors;
 
@@ -93,7 +107,7 @@ export async function renderPlanPdf(input: PlanPdfInput, userId: string | undefi
     const { size = 9.5, bold = false, color = body, align, lineGap = 1, width: boxWidth } = options;
     value = pdfPlainText(value);
     doc.font(pdfTextFont(value, bold)).fontSize(size).fillColor(color);
-    doc.text(pdfVisualText(value), x, y, {
+    doc.text(planVisual(value), x, y, {
       width: boxWidth,
       align: align ?? (rtl ? "right" : "left"),
       lineGap,
@@ -103,18 +117,19 @@ export async function renderPlanPdf(input: PlanPdfInput, userId: string | undefi
   const heightOf = (raw: string, boxWidth: number, size = 9.5, bold = false) => {
     const value = pdfPlainText(raw);
     doc.font(pdfTextFont(value, bold)).fontSize(size);
-    return doc.heightOfString(pdfVisualText(value), { width: boxWidth, lineGap: 1, ...pdfTextFeatures(value) });
+    return doc.heightOfString(planVisual(value), { width: boxWidth, lineGap: 1, ...pdfTextFeatures(value) });
   };
 
   const section = (title: string, price?: string) => {
-    kit.ensure(70);
+    const priceWidth = price ? 150 : 0;
+    const titleHeight = heightOf(title, width - 11 - priceWidth, 12, true);
+    kit.ensure(titleHeight + 55);
     doc.y += 8;
     const y = doc.y;
-    const priceWidth = price ? 150 : 0;
     doc.rect(rtl ? right - 3 : left, y + 1, 3, 13).fill(red);
     write(title, rtl ? left + priceWidth : left + 11, y, { width: width - 11 - priceWidth, bold: true, size: 12, color: ink });
     if (price) write(price, rtl ? left : right - priceWidth, y, { width: priceWidth, bold: true, size: 12, color: ink, align: rtl ? "left" : "right" });
-    const end = Math.max(doc.y, y + 15) + 4;
+    const end = Math.max(doc.y, y + titleHeight, y + 15) + 4;
     doc.moveTo(left, end).lineTo(right, end).lineWidth(0.5).strokeColor(rule).stroke();
     doc.y = end + 9;
   };
@@ -138,30 +153,31 @@ export async function renderPlanPdf(input: PlanPdfInput, userId: string | undefi
   const costs = (quote: (typeof rows)[number]) => {
     const amountWidth = 90;
     const detailWidth = 170;
-    const labelWidth = width - amountWidth - detailWidth - 16;
+    const labelWidth = width - amountWidth - detailWidth - 27;
     const row = (label: string, detail: string, value: string, opts: { bold?: boolean; color?: string } = {}) => {
-      const height = Math.max(heightOf(label, labelWidth, 8.5), heightOf(detail, detailWidth, 8), 11);
+      const height = Math.max(heightOf(label, labelWidth, 8.5, opts.bold), heightOf(detail, detailWidth, 8), heightOf(value, amountWidth, 8.5, opts.bold), 11);
       kit.ensure(height + 6);
       const y = doc.y;
-      write(label, rtl ? right - labelWidth : left + 11, y, { width: labelWidth, size: 8.5, color: opts.color ?? body, bold: opts.bold === true });
+      write(label, rtl ? right - labelWidth - 11 : left + 11, y, { width: labelWidth, size: 8.5, color: opts.color ?? body, bold: opts.bold === true });
       if (detail) write(detail, rtl ? left + amountWidth + 8 : left + 11 + labelWidth + 8, y + 0.5, { width: detailWidth, size: 8, color: muted });
       write(value, rtl ? left : right - amountWidth, y, { width: amountWidth, size: 8.5, color: opts.color ?? ink, bold: opts.bold === true, align: rtl ? "left" : "right" });
       doc.y = y + height + 3;
     };
     doc.y += 2;
     for (const line of quote.breakdown.lines) {
-      const part = lineParts({ key: line.key, params: line.params ?? {}, amount: line.amount });
+      const part = copy.line(line.key, line.params ?? {}, line.amount);
       const value = Number.parseFloat(line.amount);
-      row(part.label, part.detail ?? "", value < 0 ? `−${money(Math.abs(value))}` : money(value));
+      row(part.label, part.detail, value < 0 ? `−${money(Math.abs(value))}` : money(value));
     }
-    doc.moveTo(left + 11, doc.y + 1).lineTo(right, doc.y + 1).lineWidth(0.4).strokeColor(rule).stroke();
+    kit.ensure(Number.parseFloat(quote.depositAmount) > 0 ? 78 : 60);
+    doc.moveTo(rtl ? left : left + 11, doc.y + 1).lineTo(rtl ? right - 11 : right, doc.y + 1).lineWidth(0.4).strokeColor(rule).stroke();
     doc.y += 5;
     // The lines are gross and add up to the total; net and VAT are what
     // the total contains, so they come after it, not before as a subtotal.
-    row("Gesamt (inkl. MwSt.)", "", money(Number.parseFloat(quote.totalGross)), { bold: true });
-    row("darin Nettobetrag", "", money(Number.parseFloat(quote.netAmount)), { color: muted });
-    row(`darin ${Number.parseFloat(quote.vatRate ?? "19").toLocaleString("de-DE")} % MwSt.`, "", money(Number.parseFloat(quote.vatAmount)), { color: muted });
-    if (Number.parseFloat(quote.depositAmount) > 0) row("Anzahlung bei Buchung", "", money(Number.parseFloat(quote.depositAmount)), { color: muted });
+    row(copy.total, "", money(Number.parseFloat(quote.totalGross)), { bold: true });
+    row(copy.net, "", money(Number.parseFloat(quote.netAmount)), { color: muted });
+    row(copy.vat(Number.parseFloat(quote.vatRate ?? "19")), "", money(Number.parseFloat(quote.vatAmount)), { color: muted });
+    if (Number.parseFloat(quote.depositAmount) > 0) row(copy.deposit, "", money(Number.parseFloat(quote.depositAmount)), { color: muted });
     doc.y += 6;
   };
 
@@ -181,6 +197,7 @@ export async function renderPlanPdf(input: PlanPdfInput, userId: string | undefi
   const recipient = [input.customer?.name ?? "", input.customer?.email ?? ""].filter((line) => line.trim());
   kit.addressBlock({
     recipient,
+    wrapMetaValues: true,
     meta: [
       [input.text.number, number],
       [input.text.date, date],
@@ -202,6 +219,9 @@ export async function renderPlanPdf(input: PlanPdfInput, userId: string | undefi
   for (const block of input.blocks) {
     const quote = block.quoteId ? byId.get(block.quoteId) : undefined;
     const amount = quote ? Number.parseFloat(quote.totalGross) : null;
+    // Keep short services with their price and deposit when a preceding
+    // service has used most of the page. Longer sections can flow as usual.
+    if (quote) kit.ensure(Math.min(315, 117 + block.rows.length * 20 + quote.breakdown.lines.length * 17));
     section(block.title, amount !== null ? money(amount) : undefined);
     facts(block.rows);
     if (quote && amount !== null) costs(quote);
@@ -228,17 +248,22 @@ export async function renderPlanPdf(input: PlanPdfInput, userId: string | undefi
       lines.push({ label: input.text.discount || discount.code, value: `−${money(discount.amount)}`, tone: "discount" });
     }
 
-    kit.ensure(lines.length * 18 + 80);
+    const boxWidth = 300;
+    const summary = lines.map((line) => ({
+      ...line,
+      height: Math.max(12, heightOf(line.label, boxWidth - 110, 9.5, line.tone === "discount")) + 5,
+    }));
+    kit.ensure(summary.reduce((sum, line) => sum + line.height, 0) + 100);
     doc.y += 10;
     section(input.text.servicesTitle);
-    const boxWidth = 300;
     const x = rtl ? left : right - boxWidth;
-    for (const line of lines) {
+    for (const line of summary) {
+      kit.ensure(line.height + 50);
       const y = doc.y;
       const color = line.tone === "discount" ? "#065f46" : line.tone === "muted" ? muted : body;
       write(line.label, rtl ? x + 110 : x, y, { width: boxWidth - 110, size: 9.5, color, bold: line.tone === "discount" });
       write(line.value, rtl ? x : x + boxWidth - 110, y, { width: 110, size: 9.5, color, align: rtl ? "left" : "right", bold: line.tone === "discount" });
-      doc.y = Math.max(doc.y, y + 12) + 5;
+      doc.y = y + line.height;
     }
     const y = doc.y + 4;
     doc.roundedRect(x, y, boxWidth, 34, 5).fill(ink);
@@ -249,6 +274,7 @@ export async function renderPlanPdf(input: PlanPdfInput, userId: string | undefi
   }
 
   if (input.blocks.some((block) => block.pending?.length)) {
+    kit.ensure(heightOf(input.text.pendingNote, width, 8.5) + 8);
     write(input.text.pendingNote, left, doc.y, { width, size: 8.5, color: muted });
     doc.y += 8;
   }

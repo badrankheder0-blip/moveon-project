@@ -9,7 +9,7 @@ import { useApi } from "@/lib/api";
 
 import { PRICE_GROUPS, PRICE_TEXT, type PriceItem } from "../preise/price-items";
 import css from "./page.module.css";
-import { ICONS, Icon, Sum, button, parseNum, r2, type LineDraft } from "./quote-shared";
+import { ICONS, Icon, Sum, button, grossFromNet, parseNum, r2, type LineDraft } from "./quote-shared";
 
 const TEXT = defineText({
   other: { de: "Weitere Positionen", en: "Further items", ar: "بنود أخرى", tr: "Diğer kalemler" },
@@ -34,7 +34,9 @@ export function usePriceItems() {
   const { sdk } = useApi();
   return useQuery({
     queryKey: ["admin", "pricing", "items"],
-    queryFn: () => sdk.http.get<{ items: PriceItem[] }>("/api/pricing/items").then((data) => data.items).catch(() => [] as PriceItem[]),
+    queryFn: () => sdk.http.get<{ items: PriceItem[] }>("/api/pricing/items"),
+    select: (data) => data.items,
+    retry: false,
     staleTime: 60_000,
   });
 }
@@ -45,6 +47,8 @@ export function QuotePrices({
   serviceName,
   canEdit,
   vat,
+  legacyVat,
+  netAmount,
   onLines,
   onCommit,
 }: {
@@ -53,6 +57,8 @@ export function QuotePrices({
   serviceName: (key: string) => string;
   canEdit: boolean;
   vat: number;
+  legacyVat?: boolean;
+  netAmount?: number;
   onLines: (next: LineDraft[]) => void;
   onCommit: (next: LineDraft[]) => void;
 }) {
@@ -62,8 +68,8 @@ export function QuotePrices({
 
   const groupOf = (line: LineDraft) => (line.service && services.includes(line.service) ? line.service : OTHER);
   const groups = [...services, OTHER];
-  const net = r2(lines.reduce((sum, line) => sum + parseNum(line.price), 0));
-  const gross = r2(net * (1 + vat / 100));
+  const net = netAmount ?? r2(lines.reduce((sum, line) => sum + parseNum(line.price), 0));
+  const gross = grossFromNet(net, vat, legacyVat);
 
   const add = (line: LineDraft) => {
     const next = [...lines, line];

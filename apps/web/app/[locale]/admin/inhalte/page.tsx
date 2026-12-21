@@ -6,6 +6,7 @@ import { Suspense, useMemo, useState } from "react";
 import { AdminShell, useToast } from "@/app/components/admin/AdminShell";
 import { ADMIN_PATHS } from "@/lib/admin/nav";
 import { defineText, useText } from "@/lib/admin/text";
+import { pagePermissionsOf, useApi } from "@/lib/api";
 import { useI18n } from "@/lib/i18n/provider";
 
 import { contentRef, errorText, isMedia, sectionsOf, useContent, type Content, type Loc, type SlotMeta } from "./_lib/cms";
@@ -121,6 +122,7 @@ function countsOf(c: Content, section: string) {
 }
 
 function PageIndex({ c }: { c: Content }) {
+  const pages = pagePermissionsOf(useApi().user);
   const tx = useText(TEXT);
   const kx = useText(KIT_TEXT);
   const { locale } = useI18n();
@@ -189,7 +191,7 @@ function PageIndex({ c }: { c: Content }) {
                 <div className="a-skel" style={{ width: "40%" }} />
               </div>
             ))
-          : tiles.map((tile, i) => (
+          : tiles.filter((tile) => tile.key !== "__home" || !pages || pages.includes("home")).map((tile, i) => (
               <button
                 key={tile.key}
                 type="button"

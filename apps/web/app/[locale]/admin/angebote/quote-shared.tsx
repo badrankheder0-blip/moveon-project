@@ -1,3 +1,4 @@
+import { percentOf } from "@mon/core";
 import type { CSSProperties, ReactNode } from "react";
 
 export type Status = "request" | "visit" | "sent" | "accepted" | "declined";
@@ -46,6 +47,7 @@ export interface Quote {
   visitBy: string | null;
   visitNote: string | null;
   lines: Line[];
+  legacyVat: boolean;
   vatRate: string;
   validUntil: string | null;
   sentAt: string | null;
@@ -83,18 +85,37 @@ export type LineDraft = { description: string; price: string; service: string | 
 
 export const r2 = (n: number) => Math.round(n * 100) / 100;
 export const netOf = (lines: Line[]) => lines.reduce((sum, line) => sum + line.qty * line.unitNet, 0);
-export const grossOf = (lines: Line[], vat: number) => r2(netOf(lines) * (1 + vat / 100));
+export function grossFromNet(net: number, vat: number, legacy = false): number {
+  if (legacy) return r2(r2(net) * (1 + vat / 100));
+  const netC = Math.round(net * 100);
+  return (netC + percentOf(netC, vat)) / 100;
+}
+export const grossOf = (lines: Line[], vat: number, legacy = false) => grossFromNet(netOf(lines), vat, legacy);
 export const vatOf = (q: Quote) => Number.parseFloat(q.vatRate) || 0;
 
 export function parseNum(value: string): number {
-  let s = value.trim().replace(/\s|€/g, "");
-  if (s.includes(",")) s = s.replace(/\./g, "").replace(",", ".");
+  // Copied dashboard totals can include direction isolates, a minus sign,
+  // and both grouping and decimal separators. Keep ungrouped quantities precise.
+  let s = value.replace(/[\s€\u061c\u200e\u200f\u2066-\u2069]/g, "").replace(/^−/, "-");
+  if (s.includes(",")) {
+    s = s.lastIndexOf(",") > s.lastIndexOf(".") ? s.replace(/\./g, "").replace(",", ".") : s.replace(/,/g, "");
+  }
   const n = Number.parseFloat(s);
   return Number.isFinite(n) ? n : 0;
 }
 
 export const linesOf = (q: Quote): LineDraft[] => q.lines.map((l) => ({ description: l.description, price: String(r2(l.qty * l.unitNet)), service: l.service ?? null }));
-export const parseLines = (lines: LineDraft[]): Line[] => lines.map((l) => ({ description: l.description.trim(), qty: 1, unitNet: parseNum(l.price), service: l.service }));
+export const parseLines = (lines: LineDraft[], saved: Line[] = []): Line[] =>
+  lines.map((line, i) => {
+    // Older offers can carry a quantity and a unit price. Merely opening
+    // the editor or changing a label must not flatten them to a rounded sum.
+    const original = saved[i];
+    const description = line.description.trim();
+    if (original && (original.service ?? null) === line.service && line.price === String(r2(original.qty * original.unitNet))) {
+      return { ...original, description };
+    }
+    return { description, qty: 1, unitNet: parseNum(line.price), service: line.service };
+  });
 
 export const card: CSSProperties = { background: "#ffffff", border: "1px solid #e3e5de", borderRadius: 10, boxShadow: "0 12px 36px #202a2308" };
 export const fieldLabel: CSSProperties = { display: "flex", flexDirection: "column", gap: 5, fontSize: 11.5, color: "#686c65" };
