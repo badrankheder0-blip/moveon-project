@@ -249,8 +249,7 @@ export function listLength(c: Content, section: string, prefix: string, fields: 
  * language — the site has no other notion of order. Removing the last item
  * empties it, which ends the list there.
  */
-export function listEdits(c: Content, section: string, prefix: string, fields: readonly string[]) {
-  const n = listLength(c, section, prefix, fields);
+export function listEdits(c: Content, section: string, prefix: string, fields: readonly string[], n = listLength(c, section, prefix, fields)) {
   const slot = (i: number, field: string) => `${prefix}.${i}.${field}`;
 
   /** The changes that make item `to` hold what item `from` holds now ("" when from is 0). */

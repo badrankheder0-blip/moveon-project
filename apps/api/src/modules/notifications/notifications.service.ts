@@ -211,6 +211,7 @@ export function visibleTo(user: { id: string; role: string; createdAt: Date }, n
   const shownAt = sql`coalesce(${notifications.sentAt}, ${notifications.scheduledAt}, ${notifications.createdAt})`;
   const broadcast = user.role === "customer" ? ["customers", "everyone"] : ["employees", "everyone"];
   return and(
+    sql`${notifications.channels} @> '["inapp"]'::jsonb`,
     sql`${shownAt} <= ${now.toISOString()}::timestamptz`,
     or(
       and(eq(notifications.audience, "individual"), sql`${notifications.recipients} @> ${JSON.stringify([user.id])}::jsonb`),
@@ -232,6 +233,7 @@ export async function notificationsForEmployee(employeeId: string, locale: Local
     .from(notifications)
     .where(
       and(
+        sql`${notifications.channels} @> '["inapp"]'::jsonb`,
         sql`${shownAt} <= ${now.toISOString()}::timestamptz`,
         or(
           inArray(notifications.audience, ["employees", "everyone"]),

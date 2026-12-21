@@ -1,6 +1,6 @@
 "use client";
 
-import { EMPLOYMENT_TYPES, employmentTypeLabel, jobDay, jobState, type EmploymentType, type JobState, type Locale } from "@mon/core";
+import { addDays, EMPLOYMENT_TYPES, employmentTypeLabel, isCalendarDate, jobDay, jobState, type EmploymentType, type JobState, type Locale } from "@mon/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 
@@ -532,7 +532,7 @@ function PauseDialog({ job, tx, today, busy, onCancel, onPause }: { job: Job; tx
             {tx("pauseUntil")}
           </label>
           {mode === "until" ? (
-            <input type="date" className="a-input" aria-label={tx("pauseUntil")} min={today || undefined} value={day} onChange={(e) => setDay(e.target.value)} style={{ maxWidth: 220, marginInlineStart: 24 }} />
+            <input type="date" className="a-input" aria-label={tx("pauseUntil")} min={isCalendarDate(today) ? addDays(today, 1) : undefined} value={day} onChange={(e) => setDay(e.target.value)} style={{ maxWidth: 220, marginInlineStart: 24 }} />
           ) : null}
           {tried && missing ? (
             <div className="a-note is-error" role="alert">

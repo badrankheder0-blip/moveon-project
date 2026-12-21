@@ -66,6 +66,20 @@ await call("POST", `/api/notifications/${n2.json?.id ?? n2.json?.notification?.i
 const mine2 = await call("GET", "/api/notifications/mine", { token: customer });
 check("A note for employees does not reach customers", !mine2.text.includes(`QA intern ${stamp}`));
 
+// Same recipient and content, changing only the selected delivery channels.
+const customerId = (await call("GET", "/api/auth/me", { token: customer })).json?.user?.id;
+const notice = { audience: "individual", recipients: [customerId], title: { de: `QA Kanal ${stamp}` }, body: { de: "Test" } };
+for (const channels of [["sms"], ["sms", "inapp"]]) {
+  const sent = await call("POST", "/api/notifications", { token: owner, body: { ...notice, channels } });
+  const id = sent.json?.notification?.id;
+  if (!check(`Office creates a notice via ${channels.join("+")}`, sent.status === 201 && !!id)) continue;
+  const feed = await call("GET", "/api/notifications/mine", { token: customer });
+  const visible = channels.includes("inapp");
+  check("Only in-app notices reach the customer feed", feed.status === 200 && feed.json?.items?.some((x) => x.id === id) === visible);
+  const read = await call("POST", `/api/notifications/${id}/read`, { token: customer });
+  check("Only in-app notices can be marked read", read.status === (visible ? 200 : 404));
+}
+
 console.log("\n── FAQ");
 const f = await call("POST", "/api/faq", { token: owner, body: { locale: "ar", question: `سؤال اختبار ${stamp}؟`, answer: "جواب الاختبار هنا." } });
 check("Office adds an Arabic FAQ entry", f.status === 201, `HTTP ${f.status} ${f.json?.error?.message ?? ""}`);

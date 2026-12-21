@@ -13,6 +13,7 @@ import { FilterBar, FilterSelect, SearchField, matchesText } from "@/app/compone
 import { PhotoGrid } from "@/app/components/admin/office-files";
 import { SERVICE_TEXT, dateTag, dayKey, money } from "@/lib/admin/format";
 import { ADMIN_PATHS } from "@/lib/admin/nav";
+import { fleetQuery } from "@/lib/admin/fleet-query";
 import { defineText, useText } from "@/lib/admin/text";
 import { useDocumentExport } from "@/lib/admin/document-export";
 import { ApiError, useApi } from "@/lib/api";
@@ -269,8 +270,7 @@ function Quotes() {
 
   // The teams that can do a site visit; an empty list until fleet exists.
   const teams = useQuery({
-    queryKey: ["admin", "fleet", "teams"],
-    queryFn: () => sdk.http.get<{ teams: { id: string; name: string; isActive?: boolean }[] }>("/api/fleet/teams").catch(() => ({ teams: [] })),
+    ...fleetQuery<{ id: string; name: string; isActive?: boolean }>(sdk.http, "teams"),
     staleTime: 60_000,
   });
 
@@ -407,7 +407,7 @@ function Quotes() {
         key={sel.id}
         quote={sel}
         mayWrite={mayWrite}
-        teams={(teams.data?.teams ?? []).filter((t) => t.isActive !== false).map((t) => t.name)}
+        teams={(teams.data ?? []).filter((t) => t.isActive !== false).map((t) => t.name)}
         bookingSetup={bookingSetup}
         serviceName={serviceName}
         onBack={() => select(null)}

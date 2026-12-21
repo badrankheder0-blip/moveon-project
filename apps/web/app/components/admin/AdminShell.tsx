@@ -260,7 +260,9 @@ export function AdminShell({
       .filter((item) => (item === "usermgmt" ? userKids.length > 0 : allowed(item))),
   })).filter((group) => group.items.length > 0);
 
-  const samples = [...new Set((counts?.companySamples ?? []).map((key) => SAMPLE_WORD[key]).filter((word) => word !== undefined))].map((word) => tx(word));
+  const samples = view === "settings" && user?.role === "super_admin"
+    ? [...new Set((counts?.companySamples ?? []).map((key) => SAMPLE_WORD[key]).filter((word) => word !== undefined))].map((word) => tx(word))
+    : [];
 
   const badge = (key: AdminView): number => {
     if (!counts) return 0;
@@ -503,10 +505,9 @@ export function AdminShell({
             <main id="admin-content" className="a-main" tabIndex={-1}>
               <div className={wide ? "a-main-in is-wide" : "a-main-in"}>
                 {samples.length ? (
-                  <div className="a-note is-error" role="alert" style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", marginBottom: 14 }} data-testid="company-samples">
-                    <span style={{ flex: 1, minWidth: 220 }}>{tx("samplesTitle", { list: samples.join(", ") })}</span>
-                    <Link className="a-btn" href={`/${locale}${ADMIN_PATHS.settings}`}>{tx("samplesFix")}</Link>
-                  </div>
+                  <p className="a-muted" style={{ marginBottom: 12, fontSize: 13 }} data-testid="company-samples">
+                    {tx("samplesTitle", { list: samples.join(locale === "ar" ? "، " : ", ") })}
+                  </p>
                 ) : null}
                 {/* The page itself only in the browser: its amounts are written in
                     the dashboard's language (lib/admin/format.ts reads <html lang>),

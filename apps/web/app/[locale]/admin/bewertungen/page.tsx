@@ -139,7 +139,7 @@ export default function ReviewsPage() {
         (rating === "all" || String(x.r.rating) === rating) &&
         (service === "all" || x.r.serviceType === service) &&
         inDayRange(x.r.createdAt, range) &&
-        matchesText(query, x.r.customerName, x.r.orderReference, x.r.comment, x.r.adminReply),
+        matchesText(query, x.r.customerName, x.r.orderReference, x.r.comment, x.now.reply),
     );
     const tabs = (["all", "waiting", "published", "hidden"] as const).map((key) => ({
       key,

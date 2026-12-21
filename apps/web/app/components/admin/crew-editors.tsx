@@ -7,6 +7,7 @@ import { useToast } from "@/app/components/admin/AdminShell";
 import { KIT_TEXT, kit } from "@/app/[locale]/admin/inhalte/_lib/ui";
 import { errorText } from "@/app/[locale]/admin/inhalte/_lib/cms";
 import { CREW_OPTIONS_KEY, optionLabel, useCrewOptions, type CrewOption, type CrewOptionKind } from "@/lib/admin/crew-options";
+import { fleetQuery } from "@/lib/admin/fleet-query";
 import { defineText, useText } from "@/lib/admin/text";
 import { useApi } from "@/lib/api";
 import { useI18n } from "@/lib/i18n/provider";
@@ -122,8 +123,8 @@ export function useFleet<T>(kind: "teams" | "vehicles", onChanged?: () => void) 
   const toast = useToast();
   const kx = useText(KIT_TEXT);
   const tx = useText(TEXT);
-  const key = ["admin", "fleet", kind];
-  const query = useQuery({ queryKey: key, queryFn: () => sdk.http.get<Record<string, T[]>>(`/api/fleet/${kind}`).then((data) => data[kind] ?? []) });
+  const options = fleetQuery<T>(sdk.http, kind);
+  const query = useQuery(options);
 
   const run = async (call: Promise<unknown>) => {
     try {
@@ -133,7 +134,7 @@ export function useFleet<T>(kind: "teams" | "vehicles", onChanged?: () => void) 
     } catch (error) {
       toast(errorText(error, kx("saveFailed")));
     } finally {
-      await client.invalidateQueries({ queryKey: key });
+      await client.invalidateQueries({ queryKey: options.queryKey });
       onChanged?.();
     }
   };

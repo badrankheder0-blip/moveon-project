@@ -11,6 +11,7 @@ import { dayKey } from "@/lib/admin/format";
 import { defineText, useText } from "@/lib/admin/text";
 import { ApiError, useApi } from "@/lib/api";
 
+import { discountAmount, type DiscountKind as Kind } from "./value";
 import styles from "./page.module.css";
 
 /**
@@ -97,7 +98,6 @@ const TEXT = defineText({
   retry: { de: "Erneut versuchen", en: "Try again", ar: "إعادة المحاولة", tr: "Tekrar dene" },
 });
 
-type Kind = "percentage" | "fixed";
 
 interface CodeValue {
   kind: Kind;
@@ -128,7 +128,6 @@ const isDeleted = (value: unknown): value is { deleted: true } => Boolean(value 
 
 const EMAIL = /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]{2,}$/;
 const CODE = /^[A-Z0-9_-]{3,32}$/;
-const DECIMAL = /^\d{1,6}(\.\d{1,2})?$/;
 const PLUS = "M12 5v14M5 12h14";
 const TRASH = "M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6";
 
@@ -146,8 +145,6 @@ const showValue = (value: string) => {
   const n = Number.parseFloat(value);
   return Number.isFinite(n) ? String(n) : value;
 };
-
-const normaliseValue = (text: string) => text.replace(/[^\d.,]/g, "").replace(",", ".");
 
 export default function DiscountsPage() {
   const { sdk } = useApi();
@@ -214,8 +211,8 @@ export default function DiscountsPage() {
 
   /** A value as typed, checked for its kind; null (after saying why) if it can't be saved. */
   function checkValue(text: string, kind: Kind): string | null {
-    const clean = normaliseValue(text);
-    if (!DECIMAL.test(clean) || !(Number.parseFloat(clean) > 0)) {
+    const clean = discountAmount(text, kind);
+    if (clean === null) {
       toast(tx("badValue"));
       return null;
     }
@@ -228,8 +225,8 @@ export default function DiscountsPage() {
 
   function addCode() {
     const code = form.code.trim().toUpperCase();
-    const value = normaliseValue(form.value);
-    if (!code || !DECIMAL.test(value) || !(Number.parseFloat(value) > 0)) return setError(tx("codeMissing"));
+    const value = discountAmount(form.value, form.kind);
+    if (!code || value === null) return setError(tx("codeMissing"));
     if (!CODE.test(code)) return setError(tx("codeBad"));
     if (form.kind === "percentage" && Number.parseFloat(value) > 100) return setError(tx("percentMax"));
     if (rows.some((row) => row.code === code)) return setError(tx("codeExists"));

@@ -298,7 +298,7 @@ function TextLine({ c, row, lang, where }: { c: Content; row: TextRow; lang: Loc
     } catch (error) {
       toast(errorText(error, kx("saveFailed")));
     } finally {
-      setTyping(null);
+      setTyping((current) => (current === typing ? null : current));
     }
   };
 

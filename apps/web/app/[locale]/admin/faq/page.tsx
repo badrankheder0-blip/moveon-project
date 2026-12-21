@@ -7,6 +7,7 @@ import { defineText, useText } from "@/lib/admin/text";
 import { useI18n } from "@/lib/i18n/provider";
 
 import { errorText, listEdits, useContent, type Content, type ContentChange, type Loc } from "../inhalte/_lib/cms";
+import { countIn, MAX_CUSTOM_CATEGORIES, MAX_EXTRA_QUESTIONS } from "./slots";
 
 /**
  * The website's FAQ, as the admin prototype's FAQ screen (v11) manages it:
@@ -46,6 +47,12 @@ const TEXT = defineText({
     en: "Create categories, add questions and choose which categories appear on the website FAQ page.",
     ar: "أنشئ فئات وأضف إليها أسئلة، واختر الفئات التي تظهر في صفحة الأسئلة الشائعة على الموقع.",
     tr: "Kategoriler oluşturun, sorular ekleyin ve web sitesindeki SSS sayfasında hangi kategorilerin görüneceğini seçin.",
+  },
+  maxCats: {
+    de: "Sie können bis zu 24 eigene Kategorien anlegen.",
+    en: "You can create up to 24 custom categories.",
+    ar: "يمكنك إنشاء 24 فئة مخصصة كحد أقصى.",
+    tr: "En fazla 24 özel kategori oluşturabilirsiniz.",
   },
   newCat: { de: "Neue Kategorie", en: "New category", ar: "فئة جديدة", tr: "Yeni kategori" },
   view: { de: "Auf der Website ansehen", en: "View on website", ar: "عرض على الموقع", tr: "Web sitesinde görüntüle" },
@@ -121,17 +128,6 @@ function useWideWindow(px: number) {
   return wide;
 }
 
-/** How many numbered items a prefix holds in any language. */
-function countIn(c: Content, section: string, prefix: string, fields: string[]): number {
-  let longest = 0;
-  for (const loc of ["de", "en", "ar", "tr"] as Loc[]) {
-    let n = 0;
-    while (n < 60 && fields.some((field) => c.value(section, `${prefix}.${n + 1}.${field}`, loc).trim())) n += 1;
-    longest = Math.max(longest, n);
-  }
-  return longest;
-}
-
 function FaqEditor() {
   const c = useContent();
   const { locale } = useI18n();
@@ -140,11 +136,21 @@ function FaqEditor() {
   const wide = useWideWindow(1100);
   const ui = locale as Loc;
   const [sel, setSel] = useState<string | null>(null);
-  const [lang, setLang] = useState<Loc>(locale === "ar" ? "ar" : "de");
+  const [lang, setLang] = useState<Loc>(locale);
   const [blank, setBlank] = useState<Record<string, number>>({});
 
-  const fail = (error: unknown) => toast(errorText(error, tx("saveFailed")));
-  const save = (changes: ContentChange[]) => c.save(changes).catch(fail);
+  const [adding, setAdding] = useState(false);
+  const customCount = countIn(c, F, "custom", ["id", "icon"]);
+  const full = customCount >= MAX_CUSTOM_CATEGORIES;
+  const save = async (changes: ContentChange[]) => {
+    try {
+      await c.save(changes);
+      return true;
+    } catch (error) {
+      toast(errorText(error, tx("saveFailed")));
+      return false;
+    }
+  };
 
   const cats = useMemo<Category[]>(() => {
     const v = (slot: string, loc: Loc = ui) => c.value(F, slot, loc).trim();
@@ -161,8 +167,7 @@ function FaqEditor() {
       if (!countIn(c, section, "faq", ["q", "a"])) continue;
       out.push({ id: v(`svcfaq.${n}.slug`, "de"), custom: false, index: 0, name: names.get(v(`svcfaq.${n}.id`, "de")) ?? v(`svcfaq.${n}.id`, "de"), icon: v(`svcfaq.${n}.icon`, "de"), source: { section, prefix: "faq" } });
     }
-    const customs = countIn(c, F, "custom", ["id", "icon"]);
-    for (let n = 1; n <= customs; n += 1) {
+    for (let n = 1; n <= customCount; n += 1) {
       const id = v(`custom.${n}.id`, "de");
       if (!id) continue;
       // The name in the dashboard's language, else the first one written.
@@ -170,7 +175,7 @@ function FaqEditor() {
       out.push({ id, custom: true, index: n, name, icon: v(`custom.${n}.icon`, "de") || ICS[0]! });
     }
     return out;
-  }, [c, ui]);
+  }, [c, ui, customCount]);
 
   const hidden = useMemo(
     () =>
@@ -194,13 +199,17 @@ function FaqEditor() {
     void save([{ section: F, slot: "layout.hidden", locale: "*", value: next.join(",") }]);
   };
 
-  const newCategory = () => {
+  const newCategory = async () => {
+    if (adding || full || c.loading) return;
+    setAdding(true);
     const id = `x${Date.now().toString(36)}`;
-    const n = countIn(c, F, "custom", ["id", "icon"]) + 1;
-    void save([
+    const n = customCount + 1;
+    const saved = await save([
       { section: F, slot: `custom.${n}.id`, locale: "*", value: id },
       { section: F, slot: `custom.${n}.icon`, locale: "*", value: ICS[0]! },
     ]);
+    setAdding(false);
+    if (!saved) return;
     setBlank((b) => ({ ...b, [id]: 1 }));
     setSel(id);
   };
@@ -219,11 +228,11 @@ function FaqEditor() {
             <ExtIcon size={14} />
             {tx("view")}
           </a>
-          <button type="button" className="a-faq-new" onClick={newCategory}>
+          <button type="button" className="a-faq-new" disabled={adding || full || c.loading} onClick={newCategory}>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M12 5v14M5 12h14" />
             </svg>
-            {tx("newCat")}
+            {full ? tx("maxCats") : tx("newCat")}
           </button>
         </div>
       </div>
@@ -308,7 +317,7 @@ function CategoryPanel({
   setBlank: (n: number) => void;
   onClose: () => void;
   onDeleted: () => void;
-  save: (changes: ContentChange[]) => Promise<void>;
+  save: (changes: ContentChange[]) => Promise<boolean>;
   catHref: string;
   pad: (i: number) => string;
   hidden: string[];
@@ -316,8 +325,8 @@ function CategoryPanel({
   const tx = useText(TEXT);
   const dir = lang === "ar" ? "rtl" : "ltr";
   const prefix = `extra.${cat.id}`;
-  const edits = listEdits(c, F, prefix, ["q", "a"]);
-  const stored = edits.count;
+  const stored = countIn(c, F, prefix, ["q", "a"]);
+  const edits = listEdits(c, F, prefix, ["q", "a"], stored);
   const total = stored + blank;
   const firstFilled = (slot: string) => (["de", "en", "tr", "ar"] as Loc[]).map((loc) => c.value(cat.source?.section ?? F, slot, loc).trim()).find(Boolean) ?? "";
 
@@ -331,8 +340,8 @@ function CategoryPanel({
   const set = (slot: string, value: string) => save([{ section: F, slot, locale: lang, value }]);
 
   const write = (i: number, field: "q" | "a", value: string) => {
-    void set(`${prefix}.${i + 1}.${field}`, value).then(() => {
-      if (i >= stored && value.trim()) setBlank(Math.max(0, blank - 1));
+    void set(`${prefix}.${i + 1}.${field}`, value).then((saved) => {
+      if (saved && i >= stored && value.trim()) setBlank(Math.max(0, blank - 1));
     });
   };
 
@@ -351,9 +360,9 @@ function CategoryPanel({
     void save(edits.remove(i + 1));
   };
 
-  const deleteCategory = () => {
+  const deleteCategory = async () => {
     if (!window.confirm(tx("delAsk"))) return;
-    const custom = listEdits(c, F, "custom", ["id", "title", "icon"]);
+    const custom = listEdits(c, F, "custom", ["id", "title", "icon"], countIn(c, F, "custom", ["id", "icon"]));
     const clear: ContentChange[] = [];
     for (let n = 1; n <= stored; n += 1) {
       for (const field of ["q", "a"]) {
@@ -361,8 +370,8 @@ function CategoryPanel({
       }
     }
     const rest = hidden.filter((id) => id !== cat.id);
-    void save([...custom.remove(cat.index), ...clear, ...(rest.length !== hidden.length ? [{ section: F, slot: "layout.hidden", locale: "*" as const, value: rest.join(",") }] : [])]);
-    onDeleted();
+    const saved = await save([...custom.remove(cat.index), ...clear, ...(rest.length !== hidden.length ? [{ section: F, slot: "layout.hidden", locale: "*" as const, value: rest.join(",") }] : [])]);
+    if (saved) onDeleted();
   };
 
   const iconNow = c.value(F, `custom.${cat.index}.icon`, "de") || ICS[0]!;
@@ -458,7 +467,7 @@ function CategoryPanel({
             />
           </div>
         ))}
-        <button type="button" className="a-faq-add" onClick={() => setBlank(blank + 1)}>
+        <button type="button" className="a-faq-add" disabled={blank > 0 || stored >= MAX_EXTRA_QUESTIONS} onClick={() => setBlank(1)}>
           <Path d="M12 5v14M5 12h14" size={14} />
           {tx("addQ")}
         </button>
