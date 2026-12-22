@@ -3,6 +3,9 @@ import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 
 import { LocaleSync } from "@/app/components/LocaleSync";
+import { PageGuard } from "@/app/components/update/PageGuard";
+import { UpdateWatcher } from "@/app/components/update/UpdateWatcher";
+import { RECOVER_SCRIPT } from "@/lib/recover";
 import { ApiProvider } from "@/lib/api";
 import { DEFAULT_LOCALE, LOCALES, LOCALE_META, isLocale, type Locale } from "@/lib/i18n/config";
 import { I18nProvider } from "@/lib/i18n/provider";
@@ -186,10 +189,16 @@ export default async function LocaleLayout({
         {themeCss && <style dangerouslySetInnerHTML={{ __html: themeCss }} />}
       </head>
       <body>
+        {/* First in the body, for when the page's own scripts are the ones
+            missing. As HTML inside a <div>: a <script> of React's own in the
+            head did not always match what it found there (error #418). */}
+        <div hidden dangerouslySetInnerHTML={{ __html: `<script>${RECOVER_SCRIPT}</script>` }} />
+        <PageGuard locale={locale}>
         <ApiProvider>
           <QueryProvider>
             <I18nProvider locale={locale} messages={MESSAGES[locale]} fallback={MESSAGES.de}>
               <LocaleSync />
+              <UpdateWatcher />
               <SiteChrome
                 settings={{
                   logo: logoSrc(site.brand["brand.logo"]),
@@ -205,11 +214,12 @@ export default async function LocaleLayout({
                 hasReviews={reviews.some((review) => review.comment?.trim())}
                 footer={<SiteFooter copy={chrome} locale={locale} logo={logoSrc(site.brand["brand.logo"])} social={site.contact} />}
               >
-                {children}
+                <PageGuard locale={locale}>{children}</PageGuard>
               </SiteChrome>
             </I18nProvider>
           </QueryProvider>
         </ApiProvider>
+        </PageGuard>
 
         {/* Last, so that by the time it renders the page has started its own
             CMS reads and the banner can name the section that failed rather

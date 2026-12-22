@@ -483,6 +483,19 @@ export function Planner({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [restored, sessionLoading, step, welcome]);
 
+  // The message sits under the form; the button that caused it is beside it.
+  useEffect(() => {
+    if (submitError) document.querySelector("[data-submit-error]")?.scrollIntoView({ block: "center", behavior: "smooth" });
+  }, [submitError]);
+
+  // Nobody is asked to pay for something without a price: a price that fails
+  // on the payment step leads back to the review, which says what is wrong.
+  useEffect(() => {
+    if (step !== "payment" || welcome || booked || submitting || !quotes.failed) return;
+    setNotice(t("plan.notice.priceMissing"));
+    navigate("review");
+  }, [step, welcome, booked, submitting, quotes.failed, navigate, t]);
+
   function pickCustomer(type: CustomerType) {
     if (accountType && type !== accountType) return;
     // The start screen's own questions (Booking site → Customer type) come first.
@@ -533,6 +546,11 @@ export function Planner({
     }
 
     if (step === "review" && requestOnly) return void guardedRequest();
+    if (step === "review" && quotes.failed) {
+      setNotice(t("plan.notice.priceMissing"));
+      scrollToError();
+      return;
+    }
     if (step === "payment") return void submitBooking();
 
     const following = steps[index + 1];
@@ -554,7 +572,11 @@ export function Planner({
     const reason =
       day !== job.date
         ? t("plan.submit.reason.secondDay", { values: { next: formatDate(day) } })
-        : info.reason === "closed"
+        : info.reason === "too_soon"
+          ? t("plan.submit.reason.tooSoon")
+          : info.reason === "beyond_horizon"
+          ? t("plan.submit.reason.tooFar")
+          : info.reason === "closed"
           ? t("plan.submit.reason.closed")
           : publicHolidayOn(day)
             ? t("plan.submit.reason.holiday")
@@ -656,6 +678,25 @@ export function Planner({
     return { photos: { sent: Math.min(...counts), chosen: files.length } };
   }
 
+  /** The first job, not yet booked, whose day the calendar no longer offers. */
+  async function firstShutDay() {
+    for (const job of priced) {
+      if (placed.current.has(job.id)) continue;
+      const slot = job.service === "moving" ? plan.moving.slot : jobsFor(plan, job.service).find((entry) => entry.id === job.id)?.slot;
+      if (!slot?.date) continue;
+      const [year, month] = slot.date.split("-").map(Number);
+      try {
+        const { days } = await sdk.availability.month(year!, month!);
+        const status = days.find((day) => String(day.date) === slot.date)?.status;
+        if (status && status !== "free") return { id: job.id, service: job.service, date: slot.date, day: slot.date, reason: status };
+      } catch {
+        // The server checks every day again when it books.
+        return null;
+      }
+    }
+    return null;
+  }
+
   async function submitBooking() {
     const missing = firstIncomplete(plan, context, "payment");
     if (missing) return go(missing);
@@ -668,6 +709,16 @@ export function Planner({
     setSubmitting(true);
     setSubmitError("");
     setSlotFix(null);
+
+    // All days first, then the bookings: a day that has become impossible
+    // since it was chosen must not leave half of the services booked.
+    const refused = await firstShutDay();
+    if (refused) {
+      setSlotFix({ id: refused.id, name: jobName(refused) });
+      setSubmitError(slotTakenText(refused, refused));
+      setSubmitting(false);
+      return;
+    }
 
     const orders: Booked["orders"] = [];
     // The job being booked when something fails, to say which one.
@@ -910,7 +961,7 @@ export function Planner({
           <span className="text-[11px] text-text-default">{t("plan.summary.inclVat")}</span>
         </span>
         <span className="font-display text-h3 font-bold text-text-heading tabular-nums">
-          {quotes.ready ? formatCurrency(quotes.total) : "…"}
+          {quotes.ready ? formatCurrency(quotes.total) : quotes.failed ? "—" : "…"}
         </span>
       </div>
     ) : undefined;
@@ -1010,7 +1061,7 @@ export function Planner({
                   </div>
 
                   {submitError ? (
-                    <div role="alert" className="flex flex-col items-start gap-2.5 rounded-md border border-danger bg-danger-soft px-3 py-2.5 text-body-sm text-danger-text">
+                    <div role="alert" data-submit-error className="flex flex-col items-start gap-2.5 rounded-md border border-danger bg-danger-soft px-3 py-2.5 text-body-sm text-danger-text">
                       <p>{submitError}</p>
                       {slotFix ? (
                         <button

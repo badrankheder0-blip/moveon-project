@@ -103,11 +103,14 @@ export function usePlanQuotes(jobs: PricedJob[], active: boolean) {
   }, 0);
 
   const moving = current("moving");
+  const loading = signatures.some(({ job }) => current(job.id)?.status === "loading");
   return {
     movingCrew: moving?.status === "ready" ? quotedCrewSize(moving.quote.breakdown.lines) : undefined,
     stateOf: current,
     ready,
-    loading: signatures.some(({ job }) => current(job.id)?.status === "loading"),
+    loading,
+    /** At least one job has no price and none is still on its way. */
+    failed: !loading && signatures.some(({ job }) => current(job.id)?.status === "error"),
     total,
     retry: () => setRetry((n) => n + 1),
     /** Drops a stored quote so the next run prices the job again (an expired or used one). */

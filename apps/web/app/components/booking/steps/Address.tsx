@@ -20,6 +20,8 @@ import {
   uid,
   emptyAccess,
   validAddress,
+  hasHouseNumber,
+  plainAddress,
   type LocatedService,
   type Plan,
   type PlanAddress,
@@ -141,6 +143,13 @@ export function AddressInput({
       setError(t("plan.address.outsideServed", { values: { areas: areaLabel || "…" } }));
       return;
     }
+    // A town or street suggestion without a house number ("Hagen"): keep it
+    // in the field so the customer adds the street and number.
+    if (!hasHouseNumber(candidate.text)) {
+      setQuery(`${candidate.text} `);
+      setError(t("plan.address.needsNumber"));
+      return;
+    }
 
     setQuery(candidate.text);
     onConfirm({ ...candidate, manual: false });
@@ -153,7 +162,8 @@ export function AddressInput({
     if (text.length < 5) return setError(t("plan.address.tooShort"));
     // A town alone ("Düsseldorf") is not an address a crew can drive to:
     // a typed address needs a house number.
-    if (!/\d/.test(text)) return setError(t("plan.address.needsNumber"));
+    if (!plainAddress(text)) return setError(t("plan.address.plainOnly"));
+    if (!hasHouseNumber(text)) return setError(t("plan.address.needsNumber"));
 
     sequence.current += 1;
     clearTimeout(timer.current);

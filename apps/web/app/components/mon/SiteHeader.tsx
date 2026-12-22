@@ -1,5 +1,6 @@
 "use client";
 
+import { BUILD } from "@/lib/build";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -460,5 +461,5 @@ export function SiteHeader({
 function logoSources(src: string): { src: string; srcSet?: string; sizes?: string } {
   if (!src.startsWith("/images/") || !/\.(?:png|jpe?g|webp)$/i.test(src)) return { src };
   const url = encodeURIComponent(src);
-  return { src, srcSet: `/_next/image?url=${url}&w=128&q=75 128w, /_next/image?url=${url}&w=256&q=75 256w`, sizes: "96px" };
+  return { src, srcSet: `/_next/image?url=${url}&w=128&q=75&v=${BUILD} 128w, /_next/image?url=${url}&w=256&q=75&v=${BUILD} 256w`, sizes: "96px" };
 }

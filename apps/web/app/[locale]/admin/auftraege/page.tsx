@@ -295,7 +295,7 @@ function Orders() {
       ) : null}
 
       <div style={{ background: "#ffffff", border: "1px solid #e3e5de", borderRadius: 10, overflow: "hidden", boxShadow: "0 12px 36px #202a2308" }}>
-        <div className={`${styles.wideOnly} ${styles.listGrid}`} style={{ gap: 20, padding: "11px 20px", background: "#fafaf7", borderBottom: "1px solid #e3e5de", fontSize: 10.5, fontWeight: 650, letterSpacing: rtl ? 0 : "1.5px", color: "#686c65" }}>
+        <div className={`${styles.wideOnly} ${styles.listGrid} ${styles.listHead}`} style={{ gap: 20, padding: "11px 20px", background: "#fafaf7", borderBottom: "1px solid #e3e5de", fontSize: 10.5, fontWeight: 650, letterSpacing: rtl ? 0 : "1.5px", color: "#686c65" }}>
           <span style={{ flex: "1 1 200px" }}>{tx("col_customer")}</span>
           <span style={{ flex: "1 1 120px" }}>{tx("col_services")}</span>
           <span style={{ flex: "0 0 104px", whiteSpace: "nowrap" }}>{tx("col_sent")}</span>
@@ -336,7 +336,7 @@ function Orders() {
                 </small>
               </span>
               <span style={{ flex: "1 1 120px", display: "flex", flexWrap: "wrap", gap: 4 }}>
-                <span style={{ padding: "3px 7px", borderRadius: 4, background: "#f5f5f0", fontSize: 11, fontWeight: 550 }}>{serviceName(o.serviceType)}</span>
+                <span title={serviceName(o.serviceType)} style={{ maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", padding: "3px 7px", borderRadius: 4, background: "#f5f5f0", fontSize: 11, fontWeight: 550 }}>{serviceName(o.serviceType)}</span>
               </span>
               <span style={{ flex: "0 0 104px", fontSize: 12.5, color: o.quoteSentAt ? "#252b28" : "#686c65" }}>
                 {o.quoteSentAt ? new Date(o.quoteSentAt).toLocaleDateString(loc, { day: "numeric", month: "short", year: "numeric" }) : "—"}

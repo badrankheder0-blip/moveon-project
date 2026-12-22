@@ -931,7 +931,7 @@ function ZoneCard({
               aria-label={colour}
               aria-pressed={colour === zone.colour.toLowerCase()}
               onClick={() => onUpdate({ colour })}
-              style={{ width: 20, height: 20, borderRadius: "50%", background: colour, border: `2px solid ${colour === zone.colour.toLowerCase() ? "#1d2220" : "#ffffff"}`, padding: 0, boxShadow: "0 0 0 1px #e3e5de" }}
+              style={{ width: 24, height: 24, borderRadius: "50%", background: colour, border: `2px solid ${colour === zone.colour.toLowerCase() ? "#1d2220" : "#ffffff"}`, padding: 0, boxShadow: "0 0 0 1px #e3e5de" }}
             />
           ))}
         </div>

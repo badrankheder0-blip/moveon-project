@@ -34,7 +34,7 @@ pricingRouter.get(
       .from(schema.vehicles)
       .where(eq(schema.vehicles.isActive, true));
     const largest = fleet?.largest ? Number.parseFloat(fleet.largest) : Number.NaN;
-    res.set("Cache-Control", "public, max-age=60");
+    res.set("Cache-Control", "no-cache");
     res.json({
       transportInsurance: formatMoney(rates.transportInsurance),
       parkingZone: formatMoney(rates.parkingZone),
@@ -51,7 +51,7 @@ pricingRouter.get(
 pricingRouter.get(
   "/example",
   asyncHandler(async (_req, res) => {
-    res.set("Cache-Control", "public, max-age=300");
+    res.set("Cache-Control", "no-cache");
     res.json(await priceExample());
   }),
 );

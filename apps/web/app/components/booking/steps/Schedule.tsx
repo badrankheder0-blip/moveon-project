@@ -5,8 +5,7 @@ import { useState } from "react";
 import { useI18n } from "@/lib/i18n/provider";
 import {
   WINDOWS,
-  cleaningPriceable,
-  jobsFor,
+  pricedJobs,
   scheduleTasks,
   setSlot,
   todayIso,
@@ -22,7 +21,7 @@ import { ErrorText, Field, Icon, Note, describedBy, focusRing, inputClass } from
 /**
  * One date and one two-hour arrival window per job.
  *
- * A job the planner books (a move, a priced cleaning) is offered only the days
+ * A job the planner books (a move, a priced cleaning or clearance) is offered only the days
  * `GET /api/availability` calls free — lead time, the closed weekday, holidays
  * and days the office closed, the rules the order is checked against again when it is
  * placed. A site visit or a job the team prices is a preferred date the office
@@ -41,9 +40,10 @@ export function ScheduleStep() {
 
   if (!active) return <Note tone="warm">{t("plan.schedule.nothing")}</Note>;
 
-  const booked = (task: ScheduleTask) =>
-    task.service === "moving" ||
-    (task.service === "cleaning" && jobsFor(plan, "cleaning").some((job) => job.id === task.id && cleaningPriceable(job.details)));
+  // Everything the planner books at a fixed price — a move, a cleaning, a
+  // clearance — is offered only the days the server will accept.
+  const bookedIds = new Set(pricedJobs(plan).map((job) => job.id));
+  const booked = (task: ScheduleTask) => task.service === "moving" || bookedIds.has(task.id);
 
   const where = (task: ScheduleTask) => plan.addresses[task.addressKey]?.text ?? "—";
   // The same service at the old and the new home is told apart by the home.

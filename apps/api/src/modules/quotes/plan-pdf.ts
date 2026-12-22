@@ -67,7 +67,7 @@ function planVisual(text: string) {
     .replace(/[٠-٩۰-۹]/g, (digit) => String(digit.charCodeAt(0) & 15))
     .replace(/٫/g, ".").replace(/٬/g, ",")
     .replace(/[()]/g, (c) => c === "(" ? ")" : "(")
-    .replace(/[\p{Script=Latin}0-9²³@€$%+#&_]+(?:[.,:\/\-–' ]+[\p{Script=Latin}0-9²³@€$%+#&_]+)*/gu, (run) => Array.from(run).reverse().join(""));
+    .replace(/[\p{Script=Latin}0-9²³@€$%+#&_]+(?:[.,:/\-–' ]+[\p{Script=Latin}0-9²³@€$%+#&_]+)*/gu, (run) => Array.from(run).reverse().join(""));
 }
 
 /**

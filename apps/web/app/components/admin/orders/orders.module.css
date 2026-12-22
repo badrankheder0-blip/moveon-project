@@ -33,11 +33,15 @@
 @media (min-width: 900px) {
   .listGrid {
     display: grid !important;
-    grid-template-columns: minmax(0, 2fr) minmax(0, 1.2fr) 96px 112px minmax(0, 1fr) 92px 128px;
+    /* The services column keeps room for the longest name ("Entrümpelung"),
+       so a badge never runs into the offer date next to it. */
+    grid-template-columns: minmax(0, 2fr) minmax(112px, 1.2fr) 96px 112px minmax(0, 1fr) 92px 128px;
     column-gap: 14px !important;
     align-items: center;
   }
   .listGrid > * { min-width: 0; }
+  /* Column titles stay inside their column. */
+  .listHead > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 
 /*

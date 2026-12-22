@@ -4,6 +4,7 @@ import { defineText, type TextFn } from "@/lib/admin/text";
 
 import type { OrderDetail } from "./types";
 import { splitName } from "@/lib/name";
+import { hasHouseNumber } from "@/lib/booking/plan";
 
 /**
  * Every booking answer of an order, laid out as the prototype's booking flow
@@ -777,6 +778,8 @@ function derived(id: string, o: OrderDetail, n: ParsedNotes, tx: Tx): Value {
 
 const SPECIAL_KEYS = { piano: 1, safe: 1, aquarium: 1, gym: 1, heavy: 1, artwork: 1 };
 
+const ADDRESS_FIELD = /^addr\.(from|to|service)\.text$/;
+
 function isEmpty(value: Value, type: FieldType): boolean {
   if (Array.isArray(value)) return value.length === 0;
   if (type === "multi" || type === "services") return value.split(",").filter(Boolean).length === 0;
@@ -971,10 +974,12 @@ export function buildBookingInfo(
         for (const f of list) {
           const na = !!(f.cond && !f.cond(flat));
           const value = valueOf(f.id, f.type);
-          const empty = isEmpty(value, f.type);
+          const blank = isEmpty(value, f.type);
+          // A town alone ("Hagen") is not where a crew can drive to: still open.
+          const empty = blank || (ADDRESS_FIELD.test(f.id) && !hasHouseNumber(String(value)));
           const req = !!f.req;
           const missing = req && empty && !na;
-          if (f.hideEmpty && empty) continue;
+          if (f.hideEmpty && blank) continue;
 
           if (req && !na) {
             total += 1;

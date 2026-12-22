@@ -3875,6 +3875,12 @@ export const MESSAGES = {
     ar: "تعذّر حساب السعر.",
     tr: "Fiyat hesaplanamadı.",
   },
+  "plan.review.fixAddress": {
+    de: "Adresse korrigieren",
+    en: "Correct the address",
+    ar: "تصحيح العنوان",
+    tr: "Adresi düzeltin",
+  },
   "plan.review.retry": {
     de: "Erneut versuchen",
     en: "Try again",
@@ -4018,6 +4024,37 @@ export const MESSAGES = {
     en: "Applied",
     ar: "تم التطبيق",
     tr: "Uygulandı",
+  },
+  "update.available": {
+    de: "Eine neue Version der Seite ist verfügbar.",
+    en: "A new version of this page is available.",
+    ar: "تتوفر نسخة جديدة من الصفحة.",
+    tr: "Sayfanın yeni bir sürümü var.",
+  },
+  "update.reload": { de: "Neu laden", en: "Reload", ar: "إعادة التحميل", tr: "Yeniden yükle" },
+  "plan.review.discountOnHold": {
+    de: "{code} ist gespeichert und wird abgezogen, sobald der Preis für „{service}“ berechnet ist.",
+    en: "{code} is saved and will be taken off as soon as the price for “{service}” is calculated.",
+    ar: "حُفظ الرمز {code} وسيُخصم حالما يُحسب سعر «{service}».",
+    tr: "{code} kaydedildi; “{service}” fiyatı hesaplanır hesaplanmaz düşülecek.",
+  },
+  "plan.pdf.priceOpen": {
+    de: "Für diese Leistung liegt noch kein Preis vor.",
+    en: "There is no price for this service yet.",
+    ar: "لا يوجد سعر لهذه الخدمة بعد.",
+    tr: "Bu hizmet için henüz fiyat yok.",
+  },
+  "plan.notice.priceMissing": {
+    de: "Für mindestens eine Leistung fehlt noch der Preis. Bitte beheben Sie den rot markierten Punkt, danach geht es zur Zahlung.",
+    en: "At least one service has no price yet. Please fix the point marked in red, then continue to payment.",
+    ar: "لا يزال السعر ناقصاً لخدمة واحدة على الأقل. يرجى معالجة النقطة المحددة بالأحمر ثم المتابعة إلى الدفع.",
+    tr: "En az bir hizmetin fiyatı henüz yok. Lütfen kırmızı işaretli noktayı düzeltin, ardından ödemeye geçebilirsiniz.",
+  },
+  "plan.address.plainOnly": {
+    de: "Bitte nur die Adresse eingeben, ohne Links oder Sonderzeichen wie * [ ].",
+    en: "Please enter the address only, without links or characters such as * [ ].",
+    ar: "يرجى كتابة العنوان فقط، بلا روابط أو رموز مثل * [ ].",
+    tr: "Lütfen yalnızca adresi yazın; bağlantı veya * [ ] gibi işaretler kullanmayın.",
   },
   "plan.review.discountNote": {
     de: "Ein Code gilt für eine Leistung: die erste mit festem Preis ({service}).",
@@ -5042,6 +5079,18 @@ export const MESSAGES = {
     en: "The job takes two days, and the next day ({next}) is closed. Please choose another day.",
     ar: "المهمة تستغرق يومين، واليوم التالي ({next}) عطلة. يرجى اختيار يوم آخر.",
     tr: "İş iki gün sürer ve ertesi gün ({next}) kapalıdır. Lütfen başka bir gün seçin.",
+  },
+  "plan.submit.reason.tooSoon": {
+    de: "Dieser Tag ist zu kurzfristig. Bitte wählen Sie einen späteren Tag.",
+    en: "That day is too soon. Please choose a later day.",
+    ar: "هذا اليوم قريب جداً. يرجى اختيار يوم لاحق.",
+    tr: "Bu gün çok yakın. Lütfen daha geç bir gün seçin.",
+  },
+  "plan.submit.reason.tooFar": {
+    de: "So weit im Voraus nehmen wir noch keine Buchungen an. Bitte wählen Sie einen früheren Tag.",
+    en: "We do not take bookings that far ahead yet. Please choose an earlier day.",
+    ar: "لا نقبل حجوزات لموعد بعيد إلى هذا الحد بعد. يرجى اختيار يوم أقرب.",
+    tr: "Bu kadar ileri bir tarih için henüz rezervasyon almıyoruz. Lütfen daha yakın bir gün seçin.",
   },
   "plan.submit.reason.closed": {
     de: "An diesem Tag ist geschlossen. Bitte wählen Sie einen anderen Tag.",

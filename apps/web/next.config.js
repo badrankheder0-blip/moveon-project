@@ -170,6 +170,12 @@ const nextConfig = {
    */
   htmlLimitedBots: /.*/,
 
+  experimental: {
+    // How long a visited page is reused inside an open tab: 30 s, not five
+    // minutes, so what the office has just published shows.
+    staleTimes: { dynamic: 0, static: 30 },
+  },
+
   /**
    * The image optimizer resizes the site's own photos for `srcSet`
    * (lib/site/responsive.ts) and nothing else: only files under /images,
@@ -206,7 +212,17 @@ const nextConfig = {
    * would need nonces throughout, and a half-working CSP breaks pages.
    */
   async headers() {
+    // Pages are always asked for again; an unchanged one costs a 304. Next's
+    // own header (s-maxage, stale-while-revalidate for a year) is meant for a
+    // CDN, but a browser honours it too and showed the page of an earlier
+    // release first. Script files keep their year: their names change.
+    const fresh = [{ key: "Cache-Control", value: "private, no-cache, max-age=0, must-revalidate" }];
+    const never = [{ key: "Cache-Control", value: "private, no-store" }];
     return [
+      { source: "/:locale(de|en|ar|tr)", headers: fresh },
+      { source: "/:locale(de|en|ar|tr)/:path*", headers: fresh },
+      { source: "/:locale(de|en|ar|tr)/:area(admin|konto|crew)", headers: never },
+      { source: "/:locale(de|en|ar|tr)/:area(admin|konto|crew)/:path*", headers: never },
       {
         source: "/:path*",
         headers: [

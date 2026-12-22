@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { calendarDay } from "../../lib/schemas.js";
+import { PLAIN_ADDRESS, calendarDay, isPlainAddress } from "../../lib/schemas.js";
 
 export const createOrderSchema = z.object({
   quoteId: z.string().uuid(),
@@ -35,7 +35,7 @@ export const createOrderSchema = z.object({
       name: z.string().trim().min(2).max(160),
       email: z.string().trim().toLowerCase().email().max(254).optional(),
       phone: z.string().trim().max(40).optional(),
-      address: z.string().trim().min(8).max(300),
+      address: z.string().trim().min(8).max(300).refine(isPlainAddress, PLAIN_ADDRESS),
     })
     .optional(),
 });

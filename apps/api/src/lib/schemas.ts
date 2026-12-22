@@ -7,3 +7,8 @@ import { z } from "zod";
  * date is converted.
  */
 export const calendarDay = z.string().refine(isCalendarDate, "Expected a real date (YYYY-MM-DD).");
+
+export const PLAIN_ADDRESS = "Please enter the address only, without links or markup.";
+
+/** No links or markup pasted along with an address: it is printed on invoices. Same rule as the planner's plainAddress. */
+export const isPlainAddress = (text: string) => !/https?:|www\.|[*[\]<>{}|]/i.test(text);

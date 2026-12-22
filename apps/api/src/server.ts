@@ -123,6 +123,13 @@ export function createServer(): Express {
 
   // Public surfaces first: the calculator, catalog and FAQ must work
   // before a visitor has an account.
+  // Answers are checked with the server every time (a 304 when unchanged)
+  // unless a route says otherwise: browsers must not guess a lifetime.
+  app.use("/api", (_req, res, next) => {
+    res.set("Cache-Control", "private, no-cache");
+    next();
+  });
+
   app.use("/api/auth", authRouter);
   app.use("/api/quotes", quotesRouter);
   app.use("/api/catalog", catalogRouter);

@@ -581,8 +581,27 @@ export function usedAddressKeys(plan: Plan): string[] {
 }
 
 /** A located address that can be planned around: typed, or matched inside a service area. */
+/**
+ * A crew needs a street and house number, not a town alone ("Hagen"). The
+ * API refuses a quote without one (a postcode alone, "58095 Hagen", is no
+ * house number), so the planner must
+ * never let one through: not typed, not picked from a town suggestion, not
+ * restored from an older draft.
+ */
+export const hasHouseNumber = (text: string | undefined) => Boolean(text && /\d/.test(text.replace(/\b\d{5}\b/g, "")));
+
+/** An address as one writes it on a letter: text pasted along with links or markup is not. */
+export const plainAddress = (text: string) => !/https?:|www\.|[*[\]<>{}|]/i.test(text);
+
 export function validAddress(address: PlanAddress | undefined): address is PlanAddress {
-  return Boolean(address && address.text.trim().length >= 5 && (address.manual || address.served || ("nrw" in address && address.nrw === true)));
+  return Boolean(address && address.text.trim().length >= 5 && hasHouseNumber(address.text) && plainAddress(address.text) && (address.manual || address.served || ("nrw" in address && address.nrw === true)));
+}
+
+/** Why an address is not usable: the house number is missing, or there is none. */
+function addressError(address: PlanAddress | undefined, fallback: string): string {
+  if (!address?.text.trim()) return fallback;
+  if (!plainAddress(address.text)) return "plan.address.plainOnly";
+  return hasHouseNumber(address.text) ? fallback : "plan.address.needsNumber";
 }
 
 /** The address keys a located service starts at, before the customer chooses. */
@@ -1329,7 +1348,7 @@ export function validateStep(plan: Plan, step: StepId, context: ValidationContex
 
       if (needsPrimary) {
         for (const key of primary) {
-          if (!validAddress(plan.addresses[key])) errors[`address.${key}`] = "plan.error.address";
+          if (!validAddress(plan.addresses[key])) errors[`address.${key}`] = addressError(plan.addresses[key], "plan.error.address");
         }
       }
 
@@ -1337,8 +1356,9 @@ export function validateStep(plan: Plan, step: StepId, context: ValidationContex
         for (const service of LOCATED_SERVICES) {
           if (!plan.services[service]) continue;
           const keys = locationKeys(plan, service);
-          if (keys.length === 0 || keys.some((key) => !validAddress(plan.addresses[key]))) {
-            errors[`locations.${service}`] = "plan.error.locations";
+          const bad = keys.find((key) => !validAddress(plan.addresses[key]));
+          if (keys.length === 0 || bad !== undefined) {
+            errors[`locations.${service}`] = bad !== undefined ? addressError(plan.addresses[bad], "plan.error.locations") : "plan.error.locations";
           }
         }
       }
@@ -1371,7 +1391,7 @@ export function validateStep(plan: Plan, step: StepId, context: ValidationContex
 
     case "property":
       for (const key of propertyKeys(plan)) {
-        if (!validAddress(plan.addresses[key])) errors[`property.${key}.address`] = "plan.error.address";
+        if (!validAddress(plan.addresses[key])) errors[`property.${key}.address`] = addressError(plan.addresses[key], "plan.error.address");
         Object.assign(errors, accessErrors(plan, key, required("property.notes")));
       }
       if (movingSelected(plan) && !plan.moving.method) errors.method = "plan.error.method";
@@ -1454,8 +1474,11 @@ export function validateStep(plan: Plan, step: StepId, context: ValidationContex
         if (!plan.other.lastName.trim()) errors.otherLastName = "plan.error.lastName";
         if (!EMAIL.test(plan.other.email.trim())) errors.otherEmail = "plan.error.email";
         if (plan.other.address.trim().length < 8) errors.otherAddress = "plan.error.billingAddress";
+        else if (!plainAddress(plan.other.address)) errors.otherAddress = "plan.address.plainOnly";
       } else if (!plan.billingAddress.trim()) {
         errors.billingAddress = "plan.error.billingAddress";
+      } else if (!plainAddress(plan.billingAddress)) {
+        errors.billingAddress = "plan.address.plainOnly";
       } else if (!fullAddress(plan.billingAddress)) {
         errors.billingAddress = "plan.error.billingAddressFull";
       }

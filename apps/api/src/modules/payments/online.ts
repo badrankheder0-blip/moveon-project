@@ -76,7 +76,7 @@ export const onlinePaymentsRouter: Router = Router();
 
 /** Whether the site may offer online payment at all. */
 onlinePaymentsRouter.get("/config", (_req, res) => {
-  res.set("Cache-Control", "public, max-age=60").json({ enabled: onlinePaymentEnabled() });
+  res.set("Cache-Control", "no-cache").json({ enabled: onlinePaymentEnabled() });
 });
 
 const checkoutBody = z.object({

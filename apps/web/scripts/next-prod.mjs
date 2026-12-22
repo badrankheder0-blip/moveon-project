@@ -11,8 +11,13 @@ import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const nextBin = require.resolve("next/dist/bin/next");
 
+// Every build gets its own name, baked into the pages and into /version.json,
+// so an open tab can tell that a newer release is live (lib/build.ts). Set
+// here because Next reads its config in several processes.
+const release = process.argv[2] === "build" ? { NEXT_PUBLIC_BUILD: Date.now().toString(36) } : {};
+
 const child = spawn(process.execPath, [nextBin, ...process.argv.slice(2)], {
   stdio: "inherit",
-  env: { ...process.env, NODE_ENV: "production" },
+  env: { ...process.env, ...release, NODE_ENV: "production" },
 });
 child.on("exit", (code, signal) => (signal ? process.kill(process.pid, signal) : process.exit(code ?? 1)));

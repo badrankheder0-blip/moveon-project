@@ -206,11 +206,20 @@ function ServiceBlock({
           ) : state?.status === "error" ? (
             <div className="flex flex-col gap-1.5">
               <ErrorText>
-                {discountErrorText(state.message, state.details, t, formatCurrency, state.code) ?? t("plan.review.priceFailed")}
+                {addressRefused(state.details)
+                  ? t("plan.address.needsNumber")
+                  : (discountErrorText(state.message, state.details, t, formatCurrency, state.code) ?? t("plan.review.priceFailed"))}
               </ErrorText>
-              <button type="button" className={`${textButton} self-start text-brand-red`} onClick={quotes.retry}>
-                {t("plan.review.retry")}
-              </button>
+              {addressRefused(state.details) ? (
+                // Trying again cannot help: the address itself must change.
+                <button type="button" className={`${textButton} self-start text-brand-red`} onClick={onEdit}>
+                  {t("plan.review.fixAddress")}
+                </button>
+              ) : (
+                <button type="button" className={`${textButton} self-start text-brand-red`} onClick={quotes.retry}>
+                  {t("plan.review.retry")}
+                </button>
+              )}
             </div>
           ) : (
             <p role="status" className="text-body-sm text-text-muted">
@@ -382,7 +391,8 @@ function PlanDocument({
       blocks: blocks.flatMap((block) => {
         const job = priced.find((entry) => entry.id === block.id);
         const state = job ? quotes.stateOf(job.id) : undefined;
-        const pendingText = pendingFor(block, pending, t);
+        // A price that could not be calculated is said on the paper too.
+        const pendingText = [...pendingFor(block, pending, t), ...(state?.status === "error" ? [t("plan.pdf.priceOpen")] : [])];
         // planPdfSchema allows 24 rows per block, with 80 characters for
         // the label. A step can contain 40 longer custom questions.
         const rows: [string, string][] = [];
@@ -410,8 +420,9 @@ function PlanDocument({
     };
   };
   const fileName = `m.on-${t("plan.pdf.fileName")}-${new Date().toISOString().slice(0, 10)}.pdf`;
-  // A priced service is printed with its price: wait until the prices are in.
-  const waiting = priced.length > 0 && !quotes.ready;
+  // A priced service is printed with its price: wait while one is on its way.
+  // One failed price must not take the document away for all the others.
+  const waiting = priced.length > 0 && !quotes.ready && !quotes.failed;
 
   return (
     <div className="flex flex-col gap-2">
@@ -453,6 +464,8 @@ function DiscountField({ quotes, firstJob, firstName }: { quotes: Quotes; firstJ
   const code = draft.trim();
   const discount = discountOf(quotes, firstJob);
   const applied = Boolean(plan.discountCode) && plan.discountCode === code && discount !== null;
+  // Kept, but there is no price yet to take it off: say so instead of nothing.
+  const onHold = Boolean(code) && plan.discountCode === code && state?.status === "error" && !isDiscountRefusal(state.message, state.details);
   const apply = () => {
     setRefused(null);
     dispatch({ type: "patch", patch: { discountCode: code } });
@@ -509,6 +522,11 @@ function DiscountField({ quotes, firstJob, firstName }: { quotes: Quotes; firstJ
       ) : null}
       {refused && refused.code === code ? (
         <ErrorText id="discount-refused">{refused.text}</ErrorText>
+      ) : null}
+      {onHold ? (
+        <p role="status" className="text-body-sm font-semibold text-text-heading">
+          {t("plan.review.discountOnHold", { values: { code, service: firstName } })}
+        </p>
       ) : null}
       <p className="text-caption text-text-muted">{t("plan.review.discountNote", { values: { service: firstName } })}</p>
     </div>
@@ -627,4 +645,10 @@ function RequestContact() {
       </p>
     </section>
   );
+}
+
+/** The API refused an address (a town without street and house number). */
+function addressRefused(details: unknown): boolean {
+  const issues = (details as { issues?: { path?: string }[] } | undefined)?.issues;
+  return Array.isArray(issues) && issues.some((issue) => /Address$/.test(issue.path ?? ""));
 }

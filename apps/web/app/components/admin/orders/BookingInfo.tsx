@@ -79,6 +79,7 @@ const TEXT = defineText({
   },
   onlyMissing: { de: "Nur fehlende", en: "Missing only", ar: "الناقص فقط", tr: "Sadece eksikler" },
   complete: { de: "Vollständig", en: "Complete", ar: "مكتمل", tr: "Tamamlandı" },
+  noStreet: { de: "Straße und Hausnummer fehlen", en: "Street and number missing", ar: "الشارع ورقم المبنى ناقصان", tr: "Sokak ve bina no eksik" },
   missing: { de: "Fehlt", en: "Missing", ar: "ناقص", tr: "Eksik" },
   missingN: { de: "{n} fehlen", en: "{n} missing", ar: "{n} ناقصة", tr: "{n} eksik" },
   byTeam: { de: "Vom Team ergänzt", en: "Added by team", ar: "أضافه الفريق", tr: "Ekip ekledi" },
@@ -243,7 +244,7 @@ function Field({
       <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", minHeight: 20 }}>
         <span style={{ fontSize: 11.5, fontWeight: 600, color: field.na ? "#686c65" : "#4a514d" }}>{field.label}</span>
         {field.req ? <b style={{ color: "#d71635", fontSize: 12 }}>*</b> : null}
-        {field.missing ? pill("#d71635", "#ffffff", tx("missing")) : null}
+        {field.missing ? pill("#d71635", "#ffffff", tx(text.trim() ? "noStreet" : "missing")) : null}
         {field.byTeam ? pill("#fbf4e4", "#5c4a00", tx("byTeam")) : null}
         {field.na ? pill("#f1f1ea", "#686c65", tx("notNeeded"), 650) : null}
       </div>
